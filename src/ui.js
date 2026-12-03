@@ -14,6 +14,7 @@ import {
   renderPerformanceChart,
   renderProjectionChart,
 } from './charts.js';
+import { renderMarketsView } from './marketsView.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -63,7 +64,7 @@ export function renderContextBars(store) {
   ].join('');
 }
 
-export function renderApp(store) {
+export function renderApp(store, marketState = null) {
   const state = store.getState();
   const currency = state.displayCurrency;
 
@@ -93,7 +94,9 @@ export function renderApp(store) {
 
   const mainEl = document.getElementById('mainContent');
 
-  if (state.activeTab === 'holdings') {
+  if (state.activeTab === 'markets') {
+    renderMarketsView(mainEl, store, marketState || {});
+  } else if (state.activeTab === 'holdings') {
     renderHoldingsView(mainEl, state, summary);
   } else if (state.activeTab === 'schedule') {
     renderScheduleView(mainEl, state, summary, scheduleSummary);
@@ -460,7 +463,15 @@ function renderHoldingsTableRows(holdings, displayCurrency, { compact = false } 
           <tr>
             <td>
               <div class="asset-cell">
-                <span class="asset-title">${escapeHtml(h.name)}</span>
+                ${
+                  h.ticker
+                    ? `<button type="button" class="asset-title-btn" data-inspect-symbol="${escapeHtml(
+                        h.ticker
+                      )}" title="Inspect ${escapeHtml(h.ticker)} in Markets">${escapeHtml(
+                        h.name
+                      )}</button>`
+                    : `<span class="asset-title">${escapeHtml(h.name)}</span>`
+                }
                 <span class="asset-sub">
                   ${h.ticker ? `<span class="ticker-tag">${escapeHtml(h.ticker)}</span>` : ''}
                   <span>${escapeHtml(h.assetType)}</span>
@@ -502,7 +513,15 @@ function renderHoldingsTableRows(holdings, displayCurrency, { compact = false } 
         <tr>
           <td>
             <div class="asset-cell">
-              <span class="asset-title">${escapeHtml(h.name)}</span>
+              ${
+                h.ticker
+                  ? `<button type="button" class="asset-title-btn" data-inspect-symbol="${escapeHtml(
+                      h.ticker
+                    )}" title="Inspect ${escapeHtml(h.ticker)} in Markets">${escapeHtml(
+                      h.name
+                    )}</button>`
+                  : `<span class="asset-title">${escapeHtml(h.name)}</span>`
+              }
               <span class="asset-sub">
                 ${h.ticker ? `<span class="ticker-tag">${escapeHtml(h.ticker)}</span>` : ''}
                 <span>${escapeHtml(h.assetType)}</span>
