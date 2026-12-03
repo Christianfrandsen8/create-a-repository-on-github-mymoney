@@ -1,3 +1,4 @@
+import { renderEmployeeSharesView } from './employeeSharesView.js';
 import {
   FREQUENCY_LABELS,
   computePortfolioSummary,
@@ -102,6 +103,8 @@ export function renderApp(store, marketState = null) {
     renderScheduleView(mainEl, state, summary, scheduleSummary);
   } else if (state.activeTab === 'allocation') {
     renderAllocationView(mainEl, state, summary, scheduleSummary);
+  } else if (state.activeTab === 'employee') {
+    renderEmployeeSharesView(mainEl, state);
   } else {
     renderOverviewView(mainEl, state, summary, scheduleSummary);
   }

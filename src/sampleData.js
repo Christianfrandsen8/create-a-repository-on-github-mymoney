@@ -1,3 +1,5 @@
+import { createDefaultEmployeePlan } from './employeeShares.js';
+
 /**
  * Initial household portfolio & investment schedule sample data.
  * Demonstrates Nordnet holdings alongside external platforms so users can
@@ -281,5 +283,6 @@ export function createSampleState() {
       annualReturnPct: 7.5,
     },
     watchlist: ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
+    employeePlan: createDefaultEmployeePlan(),
   };
 }

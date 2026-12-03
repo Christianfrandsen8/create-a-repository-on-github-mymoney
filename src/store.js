@@ -5,6 +5,13 @@ import {
   toISODate,
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
+import {
+  EMPLOYEE_PLAN_ACCOUNT_TYPE,
+  EMPLOYEE_PLAN_PLATFORM,
+  computeEmployeePlanSummary,
+  createDefaultEmployeePlan,
+  normalizeEmployeePlan,
+} from './employeeShares.js';
 
 const STORAGE_KEY = 'mymoney_household_portfolio_v1';
 
@@ -57,6 +64,7 @@ export class PortfolioStore {
               watchlist: Array.isArray(parsed.watchlist)
                 ? parsed.watchlist
                 : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
+              employeePlan: normalizeEmployeePlan(parsed.employeePlan),
             };
           }
         }
@@ -357,6 +365,87 @@ export class PortfolioStore {
     }
   }
 
+  // ---- Employee share plan (EquatePlus) ----
+
+  getEmployeePlan() {
+    this.state.employeePlan = normalizeEmployeePlan(this.state.employeePlan);
+    return this.state.employeePlan;
+  }
+
+  updateEmployeePlanSettings(partialSettings) {
+    const plan = this.getEmployeePlan();
+    plan.settings = { ...plan.settings, ...partialSettings };
+    if (plan.settings.owner) this.ensureMemberAndPlatform(plan.settings.owner, EMPLOYEE_PLAN_PLATFORM);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  addEmployeePurchase({ date, amount, price, shares }) {
+    const plan = this.getEmployeePlan();
+    const entry = {
+      id: generateId('esp'),
+      date: date || toISODate(new Date()),
+      amount: Math.max(0, Number(amount) || 0),
+      price: Math.max(0, Number(price) || 0),
+    };
+    const explicitShares = Number(shares);
+    if (Number.isFinite(explicitShares) && explicitShares > 0) entry.shares = explicitShares;
+    plan.purchases.push(entry);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entry;
+  }
+
+  deleteEmployeePurchase(purchaseId) {
+    const plan = this.getEmployeePlan();
+    plan.purchases = plan.purchases.filter((p) => p.id !== purchaseId);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  /**
+   * Keep one holding on the EquatePlus platform in step with the plan's purchases,
+   * so the shares count in the overview, allocation and projections.
+   */
+  syncEmployeePlanHolding() {
+    const plan = this.getEmployeePlan();
+    const summary = computeEmployeePlanSummary(plan);
+    const { settings } = plan;
+    const existing = this.state.holdings.find((h) => h.id === plan.holdingId);
+
+    if (summary.totalShares <= 0) {
+      if (existing) {
+        this.state.holdings = this.state.holdings.filter((h) => h.id !== existing.id);
+      }
+      plan.holdingId = '';
+      return;
+    }
+
+    const owner = (settings.owner || '').trim() || 'Joint';
+    this.ensureMemberAndPlatform(owner, EMPLOYEE_PLAN_PLATFORM);
+    const holding = {
+      id: existing ? existing.id : generateId('hold'),
+      name: (settings.companyName || '').trim() || 'Company shares',
+      ticker: (settings.ticker || '').trim().toUpperCase(),
+      platform: EMPLOYEE_PLAN_PLATFORM,
+      accountType: EMPLOYEE_PLAN_ACCOUNT_TYPE,
+      assetType: 'Stocks',
+      owner,
+      quantity: summary.totalShares,
+      avgCost: summary.avgPrice,
+      currentPrice: summary.currentPrice,
+      currency: settings.currency || 'DKK',
+      dailyChangePct: existing ? existing.dailyChangePct || 0 : 0,
+      notes: 'Synced from the Employee Shares tab (monthly salary-swap purchases).',
+    };
+    if (existing) {
+      Object.assign(existing, holding);
+    } else {
+      this.state.holdings.unshift(holding);
+      plan.holdingId = holding.id;
+    }
+  }
+
   resetToSampleData() {
     this.state = createSampleState();
     this.notify();
@@ -375,6 +464,7 @@ export class PortfolioStore {
       executionLog: [],
       projection: { years: 10, annualReturnPct: 7.5 },
       watchlist: [],
+      employeePlan: createDefaultEmployeePlan(),
     };
     this.notify();
   }
@@ -402,6 +492,7 @@ export class PortfolioStore {
       ...createSampleState(),
       ...payload,
       filters: { platform: 'ALL', owner: 'ALL', search: '' },
+      employeePlan: normalizeEmployeePlan(payload.employeePlan),
     };
     this.notify();
   }

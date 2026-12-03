@@ -2202,3 +2202,14 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Employee share plan (EquatePlus) */
+.esp-notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+  line-height: 1.45;
+}

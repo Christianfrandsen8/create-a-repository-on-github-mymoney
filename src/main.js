@@ -478,7 +478,7 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-delete-esp]'
     );
     if (!target) return;
 
@@ -671,6 +671,12 @@ function bindEvents() {
       showToast('Reverted monthly execution check');
       return;
     }
+    if (target.dataset.deleteEsp) {
+      store.deleteEmployeePurchase(target.dataset.deleteEsp);
+      showToast('Purchase removed');
+      return;
+    }
+
     if (target.dataset.closeModal) {
       closeModal(target.dataset.closeModal);
     }
@@ -753,6 +759,49 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Employee share plan forms (rendered inside the Employee Shares tab)
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!form || !form.id) return;
+    const val = (id) => document.getElementById(id)?.value ?? '';
+
+    if (form.id === 'espSettingsForm') {
+      e.preventDefault();
+      store.updateEmployeePlanSettings({
+        companyName: val('espCompanyName').trim(),
+        ticker: val('espTicker').trim(),
+        owner: val('espOwner'),
+        currency: val('espCurrency') || 'DKK',
+        grossMonthlySalary: Number(val('espSalary')) || 0,
+        contributionPct: Number(val('espPct')) || 0,
+        currentPrice: Number(val('espCurrentPrice')) || 0,
+        salaryMarginalTaxPct: Number(val('espMarginal')) || 0,
+        shareTaxLowPct: Number(val('espLow')) || 0,
+        shareTaxHighPct: Number(val('espHigh')) || 0,
+        shareTaxThreshold: Number(val('espThreshold')) || 0,
+        marriedDoubleThreshold: Boolean(document.getElementById('espMarried')?.checked),
+      });
+      showToast('Employee share plan saved');
+      return;
+    }
+
+    if (form.id === 'espPurchaseForm') {
+      e.preventDefault();
+      const price = Number(val('espPrice'));
+      if (!(price > 0)) {
+        showToast('Enter the price per share');
+        return;
+      }
+      store.addEmployeePurchase({
+        date: val('espDate'),
+        amount: Number(val('espAmount')) || 0,
+        price,
+        shares: val('espShares'),
+      });
+      showToast('Purchase added and EquatePlus holding updated');
+    }
   });
 
   // Submit Holding Form

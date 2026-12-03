@@ -44,6 +44,7 @@ export const DEFAULT_PLATFORMS = [
   'DEGIRO',
   'Coinbase',
   'High-Yield Savings',
+  'EquatePlus',
 ];
 
 export const PLATFORM_COLORS = {
@@ -57,6 +58,7 @@ export const PLATFORM_COLORS = {
   DEGIRO: '#2563EB',
   Coinbase: '#1D4ED8',
   'High-Yield Savings': '#D97706',
+  EquatePlus: '#E4007C',
 };
 
 export const ASSET_TYPE_COLORS = {
