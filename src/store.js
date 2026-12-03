@@ -1,0 +1,424 @@
+import {
+  DEFAULT_PLATFORMS,
+  convertCurrency,
+  getMonthKey,
+  toISODate,
+} from './calculations.js';
+import { createSampleState } from './sampleData.js';
+
+const STORAGE_KEY = 'mymoney_household_portfolio_v1';
+
+function generateId(prefix = 'id') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function getStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export class PortfolioStore {
+  constructor(initialState = null) {
+    this.listeners = new Set();
+    this.state = initialState || this.load();
+  }
+
+  load() {
+    const storage = getStorage();
+    if (storage) {
+      try {
+        const raw = storage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.holdings) && Array.isArray(parsed.schedules)) {
+            return {
+              ...createSampleState(),
+              ...parsed,
+              filters: {
+                platform: 'ALL',
+                owner: 'ALL',
+                search: '',
+                ...(parsed.filters || {}),
+              },
+              projection: {
+                years: 10,
+                annualReturnPct: 7.5,
+                ...(parsed.projection || {}),
+              },
+            };
+          }
+        }
+      } catch {
+        // Fallback to sample state if localStorage JSON is malformed
+      }
+    }
+    return createSampleState();
+  }
+
+  save() {
+    const storage = getStorage();
+    if (storage) {
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      } catch {
+        // Ignore quota errors cleanly
+      }
+    }
+  }
+
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  notify() {
+    this.save();
+    for (const fn of this.listeners) {
+      fn(this.state);
+    }
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  getAllPlatforms() {
+    const set = new Set(DEFAULT_PLATFORMS);
+    for (const p of this.state.customPlatforms || []) set.add(p);
+    for (const h of this.state.holdings) if (h.platform) set.add(h.platform);
+    for (const s of this.state.schedules) if (s.platform) set.add(s.platform);
+    return Array.from(set);
+  }
+
+  getAllOwners() {
+    const set = new Set(this.state.householdMembers || ['Joint']);
+    for (const h of this.state.holdings) if (h.owner) set.add(h.owner);
+    for (const s of this.state.schedules) if (s.owner) set.add(s.owner);
+    return Array.from(set);
+  }
+
+  setDisplayCurrency(currency) {
+    this.state.displayCurrency = currency;
+    this.notify();
+  }
+
+  setTimeframe(timeframe) {
+    this.state.timeframe = timeframe;
+    this.notify();
+  }
+
+  setActiveTab(tab) {
+    this.state.activeTab = tab;
+    this.notify();
+  }
+
+  setFilters(partialFilters) {
+    this.state.filters = {
+      ...this.state.filters,
+      ...partialFilters,
+    };
+    this.notify();
+  }
+
+  setProjectionSettings(partialProjection) {
+    this.state.projection = {
+      ...this.state.projection,
+      ...partialProjection,
+    };
+    this.notify();
+  }
+
+  addHouseholdMember(name) {
+    const trimmed = (name || '').trim();
+    if (!trimmed) return;
+    if (!this.state.householdMembers.includes(trimmed)) {
+      this.state.householdMembers.push(trimmed);
+      this.notify();
+    }
+  }
+
+  addCustomPlatform(platform) {
+    const trimmed = (platform || '').trim();
+    if (!trimmed) return;
+    if (!this.state.customPlatforms) this.state.customPlatforms = [];
+    if (!this.state.customPlatforms.includes(trimmed)) {
+      this.state.customPlatforms.push(trimmed);
+      this.notify();
+    }
+  }
+
+  upsertHolding(holdingData) {
+    const platform = (holdingData.platform || '').trim() || 'Other';
+    const owner = (holdingData.owner || '').trim() || 'Joint';
+    this.ensureMemberAndPlatform(owner, platform);
+
+    const normalized = {
+      id: holdingData.id || generateId('hold'),
+      name: (holdingData.name || '').trim(),
+      ticker: (holdingData.ticker || '').trim().toUpperCase(),
+      platform,
+      accountType: (holdingData.accountType || '').trim() || 'Standard Account',
+      assetType: holdingData.assetType || 'Stocks',
+      owner,
+      quantity: Math.max(0, Number(holdingData.quantity) || 0),
+      avgCost: Math.max(0, Number(holdingData.avgCost) || 0),
+      currentPrice: Math.max(0, Number(holdingData.currentPrice) || 0),
+      currency: holdingData.currency || this.state.displayCurrency,
+      dailyChangePct: Number(holdingData.dailyChangePct) || 0,
+      notes: (holdingData.notes || '').trim(),
+    };
+
+    const idx = this.state.holdings.findIndex((h) => h.id === normalized.id);
+    if (idx >= 0) {
+      this.state.holdings[idx] = normalized;
+    } else {
+      this.state.holdings.unshift(normalized);
+    }
+    this.notify();
+    return normalized;
+  }
+
+  deleteHolding(holdingId) {
+    this.state.holdings = this.state.holdings.filter((h) => h.id !== holdingId);
+    // Unlink any schedules pointing to the deleted holding
+    this.state.schedules = this.state.schedules.map((s) =>
+      s.holdingId === holdingId ? { ...s, holdingId: '' } : s
+    );
+    this.notify();
+  }
+
+  updateHoldingPrice(holdingId, newPrice, dailyChangePct = null) {
+    const holding = this.state.holdings.find((h) => h.id === holdingId);
+    if (!holding) return null;
+    const price = Math.max(0, Number(newPrice) || 0);
+    if (dailyChangePct !== null && Number.isFinite(Number(dailyChangePct))) {
+      holding.dailyChangePct = Number(dailyChangePct);
+    } else if (holding.currentPrice > 0) {
+      holding.dailyChangePct = Number(
+        (((price - holding.currentPrice) / holding.currentPrice) * 100).toFixed(2)
+      );
+    }
+    holding.currentPrice = price;
+    this.notify();
+    return holding;
+  }
+
+  upsertSchedule(scheduleData) {
+    const platform = (scheduleData.platform || '').trim() || 'Other';
+    const owner = (scheduleData.owner || '').trim() || 'Joint';
+    this.ensureMemberAndPlatform(owner, platform);
+
+    const normalized = {
+      id: scheduleData.id || generateId('sched'),
+      title: (scheduleData.title || '').trim(),
+      ticker: (scheduleData.ticker || '').trim().toUpperCase(),
+      holdingId: scheduleData.holdingId || '',
+      platform,
+      accountType: (scheduleData.accountType || '').trim() || 'Standard Account',
+      owner,
+      amount: Math.max(0, Number(scheduleData.amount) || 0),
+      currency: scheduleData.currency || this.state.displayCurrency,
+      frequency: scheduleData.frequency || 'monthly',
+      dayOfMonth: Math.max(1, Math.min(28, Number(scheduleData.dayOfMonth) || 15)),
+      specificDate: scheduleData.specificDate || '',
+      autoExecute: Boolean(scheduleData.autoExecute),
+      active: scheduleData.active !== undefined ? Boolean(scheduleData.active) : true,
+      notes: (scheduleData.notes || '').trim(),
+    };
+
+    const idx = this.state.schedules.findIndex((s) => s.id === normalized.id);
+    if (idx >= 0) {
+      this.state.schedules[idx] = normalized;
+    } else {
+      this.state.schedules.push(normalized);
+    }
+    this.notify();
+    return normalized;
+  }
+
+  toggleScheduleActive(scheduleId) {
+    const item = this.state.schedules.find((s) => s.id === scheduleId);
+    if (!item) return;
+    item.active = !item.active;
+    this.notify();
+  }
+
+  deleteSchedule(scheduleId) {
+    this.state.schedules = this.state.schedules.filter((s) => s.id !== scheduleId);
+    this.notify();
+  }
+
+  /**
+   * Mark a scheduled investment as executed for the current month and optionally
+   * apply the purchase to its linked holding (updating quantity and average cost).
+   */
+  executeSchedule(scheduleId, { updateHolding = true, now = new Date() } = {}) {
+    const item = this.state.schedules.find((s) => s.id === scheduleId);
+    if (!item) return null;
+
+    const monthKey = getMonthKey(now);
+    const alreadyLogged = this.state.executionLog.some(
+      (log) => log.scheduleId === scheduleId && log.monthKey === monthKey
+    );
+
+    const logEntry = {
+      id: generateId('exec'),
+      scheduleId: item.id,
+      monthKey,
+      executedAt: toISODate(now),
+      amount: item.amount,
+      currency: item.currency,
+      title: item.title,
+      platform: item.platform,
+    };
+
+    if (!alreadyLogged) {
+      this.state.executionLog.unshift(logEntry);
+    }
+
+    if (updateHolding && item.holdingId) {
+      const holding = this.state.holdings.find((h) => h.id === item.holdingId);
+      if (holding && holding.currentPrice > 0) {
+        const contributionInHoldingCcy = convertCurrency(
+          item.amount,
+          item.currency,
+          holding.currency
+        );
+        const addedUnits = contributionInHoldingCcy / holding.currentPrice;
+        const oldCostTotal = holding.quantity * holding.avgCost;
+        const newQty = holding.quantity + addedUnits;
+        if (newQty > 0) {
+          holding.avgCost = Number(((oldCostTotal + contributionInHoldingCcy) / newQty).toFixed(4));
+          holding.quantity = Number(newQty.toFixed(6));
+        }
+      }
+    }
+
+    if (item.frequency === 'once') {
+      item.active = false;
+    }
+
+    this.notify();
+    return logEntry;
+  }
+
+  undoMonthExecution(scheduleId, now = new Date()) {
+    const monthKey = getMonthKey(now);
+    this.state.executionLog = this.state.executionLog.filter(
+      (log) => !(log.scheduleId === scheduleId && log.monthKey === monthKey)
+    );
+    this.notify();
+  }
+
+  ensureMemberAndPlatform(owner, platform) {
+    if (owner && !this.state.householdMembers.includes(owner)) {
+      this.state.householdMembers.push(owner);
+    }
+    if (platform && !DEFAULT_PLATFORMS.includes(platform)) {
+      if (!this.state.customPlatforms) this.state.customPlatforms = [];
+      if (!this.state.customPlatforms.includes(platform)) {
+        this.state.customPlatforms.push(platform);
+      }
+    }
+  }
+
+  resetToSampleData() {
+    this.state = createSampleState();
+    this.notify();
+  }
+
+  clearAllData() {
+    this.state = {
+      displayCurrency: this.state.displayCurrency || 'NOK',
+      timeframe: '1Y',
+      activeTab: this.state.activeTab || 'overview',
+      filters: { platform: 'ALL', owner: 'ALL', search: '' },
+      householdMembers: ['Joint'],
+      customPlatforms: [],
+      holdings: [],
+      schedules: [],
+      executionLog: [],
+      projection: { years: 10, annualReturnPct: 7.5 },
+    };
+    this.notify();
+  }
+
+  exportJSON() {
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        app: 'MyMoney',
+        version: 1,
+        data: this.state,
+      },
+      null,
+      2
+    );
+  }
+
+  importJSON(jsonText) {
+    const parsed = JSON.parse(jsonText);
+    const payload = parsed && parsed.data ? parsed.data : parsed;
+    if (!payload || !Array.isArray(payload.holdings) || !Array.isArray(payload.schedules)) {
+      throw new Error('Invalid MyMoney backup file: missing holdings or schedules.');
+    }
+    this.state = {
+      ...createSampleState(),
+      ...payload,
+      filters: { platform: 'ALL', owner: 'ALL', search: '' },
+    };
+    this.notify();
+  }
+
+  exportHoldingsCSV() {
+    const headers = [
+      'Name',
+      'Ticker',
+      'Platform',
+      'AccountType',
+      'AssetType',
+      'Owner',
+      'Quantity',
+      'AvgCost',
+      'CurrentPrice',
+      'Currency',
+      'DailyChangePct',
+      'Notes',
+    ];
+    const escapeCell = (val) => {
+      const str = String(val ?? '');
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+    const rows = this.state.holdings.map((h) =>
+      [
+        h.name,
+        h.ticker,
+        h.platform,
+        h.accountType,
+        h.assetType,
+        h.owner,
+        h.quantity,
+        h.avgCost,
+        h.currentPrice,
+        h.currency,
+        h.dailyChangePct,
+        h.notes,
+      ]
+        .map(escapeCell)
+        .join(',')
+    );
+    return [headers.join(','), ...rows].join('\n');
+  }
+}
