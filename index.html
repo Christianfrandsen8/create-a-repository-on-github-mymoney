@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MyMoney — Household Portfolio & Investment Schedule</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Nordnet-inspired Top Navigation Bar -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <a href="#overview" class="brand" data-nav="overview">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="26" height="26">
+                  <rect width="28" height="28" rx="6" fill="#00A9E0" />
+                  <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="21" cy="10" r="2" fill="#FFFFFF" />
+                </svg>
+              </span>
+              <span class="brand-text">
+                <strong>MyMoney</strong>
+                <span class="brand-sub">Household</span>
+              </span>
+            </a>
+
+            <nav class="main-nav" aria-label="Primary navigation">
+              <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
+              <button type="button" class="nav-tab" data-tab="holdings">Holdings</button>
+              <button type="button" class="nav-tab" data-tab="schedule">Investment Schedule</button>
+              <button type="button" class="nav-tab" data-tab="allocation">Platforms &amp; Allocation</button>
+            </nav>
+          </div>
+
+          <div class="topbar-right">
+            <label class="currency-picker" title="Display Currency">
+              <span class="sr-only">Display Currency</span>
+              <select id="currencySelect" aria-label="Display Currency">
+                <option value="NOK">NOK</option>
+                <option value="SEK">SEK</option>
+                <option value="DKK">DKK</option>
+                <option value="EUR">EUR</option>
+                <option value="USD">USD</option>
+              </select>
+            </label>
+
+            <button type="button" id="openSettingsBtn" class="btn btn-ghost" title="Household, Import &amp; Export">
+              Settings
+            </button>
+            <button type="button" id="addScheduleHeaderBtn" class="btn btn-secondary">
+              + Schedule
+            </button>
+            <button type="button" id="addHoldingHeaderBtn" class="btn btn-primary">
+              + Add Investment
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Account / Household Member Context Bar (Nordnet Account Strip) -->
+      <div class="context-bar">
+        <div class="context-bar-inner">
+          <div class="context-group">
+            <span class="context-label">Household:</span>
+            <div id="ownerPills" class="pill-group" role="group" aria-label="Filter by household member"></div>
+          </div>
+          <div class="context-group">
+            <span class="context-label">Platform:</span>
+            <div id="platformPills" class="pill-group" role="group" aria-label="Filter by platform"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Workspace -->
+      <main id="mainContent" class="main-content" aria-live="polite"></main>
+
+      <!-- Toast Notifications -->
+      <div id="toastContainer" class="toast-container" aria-live="status"></div>
+    </div>
+
+    <!-- Add / Edit Investment Modal -->
+    <div id="holdingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="holdingModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="holdingModalTitle">Add Investment</h2>
+            <p class="modal-subtitle">Track holdings from Nordnet or any external broker, bank, or wallet.</p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="holdingModal" aria-label="Close">&times;</button>
+        </div>
+
+        <form id="holdingForm" class="modal-form">
+          <input type="hidden" id="holdingId" />
+
+          <div class="form-grid">
+            <div class="form-field span-2">
+              <label for="holdingName">Investment Name *</label>
+              <input type="text" id="holdingName" required placeholder="e.g. Nordnet Indeksfond Global, Vanguard All-World" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingTicker">Ticker / Symbol</label>
+              <input type="text" id="holdingTicker" placeholder="e.g. VWCE, AAPL, BTC" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingAssetType">Asset Class *</label>
+              <select id="holdingAssetType" required></select>
+            </div>
+
+            <div class="form-field">
+              <label for="holdingPlatformSelect">Platform / Broker *</label>
+              <select id="holdingPlatformSelect" required></select>
+            </div>
+
+            <div class="form-field hidden" id="customPlatformWrap">
+              <label for="holdingCustomPlatform">Custom Platform Name *</label>
+              <input type="text" id="holdingCustomPlatform" placeholder="e.g. Trading 212, Saxo, Revolut" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingAccountType">Account / Wrapper</label>
+              <input type="text" id="holdingAccountType" placeholder="e.g. ASK, ISK, AF, IPS, Wallet" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingOwnerSelect">Household Member *</label>
+              <select id="holdingOwnerSelect" required></select>
+            </div>
+
+            <div class="form-field hidden" id="customOwnerWrap">
+              <label for="holdingCustomOwner">New Member Name *</label>
+              <input type="text" id="holdingCustomOwner" placeholder="e.g. Maya, Kids Savings" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingCurrency">Currency *</label>
+              <select id="holdingCurrency" required></select>
+            </div>
+
+            <div class="form-field">
+              <label for="holdingQuantity">Quantity / Units *</label>
+              <input type="number" id="holdingQuantity" step="any" min="0" required placeholder="100" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingAvgCost">Avg Purchase Price *</label>
+              <input type="number" id="holdingAvgCost" step="any" min="0" required placeholder="150.00" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingCurrentPrice">Current Market Price *</label>
+              <input type="number" id="holdingCurrentPrice" step="any" min="0" required placeholder="185.00" />
+            </div>
+
+            <div class="form-field">
+              <label for="holdingDailyChangePct">Today's Change (%)</label>
+              <input type="number" id="holdingDailyChangePct" step="0.01" placeholder="0.45" />
+            </div>
+
+            <div class="form-field span-2">
+              <label for="holdingNotes">Notes</label>
+              <input type="text" id="holdingNotes" placeholder="Optional strategy note or account details" />
+            </div>
+          </div>
+
+          <div id="holdingLivePreview" class="live-preview"></div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="holdingModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Investment</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add / Edit Schedule Modal -->
+    <div id="scheduleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="scheduleModalTitle">Add Investment Schedule</h2>
+            <p class="modal-subtitle">Plan recurring savings or upcoming buys across any platform.</p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="scheduleModal" aria-label="Close">&times;</button>
+        </div>
+
+        <form id="scheduleForm" class="modal-form">
+          <input type="hidden" id="scheduleId" />
+
+          <div class="form-grid">
+            <div class="form-field span-2">
+              <label for="scheduleTitle">Plan / Target Asset Name *</label>
+              <input type="text" id="scheduleTitle" required placeholder="e.g. Nordnet Global Index Monthly" />
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleHoldingId">Link to Existing Holding (Optional)</label>
+              <select id="scheduleHoldingId"></select>
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleTicker">Ticker</label>
+              <input type="text" id="scheduleTicker" placeholder="e.g. VWCE" />
+            </div>
+
+            <div class="form-field">
+              <label for="schedulePlatformSelect">Platform *</label>
+              <select id="schedulePlatformSelect" required></select>
+            </div>
+
+            <div class="form-field hidden" id="scheduleCustomPlatformWrap">
+              <label for="scheduleCustomPlatform">Custom Platform *</label>
+              <input type="text" id="scheduleCustomPlatform" placeholder="Platform name" />
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleOwnerSelect">Household Member *</label>
+              <select id="scheduleOwnerSelect" required></select>
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleAccountType">Account / Wrapper</label>
+              <input type="text" id="scheduleAccountType" placeholder="e.g. ASK, IPS, Brokerage" />
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleAmount">Contribution Amount *</label>
+              <input type="number" id="scheduleAmount" step="any" min="0" required placeholder="5000" />
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleCurrency">Currency *</label>
+              <select id="scheduleCurrency" required></select>
+            </div>
+
+            <div class="form-field">
+              <label for="scheduleFrequency">Frequency *</label>
+              <select id="scheduleFrequency" required>
+                <option value="monthly">Monthly</option>
+                <option value="biweekly">Bi-weekly</option>
+                <option value="weekly">Weekly</option>
+                <option value="quarterly">Quarterly</option>
+                <option value="once">One-time Future</option>
+              </select>
+            </div>
+
+            <div class="form-field" id="scheduleDayWrap">
+              <label for="scheduleDayOfMonth">Day of Month (1–28)</label>
+              <input type="number" id="scheduleDayOfMonth" min="1" max="28" value="15" />
+            </div>
+
+            <div class="form-field hidden" id="scheduleDateWrap">
+              <label for="scheduleSpecificDate">Scheduled Date</label>
+              <input type="date" id="scheduleSpecificDate" />
+            </div>
+
+            <div class="form-field span-2 checkbox-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="scheduleAutoExecute" checked />
+                <span>Automated direct debit / platform savings plan (uncheck for manual reminder)</span>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="scheduleActive" checked />
+                <span>Schedule is active</span>
+              </label>
+            </div>
+
+            <div class="form-field span-2">
+              <label for="scheduleNotes">Notes</label>
+              <input type="text" id="scheduleNotes" placeholder="Optional transfer or allocation reminder" />
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="scheduleModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Schedule</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Quick Update Price Modal -->
+    <div id="priceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="priceModalTitle">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-header">
+          <div>
+            <h2 id="priceModalTitle">Update Market Price</h2>
+            <p id="priceModalSubtitle" class="modal-subtitle"></p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="priceModal" aria-label="Close">&times;</button>
+        </div>
+        <form id="priceForm" class="modal-form">
+          <input type="hidden" id="priceHoldingId" />
+          <div class="form-field">
+            <label for="quickNewPrice">Current Price (<span id="quickPriceCurrency"></span>)</label>
+            <input type="number" id="quickNewPrice" step="any" min="0" required />
+          </div>
+          <div class="form-field">
+            <label for="quickDailyPct">Today's Change (%)</label>
+            <input type="number" id="quickDailyPct" step="0.01" />
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="priceModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Update Valuation</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Household & Data Settings Modal -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="settingsModalTitle">Household &amp; Data Settings</h2>
+            <p class="modal-subtitle">Manage household members, platforms, backups, or start fresh.</p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="settingsModal" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="settings-body">
+          <section class="settings-section">
+            <h3>Household Members</h3>
+            <div id="settingsMembersList" class="chip-list"></div>
+            <form id="addMemberForm" class="inline-form">
+              <input type="text" id="newMemberInput" placeholder="Add member (e.g. Kids, Partner)" required />
+              <button type="submit" class="btn btn-secondary">Add Member</button>
+            </form>
+          </section>
+
+          <section class="settings-section">
+            <h3>Add Custom Platform</h3>
+            <form id="addPlatformForm" class="inline-form">
+              <input type="text" id="newPlatformInput" placeholder="e.g. Saxo Bank, Trading 212, Fundrise" required />
+              <button type="submit" class="btn btn-secondary">Add Platform</button>
+            </form>
+          </section>
+
+          <section class="settings-section">
+            <h3>Backup, Import &amp; Reset</h3>
+            <div class="settings-actions">
+              <button type="button" id="exportJsonBtn" class="btn btn-secondary">Export JSON Backup</button>
+              <button type="button" id="exportCsvBtn" class="btn btn-secondary">Export Holdings CSV</button>
+              <label class="btn btn-secondary file-btn">
+                Import JSON Backup
+                <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+              </label>
+            </div>
+            <div class="settings-danger">
+              <button type="button" id="resetSampleBtn" class="btn btn-ghost">Restore Demo Household</button>
+              <button type="button" id="clearAllBtn" class="btn btn-danger-outline">Clear All Data (Start Empty)</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
