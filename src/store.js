@@ -33,6 +33,28 @@ function getStorage() {
   return null;
 }
 
+const DEMO_MEMBER_RENAMES = { Emma: 'Janne', Liam: 'Christian' };
+
+/**
+ * Saves made before the demo members were renamed still say Emma and Liam.
+ * Rename them only when the member list is exactly the old demo list.
+ */
+function renameDemoMembers(state) {
+  const members = state.householdMembers || [];
+  if (members.length !== 3 || members.join('|') !== 'Joint|Emma|Liam') return;
+  const rename = (name) => DEMO_MEMBER_RENAMES[name] || name;
+  state.householdMembers = members.map(rename);
+  for (const list of [state.holdings, state.schedules]) {
+    for (const item of list || []) item.owner = rename(item.owner);
+  }
+  if (state.employeePlan?.settings) {
+    state.employeePlan.settings.owner = rename(state.employeePlan.settings.owner);
+  }
+  if (state.filters && DEMO_MEMBER_RENAMES[state.filters.owner]) {
+    state.filters.owner = rename(state.filters.owner);
+  }
+}
+
 export class PortfolioStore {
   constructor(initialState = null) {
     this.listeners = new Set();
@@ -47,6 +69,7 @@ export class PortfolioStore {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.holdings) && Array.isArray(parsed.schedules)) {
+            renameDemoMembers(parsed);
             return {
               ...createSampleState(),
               ...parsed,
