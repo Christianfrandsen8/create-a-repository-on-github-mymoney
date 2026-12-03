@@ -8,6 +8,75 @@ import { PortfolioStore } from './store.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
+let deferredInstallPrompt = null;
+
+function isStandaloneApp() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function updatePwaInstallUI() {
+  const headerBtn = document.getElementById('installAppHeaderBtn');
+  const settingsBtn = document.getElementById('installAppSettingsBtn');
+  const statusEl = document.getElementById('pwaStatusText');
+  const canPromptInstall = Boolean(deferredInstallPrompt) && !isStandaloneApp();
+
+  [headerBtn, settingsBtn].forEach((btn) => {
+    if (btn) btn.classList.toggle('hidden', !canPromptInstall);
+  });
+
+  if (!statusEl) return;
+  if (isStandaloneApp()) {
+    statusEl.textContent =
+      'Running as an installed app. Portfolio data is saved locally and cached for offline use.';
+  } else if (canPromptInstall) {
+    statusEl.textContent =
+      'Ready to install on this device for quick launch and offline access.';
+  } else if (/iPad|iPhone|iPod/i.test(navigator.userAgent)) {
+    statusEl.textContent =
+      'To install on iPhone/iPad: tap Share in Safari, then choose Add to Home Screen.';
+  } else {
+    statusEl.textContent =
+      'Offline caching is active. Use your browser menu (Install app / Add to Home screen) to install.';
+  }
+}
+
+async function triggerInstallPrompt() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const choice = await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  updatePwaInstallUI();
+  if (choice && choice.outcome === 'accepted') {
+    showToast('Installing MyMoney app...');
+  }
+}
+
+function initPWA() {
+  updatePwaInstallUI();
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    updatePwaInstallUI();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updatePwaInstallUI();
+    showToast('MyMoney installed as an app');
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+        console.warn('Service worker registration failed:', err);
+      });
+    });
+  }
+}
 
 function showToast(message) {
   const container = document.getElementById('toastContainer');
@@ -209,6 +278,7 @@ function renderSettingsMembers() {
 
 function openSettingsModal() {
   renderSettingsMembers();
+  updatePwaInstallUI();
   openModal('settingsModal');
 }
 
@@ -239,6 +309,8 @@ function bindEvents() {
   document.getElementById('addHoldingHeaderBtn').addEventListener('click', () => openHoldingModal());
   document.getElementById('addScheduleHeaderBtn').addEventListener('click', () => openScheduleModal());
   document.getElementById('openSettingsBtn').addEventListener('click', () => openSettingsModal());
+  document.getElementById('installAppHeaderBtn').addEventListener('click', triggerInstallPrompt);
+  document.getElementById('installAppSettingsBtn').addEventListener('click', triggerInstallPrompt);
 
   // Global delegated click handler
   document.addEventListener('click', (e) => {
@@ -554,3 +626,4 @@ function bindEvents() {
 
 bindEvents();
 renderApp(store);
+initPWA();

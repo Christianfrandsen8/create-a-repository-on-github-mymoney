@@ -3,7 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1628" />
+    <meta name="description" content="Nordnet-inspired household investment overview and multi-platform investment schedule tracker." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="MyMoney" />
     <title>MyMoney — Household Portfolio & Investment Schedule</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -46,6 +56,9 @@
               </select>
             </label>
 
+            <button type="button" id="installAppHeaderBtn" class="btn btn-ghost hidden" title="Install MyMoney as an app">
+              Install App
+            </button>
             <button type="button" id="openSettingsBtn" class="btn btn-ghost" title="Household, Import &amp; Export">
               Settings
             </button>
@@ -337,6 +350,14 @@
               <input type="text" id="newPlatformInput" placeholder="e.g. Saxo Bank, Trading 212, Fundrise" required />
               <button type="submit" class="btn btn-secondary">Add Platform</button>
             </form>
+          </section>
+
+          <section class="settings-section">
+            <h3>App &amp; Offline Mode</h3>
+            <p id="pwaStatusText" class="pwa-status-text"></p>
+            <div class="settings-actions">
+              <button type="button" id="installAppSettingsBtn" class="btn btn-secondary hidden">Install App</button>
+            </div>
           </section>
 
           <section class="settings-section">
