@@ -35,27 +35,43 @@ const EXCHANGE_META_MAP = {
   NGM: { flag: '🇺🇸', name: 'Nasdaq' },
   NCM: { flag: '🇺🇸', name: 'Nasdaq' },
   NAS: { flag: '🇺🇸', name: 'Nasdaq' },
+  NASDAQ: { flag: '🇺🇸', name: 'Nasdaq' },
   NASDAQGS: { flag: '🇺🇸', name: 'Nasdaq' },
   NYQ: { flag: '🇺🇸', name: 'NYSE' },
   NYSE: { flag: '🇺🇸', name: 'NYSE' },
   PCX: { flag: '🇺🇸', name: 'NYSE Arca' },
+  AMEX: { flag: '🇺🇸', name: 'NYSE Arca' },
   ASE: { flag: '🇺🇸', name: 'NYSE American' },
   SNP: { flag: '🇺🇸', name: 'S&P Indices' },
+  SP: { flag: '🇺🇸', name: 'S&P Indices' },
   DJI: { flag: '🇺🇸', name: 'Dow Jones' },
+  DJ: { flag: '🇺🇸', name: 'Dow Jones' },
   NIM: { flag: '🇺🇸', name: 'Nasdaq Index' },
   CPH: { flag: '🇩🇰', name: 'Copenhagen' },
+  OMXCOP: { flag: '🇩🇰', name: 'Copenhagen' },
   OSL: { flag: '🇳🇴', name: 'Oslo Børs' },
   STO: { flag: '🇸🇪', name: 'Stockholm' },
+  OMXSTO: { flag: '🇸🇪', name: 'Stockholm' },
   HEL: { flag: '🇫🇮', name: 'Helsinki' },
+  OMXHEX: { flag: '🇫🇮', name: 'Helsinki' },
   GER: { flag: '🇩🇪', name: 'XETRA' },
+  XETR: { flag: '🇩🇪', name: 'XETRA' },
   FRA: { flag: '🇩🇪', name: 'Frankfurt' },
+  FWB: { flag: '🇩🇪', name: 'Frankfurt' },
   AMS: { flag: '🇳🇱', name: 'Amsterdam' },
+  EURONEXT: { flag: '🇪🇺', name: 'Euronext' },
   LSE: { flag: '🇬🇧', name: 'London' },
   PAR: { flag: '🇫🇷', name: 'Paris' },
+  SIX: { flag: '🇨🇭', name: 'SIX Swiss' },
   TOR: { flag: '🇨🇦', name: 'Toronto' },
+  TSX: { flag: '🇨🇦', name: 'Toronto' },
   CCC: { flag: '🪙', name: 'Crypto' },
+  CRYPTO: { flag: '🪙', name: 'Crypto' },
+  BITSTAMP: { flag: '🪙', name: 'Crypto' },
   CCY: { flag: '💱', name: 'FX Spot' },
+  FX: { flag: '💱', name: 'FX Spot' },
   CMX: { flag: '🥇', name: 'COMEX' },
+  TVC: { flag: '🥇', name: 'Commodities' },
   NYM: { flag: '🛢️', name: 'NYMEX' },
   ICE: { flag: '🛢️', name: 'ICE Futures' },
 };
@@ -70,18 +86,24 @@ export function getExchangeMeta(exchangeCode = '', fullExchangeName = '', symbol
   if (upperFull.includes('COPENHAGEN')) return { flag: '🇩🇰', name: 'Copenhagen' };
   if (upperFull.includes('OSLO')) return { flag: '🇳🇴', name: 'Oslo Børs' };
   if (upperFull.includes('STOCKHOLM')) return { flag: '🇸🇪', name: 'Stockholm' };
+  if (upperFull.includes('HELSINKI')) return { flag: '🇫🇮', name: 'Helsinki' };
   if (upperFull.includes('XETRA') || upperFull.includes('FRANKFURT')) {
     return { flag: '🇩🇪', name: 'XETRA' };
   }
   if (upperFull.includes('LONDON')) return { flag: '🇬🇧', name: 'London' };
+  if (upperFull.includes('EURONEXT')) return { flag: '🇪🇺', name: 'Euronext' };
 
   const upperSym = String(symbol || '').toUpperCase();
   if (upperSym.endsWith('.CO')) return { flag: '🇩🇰', name: 'Copenhagen' };
   if (upperSym.endsWith('.OL')) return { flag: '🇳🇴', name: 'Oslo Børs' };
   if (upperSym.endsWith('.ST')) return { flag: '🇸🇪', name: 'Stockholm' };
-  if (upperSym.endsWith('.DE')) return { flag: '🇩🇪', name: 'XETRA' };
+  if (upperSym.endsWith('.HE')) return { flag: '🇫🇮', name: 'Helsinki' };
+  if (upperSym.endsWith('.DE') || upperSym.endsWith('.F')) return { flag: '🇩🇪', name: 'XETRA' };
   if (upperSym.endsWith('.AS')) return { flag: '🇳🇱', name: 'Amsterdam' };
+  if (upperSym.endsWith('.PA')) return { flag: '🇫🇷', name: 'Paris' };
   if (upperSym.endsWith('.L')) return { flag: '🇬🇧', name: 'London' };
+  if (upperSym.endsWith('.SW')) return { flag: '🇨🇭', name: 'SIX Swiss' };
+  if (upperSym.endsWith('.TO')) return { flag: '🇨🇦', name: 'Toronto' };
   if (upperSym.endsWith('=X')) return { flag: '💱', name: 'FX Spot' };
   if (upperSym.endsWith('=F')) return { flag: '📦', name: 'Futures' };
   if (upperSym.endsWith('-USD') || upperSym.endsWith('-EUR')) {
