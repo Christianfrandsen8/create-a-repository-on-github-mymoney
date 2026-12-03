@@ -3,17 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1628" />
+    <meta name="theme-color" content="#faf6ef" />
     <meta name="description" content="Nordnet-inspired household investment overview and multi-platform investment schedule tracker." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MyMoney" />
     <title>MyMoney — Household Portfolio & Investment Schedule</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -25,9 +28,9 @@
             <a href="#overview" class="brand" data-nav="overview">
               <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="26" height="26">
-                  <rect width="28" height="28" rx="6" fill="#00A9E0" />
-                  <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                  <circle cx="21" cy="10" r="2" fill="#FFFFFF" />
+                  <rect width="28" height="28" rx="14" fill="#3B2F29" />
+                  <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#FAF6EF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="21" cy="10" r="2" fill="#D9B99B" />
                 </svg>
               </span>
               <span class="brand-text">
@@ -78,11 +81,11 @@
       <div class="context-bar">
         <div class="context-bar-inner">
           <div class="context-group">
-            <span class="context-label">Household:</span>
-            <div id="ownerPills" class="pill-group" role="group" aria-label="Filter by household member"></div>
+            <span class="context-label sr-only">Household</span>
+            <div id="ownerPills" class="pill-group story-group" role="group" aria-label="Filter by household member"></div>
           </div>
           <div class="context-group">
-            <span class="context-label">Platform:</span>
+            <span class="context-label">Platform</span>
             <div id="platformPills" class="pill-group" role="group" aria-label="Filter by platform"></div>
           </div>
         </div>
