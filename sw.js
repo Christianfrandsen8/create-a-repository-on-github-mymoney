@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v3';
+const CACHE_NAME = 'mymoney-cache-v4';
 
 const PRECACHE_ASSETS = [
   './',
@@ -11,6 +11,11 @@ const PRECACHE_ASSETS = [
   './src/marketData.js',
   './src/store.js',
   './src/auth.js',
+  './src/config.js',
+  './src/cloud.js',
+  './src/csvImport.js',
+  './src/importView.js',
+  './lib/supabase-js.mjs',
   './src/calculations.js',
   './src/charts.js',
   './src/sampleData.js',

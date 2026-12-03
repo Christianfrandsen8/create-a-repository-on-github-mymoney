@@ -111,10 +111,16 @@ export function logout() {
   window.location.reload();
 }
 
+export function showGateError(message) {
+  const el = document.querySelector('#authGate .auth-error');
+  if (el) el.textContent = message;
+}
+
 // ---- UI ----
 
 function renderGate(mode) {
   const setup = mode === 'setup';
+  const cloud = mode === 'cloud';
   const gate = document.createElement('div');
   gate.id = 'authGate';
   gate.className = 'auth-gate';
@@ -130,8 +136,8 @@ function renderGate(mode) {
         <p>${setup ? 'Create the logins for this device.' : 'Sign in to continue.'}</p>
       </div>
 
-      <label class="auth-field">Name
-        <input name="name" autocomplete="username" required autocapitalize="none" />
+      <label class="auth-field">${cloud ? 'Email' : 'Name'}
+        <input name="name" ${cloud ? 'type="email"' : ''} autocomplete="username" required autocapitalize="none" />
       </label>
       <label class="auth-field">Password
         <input name="password" type="password" autocomplete="${setup ? 'new-password' : 'current-password'}" required />
@@ -149,11 +155,11 @@ function renderGate(mode) {
           <input name="password2" type="password" autocomplete="new-password" />
         </label>
       </div>` : ''}
-      <label class="auth-check"><input type="checkbox" name="remember" checked /> Keep me signed in on this device for ${REMEMBER_DAYS} days</label>
+      ${cloud ? '' : `<label class="auth-check"><input type="checkbox" name="remember" checked /> Keep me signed in on this device for ${REMEMBER_DAYS} days</label>`}
 
       <p class="auth-error" role="alert" aria-live="polite"></p>
       <button type="submit" class="btn btn-primary auth-submit">${setup ? 'Create login' : 'Sign in'}</button>
-      ${setup ? '' : '<button type="button" class="auth-reset">Forgot password? Reset this device</button>'}
+      ${setup || cloud ? '' : '<button type="button" class="auth-reset">Forgot password? Reset this device</button>'}
     </form>`;
   document.body.appendChild(gate);
   return gate;
@@ -172,6 +178,12 @@ export function requireLogin() {
 
   const setup = loadAccounts().length === 0;
   const gate = renderGate(setup ? 'setup' : 'login');
+  if (!globalThis.crypto || !crypto.subtle) {
+    gate.querySelector('.auth-error').textContent =
+      'Login needs a secure connection: open the app over https:// (or on localhost).';
+    gate.querySelector('.auth-submit').disabled = true;
+    return new Promise(() => {});
+  }
   const form = gate.querySelector('form');
   const errorEl = gate.querySelector('.auth-error');
   const submit = gate.querySelector('.auth-submit');
@@ -226,6 +238,65 @@ export function requireLogin() {
         errorEl.textContent = err.message || 'Something went wrong.';
         submit.disabled = false;
         if (!setup) f.password.select();
+      }
+    });
+  });
+}
+
+/**
+ * Database mode: sign in with the email + password of a Supabase account.
+ * `cloud` is the module from cloud.js. Resolves with the signed-in user.
+ */
+export async function requireCloudLogin(cloud) {
+  const tryUser = async (user) => {
+    if (!user) return null;
+    if (await cloud.isHouseholdMember(user)) return user;
+    await cloud.signOut();
+    throw new Error(`${user.email} is signed in, but is not on the household list in the database.`);
+  };
+
+  let startupError = '';
+  let sessionUser = null;
+  try {
+    sessionUser = await cloud.getSessionUser();
+    const user = await tryUser(sessionUser);
+    if (user) {
+      document.body.classList.remove('locked');
+      return user;
+    }
+  } catch (err) {
+    // Already signed in on this device but the database can't be reached (offline):
+    // open with this device's copy; changes upload when the connection is back.
+    if (sessionUser && !/household list/.test(err.message || '')) {
+      document.body.classList.remove('locked');
+      return { ...sessionUser, offline: true };
+    }
+    startupError = err.message || String(err);
+  }
+
+  const gate = renderGate('cloud');
+  const form = gate.querySelector('form');
+  const errorEl = gate.querySelector('.auth-error');
+  const submit = gate.querySelector('.auth-submit');
+  errorEl.textContent = startupError;
+  form.elements.name.focus();
+
+  return new Promise((resolve) => {
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.textContent = '';
+      submit.disabled = true;
+      try {
+        const user = await tryUser(await cloud.signIn(form.elements.name.value, form.elements.password.value));
+        gate.remove();
+        document.body.classList.remove('locked');
+        resolve(user);
+      } catch (err) {
+        errorEl.textContent = navigator.onLine === false
+          ? 'You are offline. Connect to the internet to sign in.'
+          : err.message || 'Could not sign in.';
+        submit.disabled = false;
+        form.elements.password.select();
       }
     });
   });
