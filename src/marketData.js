@@ -753,21 +753,26 @@ export function computeTimeframeReturns(longSeries, currentPrice, dailyChangePct
     return result;
   }
 
-  const findReturnSince = (cutoffMs) => {
-    let candidate = null;
-    for (let i = 0; i < longSeries.length; i += 1) {
-      if (longSeries[i].timestamp >= cutoffMs) {
-        candidate = longSeries[i];
-        break;
-      }
-    }
-    if (!candidate) candidate = longSeries[0];
-    if (!candidate || candidate.price <= 0) return null;
-    return Number((((currentPrice - candidate.price) / candidate.price) * 100).toFixed(2));
-  };
-
   const nowMs = now.getTime();
   const dayMs = 86400000;
+
+  const findReturnSince = (cutoffMs, requireCoverage = true) => {
+    if (requireCoverage && longSeries[0].timestamp > cutoffMs + 14 * dayMs) {
+      return null;
+    }
+    let best = longSeries[0];
+    let bestDiff = Math.abs(best.timestamp - cutoffMs);
+    for (let i = 1; i < longSeries.length; i += 1) {
+      const diff = Math.abs(longSeries[i].timestamp - cutoffMs);
+      if (diff <= bestDiff) {
+        best = longSeries[i];
+        bestDiff = diff;
+      }
+    }
+    if (!best || best.price <= 0) return null;
+    return Number((((currentPrice - best.price) / best.price) * 100).toFixed(2));
+  };
+
   result['1W'] = findReturnSince(nowMs - 7 * dayMs);
   result['1M'] = findReturnSince(nowMs - 30 * dayMs);
   result['3M'] = findReturnSince(nowMs - 90 * dayMs);
@@ -776,7 +781,7 @@ export function computeTimeframeReturns(longSeries, currentPrice, dailyChangePct
   result.YTD = findReturnSince(ytdStart);
   result['1Y'] = findReturnSince(nowMs - 365 * dayMs);
   result['5Y'] = findReturnSince(nowMs - 5 * 365 * dayMs);
-  result.MAX = findReturnSince(longSeries[0].timestamp);
+  result.MAX = findReturnSince(longSeries[0].timestamp, false);
 
   return result;
 }
