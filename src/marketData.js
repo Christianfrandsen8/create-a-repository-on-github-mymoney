@@ -1654,23 +1654,25 @@ export async function searchMarketInstruments(
     }
   }
 
-  // Enrich any Yahoo hits missing live price with a single fast batch TradingView lookup
+  // Enrich top Yahoo hits missing live price (e.g. if TradingView search didn't return them)
   const mergedList = Array.from(mergedMap.values());
-  const unpriced = mergedList.filter((item) => !Number.isFinite(Number(item.price))).slice(0, 10);
-  if (unpriced.length && !signal?.aborted) {
+  mergedList.sort((a, b) => scoreInstrumentMatch(b, cacheKey) - scoreInstrumentMatch(a, cacheKey));
+
+  const topMissingPrice = mergedList
+    .slice(0, 6)
+    .filter((item) => !Number.isFinite(Number(item.price)) && !/\.(NYB|CME|CBT)$/i.test(item.symbol));
+  if (topMissingPrice.length && !signal?.aborted) {
     try {
-      const quotesMap = await fetchTradingViewQuotesMap(unpriced, { fetchImpl, signal });
+      const quotesMap = await fetchTradingViewQuotesMap(topMissingPrice, { fetchImpl, signal });
       for (const item of mergedList) {
         const live = quotesMap.get(item.symbol.toUpperCase());
         if (live) Object.assign(item, mergeQuoteIntoInstrument(item, live));
       }
+      mergedList.sort((a, b) => scoreInstrumentMatch(b, cacheKey) - scoreInstrumentMatch(a, cacheKey));
     } catch {
       // Optional enrichment
     }
   }
-
-  // Sort merged results so primary listings & exact matches sit at the top
-  mergedList.sort((a, b) => scoreInstrumentMatch(b, cacheKey) - scoreInstrumentMatch(a, cacheKey));
 
   const output = {
     results: mergedList.slice(0, 24),

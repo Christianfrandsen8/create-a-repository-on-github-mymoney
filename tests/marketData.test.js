@@ -6,15 +6,19 @@ import {
   clearMarketCaches,
   computeTimeframeReturns,
   fetchInstrumentDetail,
+  fromTradingViewTicker,
   getExchangeMeta,
   mapQuoteTypeToCategory,
+  normalizeTradingViewRow,
   normalizeYahooChartPayload,
   normalizeYahooSearchResults,
+  refreshInstrumentQuotes,
   searchMarketInstruments,
+  toTradingViewTicker,
 } from '../src/marketData.js';
 import { PortfolioStore } from '../src/store.js';
 import { createSampleState } from '../src/sampleData.js';
-import { renderMarketsView } from '../src/marketsView.js';
+import { renderMarketsView, updateMarketBrowserDom } from '../src/marketsView.js';
 
 test('getExchangeMeta and mapQuoteTypeToCategory classify global stocks, indices, funds, and crypto', () => {
   assert.deepEqual(getExchangeMeta('NMS', 'NasdaqGS', 'NVDA'), { flag: '🇺🇸', name: 'Nasdaq' });
@@ -287,4 +291,176 @@ test('renderMarketsView outputs Nordnet-style instrument detail, timeframe strip
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test('TradingView ticker mapping and searchMarketInstruments find Demant (DEMANT.CO) ahead of secondary listings', async () => {
+  clearMarketCaches();
+  assert.equal(toTradingViewTicker('DEMANT.CO'), 'OMXCOP:DEMANT');
+  assert.equal(toTradingViewTicker('NOVO-B.CO'), 'OMXCOP:NOVO_B');
+  assert.equal(toTradingViewTicker('^GSPC'), 'SP:SPX');
+  assert.equal(fromTradingViewTicker('OMXCOP:DEMANT', 'stock'), 'DEMANT.CO');
+  assert.equal(fromTradingViewTicker('OMXCOP:NOVO_B', 'stock'), 'NOVO-B.CO');
+  assert.equal(fromTradingViewTicker('SP:SPX', 'index'), '^GSPC');
+
+  const tvDemantRow = {
+    s: 'OMXCOP:DEMANT',
+    d: [
+      'DEMANT', 'Demant A/S', 349.8, -0.17, -0.6, 'DKK', 'OMXCOP', 'stock', 'common',
+      14043, 10361863919, 45.27, 0, 'Health Technology', 'Medical Specialties',
+      386, 175, 6.08, -6.93, 17.51, 39.82, 62.17, 60.68, 14.16, 615.16,
+    ],
+  };
+  const normTv = normalizeTradingViewRow(tvDemantRow);
+  assert.equal(normTv.symbol, 'DEMANT.CO');
+  assert.equal(normTv.price, 349.8);
+  assert.equal(normTv.currency, 'DKK');
+  assert.equal(normTv.exchangeDisplay, 'Copenhagen');
+  assert.equal(normTv.returnsHint['1Y'], 60.68);
+
+  // Mock where Yahoo fails completely, proving TradingView native-CORS search still finds Demant
+  const mockTvOnlyFetch = async (url) => {
+    if (url.includes('scanner.tradingview.com/global/scan')) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              s: 'OTC:WILYY',
+              d: ['WILYY', 'Demant AS', 26, 1.9, 0.5, 'USD', 'OTC', 'dr', '', 399, 10361863919, 43, 0, 'Health Technology', 'Medical Specialties', 29, 13, 5, -7, 14, 31, 48, 64, 12, 50],
+            },
+            {
+              s: 'DUS:WDH1',
+              d: ['WDH1', 'Demant A/S', 46.7, 0.3, 0.1, 'EUR', 'DUS', 'stock', 'common', 0, 10361863919, 45, 0, 'Health Technology', 'Medical Specialties', 51, 23, 5, -4, 18, 38, 64, 61, 13, 50],
+            },
+            tvDemantRow,
+          ],
+        }),
+      };
+    }
+    throw new Error('Yahoo proxy disabled');
+  };
+
+  const res = await searchMarketInstruments('Demant', { fetchImpl: mockTvOnlyFetch });
+  assert.ok(res.results.length >= 2);
+  assert.equal(res.results[0].symbol, 'DEMANT.CO');
+  assert.equal(res.results[0].price, 349.8);
+  assert.ok(res.sourcesUsed.includes('TradingView'));
+});
+
+test('refreshInstrumentQuotes updates batch prices and fetchInstrumentDetail slices 1Y cache for shorter periods', async () => {
+  clearMarketCaches();
+  const mockBatchFetch = async (url) => {
+    if (url.includes('scanner.tradingview.com/global/scan')) {
+      return {
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              s: 'NASDAQ:NVDA',
+              d: ['NVDA', 'NVIDIA Corporation', 188.5, 2.4, 4.4, 'USD', 'NASDAQ', 'stock', 'common', 90000000, 4500000000000, 48, 0.02, 'Technology', 'Semiconductors', 243, 124, 3, 5, 10, 15, 20, 25, 400, 1200],
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error('Unused');
+  };
+
+  const refreshed = await refreshInstrumentQuotes(undefined, { fetchImpl: mockBatchFetch, force: true });
+  assert.equal(refreshed[0].symbol, 'NVDA');
+  assert.equal(refreshed[0].price, 188.5);
+  assert.equal(refreshed[0].isLive, true);
+
+  // Build 1Y daily series then verify 3M slices from cache without another chart call
+  const nowSec = Math.floor(Date.now() / 1000);
+  const daySec = 86400;
+  const timestamps = Array.from({ length: 200 }, (_, i) => nowSec - (200 - i) * daySec);
+  const closes = timestamps.map((_, i) => 300 + i * 0.25);
+  let chartFetchCount = 0;
+
+  const mockDetailFetch = async (url) => {
+    const decoded = decodeURIComponent(url);
+    if (decoded.includes('v8/finance/chart/DEMANT.CO') && decoded.includes('range=1y')) {
+      chartFetchCount += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          chart: {
+            result: [
+              {
+                meta: {
+                  symbol: 'DEMANT.CO',
+                  currency: 'DKK',
+                  exchangeName: 'CPH',
+                  fullExchangeName: 'Copenhagen',
+                  instrumentType: 'EQUITY',
+                  longName: 'Demant A/S',
+                  regularMarketPrice: 349.75,
+                  chartPreviousClose: 349.0,
+                },
+                timestamp: timestamps,
+                indicators: { quote: [{ close: closes, high: closes, low: closes }] },
+              },
+            ],
+          },
+        }),
+      };
+    }
+    throw new Error('Network skipped');
+  };
+
+  const d1y = await fetchInstrumentDetail('DEMANT.CO', '1Y', { fetchImpl: mockDetailFetch });
+  assert.equal(d1y.points.length, 200);
+  assert.equal(chartFetchCount, 1);
+
+  const d3m = await fetchInstrumentDetail('DEMANT.CO', '3M', { fetchImpl: mockDetailFetch });
+  assert.ok(d3m.points.length >= 60 && d3m.points.length < 120);
+  assert.equal(chartFetchCount, 1);
+});
+
+test('renderMarketsView and updateMarketBrowserDom keep active search matches visible across categories', () => {
+  const store = new PortfolioStore(createSampleState());
+  const marketState = {
+    query: 'Demant',
+    category: 'ETF', // stale category that would otherwise hide a Stock
+    searchResults: [
+      {
+        symbol: 'DEMANT.CO',
+        name: 'Demant A/S',
+        shortName: 'Demant A/S',
+        category: 'Stocks',
+        exchange: 'CPH',
+        exchangeDisplay: 'Copenhagen',
+        flag: '🇩🇰',
+        currency: 'DKK',
+        price: 349.8,
+        dailyChangePct: -0.17,
+      },
+    ],
+    sourcesUsed: ['TradingView', 'Yahoo Finance'],
+    selectedSymbol: 'NVDA',
+    searching: false,
+  };
+
+  const headEl = { innerHTML: '' };
+  const listEl = { innerHTML: '' };
+  const sourcesEl = { innerHTML: '' };
+  const clearBtn = { classList: { toggle: () => {} } };
+  const spinnerEl = { classList: { toggle: () => {} } };
+  const mockContainer = {
+    querySelector: (sel) => {
+      if (sel === '#marketBrowserHead') return headEl;
+      if (sel === '#marketListBody') return listEl;
+      if (sel === '#marketSourcesBadges') return sourcesEl;
+      if (sel === '#marketSearchClearBtn') return clearBtn;
+      if (sel === '#marketSearchSpinner') return spinnerEl;
+      return null;
+    },
+  };
+
+  const updated = updateMarketBrowserDom(mockContainer, store, marketState);
+  assert.equal(updated, true);
+  assert.match(headEl.innerHTML, /All Matching Results/);
+  assert.match(listEl.innerHTML, /DEMANT\.CO/);
+  assert.match(listEl.innerHTML, /349\.80 DKK/);
 });
