@@ -280,5 +280,6 @@ export function createSampleState() {
       years: 10,
       annualReturnPct: 7.5,
     },
+    watchlist: ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
   };
 }

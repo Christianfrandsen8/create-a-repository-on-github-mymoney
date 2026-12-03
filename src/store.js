@@ -54,6 +54,9 @@ export class PortfolioStore {
                 annualReturnPct: 7.5,
                 ...(parsed.projection || {}),
               },
+              watchlist: Array.isArray(parsed.watchlist)
+                ? parsed.watchlist
+                : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
             };
           }
         }
@@ -135,6 +138,29 @@ export class PortfolioStore {
       ...partialProjection,
     };
     this.notify();
+  }
+
+  getWatchlist() {
+    return Array.isArray(this.state.watchlist) ? this.state.watchlist : [];
+  }
+
+  isWatchlisted(symbol) {
+    const target = String(symbol || '').trim().toUpperCase();
+    return this.getWatchlist().some((s) => s.toUpperCase() === target);
+  }
+
+  toggleWatchlist(symbol) {
+    const clean = String(symbol || '').trim().toUpperCase();
+    if (!clean) return false;
+    if (!Array.isArray(this.state.watchlist)) this.state.watchlist = [];
+    const exists = this.state.watchlist.some((s) => s.toUpperCase() === clean);
+    if (exists) {
+      this.state.watchlist = this.state.watchlist.filter((s) => s.toUpperCase() !== clean);
+    } else {
+      this.state.watchlist.unshift(clean);
+    }
+    this.notify();
+    return !exists;
   }
 
   addHouseholdMember(name) {
@@ -348,6 +374,7 @@ export class PortfolioStore {
       schedules: [],
       executionLog: [],
       projection: { years: 10, annualReturnPct: 7.5 },
+      watchlist: [],
     };
     this.notify();
   }
