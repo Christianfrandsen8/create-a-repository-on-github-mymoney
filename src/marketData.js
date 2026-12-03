@@ -841,41 +841,512 @@ export function buildOrderBook(price, currency = 'USD', liveDepth = null) {
   };
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 4500, fetchImpl = globalThis.fetch) {
+async function fetchJsonWithTimeout(
+  url,
+  timeoutMs = 3400,
+  fetchImpl = globalThis.fetch,
+  { signal = null, method = 'GET', headers = undefined, body = undefined } = {}
+) {
   if (typeof fetchImpl !== 'function') throw new Error('Fetch unavailable');
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const onParentAbort = () => controller?.abort();
+  if (signal && controller) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
-    const res = await fetchImpl(url, controller ? { signal: controller.signal } : undefined);
+    const opts = {};
+    if (controller) opts.signal = controller.signal;
+    if (method !== 'GET') opts.method = method;
+    if (headers) opts.headers = headers;
+    if (body !== undefined) opts.body = body;
+    const res = await fetchImpl(url, Object.keys(opts).length ? opts : undefined);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } finally {
     if (timer) clearTimeout(timer);
+    if (signal && controller) signal.removeEventListener('abort', onParentAbort);
   }
 }
 
+function unwrapYahooPayload(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.data && typeof raw.data.content === 'string') {
+    const parsed = JSON.parse(raw.data.content);
+    if (parsed && typeof parsed === 'object') return parsed;
+  }
+  if (raw.error) throw new Error(typeof raw.error === 'string' ? raw.error : 'Yahoo error');
+  if (raw.code && raw.code >= 400 && !raw.chart && !raw.quotes) {
+    throw new Error(`Relay HTTP ${raw.code}`);
+  }
+  return raw;
+}
+
 /**
- * Fetch Yahoo Finance JSON endpoints reliably from a static browser origin
- * by trying public CORS-enabled relays before falling back to direct fetch.
+ * Fetch Yahoo Finance JSON endpoints from a static browser origin using
+ * native-CORS r.jina.ai relay with fast direct fallback.
  */
-export async function fetchYahooJson(yahooUrl, fetchImpl = globalThis.fetch) {
-  const candidates = [
-    `https://corsproxy.io/?url=${encodeURIComponent(yahooUrl)}`,
-    `https://api.allorigins.win/raw?url=${encodeURIComponent(yahooUrl)}`,
-    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(yahooUrl)}`,
-    yahooUrl,
+export async function fetchYahooJson(
+  yahooUrl,
+  fetchImpl = globalThis.fetch,
+  { signal = null, timeoutMs = 3400 } = {}
+) {
+  const attempts = [
+    {
+      url: `https://r.jina.ai/${yahooUrl}`,
+      headers: { Accept: 'application/json' },
+      timeout: timeoutMs,
+    },
+    {
+      url: yahooUrl,
+      headers: undefined,
+      timeout: Math.min(2600, timeoutMs),
+    },
   ];
 
   let lastError = null;
-  for (const url of candidates) {
+  for (const attempt of attempts) {
+    if (signal?.aborted) break;
     try {
-      const data = await fetchJsonWithTimeout(url, 4200, fetchImpl);
+      const raw = await fetchJsonWithTimeout(attempt.url, attempt.timeout, fetchImpl, {
+        signal,
+        headers: attempt.headers,
+      });
+      const data = unwrapYahooPayload(raw);
       if (data && typeof data === 'object') return data;
     } catch (err) {
       lastError = err;
     }
   }
   throw lastError || new Error('Yahoo Finance unavailable');
+}
+
+const TV_SCAN_COLUMNS = [
+  'name',
+  'description',
+  'close',
+  'change',
+  'change_abs',
+  'currency',
+  'exchange',
+  'type',
+  'subtype',
+  'volume',
+  'market_cap_basic',
+  'price_earnings_ttm',
+  'dividends_yield_current',
+  'sector',
+  'industry',
+  'price_52_week_high',
+  'price_52_week_low',
+  'Perf.W',
+  'Perf.1M',
+  'Perf.3M',
+  'Perf.6M',
+  'Perf.YTD',
+  'Perf.Y',
+  'Perf.5Y',
+  'Perf.All',
+];
+
+const EXACT_YAHOO_TO_TV = {
+  '^GSPC': 'SP:SPX',
+  '^NDX': 'NASDAQ:NDX',
+  '^DJI': 'DJ:DJI',
+  '^OMXC25': 'OMXCOP:OMXC25',
+  '^OMXS30': 'OMXSTO:OMXS30',
+  '^GDAXI': 'XETR:DAX',
+  '^FTSE': 'FTSE:UKX',
+  'GC=F': 'TVC:GOLD',
+  'SI=F': 'TVC:SILVER',
+  'CL=F': 'TVC:USOIL',
+  'EURNOK=X': 'FX:EURNOK',
+};
+
+const EXACT_TV_TO_YAHOO = Object.fromEntries(
+  Object.entries(EXACT_YAHOO_TO_TV).map(([y, tv]) => [tv, y])
+);
+
+const SUFFIX_TO_TV_EXCHANGE = [
+  ['.CO', 'OMXCOP'],
+  ['.OL', 'OSL'],
+  ['.ST', 'OMXSTO'],
+  ['.HE', 'OMXHEX'],
+  ['.DE', 'XETR'],
+  ['.F', 'FWB'],
+  ['.L', 'LSE'],
+  ['.AS', 'EURONEXT'],
+  ['.PA', 'EURONEXT'],
+  ['.BR', 'EURONEXT'],
+  ['.LS', 'EURONEXT'],
+  ['.SW', 'SIX'],
+  ['.TO', 'TSX'],
+];
+
+const TV_EXCHANGE_TO_SUFFIX = {
+  OMXCOP: '.CO',
+  OSL: '.OL',
+  OMXSTO: '.ST',
+  OMXHEX: '.HE',
+  XETR: '.DE',
+  FWB: '.F',
+  LSE: '.L',
+  LSIN: '.CO',
+  EURONEXT: '.AS',
+  SIX: '.SW',
+  TSX: '.TO',
+  VIE: '.VI',
+};
+
+const PRIMARY_TV_EXCHANGES = new Set([
+  'NASDAQ',
+  'NYSE',
+  'AMEX',
+  'OMXCOP',
+  'OSL',
+  'OMXSTO',
+  'OMXHEX',
+  'XETR',
+  'LSE',
+  'EURONEXT',
+  'TSX',
+  'SIX',
+  'SP',
+  'TVC',
+  'FX',
+  'CRYPTO',
+  'BITSTAMP',
+]);
+
+const SECONDARY_TV_EXCHANGES = new Set([
+  'DUS',
+  'HAN',
+  'HAM',
+  'MUN',
+  'SWB',
+  'LSX',
+  'LS',
+  'GETTEX',
+  'TRADEGATE',
+  'BER',
+  'STU',
+  'BX',
+  'BIVA',
+  'BMV',
+  'SET',
+  'OTC',
+]);
+
+export function toTradingViewTicker(symbol = '', exchangeHint = '') {
+  const clean = String(symbol || '').trim().toUpperCase();
+  if (!clean) return null;
+  if (EXACT_YAHOO_TO_TV[clean]) return EXACT_YAHOO_TO_TV[clean];
+
+  for (const [suffix, tvEx] of SUFFIX_TO_TV_EXCHANGE) {
+    if (clean.endsWith(suffix)) {
+      const base = clean.slice(0, -suffix.length).replace(/-/g, '_');
+      return `${tvEx}:${base}`;
+    }
+  }
+  if (clean.endsWith('=X')) {
+    return `FX:${clean.slice(0, -2)}`;
+  }
+  if (clean.endsWith('-USD')) {
+    return `CRYPTO:${clean.slice(0, -4)}USD`;
+  }
+  if (clean.endsWith('-EUR')) {
+    return `CRYPTO:${clean.slice(0, -4)}EUR`;
+  }
+
+  const ex = String(exchangeHint || '').toUpperCase();
+  const base = clean.replace(/-/g, '.');
+  if (['NMS', 'NGM', 'NCM', 'NAS', 'NASDAQ', 'NASDAQGS'].includes(ex)) return `NASDAQ:${base}`;
+  if (['NYQ', 'NYSE'].includes(ex)) return `NYSE:${base}`;
+  if (['PCX', 'ASE', 'AMEX'].includes(ex)) return `AMEX:${base}`;
+  if (['CPH', 'OMXCOP'].includes(ex)) return `OMXCOP:${clean.replace(/-/g, '_')}`;
+  if (ex === 'OSL') return `OSL:${clean.replace(/-/g, '_')}`;
+  if (['STO', 'OMXSTO'].includes(ex)) return `OMXSTO:${clean.replace(/-/g, '_')}`;
+  if (['GER', 'XETR'].includes(ex)) return `XETR:${clean}`;
+  return `NASDAQ:${base}`;
+}
+
+function toTradingViewCandidateTickers(symbol = '', exchangeHint = '') {
+  const primary = toTradingViewTicker(symbol, exchangeHint);
+  if (!primary) return [];
+  const clean = String(symbol || '').trim().toUpperCase();
+  if (
+    !clean.includes('.') &&
+    !clean.includes('-') &&
+    !clean.includes('=') &&
+    !clean.startsWith('^') &&
+    !exchangeHint
+  ) {
+    const base = clean.replace(/-/g, '.');
+    return [`NASDAQ:${base}`, `NYSE:${base}`, `AMEX:${base}`];
+  }
+  return [primary];
+}
+
+export function fromTradingViewTicker(tvTicker = '', tvType = '') {
+  const raw = String(tvTicker || '').trim().toUpperCase();
+  if (!raw) return '';
+  if (EXACT_TV_TO_YAHOO[raw]) return EXACT_TV_TO_YAHOO[raw];
+
+  const [tvEx = '', tvSym = ''] = raw.split(':');
+  if (!tvSym) return raw;
+
+  if (tvEx === 'FX') return `${tvSym}=X`;
+  if (tvEx === 'CRYPTO' || tvEx === 'BITSTAMP' || tvType === 'spot') {
+    if (tvSym.endsWith('USD') && tvSym.length > 3) return `${tvSym.slice(0, -3)}-USD`;
+    if (tvSym.endsWith('EUR') && tvSym.length > 3) return `${tvSym.slice(0, -3)}-EUR`;
+    return tvSym;
+  }
+  if (tvType === 'index') {
+    if (tvEx === 'OMXCOP' && tvSym === 'OMXC25') return '^OMXC25';
+    if (tvEx === 'OSL' && tvSym === 'OBX') return 'OBX.OL';
+    if (tvEx === 'OMXSTO' && tvSym === 'OMXS30') return '^OMXS30';
+    if (tvEx === 'XETR' && tvSym === 'DAX') return '^GDAXI';
+  }
+  const suffix = TV_EXCHANGE_TO_SUFFIX[tvEx];
+  if (suffix) {
+    return `${tvSym.replace(/_/g, '-')}${suffix}`;
+  }
+  if (['NASDAQ', 'NYSE', 'AMEX'].includes(tvEx)) {
+    return tvSym.replace(/\./g, '-');
+  }
+  return tvSym;
+}
+
+function mapTradingViewTypeToCategory(tvType = '', tvSubtype = '', symbol = '') {
+  const t = String(tvType || '').toLowerCase();
+  const st = String(tvSubtype || '').toLowerCase();
+  if (t === 'index') return 'Indices';
+  if (t === 'fund' || st === 'etf' || st === 'etn') return 'ETF';
+  if (t === 'spot' || t === 'crypto') return 'Crypto';
+  if (t === 'forex' || t === 'commodity') return 'Commodities & FX';
+  if (t === 'stock' || t === 'dr') return 'Stocks';
+  return mapQuoteTypeToCategory('', symbol);
+}
+
+function finiteOrNull(val, decimals = null) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return decimals === null ? n : Number(n.toFixed(decimals));
+}
+
+export function normalizeTradingViewRow(row) {
+  if (!row || !row.s || !Array.isArray(row.d)) return null;
+  const d = row.d;
+  const [
+    name,
+    description,
+    close,
+    change,
+    changeAbs,
+    currency,
+    exchange,
+    type,
+    subtype,
+    volume,
+    marketCap,
+    peRatio,
+    dividendYieldPct,
+    sector,
+    industry,
+    week52High,
+    week52Low,
+    perfW,
+    perf1M,
+    perf3M,
+    perf6M,
+    perfYTD,
+    perfY,
+    perf5Y,
+    perfAll,
+  ] = d;
+
+  const symbol = fromTradingViewTicker(row.s, type);
+  const tvExchange = String(exchange || row.s.split(':')[0] || '').toUpperCase();
+  const ex = getExchangeMeta(tvExchange, '', symbol);
+  const category = mapTradingViewTypeToCategory(type, subtype, symbol);
+  const price = finiteOrNull(close);
+  const dailyChangePct = finiteOrNull(change, 2);
+  const dailyChangeAbs = finiteOrNull(changeAbs, price && price < 10 ? 4 : 2);
+
+  const returnsHint = {};
+  if (dailyChangePct !== null) returnsHint['1D'] = dailyChangePct;
+  const addRet = (k, v) => {
+    const n = finiteOrNull(v, 2);
+    if (n !== null) returnsHint[k] = n;
+  };
+  addRet('1W', perfW);
+  addRet('1M', perf1M);
+  addRet('3M', perf3M);
+  addRet('6M', perf6M);
+  addRet('YTD', perfYTD);
+  addRet('1Y', perfY);
+  addRet('5Y', perf5Y);
+  addRet('MAX', perfAll);
+
+  const cleanDesc = String(description || name || symbol).trim();
+
+  return {
+    symbol,
+    tvTicker: row.s,
+    tvExchange,
+    tvType: type || '',
+    name: cleanDesc,
+    shortName: cleanDesc,
+    category,
+    exchange: tvExchange,
+    exchangeDisplay: ex.name,
+    flag: ex.flag,
+    currency: currency ? String(currency).toUpperCase() : undefined,
+    price: price !== null ? price : undefined,
+    dailyChangePct: dailyChangePct !== null ? dailyChangePct : undefined,
+    dailyChangeAbs: dailyChangeAbs !== null ? dailyChangeAbs : undefined,
+    volume: finiteOrNull(volume, 0) ?? 0,
+    marketCap: finiteOrNull(marketCap, 0),
+    peRatio: finiteOrNull(peRatio, 2),
+    dividendYieldPct: finiteOrNull(dividendYieldPct, 2),
+    sector: sector || '',
+    industry: industry || '',
+    week52High: finiteOrNull(week52High),
+    week52Low: finiteOrNull(week52Low),
+    returnsHint: Object.keys(returnsHint).length ? returnsHint : undefined,
+    source: 'TradingView',
+    isLive: price !== null,
+  };
+}
+
+function scoreInstrumentMatch(item, queryLower) {
+  const sym = String(item.symbol || '').toLowerCase();
+  const baseSym = sym.split('.')[0];
+  const name = String(item.shortName || item.name || '').toLowerCase();
+  const tvEx = String(item.tvExchange || item.exchange || '').toUpperCase();
+
+  let score = 0;
+  if (sym === queryLower || baseSym === queryLower) score += 120;
+  else if (sym.startsWith(queryLower) || baseSym.startsWith(queryLower)) score += 75;
+  else if (name.startsWith(queryLower)) score += 65;
+  else if (name.includes(queryLower)) score += 35;
+
+  if (PRIMARY_TV_EXCHANGES.has(tvEx) || ['NMS', 'NGM', 'NCM', 'NYQ', 'CPH', 'OSL', 'STO', 'GER', 'AMS', 'LSE'].includes(tvEx)) {
+    score += 50;
+  } else if (SECONDARY_TV_EXCHANGES.has(tvEx) || ['PNK', 'FRA'].includes(tvEx)) {
+    score -= 40;
+  }
+
+  if (item.tvType === 'dr') score -= 18;
+  if (Number(item.volume) > 0) score += 15;
+  if (Number(item.price) > 0) score += 10;
+  return score;
+}
+
+async function postTradingViewScan(payload, { fetchImpl = globalThis.fetch, signal = null, timeoutMs = 3000 } = {}) {
+  return fetchJsonWithTimeout('https://scanner.tradingview.com/global/scan', timeoutMs, fetchImpl, {
+    signal,
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify(payload),
+  });
+}
+
+async function searchTradingView(query, { fetchImpl = globalThis.fetch, signal = null } = {}) {
+  const payload = {
+    filter: [{ left: 'name,description', operation: 'match', right: query }],
+    options: { lang: 'en' },
+    columns: TV_SCAN_COLUMNS,
+    sort: { sortBy: 'market_cap_basic', sortOrder: 'desc' },
+    range: [0, 18],
+  };
+
+  const data = await postTradingViewScan(payload, { fetchImpl, signal, timeoutMs: 3200 });
+  const rows = Array.isArray(data?.data) ? data.data : [];
+  const qLower = query.toLowerCase();
+
+  const normalized = rows
+    .map(normalizeTradingViewRow)
+    .filter((item) => item && item.symbol)
+    .sort((a, b) => scoreInstrumentMatch(b, qLower) - scoreInstrumentMatch(a, qLower));
+
+  // Deduplicate same company + currency (keep primary/highest-ranked exchange)
+  const deduped = [];
+  const seenCompanyCurrency = new Set();
+  for (const item of normalized) {
+    const key = `${item.name.toLowerCase()}::${item.currency || ''}`;
+    if (seenCompanyCurrency.has(key) && SECONDARY_TV_EXCHANGES.has(item.tvExchange)) {
+      continue;
+    }
+    seenCompanyCurrency.add(key);
+    deduped.push(item);
+  }
+  return deduped;
+}
+
+async function fetchTradingViewQuotesMap(instruments, { fetchImpl = globalThis.fetch, signal = null } = {}) {
+  const tickerToTargets = new Map();
+  const allTickers = [];
+
+  for (const inst of instruments) {
+    const sym = typeof inst === 'string' ? inst : inst?.symbol;
+    const exHint = typeof inst === 'string' ? '' : inst?.exchange;
+    if (!sym) continue;
+    const candidates = toTradingViewCandidateTickers(sym, exHint);
+    for (const tvTicker of candidates) {
+      if (!tickerToTargets.has(tvTicker)) {
+        tickerToTargets.set(tvTicker, sym.toUpperCase());
+        allTickers.push(tvTicker);
+      }
+    }
+  }
+
+  if (!allTickers.length) return new Map();
+
+  const data = await postTradingViewScan(
+    {
+      symbols: { tickers: allTickers.slice(0, 45), query: { types: [] } },
+      columns: TV_SCAN_COLUMNS,
+    },
+    { fetchImpl, signal, timeoutMs: 3000 }
+  );
+
+  const out = new Map();
+  for (const row of data?.data || []) {
+    const norm = normalizeTradingViewRow(row);
+    if (!norm) continue;
+    const targetSym = tickerToTargets.get(row.s) || norm.symbol.toUpperCase();
+    if (!out.has(targetSym) || (norm.volume > 0 && (out.get(targetSym).volume || 0) === 0)) {
+      out.set(targetSym, norm);
+    }
+  }
+  return out;
+}
+
+function mergeQuoteIntoInstrument(base, live) {
+  if (!live) return base;
+  return {
+    ...base,
+    price: live.price ?? base.price,
+    dailyChangePct: live.dailyChangePct ?? base.dailyChangePct,
+    dailyChangeAbs: live.dailyChangeAbs ?? base.dailyChangeAbs,
+    currency: live.currency || base.currency,
+    volume: live.volume || base.volume,
+    marketCap: live.marketCap ?? base.marketCap,
+    peRatio: live.peRatio ?? base.peRatio,
+    dividendYieldPct: live.dividendYieldPct ?? base.dividendYieldPct,
+    week52Low: live.week52Low ?? base.week52Low,
+    week52High: live.week52High ?? base.week52High,
+    sector: base.sector || live.sector || '',
+    industry: base.industry || live.industry || '',
+    returnsHint: live.returnsHint || base.returnsHint,
+    isLive: live.isLive || base.isLive,
+  };
 }
 
 export function normalizeYahooSearchResults(payload) {
@@ -985,14 +1456,53 @@ export function normalizeYahooChartPayload(payload, timeframeId = '1Y') {
 
 const searchCache = new Map();
 const detailCache = new Map();
+const returnsCache = new Map();
+const newsCache = new Map();
+const series1YCache = new Map();
+const tvMetaCache = new Map();
+let curatedQuoteCache = { ts: 0, items: null };
 
 /**
- * Search tradable instruments across local directory + Yahoo Finance + CoinGecko.
+ * Refresh live quotes for an instrument list in a single fast batch call.
  */
-export async function searchMarketInstruments(query, { fetchImpl = globalThis.fetch } = {}) {
+export async function refreshInstrumentQuotes(
+  instruments = CURATED_INSTRUMENTS,
+  { fetchImpl = globalThis.fetch, force = false } = {}
+) {
+  const isCurated = instruments === CURATED_INSTRUMENTS;
+  if (isCurated && !force && curatedQuoteCache.items && Date.now() - curatedQuoteCache.ts < 45000) {
+    return curatedQuoteCache.items;
+  }
+
+  try {
+    const quotesMap = await fetchTradingViewQuotesMap(instruments, { fetchImpl });
+    const updated = instruments.map((item) => {
+      const live = quotesMap.get(item.symbol.toUpperCase());
+      return live ? mergeQuoteIntoInstrument(item, live) : item;
+    });
+    if (isCurated && quotesMap.size > 0) {
+      curatedQuoteCache = { ts: Date.now(), items: updated };
+    }
+    return updated;
+  } catch {
+    return instruments;
+  }
+}
+
+/**
+ * Search tradable instruments across local directory + Yahoo Finance + TradingView + CoinGecko.
+ */
+export async function searchMarketInstruments(
+  query,
+  { fetchImpl = globalThis.fetch, signal = null } = {}
+) {
   const q = String(query || '').trim();
   if (!q) {
-    return { results: CURATED_INSTRUMENTS, news: [], sourcesUsed: ['Curated Directory'] };
+    return {
+      results: curatedQuoteCache.items || CURATED_INSTRUMENTS,
+      news: [],
+      sourcesUsed: ['Curated Directory'],
+    };
   }
 
   const cacheKey = q.toLowerCase();
@@ -1000,7 +1510,8 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
     return searchCache.get(cacheKey);
   }
 
-  const localMatches = CURATED_INSTRUMENTS.filter((item) => {
+  const baseList = curatedQuoteCache.items || CURATED_INSTRUMENTS;
+  const localMatches = baseList.filter((item) => {
     const hay = `${item.symbol} ${item.name} ${item.shortName} ${item.category} ${item.exchangeDisplay} ${item.sector || ''}`.toLowerCase();
     return hay.includes(cacheKey);
   });
@@ -1008,18 +1519,21 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
   const sourcesUsed = ['Directory'];
   let yahooResults = [];
   let yahooNews = [];
+  let tvResults = [];
   let coinGeckoResults = [];
 
   const yahooUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
     q
   )}&quotesCount=12&newsCount=6&listsCount=0`;
 
-  const [yahooSettled, cgSettled] = await Promise.allSettled([
-    fetchYahooJson(yahooUrl, fetchImpl),
+  const [yahooSettled, tvSettled, cgSettled] = await Promise.allSettled([
+    fetchYahooJson(yahooUrl, fetchImpl, { signal, timeoutMs: 3200 }),
+    searchTradingView(q, { fetchImpl, signal }),
     fetchJsonWithTimeout(
       `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`,
-      3800,
-      fetchImpl
+      3000,
+      fetchImpl,
+      { signal }
     ),
   ]);
 
@@ -1028,6 +1542,11 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
     yahooResults = parsed.instruments;
     yahooNews = parsed.news;
     if (yahooResults.length) sourcesUsed.push('Yahoo Finance');
+  }
+
+  if (tvSettled.status === 'fulfilled' && Array.isArray(tvSettled.value)) {
+    tvResults = tvSettled.value;
+    if (tvResults.length) sourcesUsed.push('TradingView');
   }
 
   if (cgSettled.status === 'fulfilled' && Array.isArray(cgSettled.value?.coins)) {
@@ -1048,7 +1567,41 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
     if (coinGeckoResults.length) sourcesUsed.push('CoinGecko');
   }
 
-  // Deduplicate by uppercase symbol, preferring curated rich metadata merged with live hits
+  // Fallback to Twelve Data symbol search if primary live search engines yielded nothing
+  let twelveResults = [];
+  if (!yahooResults.length && !tvResults.length && !localMatches.length && !signal?.aborted) {
+    try {
+      const td = await fetchJsonWithTimeout(
+        `https://api.twelvedata.com/symbol_search?symbol=${encodeURIComponent(q)}`,
+        2600,
+        fetchImpl,
+        { signal }
+      );
+      if (Array.isArray(td?.data)) {
+        twelveResults = td.data.slice(0, 8).map((item) => {
+          const suffix = item.mic_code === 'XCSE' ? '.CO' : item.mic_code === 'XOSL' ? '.OL' : item.mic_code === 'XSTO' ? '.ST' : '';
+          const sym = `${item.symbol}${suffix}`;
+          const ex = getExchangeMeta(item.exchange, item.country, sym);
+          return {
+            symbol: sym,
+            name: item.instrument_name || sym,
+            shortName: item.instrument_name || sym,
+            category: mapQuoteTypeToCategory(item.instrument_type, sym),
+            exchange: item.exchange || '',
+            exchangeDisplay: ex.name,
+            flag: ex.flag,
+            currency: item.currency || 'USD',
+            source: 'Twelve Data',
+          };
+        });
+        if (twelveResults.length) sourcesUsed.push('Twelve Data');
+      }
+    } catch {
+      // Ignore fallback failure
+    }
+  }
+
+  // Merge all sources by uppercase symbol, preserving Yahoo/Curated identity + TradingView live prices
   const mergedMap = new Map();
   for (const item of localMatches) {
     mergedMap.set(item.symbol.toUpperCase(), { ...item });
@@ -1061,6 +1614,19 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
       mergedMap.set(key, item);
     }
   }
+  for (const item of tvResults) {
+    const key = item.symbol.toUpperCase();
+    if (mergedMap.has(key)) {
+      const existing = mergedMap.get(key);
+      mergedMap.set(key, mergeQuoteIntoInstrument(existing, item));
+    } else {
+      mergedMap.set(key, item);
+    }
+  }
+  for (const item of twelveResults) {
+    const key = item.symbol.toUpperCase();
+    if (!mergedMap.has(key)) mergedMap.set(key, item);
+  }
   for (const item of coinGeckoResults) {
     const key = item.symbol.toUpperCase();
     if (!mergedMap.has(key)) {
@@ -1070,13 +1636,70 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
     }
   }
 
+  // Enrich any Yahoo hits missing live price with a single fast batch TradingView lookup
+  const mergedList = Array.from(mergedMap.values());
+  const unpriced = mergedList.filter((item) => !Number.isFinite(Number(item.price))).slice(0, 10);
+  if (unpriced.length && !signal?.aborted) {
+    try {
+      const quotesMap = await fetchTradingViewQuotesMap(unpriced, { fetchImpl, signal });
+      for (const item of mergedList) {
+        const live = quotesMap.get(item.symbol.toUpperCase());
+        if (live) Object.assign(item, mergeQuoteIntoInstrument(item, live));
+      }
+    } catch {
+      // Optional enrichment
+    }
+  }
+
+  // Sort merged results so primary listings & exact matches sit at the top
+  mergedList.sort((a, b) => scoreInstrumentMatch(b, cacheKey) - scoreInstrumentMatch(a, cacheKey));
+
   const output = {
-    results: Array.from(mergedMap.values()).slice(0, 24),
+    results: mergedList.slice(0, 24),
     news: yahooNews,
     sourcesUsed,
   };
-  searchCache.set(cacheKey, output);
+  if (!signal?.aborted && (output.results.length > 0 || yahooSettled.status === 'fulfilled' || tvSettled.status === 'fulfilled')) {
+    searchCache.set(cacheKey, output);
+  }
   return output;
+}
+
+function slice1YSeriesForTimeframe(series1Y, timeframeId) {
+  if (!Array.isArray(series1Y) || series1Y.length < 5) return null;
+  if (timeframeId === '1Y') return series1Y;
+  const lastTs = series1Y[series1Y.length - 1].timestamp;
+  const dayMs = 86400000;
+  let cutoff = null;
+  if (timeframeId === '1M') cutoff = lastTs - 31 * dayMs;
+  else if (timeframeId === '3M') cutoff = lastTs - 92 * dayMs;
+  else if (timeframeId === '6M') cutoff = lastTs - 184 * dayMs;
+  else if (timeframeId === 'YTD') {
+    const dt = new Date(lastTs);
+    cutoff = new Date(dt.getFullYear(), 0, 1).getTime();
+  }
+  if (cutoff === null) return null;
+  const sliced = series1Y.filter((p) => p.timestamp >= cutoff);
+  return sliced.length >= 4 ? sliced : null;
+}
+
+async function fetchRssNews(symbol, { fetchImpl = globalThis.fetch, signal = null } = {}) {
+  const rssUrl = `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(
+    symbol
+  )}&region=US&lang=en-US`;
+  const data = await fetchJsonWithTimeout(
+    `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`,
+    2800,
+    fetchImpl,
+    { signal }
+  );
+  if (data?.status !== 'ok' || !Array.isArray(data.items)) return [];
+  return data.items.slice(0, 6).map((item) => ({
+    title: item.title || '',
+    publisher: item.author || 'Yahoo Finance',
+    link: item.link || '#',
+    publishedAt: item.pubDate ? new Date(item.pubDate.replace(' ', 'T') + 'Z').toISOString() : '',
+  }));
 }
 
 /**
@@ -1086,18 +1709,22 @@ export async function searchMarketInstruments(query, { fetchImpl = globalThis.fe
 export async function fetchInstrumentDetail(
   symbol,
   timeframeId = '1Y',
-  { baseHint = null, fetchImpl = globalThis.fetch } = {}
+  { baseHint = null, fetchImpl = globalThis.fetch, signal = null, forceRefresh = false } = {}
 ) {
   const cleanSymbol = String(symbol || 'NVDA').trim();
+  const upperSym = cleanSymbol.toUpperCase();
   const tf = INSTRUMENT_TIMEFRAMES.find((t) => t.id === timeframeId) || INSTRUMENT_TIMEFRAMES[6];
   const curated =
-    CURATED_INSTRUMENTS.find((x) => x.symbol.toUpperCase() === cleanSymbol.toUpperCase()) ||
+    CURATED_INSTRUMENTS.find((x) => x.symbol.toUpperCase() === upperSym) ||
     baseHint ||
     null;
 
-  const cacheKey = `${cleanSymbol.toUpperCase()}::${tf.id}`;
-  if (detailCache.has(cacheKey)) {
-    return detailCache.get(cacheKey);
+  const cacheKey = `${upperSym}::${tf.id}`;
+  if (!forceRefresh && detailCache.has(cacheKey)) {
+    const cached = detailCache.get(cacheKey);
+    if (Date.now() - cached._cachedAt < 60000) {
+      return cached;
+    }
   }
 
   const exFallback = getExchangeMeta(curated?.exchange, curated?.exchangeDisplay, cleanSymbol);
@@ -1132,40 +1759,80 @@ export async function fetchInstrumentDetail(
       curated?.summary ||
       `${curated?.name || cleanSymbol} tradable market instrument (${cleanSymbol}).`,
     analystConsensus: curated?.analystConsensus || null,
-    returnsByTimeframe: { ...(curated?.returnsHint || {}) },
+    returnsByTimeframe: { ...(curated?.returnsHint || {}), ...(returnsCache.get(upperSym) || {}) },
     points: [],
-    news: [],
+    news: newsCache.get(upperSym) || [],
     orderBook: null,
-    source: 'Reference Cache',
-    isLive: false,
+    source: curated?.isLive ? `${curated.source || 'TradingView'} (Live)` : 'Reference Cache',
+    isLive: Boolean(curated?.isLive),
   };
 
-  // Query Yahoo Finance chart (requested timeframe + 5Y for timeframe % strip) + search news
+  // Use cached 1Y daily series for instant 1M/3M/6M/YTD/1Y slicing when warm
+  const cached1Y = !forceRefresh ? series1YCache.get(upperSym) : null;
+  const slicedPoints = slice1YSeriesForTimeframe(cached1Y, tf.id);
+
+  const needChartFetch = !slicedPoints;
+  const need5YReturns =
+    tf.id !== '5Y' &&
+    tf.id !== 'MAX' &&
+    !returnsCache.has(upperSym) &&
+    Object.keys(detail.returnsByTimeframe).length < 5;
+  const needTvMeta = !tvMetaCache.has(upperSym) && (!curated?.isLive || !curated?.marketCap);
+  const needNews = !newsCache.has(upperSym);
+
   const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
     cleanSymbol
   )}?range=${tf.yahooRange}&interval=${tf.yahooInterval}&includePrePost=true`;
-  const longUrl =
-    tf.id === '5Y'
-      ? null
-      : `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-          cleanSymbol
-        )}?range=5y&interval=1wk`;
+  const longUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    cleanSymbol
+  )}?range=5y&interval=1wk`;
   const newsUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
     cleanSymbol
   )}&quotesCount=1&newsCount=6`;
 
-  const [chartSettled, longSettled, newsSettled] = await Promise.allSettled([
-    fetchYahooJson(chartUrl, fetchImpl),
-    longUrl ? fetchYahooJson(longUrl, fetchImpl) : Promise.resolve(null),
-    fetchYahooJson(newsUrl, fetchImpl),
+  const [chartSettled, longSettled, newsSettled, tvSettled, rssSettled] = await Promise.allSettled([
+    needChartFetch ? fetchYahooJson(chartUrl, fetchImpl, { signal, timeoutMs: 3600 }) : Promise.resolve(null),
+    need5YReturns ? fetchYahooJson(longUrl, fetchImpl, { signal, timeoutMs: 3600 }) : Promise.resolve(null),
+    needNews ? fetchYahooJson(newsUrl, fetchImpl, { signal, timeoutMs: 3000 }) : Promise.resolve(null),
+    needTvMeta
+      ? fetchTradingViewQuotesMap([{ symbol: cleanSymbol, exchange: curated?.exchange }], { fetchImpl, signal })
+      : Promise.resolve(tvMetaCache.get(upperSym) ? new Map([[upperSym, tvMetaCache.get(upperSym)]]) : null),
+    needNews ? fetchRssNews(cleanSymbol, { fetchImpl, signal }) : Promise.resolve(null),
   ]);
 
-  if (chartSettled.status === 'fulfilled' && chartSettled.value) {
+  if (tvSettled.status === 'fulfilled' && tvSettled.value instanceof Map) {
+    const tvLive = tvSettled.value.get(upperSym);
+    if (tvLive) {
+      tvMetaCache.set(upperSym, tvLive);
+      if (tvLive.returnsHint) {
+        detail.returnsByTimeframe = {
+          ...tvLive.returnsHint,
+          ...detail.returnsByTimeframe,
+        };
+      }
+      detail = {
+        ...detail,
+        ...mergeQuoteIntoInstrument(detail, tvLive),
+        source: detail.isLive ? detail.source : 'TradingView (Live)',
+        isLive: true,
+      };
+    }
+  }
+
+  if (slicedPoints) {
+    detail.points = slicedPoints;
+    detail.isLive = true;
+    if (!detail.source.includes('Yahoo')) detail.source = 'Yahoo Finance (Live)';
+  } else if (chartSettled.status === 'fulfilled' && chartSettled.value) {
     const normalized = normalizeYahooChartPayload(chartSettled.value, tf.id);
     if (normalized && normalized.points.length) {
+      if (tf.id === '1Y') series1YCache.set(upperSym, normalized.points);
       detail = {
         ...detail,
         ...normalized,
+        marketCap: detail.marketCap ?? normalized.marketCap ?? null,
+        peRatio: detail.peRatio ?? normalized.peRatio ?? null,
+        dividendYieldPct: detail.dividendYieldPct ?? normalized.dividendYieldPct ?? null,
         badgeColor: curated?.badgeColor || detail.badgeColor,
         sector: curated?.sector || detail.sector,
         industry: curated?.industry || detail.industry,
@@ -1193,28 +1860,43 @@ export async function fetchInstrumentDetail(
       ...detail.returnsByTimeframe,
       ...computedReturns,
     };
+    returnsCache.set(upperSym, detail.returnsByTimeframe);
+  } else if (Object.keys(detail.returnsByTimeframe).length >= 5) {
+    returnsCache.set(upperSym, detail.returnsByTimeframe);
   }
 
-  if (newsSettled.status === 'fulfilled' && newsSettled.value) {
-    const parsed = normalizeYahooSearchResults(newsSettled.value);
-    detail.news = parsed.news;
-    const matchedQuote = parsed.instruments[0];
-    if (matchedQuote && !detail.sector && matchedQuote.sector) {
-      detail.sector = matchedQuote.sector;
-      detail.industry = matchedQuote.industry;
+  if (needNews) {
+    let resolvedNews = [];
+    if (newsSettled.status === 'fulfilled' && newsSettled.value) {
+      const parsed = normalizeYahooSearchResults(newsSettled.value);
+      resolvedNews = parsed.news;
+      const matchedQuote = parsed.instruments[0];
+      if (matchedQuote && !detail.sector && matchedQuote.sector) {
+        detail.sector = matchedQuote.sector;
+        detail.industry = matchedQuote.industry;
+      }
+    }
+    if (!resolvedNews.length && rssSettled.status === 'fulfilled' && Array.isArray(rssSettled.value)) {
+      resolvedNews = rssSettled.value;
+    }
+    if (resolvedNews.length) {
+      detail.news = resolvedNews;
+      newsCache.set(upperSym, resolvedNews);
     }
   }
 
-  // Native CORS CoinGecko enrichment for Crypto when Yahoo proxy is unavailable or for live crypto
-  if (detail.category === 'Crypto' && !detail.isLive && curated?.coingeckoId) {
+  // Native CORS CoinGecko / Binance enrichment for Crypto
+  const cgId = curated?.coingeckoId || (upperSym === 'BTC-USD' ? 'bitcoin' : upperSym === 'ETH-USD' ? 'ethereum' : null);
+  if (detail.category === 'Crypto' && !detail.points.length && cgId) {
     try {
       const days = tf.days || 365;
       const cgData = await fetchJsonWithTimeout(
         `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(
-          curated.coingeckoId
+          cgId
         )}/market_chart?vs_currency=usd&days=${days}`,
-        4000,
-        fetchImpl
+        3500,
+        fetchImpl,
+        { signal }
       );
       if (Array.isArray(cgData?.prices) && cgData.prices.length) {
         detail.points = cgData.prices.map(([ts, p]) => {
@@ -1238,17 +1920,35 @@ export async function fetchInstrumentDetail(
     }
   }
 
-  // Native CORS Binance live depth for major crypto pairs
-  if (curated?.binanceSymbol) {
+  // Native CORS Binance live depth (and klines fallback) for major crypto pairs
+  const binancePair =
+    curated?.binanceSymbol ||
+    (detail.category === 'Crypto' && upperSym.endsWith('-USD')
+      ? `${upperSym.slice(0, -4)}USDT`
+      : null);
+  if (binancePair) {
     try {
-      const depth = await fetchJsonWithTimeout(
-        `https://api.binance.com/api/v3/depth?symbol=${curated.binanceSymbol}&limit=5`,
-        2500,
-        fetchImpl
-      );
-      if (Array.isArray(depth?.bids) && Array.isArray(depth?.asks)) {
-        const bids = depth.bids.map(([p, q]) => ({ price: Number(p), size: Number(q) }));
-        const asks = depth.asks.map(([p, q]) => ({ price: Number(p), size: Number(q) }));
+      const [depthRes, klinesRes] = await Promise.allSettled([
+        fetchJsonWithTimeout(
+          `https://api.binance.com/api/v3/depth?symbol=${encodeURIComponent(binancePair)}&limit=5`,
+          2400,
+          fetchImpl,
+          { signal }
+        ),
+        !detail.points.length
+          ? fetchJsonWithTimeout(
+              `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(binancePair)}&interval=${
+                tf.id === '1D' ? '15m' : tf.id === '1W' ? '1h' : '1d'
+              }&limit=120`,
+              2600,
+              fetchImpl,
+              { signal }
+            )
+          : Promise.resolve(null),
+      ]);
+      if (depthRes.status === 'fulfilled' && Array.isArray(depthRes.value?.bids) && Array.isArray(depthRes.value?.asks)) {
+        const bids = depthRes.value.bids.map(([p, q]) => ({ price: Number(p), size: Number(q) }));
+        const asks = depthRes.value.asks.map(([p, q]) => ({ price: Number(p), size: Number(q) }));
         detail.orderBook = {
           source: 'Binance Live Depth',
           currency: 'USD',
@@ -1257,24 +1957,78 @@ export async function fetchInstrumentDetail(
           spread: Number((asks[0].price - bids[0].price).toFixed(2)),
         };
       }
+      if (klinesRes.status === 'fulfilled' && Array.isArray(klinesRes.value) && klinesRes.value.length) {
+        detail.points = klinesRes.value.map((k) => {
+          const dt = new Date(k[0]);
+          return {
+            timestamp: k[0],
+            dateISO: dt.toISOString().slice(0, 10),
+            label:
+              tf.id === '1D'
+                ? dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+                : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+            price: Number(k[4]),
+          };
+        });
+        detail.price = detail.points[detail.points.length - 1].price;
+        detail.source = 'Binance (Live)';
+        detail.isLive = true;
+      }
     } catch {
       // Fallback indicative book below
     }
   }
 
-  // Native CORS Frankfurter ECB FX live rates for FX pairs
-  if (curated?.fxPair && !detail.isLive) {
+  // Native CORS Frankfurter ECB FX live rates + historical series for FX pairs
+  const fxPair =
+    curated?.fxPair ||
+    (upperSym.endsWith('=X') && upperSym.length === 8
+      ? { base: upperSym.slice(0, 3), quote: upperSym.slice(3, 6) }
+      : null);
+  if (fxPair && (!detail.isLive || !detail.points.length)) {
     try {
-      const { base, quote } = curated.fxPair;
-      const fx = await fetchJsonWithTimeout(
-        `https://api.frankfurter.dev/v1/latest?base=${base}&symbols=${quote}`,
-        3500,
-        fetchImpl
-      );
-      if (fx?.rates?.[quote]) {
-        detail.price = Number(fx.rates[quote]);
+      const { base, quote } = fxPair;
+      const days = tf.days || 365;
+      const startDt = new Date(Date.now() - Math.min(days, 1825) * 86400000).toISOString().slice(0, 10);
+      const [fxLatest, fxHist] = await Promise.allSettled([
+        fetchJsonWithTimeout(
+          `https://api.frankfurter.dev/v1/latest?base=${base}&symbols=${quote}`,
+          2800,
+          fetchImpl,
+          { signal }
+        ),
+        !detail.points.length && days >= 7
+          ? fetchJsonWithTimeout(
+              `https://api.frankfurter.dev/v1/${startDt}..?base=${base}&symbols=${quote}`,
+              3000,
+              fetchImpl,
+              { signal }
+            )
+          : Promise.resolve(null),
+      ]);
+      if (fxLatest.status === 'fulfilled' && fxLatest.value?.rates?.[quote]) {
+        detail.price = Number(fxLatest.value.rates[quote]);
         detail.source = 'Frankfurter ECB (Live)';
         detail.isLive = true;
+      }
+      if (fxHist.status === 'fulfilled' && fxHist.value?.rates) {
+        const entries = Object.entries(fxHist.value.rates).sort(([a], [b]) => a.localeCompare(b));
+        if (entries.length >= 2) {
+          detail.points = entries.map(([dateStr, rates]) => {
+            const dt = new Date(`${dateStr}T00:00:00Z`);
+            return {
+              timestamp: dt.getTime(),
+              dateISO: dateStr,
+              label:
+                days >= 730
+                  ? String(dt.getFullYear())
+                  : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+              price: Number(rates[quote]),
+            };
+          });
+          detail.source = 'Frankfurter ECB (Live)';
+          detail.isLive = true;
+        }
       }
     } catch {
       // Fallback below
@@ -1318,6 +2072,7 @@ export async function fetchInstrumentDetail(
     ];
   }
 
+  detail._cachedAt = Date.now();
   detailCache.set(cacheKey, detail);
   return detail;
 }
@@ -1325,4 +2080,9 @@ export async function fetchInstrumentDetail(
 export function clearMarketCaches() {
   searchCache.clear();
   detailCache.clear();
+  returnsCache.clear();
+  newsCache.clear();
+  series1YCache.clear();
+  tvMetaCache.clear();
+  curatedQuoteCache = { ts: 0, items: null };
 }
