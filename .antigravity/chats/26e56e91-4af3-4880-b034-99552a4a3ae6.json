@@ -16,6 +16,18 @@
       "created_at": "2026-12-03T09:18:33.505Z",
       "sender": "ios",
       "is_cancelled": true
+    },
+    {
+      "id": "383b3bc8-c666-478c-b6da-cf6cc02bc537",
+      "role": "user",
+      "content": "I attached an image: .antigravity/uploads/photo-1796289664-1.jpg.\n\nWhat did I just asked you to do?",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-03T09:21:48.158Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }
