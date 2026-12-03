@@ -62,5 +62,5 @@ test('index.html links manifest, apple-touch-icon, and PWA meta tags', () => {
   const html = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
   assert.match(html, /<link\s+rel="manifest"\s+href="\.\/manifest\.webmanifest"/);
   assert.match(html, /<link\s+rel="apple-touch-icon"\s+sizes="180x180"\s+href="\.\/icons\/apple-touch-icon\.png"/);
-  assert.match(html, /<meta\s+name="theme-color"\s+content="#0b1628"/);
+  assert.match(html, /<meta\s+name="theme-color"\s+content="#faf6ef"/);
 });

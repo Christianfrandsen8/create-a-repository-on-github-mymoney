@@ -85,7 +85,7 @@ export function renderPerformanceChart(container, series, currency) {
   const startVal = series[0].value;
   const endVal = series[series.length - 1].value;
   const isPositive = endVal >= startVal;
-  const strokeColor = isPositive ? '#00A9E0' : '#DC2626';
+  const strokeColor = isPositive ? '#5C4536' : '#A65E58';
 
   container.innerHTML = `
     <div class="svg-chart-wrap" data-chart="performance">
@@ -99,10 +99,10 @@ export function renderPerformanceChart(container, series, currency) {
         ${gridSvg}
         ${xLabelsSvg}
         <path d="${areaPath}" fill="url(#perfGrad)" />
-        <polyline points="${costPoints.join(' ')}" fill="none" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="4 4" />
+        <polyline points="${costPoints.join(' ')}" fill="none" stroke="#B5A595" stroke-width="1.6" stroke-dasharray="4 4" />
         <polyline points="${valuePoints.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
         <line class="chart-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" style="display:none;" />
-        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="${strokeColor}" stroke="#FFFFFF" stroke-width="2" style="display:none;" />
+        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="${strokeColor}" stroke="#FFFDF9" stroke-width="2" style="display:none;" />
         <rect class="chart-hover-zone" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
       <div class="chart-tooltip" style="display:none;"></div>
@@ -307,18 +307,18 @@ export function renderProjectionChart(container, projection, currency) {
       <svg viewBox="0 0 ${width} ${height}" class="performance-svg" preserveAspectRatio="none" aria-label="Projected wealth chart">
         <defs>
           <linearGradient id="projGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#00A9E0" stop-opacity="0.28" />
-            <stop offset="100%" stop-color="#00A9E0" stop-opacity="0.03" />
+            <stop offset="0%" stop-color="#5C4536" stop-opacity="0.28" />
+            <stop offset="100%" stop-color="#5C4536" stop-opacity="0.03" />
           </linearGradient>
         </defs>
         ${gridSvg}
         ${xLabelsSvg}
         <path d="${totalArea}" fill="url(#projGrad)" />
-        <path d="${contribArea}" fill="#E2E8F0" fill-opacity="0.55" />
-        <polyline points="${contribPts.join(' ')}" fill="none" stroke="#64748B" stroke-width="1.8" stroke-dasharray="4 4" />
-        <polyline points="${totalPts.join(' ')}" fill="none" stroke="#00A9E0" stroke-width="2.5" stroke-linejoin="round" />
+        <path d="${contribArea}" fill="#E2D6C5" fill-opacity="0.55" />
+        <polyline points="${contribPts.join(' ')}" fill="none" stroke="#8A7A6D" stroke-width="1.8" stroke-dasharray="4 4" />
+        <polyline points="${totalPts.join(' ')}" fill="none" stroke="#5C4536" stroke-width="2.5" stroke-linejoin="round" />
         <line class="chart-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" style="display:none;" />
-        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="#00A9E0" stroke="#FFFFFF" stroke-width="2" style="display:none;" />
+        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="#5C4536" stroke="#FFFDF9" stroke-width="2" style="display:none;" />
         <rect class="chart-hover-zone" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
       <div class="chart-tooltip" style="display:none;"></div>
@@ -483,7 +483,7 @@ export function renderInstrumentChart(
   const startPrice = points[0].price;
   const endPrice = points[points.length - 1].price;
   const isUp = endPrice >= startPrice;
-  const strokeColor = isUp ? '#0095C8' : '#C92A54';
+  const strokeColor = isUp ? '#5C4536' : '#A65E58';
   const gradId = `instGrad-${Math.random().toString(36).slice(2, 7)}`;
 
   container.innerHTML = `
@@ -500,12 +500,12 @@ export function renderInstrumentChart(
         ${areaFill && !isCompareMode ? `<path d="${areaPath}" fill="url(#${gradId})" />` : ''}
         ${
           isCompareMode
-            ? `<polyline points="${compareCoords.join(' ')}" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="4 3" />`
+            ? `<polyline points="${compareCoords.join(' ')}" fill="none" stroke="#B5A595" stroke-width="1.8" stroke-dasharray="4 3" />`
             : ''
         }
         <polyline points="${coords.join(' ')}" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" />
         <line class="chart-crosshair" x1="0" y1="${pad.top}" x2="0" y2="${pad.top + plotH}" style="display:none;" />
-        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="${strokeColor}" stroke="#FFFFFF" stroke-width="2" style="display:none;" />
+        <circle class="chart-dot" cx="0" cy="0" r="4.5" fill="${strokeColor}" stroke="#FFFDF9" stroke-width="2" style="display:none;" />
         <rect class="chart-hover-zone" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" />
       </svg>
       <div class="chart-tooltip" style="display:none;"></div>

@@ -1,3 +1,4 @@
+import { renderEmployeeSharesView } from './employeeSharesView.js';
 import {
   FREQUENCY_LABELS,
   computePortfolioSummary,
@@ -39,14 +40,21 @@ export function renderContextBars(store) {
   const ownerPillsEl = document.getElementById('ownerPills');
   const platformPillsEl = document.getElementById('platformPills');
 
+  const storyTones = ['#e9dccb', '#e4d3c6', '#dfe3d4', '#eadad4', '#e3dbcf'];
+  const story = (value, label, initial, idx) => {
+    const active = state.filters.owner === value;
+    return `<button type="button" class="story ${active ? 'active' : ''}" data-filter-owner="${escapeHtml(
+      value
+    )}" aria-pressed="${active}">
+        <span class="story-ring"><span class="story-avatar" style="--story-bg:${storyTones[idx % storyTones.length]}">${escapeHtml(
+          initial
+        )}</span></span>
+        <span class="story-label">${escapeHtml(label)}</span>
+      </button>`;
+  };
   ownerPillsEl.innerHTML = [
-    `<button type="button" class="filter-pill ${state.filters.owner === 'ALL' ? 'active' : ''}" data-filter-owner="ALL">All Members</button>`,
-    ...owners.map(
-      (owner) =>
-        `<button type="button" class="filter-pill ${
-          state.filters.owner === owner ? 'active' : ''
-        }" data-filter-owner="${escapeHtml(owner)}">${escapeHtml(owner)}</button>`
-    ),
+    story('ALL', 'Everyone', '∗', 0),
+    ...owners.map((owner, i) => story(owner, owner, owner.trim().charAt(0).toUpperCase() || '?', i + 1)),
   ].join('');
 
   platformPillsEl.innerHTML = [
@@ -102,6 +110,8 @@ export function renderApp(store, marketState = null) {
     renderScheduleView(mainEl, state, summary, scheduleSummary);
   } else if (state.activeTab === 'allocation') {
     renderAllocationView(mainEl, state, summary, scheduleSummary);
+  } else if (state.activeTab === 'employee') {
+    renderEmployeeSharesView(mainEl, state);
   } else {
     renderOverviewView(mainEl, state, summary, scheduleSummary);
   }

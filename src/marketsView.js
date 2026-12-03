@@ -33,7 +33,7 @@ function formatQuotePrice(val) {
 
 function getInstrumentLogoHtml(instrument) {
   const sym = String(instrument.symbol || '').toUpperCase();
-  const color = instrument.badgeColor || '#0095C8';
+  const color = instrument.badgeColor || '#5C4536';
   if (sym === 'NVDA') {
     return `
       <span class="inst-logo" style="background:#76B900;" aria-hidden="true">
@@ -170,18 +170,18 @@ function renderDetailSubtabContent(detail, marketState, store) {
           </div>
         </div>
         <div class="stacked-bar" style="height:12px;margin:12px 0;">
-          <div class="stacked-seg" style="width:${((consensus.strongBuy / total) * 100).toFixed(1)}%;background:#0d8a4e" title="Strong Buy: ${consensus.strongBuy}"></div>
-          <div class="stacked-seg" style="width:${((consensus.buy / total) * 100).toFixed(1)}%;background:#34d399" title="Buy: ${consensus.buy}"></div>
-          <div class="stacked-seg" style="width:${((consensus.hold / total) * 100).toFixed(1)}%;background:#fbbf24" title="Hold: ${consensus.hold}"></div>
-          <div class="stacked-seg" style="width:${((consensus.sell / total) * 100).toFixed(1)}%;background:#f87171" title="Sell: ${consensus.sell}"></div>
-          <div class="stacked-seg" style="width:${((consensus.strongSell / total) * 100).toFixed(1)}%;background:#c92a2a" title="Strong Sell: ${consensus.strongSell}"></div>
+          <div class="stacked-seg" style="width:${((consensus.strongBuy / total) * 100).toFixed(1)}%;background:#55694b" title="Strong Buy: ${consensus.strongBuy}"></div>
+          <div class="stacked-seg" style="width:${((consensus.buy / total) * 100).toFixed(1)}%;background:#9db08f" title="Buy: ${consensus.buy}"></div>
+          <div class="stacked-seg" style="width:${((consensus.hold / total) * 100).toFixed(1)}%;background:#c8a46e" title="Hold: ${consensus.hold}"></div>
+          <div class="stacked-seg" style="width:${((consensus.sell / total) * 100).toFixed(1)}%;background:#c98d85" title="Sell: ${consensus.sell}"></div>
+          <div class="stacked-seg" style="width:${((consensus.strongSell / total) * 100).toFixed(1)}%;background:#a65e58" title="Strong Sell: ${consensus.strongSell}"></div>
         </div>
         <div class="analysts-counts">
-          <span><i class="pill-dot" style="background:#0d8a4e"></i> Strong Buy: <strong>${consensus.strongBuy}</strong></span>
-          <span><i class="pill-dot" style="background:#34d399"></i> Buy: <strong>${consensus.buy}</strong></span>
-          <span><i class="pill-dot" style="background:#fbbf24"></i> Hold: <strong>${consensus.hold}</strong></span>
-          <span><i class="pill-dot" style="background:#f87171"></i> Sell: <strong>${consensus.sell}</strong></span>
-          <span><i class="pill-dot" style="background:#c92a2a"></i> Strong Sell: <strong>${consensus.strongSell}</strong></span>
+          <span><i class="pill-dot" style="background:#55694b"></i> Strong Buy: <strong>${consensus.strongBuy}</strong></span>
+          <span><i class="pill-dot" style="background:#9db08f"></i> Buy: <strong>${consensus.buy}</strong></span>
+          <span><i class="pill-dot" style="background:#c8a46e"></i> Hold: <strong>${consensus.hold}</strong></span>
+          <span><i class="pill-dot" style="background:#c98d85"></i> Sell: <strong>${consensus.sell}</strong></span>
+          <span><i class="pill-dot" style="background:#a65e58"></i> Strong Sell: <strong>${consensus.strongSell}</strong></span>
         </div>
       </div>`;
   }

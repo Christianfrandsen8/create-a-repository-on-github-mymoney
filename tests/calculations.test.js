@@ -55,7 +55,7 @@ test('computePortfolioSummary aggregates platforms, asset types, owners, and cas
       name: 'Global Index',
       platform: 'Nordnet',
       assetType: 'Index Fund',
-      owner: 'Emma',
+      owner: 'Janne',
       quantity: 100,
       avgCost: 100,
       currentPrice: 150,

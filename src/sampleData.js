@@ -1,3 +1,5 @@
+import { createDefaultEmployeePlan } from './employeeShares.js';
+
 /**
  * Initial household portfolio & investment schedule sample data.
  * Demonstrates Nordnet holdings alongside external platforms so users can
@@ -17,7 +19,7 @@ export function createSampleState() {
       owner: 'ALL',
       search: '',
     },
-    householdMembers: ['Joint', 'Emma', 'Liam'],
+    householdMembers: ['Joint', 'Janne', 'Christian'],
     customPlatforms: [],
     holdings: [
       {
@@ -42,7 +44,7 @@ export function createSampleState() {
         platform: 'Nordnet',
         accountType: 'ASK (Share Savings)',
         assetType: 'Index Fund',
-        owner: 'Emma',
+        owner: 'Janne',
         quantity: 615,
         avgCost: 162.0,
         currentPrice: 189.5,
@@ -57,7 +59,7 @@ export function createSampleState() {
         platform: 'Nordnet',
         accountType: 'ASK (Share Savings)',
         assetType: 'Stocks',
-        owner: 'Liam',
+        owner: 'Christian',
         quantity: 65,
         avgCost: 585.0,
         currentPrice: 742.0,
@@ -87,7 +89,7 @@ export function createSampleState() {
         platform: 'Interactive Brokers',
         accountType: 'AF (Brokerage)',
         assetType: 'Stocks',
-        owner: 'Liam',
+        owner: 'Christian',
         quantity: 28,
         avgCost: 345.0,
         currentPrice: 424.5,
@@ -102,7 +104,7 @@ export function createSampleState() {
         platform: 'Kron',
         accountType: 'IPS (Pension)',
         assetType: 'Pension / Other',
-        owner: 'Emma',
+        owner: 'Janne',
         quantity: 980,
         avgCost: 138.0,
         currentPrice: 171.2,
@@ -132,7 +134,7 @@ export function createSampleState() {
         platform: 'Coinbase',
         accountType: 'Crypto Wallet',
         assetType: 'Crypto',
-        owner: 'Liam',
+        owner: 'Christian',
         quantity: 0.145,
         avgCost: 48500,
         currentPrice: 86400,
@@ -196,7 +198,7 @@ export function createSampleState() {
         holdingId: 'hold-kron-global',
         platform: 'Kron',
         accountType: 'IPS (Pension)',
-        owner: 'Emma',
+        owner: 'Janne',
         amount: 1250,
         currency: 'NOK',
         frequency: 'monthly',
@@ -212,7 +214,7 @@ export function createSampleState() {
         holdingId: 'hold-nordnet-norge',
         platform: 'Nordnet',
         accountType: 'ASK (Share Savings)',
-        owner: 'Emma',
+        owner: 'Janne',
         amount: 2000,
         currency: 'NOK',
         frequency: 'monthly',
@@ -228,7 +230,7 @@ export function createSampleState() {
         holdingId: 'hold-coinbase-btc',
         platform: 'Coinbase',
         accountType: 'Crypto Wallet',
-        owner: 'Liam',
+        owner: 'Christian',
         amount: 150,
         currency: 'USD',
         frequency: 'monthly',
@@ -281,5 +283,6 @@ export function createSampleState() {
       annualReturnPct: 7.5,
     },
     watchlist: ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
+    employeePlan: createDefaultEmployeePlan(),
   };
 }

@@ -5,6 +5,13 @@ import {
   toISODate,
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
+import {
+  EMPLOYEE_PLAN_ACCOUNT_TYPE,
+  EMPLOYEE_PLAN_PLATFORM,
+  computeEmployeePlanSummary,
+  createDefaultEmployeePlan,
+  normalizeEmployeePlan,
+} from './employeeShares.js';
 
 const STORAGE_KEY = 'mymoney_household_portfolio_v1';
 
@@ -26,7 +33,30 @@ function getStorage() {
   return null;
 }
 
+const DEMO_MEMBER_RENAMES = { Emma: 'Janne', Liam: 'Christian' };
+
+/**
+ * Saves made before the demo members were renamed still say Emma and Liam.
+ * Rename them only when the member list is exactly the old demo list.
+ */
+function renameDemoMembers(state) {
+  const members = state.householdMembers || [];
+  if (members.length !== 3 || members.join('|') !== 'Joint|Emma|Liam') return;
+  const rename = (name) => DEMO_MEMBER_RENAMES[name] || name;
+  state.householdMembers = members.map(rename);
+  for (const list of [state.holdings, state.schedules]) {
+    for (const item of list || []) item.owner = rename(item.owner);
+  }
+  if (state.employeePlan?.settings) {
+    state.employeePlan.settings.owner = rename(state.employeePlan.settings.owner);
+  }
+  if (state.filters && DEMO_MEMBER_RENAMES[state.filters.owner]) {
+    state.filters.owner = rename(state.filters.owner);
+  }
+}
+
 function normalizeState(parsed) {
+  renameDemoMembers(parsed);
   return {
     ...createSampleState(),
     ...parsed,
@@ -44,6 +74,7 @@ function normalizeState(parsed) {
     watchlist: Array.isArray(parsed.watchlist)
       ? parsed.watchlist
       : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
+    employeePlan: normalizeEmployeePlan(parsed.employeePlan),
   };
 }
 
@@ -368,6 +399,166 @@ export class PortfolioStore {
     }
   }
 
+  // ---- Employee share plan (EquatePlus) ----
+
+  getEmployeePlan() {
+    this.state.employeePlan = normalizeEmployeePlan(this.state.employeePlan);
+    return this.state.employeePlan;
+  }
+
+  updateEmployeePlanSettings(partialSettings) {
+    const plan = this.getEmployeePlan();
+    plan.settings = { ...plan.settings, ...partialSettings };
+    if (plan.settings.owner) this.ensureMemberAndPlatform(plan.settings.owner, EMPLOYEE_PLAN_PLATFORM);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  setEmployeeSharePrice(price, atIso = new Date().toISOString()) {
+    const value = Number(price);
+    if (!(value > 0)) return;
+    const plan = this.getEmployeePlan();
+    plan.settings.currentPrice = value;
+    plan.settings.currentPriceAt = atIso;
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  normalizeEmployeePurchase({ date, amount, price, shares, grossSalary, source }) {
+    const entry = {
+      id: generateId('esp'),
+      date: date || toISODate(new Date()),
+      amount: Math.max(0, Number(amount) || 0),
+      price: Math.max(0, Number(price) || 0),
+      source: source || 'manual',
+    };
+    const explicitShares = Number(shares);
+    if (Number.isFinite(explicitShares) && explicitShares > 0) entry.shares = explicitShares;
+    const salary = Number(grossSalary);
+    if (Number.isFinite(salary) && salary > 0) entry.grossSalary = salary;
+    return entry;
+  }
+
+  addEmployeePurchase(data) {
+    const plan = this.getEmployeePlan();
+    const entry = this.normalizeEmployeePurchase(data);
+    plan.purchases.push(entry);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entry;
+  }
+
+  addEmployeePurchases(list) {
+    if (!list.length) return [];
+    const plan = this.getEmployeePlan();
+    const entries = list.map((d) => this.normalizeEmployeePurchase(d));
+    plan.purchases.push(...entries);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entries;
+  }
+
+  deleteEmployeePurchase(purchaseId) {
+    const plan = this.getEmployeePlan();
+    plan.purchases = plan.purchases.filter((p) => p.id !== purchaseId);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  addEmployeeSale({ date, shares, price }) {
+    const plan = this.getEmployeePlan();
+    const entry = {
+      id: generateId('ess'),
+      date: date || toISODate(new Date()),
+      shares: Math.max(0, Number(shares) || 0),
+      price: Math.max(0, Number(price) || 0),
+    };
+    plan.sales.push(entry);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entry;
+  }
+
+  deleteEmployeeSale(saleId) {
+    const plan = this.getEmployeePlan();
+    plan.sales = plan.sales.filter((s) => s.id !== saleId);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  /**
+   * Load history parsed from the spreadsheet. With replace, earlier purchases and
+   * sales are dropped first. Salary and contribution % follow the latest row.
+   */
+  importEmployeeHistory({ purchases = [], sales = [] }, { replace = true } = {}) {
+    const plan = this.getEmployeePlan();
+    const newPurchases = purchases.map((p) => this.normalizeEmployeePurchase({ ...p, source: 'import' }));
+    const newSales = sales.map((s) => ({
+      id: generateId('ess'),
+      date: s.date,
+      shares: Math.max(0, Number(s.shares) || 0),
+      price: Math.max(0, Number(s.price) || 0),
+    }));
+    plan.purchases = replace ? newPurchases : [...plan.purchases, ...newPurchases];
+    plan.sales = replace ? newSales : [...plan.sales, ...newSales];
+
+    const latest = [...plan.purchases]
+      .filter((p) => p.grossSalary > 0 && p.amount > 0)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      .pop();
+    if (latest) {
+      plan.settings.grossMonthlySalary = latest.grossSalary;
+      plan.settings.contributionPct = Number(((latest.amount / latest.grossSalary) * 100).toFixed(3));
+    }
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return { purchases: newPurchases.length, sales: newSales.length };
+  }
+
+  /**
+   * Keep one holding on the EquatePlus platform in step with the plan,
+   * so the shares count in the overview, allocation and projections.
+   * Cost basis is the net cost (cash you gave up), averaged.
+   */
+  syncEmployeePlanHolding() {
+    const plan = this.getEmployeePlan();
+    const summary = computeEmployeePlanSummary(plan);
+    const { settings } = plan;
+    const existing = this.state.holdings.find((h) => h.id === plan.holdingId);
+
+    if (summary.sharesHeld <= 0) {
+      if (existing) {
+        this.state.holdings = this.state.holdings.filter((h) => h.id !== existing.id);
+      }
+      plan.holdingId = '';
+      return;
+    }
+
+    const owner = (settings.owner || '').trim() || 'Joint';
+    this.ensureMemberAndPlatform(owner, EMPLOYEE_PLAN_PLATFORM);
+    const holding = {
+      id: existing ? existing.id : generateId('hold'),
+      name: (settings.companyName || '').trim() || 'Company shares',
+      ticker: (settings.ticker || '').trim().toUpperCase(),
+      platform: EMPLOYEE_PLAN_PLATFORM,
+      accountType: EMPLOYEE_PLAN_ACCOUNT_TYPE,
+      assetType: 'Stocks',
+      owner,
+      quantity: summary.sharesHeld,
+      avgCost: summary.avgNetCost,
+      currentPrice: summary.currentPrice,
+      currency: settings.currency || 'DKK',
+      dailyChangePct: existing ? existing.dailyChangePct || 0 : 0,
+      notes: 'Synced from the Employee Shares tab. Cost = net cost after salary tax saved.',
+    };
+    if (existing) {
+      Object.assign(existing, holding);
+    } else {
+      this.state.holdings.unshift(holding);
+      plan.holdingId = holding.id;
+    }
+  }
+
   resetToSampleData() {
     this.state = createSampleState();
     this.notify();
@@ -386,6 +577,7 @@ export class PortfolioStore {
       executionLog: [],
       projection: { years: 10, annualReturnPct: 7.5 },
       watchlist: [],
+      employeePlan: createDefaultEmployeePlan(),
     };
     this.notify();
   }
@@ -413,6 +605,7 @@ export class PortfolioStore {
       ...createSampleState(),
       ...payload,
       filters: { platform: 'ALL', owner: 'ALL', search: '' },
+      employeePlan: normalizeEmployeePlan(payload.employeePlan),
     };
     this.notify();
   }
