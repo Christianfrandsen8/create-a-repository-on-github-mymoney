@@ -1020,6 +1020,11 @@ const PRIMARY_TV_EXCHANGES = new Set([
   'FX',
   'CRYPTO',
   'BITSTAMP',
+  'CCC',
+  'SNP',
+  'NIM',
+  'CCY',
+  'CMX',
 ]);
 
 const SECONDARY_TV_EXCHANGES = new Set([
@@ -1039,6 +1044,9 @@ const SECONDARY_TV_EXCHANGES = new Set([
   'BMV',
   'SET',
   'OTC',
+  'FPMARKETS',
+  'FUSIONMARKETS',
+  'BLACKBULL',
 ]);
 
 export function toTradingViewTicker(symbol = '', exchangeHint = '') {
@@ -1099,7 +1107,11 @@ export function fromTradingViewTicker(tvTicker = '', tvType = '') {
   const [tvEx = '', tvSym = ''] = raw.split(':');
   if (!tvSym) return raw;
 
-  if (tvEx === 'FX') return `${tvSym}=X`;
+  if (tvEx === 'FX' || tvType === 'forex') {
+    const fxBase = tvSym.replace(/\..*$/, '');
+    if (/^[A-Z]{6}$/.test(fxBase)) return `${fxBase}=X`;
+    return `${tvSym}=X`;
+  }
   if (tvEx === 'CRYPTO' || tvEx === 'BITSTAMP' || tvType === 'spot') {
     if (tvSym.endsWith('USD') && tvSym.length > 3) return `${tvSym.slice(0, -3)}-USD`;
     if (tvSym.endsWith('EUR') && tvSym.length > 3) return `${tvSym.slice(0, -3)}-EUR`;
@@ -1226,23 +1238,29 @@ export function normalizeTradingViewRow(row) {
 
 function scoreInstrumentMatch(item, queryLower) {
   const sym = String(item.symbol || '').toLowerCase();
-  const baseSym = sym.split('.')[0];
-  const name = String(item.shortName || item.name || '').toLowerCase();
+  const baseSym = sym.split('.')[0].replace(/=x$/, '');
+  const shortName = String(item.shortName || '').toLowerCase();
+  const name = String(item.name || shortName).toLowerCase();
   const tvEx = String(item.tvExchange || item.exchange || '').toUpperCase();
 
   let score = 0;
-  if (sym === queryLower || baseSym === queryLower) score += 120;
-  else if (sym.startsWith(queryLower) || baseSym.startsWith(queryLower)) score += 75;
-  else if (name.startsWith(queryLower)) score += 65;
-  else if (name.includes(queryLower)) score += 35;
+  if (sym === queryLower || baseSym === queryLower) score += 140;
+  else if (shortName === queryLower || name === queryLower) score += 130;
+  else if (sym.startsWith(queryLower) || baseSym.startsWith(queryLower)) score += 80;
+  else if (shortName.startsWith(queryLower) || name.startsWith(queryLower)) score += 70;
+  else if (shortName.includes(queryLower) || name.includes(queryLower)) score += 35;
 
-  if (PRIMARY_TV_EXCHANGES.has(tvEx) || ['NMS', 'NGM', 'NCM', 'NYQ', 'CPH', 'OSL', 'STO', 'GER', 'AMS', 'LSE'].includes(tvEx)) {
+  if (
+    PRIMARY_TV_EXCHANGES.has(tvEx) ||
+    ['NMS', 'NGM', 'NCM', 'NYQ', 'CPH', 'OSL', 'STO', 'GER', 'AMS', 'LSE'].includes(tvEx)
+  ) {
     score += 50;
   } else if (SECONDARY_TV_EXCHANGES.has(tvEx) || ['PNK', 'FRA'].includes(tvEx)) {
-    score -= 40;
+    score -= 45;
   }
 
   if (item.tvType === 'dr') score -= 18;
+  if (sym.includes('.pro.') || sym.endsWith('.one')) score -= 35;
   if (Number(item.volume) > 0) score += 15;
   if (Number(item.price) > 0) score += 10;
   return score;
