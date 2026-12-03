@@ -1,0 +1,10 @@
+{
+  "name": "mymoney",
+  "version": "1.0.0",
+  "description": "Nordnet-inspired household investment overview & multi-platform investment schedule app.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "npx --yes serve ."
+  }
+}
