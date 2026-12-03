@@ -14,6 +14,7 @@ import {
 } from '../src/marketData.js';
 import { PortfolioStore } from '../src/store.js';
 import { createSampleState } from '../src/sampleData.js';
+import { renderMarketsView } from '../src/marketsView.js';
 
 test('getExchangeMeta and mapQuoteTypeToCategory classify global stocks, indices, funds, and crypto', () => {
   assert.deepEqual(getExchangeMeta('NMS', 'NasdaqGS', 'NVDA'), { flag: '🇺🇸', name: 'Nasdaq' });
@@ -228,4 +229,62 @@ test('PortfolioStore supports watchlist toggling and checks', () => {
   const added = store.toggleWatchlist('TSLA');
   assert.equal(added, true);
   assert.equal(store.isWatchlisted('TSLA'), true);
+});
+
+test('renderMarketsView outputs Nordnet-style instrument detail, timeframe strip, buy/sell buttons, and SVG chart', async () => {
+  clearMarketCaches();
+  const detail = await fetchInstrumentDetail('NVDA', '5Y', {
+    fetchImpl: async () => {
+      throw new Error('Offline');
+    },
+  });
+
+  const chartMockEl = {
+    innerHTML: '',
+    querySelector: (sel) => {
+      if (sel === '.svg-chart-wrap') {
+        return {
+          querySelector: (inner) => {
+            if (inner === '.chart-hover-zone') {
+              return { addEventListener: () => {} };
+            }
+            return { setAttribute: () => {}, style: {}, getBoundingClientRect: () => ({ width: 0 }) };
+          },
+        };
+      }
+      return null;
+    },
+  };
+
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    getElementById: (id) => (id === 'marketInstrumentChart' ? chartMockEl : null),
+  };
+
+  try {
+    const store = new PortfolioStore(createSampleState());
+    const container = { innerHTML: '' };
+    renderMarketsView(container, store, {
+      query: '',
+      category: 'ALL',
+      selectedSymbol: 'NVDA',
+      timeframe: '5Y',
+      detailTab: 'overview',
+      detail,
+      areaFill: true,
+      showGrid: true,
+      compareBenchmark: false,
+    });
+
+    assert.match(container.innerHTML, /NVIDIA/);
+    assert.match(container.innerHTML, /151\.72/);
+    assert.match(container.innerHTML, /Nasdaq/);
+    assert.match(container.innerHTML, /data-market-buy="NVDA"/);
+    assert.match(container.innerHTML, /data-market-sell="NVDA"/);
+    assert.match(container.innerHTML, /data-market-timeframe="1D"/);
+    assert.match(container.innerHTML, /data-market-timeframe="5Y"/);
+    assert.match(chartMockEl.innerHTML, /<svg viewBox="0 0 760 285"/);
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
