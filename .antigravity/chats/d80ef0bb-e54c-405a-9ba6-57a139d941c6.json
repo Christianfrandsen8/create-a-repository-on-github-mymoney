@@ -244,6 +244,18 @@
       "created_at": "2026-12-03T09:21:24.127Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "397346dc-d376-4a6d-9a4f-9b9d4552d7a2",
+      "role": "user",
+      "content": "Now, how do I download the app on my phone?",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-03T09:24:39.841Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }
