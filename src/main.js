@@ -8,10 +8,13 @@ import {
   CURATED_INSTRUMENTS,
   clearMarketCaches,
   fetchInstrumentDetail,
+  fetchYahooJson,
   mapCategoryToHoldingAssetType,
   searchMarketInstruments,
 } from './marketData.js';
 import { PortfolioStore } from './store.js';
+import { getDuePurchases, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
+import { employeeUi } from './employeeSharesView.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
@@ -457,6 +460,84 @@ function downloadFile(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
+// ---- Employee shares: live price and automatic monthly purchases ----
+
+const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+let employeeLastRefresh = 0;
+
+function parseThresholds(text) {
+  const table = {};
+  for (const part of String(text || '').split(/[,;\n]/)) {
+    const m = part.match(/(\d{4})\s*[:=]\s*([\d.,\s]+)/);
+    if (!m) continue;
+    const value = Number(m[2].replace(/[\s.]/g, '').replace(',', '.'));
+    if (value > 0) table[m[1]] = value;
+  }
+  return table;
+}
+
+function yahooChartUrl(symbol, params) {
+  const query = new URLSearchParams({ interval: '1d', ...params });
+  return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
+}
+
+async function refreshEmployeePlan({ force = false } = {}) {
+  const plan = store.getEmployeePlan();
+  const symbol = (plan.settings.marketSymbol || '').trim();
+  if (!symbol || employeeUi.busy) return;
+  if (!force && Date.now() - employeeLastRefresh < EMPLOYEE_REFRESH_INTERVAL_MS) return;
+  employeeLastRefresh = Date.now();
+  employeeUi.busy = true;
+  employeeUi.message = '';
+  rerender();
+
+  const notes = [];
+  try {
+    const quote = await fetchYahooJson(yahooChartUrl(symbol, { range: '5d' }));
+    const price = Number(quote?.chart?.result?.[0]?.meta?.regularMarketPrice);
+    if (price > 0) store.setEmployeeSharePrice(price);
+  } catch {
+    notes.push('Could not fetch the share price right now.');
+  }
+
+  if (plan.settings.autoPurchases) {
+    const due = getDuePurchases(store.getEmployeePlan(), new Date());
+    const added = [];
+    for (const item of due) {
+      try {
+        const start = Math.floor(Date.parse(`${item.date}T00:00:00Z`) / 1000);
+        const payload = await fetchYahooJson(
+          yahooChartUrl(symbol, { period1: String(start), period2: String(start + 6 * 86400) })
+        );
+        const open = pickOpeningPrice(payload, item.date);
+        if (!open) continue;
+        added.push({
+          date: item.date,
+          amount: item.amount,
+          price: open.price,
+          shares: item.amount / open.price,
+          grossSalary: item.grossSalary,
+          source: 'auto',
+        });
+      } catch {
+        notes.push(`Could not fetch the opening price for ${item.date}.`);
+      }
+    }
+    if (added.length) {
+      store.addEmployeePurchases(added);
+      notes.unshift(
+        `Added ${added.length} purchase${added.length > 1 ? 's' : ''} at the opening price: ${added
+          .map((a) => a.date)
+          .join(', ')}. Check the share count against EquatePlus.`
+      );
+    }
+  }
+
+  employeeUi.busy = false;
+  employeeUi.message = notes.join(' ');
+  rerender();
+}
+
 function bindEvents() {
   // Re-render whenever store state changes
   store.subscribe(() => {
@@ -478,12 +559,13 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-delete-esp]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-delete-esp], [data-delete-ess], [data-esp-refresh]'
     );
     if (!target) return;
 
     if (target.dataset.tab) {
       store.setActiveTab(target.dataset.tab);
+      if (target.dataset.tab === 'employee') refreshEmployeePlan();
       if (target.dataset.tab === 'markets' && !marketState.detail && !marketState.loading) {
         loadMarketInstrument(marketState.selectedSymbol);
       }
@@ -671,6 +753,17 @@ function bindEvents() {
       showToast('Reverted monthly execution check');
       return;
     }
+    if (target.dataset.espRefresh !== undefined) {
+      refreshEmployeePlan({ force: true });
+      return;
+    }
+
+    if (target.dataset.deleteEss) {
+      store.deleteEmployeeSale(target.dataset.deleteEss);
+      showToast('Sale removed');
+      return;
+    }
+
     if (target.dataset.deleteEsp) {
       store.deleteEmployeePurchase(target.dataset.deleteEsp);
       showToast('Purchase removed');
@@ -762,45 +855,85 @@ function bindEvents() {
   });
 
   // Employee share plan forms (rendered inside the Employee Shares tab)
-  document.addEventListener('submit', (e) => {
+  document.addEventListener('submit', async (e) => {
     const form = e.target;
-    if (!form || !form.id) return;
+    if (!form || !['espSettingsForm', 'espPurchaseForm', 'essSaleForm', 'espImportForm'].includes(form.id)) return;
+    e.preventDefault();
     const val = (id) => document.getElementById(id)?.value ?? '';
+    const checked = (id) => Boolean(document.getElementById(id)?.checked);
 
     if (form.id === 'espSettingsForm') {
-      e.preventDefault();
       store.updateEmployeePlanSettings({
         companyName: val('espCompanyName').trim(),
         ticker: val('espTicker').trim(),
+        marketSymbol: val('espMarketSymbol').trim().toUpperCase(),
         owner: val('espOwner'),
         currency: val('espCurrency') || 'DKK',
         grossMonthlySalary: Number(val('espSalary')) || 0,
         contributionPct: Number(val('espPct')) || 0,
+        purchaseDay: Number(val('espPurchaseDay')) || 8,
+        weekendRule: val('espWeekendRule') || 'tenth',
         currentPrice: Number(val('espCurrentPrice')) || 0,
         salaryMarginalTaxPct: Number(val('espMarginal')) || 0,
         shareTaxLowPct: Number(val('espLow')) || 0,
         shareTaxHighPct: Number(val('espHigh')) || 0,
-        shareTaxThreshold: Number(val('espThreshold')) || 0,
-        marriedDoubleThreshold: Boolean(document.getElementById('espMarried')?.checked),
+        shareTaxThresholds: parseThresholds(val('espThresholds')),
+        autoPurchases: checked('espAuto'),
+        broadPlan: checked('espBroadPlan'),
+        marriedDoubleThreshold: checked('espMarried'),
       });
       showToast('Employee share plan saved');
       return;
     }
 
     if (form.id === 'espPurchaseForm') {
-      e.preventDefault();
       const price = Number(val('espPrice'));
-      if (!(price > 0)) {
-        showToast('Enter the price per share');
+      const shares = Number(val('espShares'));
+      if (!(price > 0) && !(shares > 0)) {
+        showToast('Enter the number of shares or the price per share');
         return;
       }
       store.addEmployeePurchase({
         date: val('espDate'),
         amount: Number(val('espAmount')) || 0,
-        price,
-        shares: val('espShares'),
+        price: price > 0 ? price : 0,
+        shares: shares > 0 ? shares : '',
+        grossSalary: store.getEmployeePlan().settings.grossMonthlySalary,
+        source: 'manual',
       });
-      showToast('Purchase added and EquatePlus holding updated');
+      showToast('Purchase added');
+      return;
+    }
+
+    if (form.id === 'essSaleForm') {
+      const shares = Number(val('essShares'));
+      const price = Number(val('essPrice'));
+      if (!(shares > 0) || !(price > 0)) {
+        showToast('Enter shares sold and the sell price');
+        return;
+      }
+      store.addEmployeeSale({ date: val('essDate'), shares, price });
+      showToast('Sale registered');
+      return;
+    }
+
+    if (form.id === 'espImportForm') {
+      let text = val('espImportText');
+      const file = document.getElementById('espImportFile')?.files?.[0];
+      if (file) text = await file.text();
+      const plan = store.getEmployeePlan();
+      const parsed = parsePlanHistory(text, plan.settings);
+      if (!parsed.purchases.length && !parsed.sales.length) {
+        showToast('No purchases or sales found in the pasted rows');
+        return;
+      }
+      const replace = checked('espImportReplace');
+      if (replace && (plan.purchases.length || plan.sales.length)) {
+        if (!window.confirm('Replace your existing purchases and sales with the imported rows?')) return;
+      }
+      const result = store.importEmployeeHistory(parsed, { replace });
+      showToast(`Imported ${result.purchases} purchases and ${result.sales} sales`);
+      refreshEmployeePlan({ force: true });
     }
   });
 
@@ -961,6 +1094,7 @@ function bindEvents() {
 
 bindEvents();
 rerender();
+if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();
 if (store.getState().activeTab === 'markets') {
   loadMarketInstrument(marketState.selectedSymbol);
 }

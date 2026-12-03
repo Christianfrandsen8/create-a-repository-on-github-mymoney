@@ -380,20 +380,48 @@ export class PortfolioStore {
     this.notify();
   }
 
-  addEmployeePurchase({ date, amount, price, shares }) {
+  setEmployeeSharePrice(price, atIso = new Date().toISOString()) {
+    const value = Number(price);
+    if (!(value > 0)) return;
     const plan = this.getEmployeePlan();
+    plan.settings.currentPrice = value;
+    plan.settings.currentPriceAt = atIso;
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
+  normalizeEmployeePurchase({ date, amount, price, shares, grossSalary, source }) {
     const entry = {
       id: generateId('esp'),
       date: date || toISODate(new Date()),
       amount: Math.max(0, Number(amount) || 0),
       price: Math.max(0, Number(price) || 0),
+      source: source || 'manual',
     };
     const explicitShares = Number(shares);
     if (Number.isFinite(explicitShares) && explicitShares > 0) entry.shares = explicitShares;
+    const salary = Number(grossSalary);
+    if (Number.isFinite(salary) && salary > 0) entry.grossSalary = salary;
+    return entry;
+  }
+
+  addEmployeePurchase(data) {
+    const plan = this.getEmployeePlan();
+    const entry = this.normalizeEmployeePurchase(data);
     plan.purchases.push(entry);
     this.syncEmployeePlanHolding();
     this.notify();
     return entry;
+  }
+
+  addEmployeePurchases(list) {
+    if (!list.length) return [];
+    const plan = this.getEmployeePlan();
+    const entries = list.map((d) => this.normalizeEmployeePurchase(d));
+    plan.purchases.push(...entries);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entries;
   }
 
   deleteEmployeePurchase(purchaseId) {
@@ -403,9 +431,60 @@ export class PortfolioStore {
     this.notify();
   }
 
+  addEmployeeSale({ date, shares, price }) {
+    const plan = this.getEmployeePlan();
+    const entry = {
+      id: generateId('ess'),
+      date: date || toISODate(new Date()),
+      shares: Math.max(0, Number(shares) || 0),
+      price: Math.max(0, Number(price) || 0),
+    };
+    plan.sales.push(entry);
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return entry;
+  }
+
+  deleteEmployeeSale(saleId) {
+    const plan = this.getEmployeePlan();
+    plan.sales = plan.sales.filter((s) => s.id !== saleId);
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
   /**
-   * Keep one holding on the EquatePlus platform in step with the plan's purchases,
+   * Load history parsed from the spreadsheet. With replace, earlier purchases and
+   * sales are dropped first. Salary and contribution % follow the latest row.
+   */
+  importEmployeeHistory({ purchases = [], sales = [] }, { replace = true } = {}) {
+    const plan = this.getEmployeePlan();
+    const newPurchases = purchases.map((p) => this.normalizeEmployeePurchase({ ...p, source: 'import' }));
+    const newSales = sales.map((s) => ({
+      id: generateId('ess'),
+      date: s.date,
+      shares: Math.max(0, Number(s.shares) || 0),
+      price: Math.max(0, Number(s.price) || 0),
+    }));
+    plan.purchases = replace ? newPurchases : [...plan.purchases, ...newPurchases];
+    plan.sales = replace ? newSales : [...plan.sales, ...newSales];
+
+    const latest = [...plan.purchases]
+      .filter((p) => p.grossSalary > 0 && p.amount > 0)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      .pop();
+    if (latest) {
+      plan.settings.grossMonthlySalary = latest.grossSalary;
+      plan.settings.contributionPct = Number(((latest.amount / latest.grossSalary) * 100).toFixed(3));
+    }
+    this.syncEmployeePlanHolding();
+    this.notify();
+    return { purchases: newPurchases.length, sales: newSales.length };
+  }
+
+  /**
+   * Keep one holding on the EquatePlus platform in step with the plan,
    * so the shares count in the overview, allocation and projections.
+   * Cost basis is the net cost (cash you gave up), averaged.
    */
   syncEmployeePlanHolding() {
     const plan = this.getEmployeePlan();
@@ -413,7 +492,7 @@ export class PortfolioStore {
     const { settings } = plan;
     const existing = this.state.holdings.find((h) => h.id === plan.holdingId);
 
-    if (summary.totalShares <= 0) {
+    if (summary.sharesHeld <= 0) {
       if (existing) {
         this.state.holdings = this.state.holdings.filter((h) => h.id !== existing.id);
       }
@@ -431,12 +510,12 @@ export class PortfolioStore {
       accountType: EMPLOYEE_PLAN_ACCOUNT_TYPE,
       assetType: 'Stocks',
       owner,
-      quantity: summary.totalShares,
-      avgCost: summary.avgPrice,
+      quantity: summary.sharesHeld,
+      avgCost: summary.avgNetCost,
       currentPrice: summary.currentPrice,
       currency: settings.currency || 'DKK',
       dailyChangePct: existing ? existing.dailyChangePct || 0 : 0,
-      notes: 'Synced from the Employee Shares tab (monthly salary-swap purchases).',
+      notes: 'Synced from the Employee Shares tab. Cost = net cost after salary tax saved.',
     };
     if (existing) {
       Object.assign(existing, holding);

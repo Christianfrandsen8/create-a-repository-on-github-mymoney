@@ -2213,3 +2213,24 @@ body {
   font-size: 13px;
   line-height: 1.45;
 }
+
+.esp-info {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--nordnet-blue-soft);
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.esp-textarea {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--ink-primary);
+  background: #ffffff;
+  resize: vertical;
+}
