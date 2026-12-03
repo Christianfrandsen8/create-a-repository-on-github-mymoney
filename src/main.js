@@ -597,21 +597,27 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick]'
     );
     if (!target) return;
 
     if (target.dataset.tab) {
       store.setActiveTab(target.dataset.tab);
-      if (target.dataset.tab === 'markets' && !marketState.detail && !marketState.loading) {
-        loadMarketInstrument(marketState.selectedSymbol);
+      if (target.dataset.tab === 'markets') {
+        refreshCuratedMarketList();
+        if (!marketState.detail && !marketState.loading) {
+          loadMarketInstrument(marketState.selectedSymbol);
+        }
       }
       return;
     }
     if (target.dataset.gotoTab) {
       store.setActiveTab(target.dataset.gotoTab);
-      if (target.dataset.gotoTab === 'markets' && !marketState.detail && !marketState.loading) {
-        loadMarketInstrument(marketState.selectedSymbol);
+      if (target.dataset.gotoTab === 'markets') {
+        refreshCuratedMarketList();
+        if (!marketState.detail && !marketState.loading) {
+          loadMarketInstrument(marketState.selectedSymbol);
+        }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -623,6 +629,7 @@ function bindEvents() {
     }
     if (target.dataset.inspectSymbol) {
       store.setActiveTab('markets');
+      refreshCuratedMarketList();
       loadMarketInstrument(target.dataset.inspectSymbol, { showMobileDetail: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -631,10 +638,37 @@ function bindEvents() {
       loadMarketInstrument(target.dataset.selectSymbol, { showMobileDetail: true });
       return;
     }
+    if (target.hasAttribute('data-market-clear-search')) {
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      const inp = document.getElementById('marketSearchInput');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      marketState.mobileShowDetail = false;
+      runMarketSearch('');
+      return;
+    }
+    if (target.dataset.marketQuick) {
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      const q = target.dataset.marketQuick;
+      const inp = document.getElementById('marketSearchInput');
+      if (inp) inp.value = q;
+      marketState.category = 'ALL';
+      marketState.mobileShowDetail = false;
+      document.querySelectorAll('[data-market-category]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.marketCategory === 'ALL');
+      });
+      runMarketSearch(q, { selectFirstOnResolve: true });
+      return;
+    }
     if (target.dataset.marketCategory) {
       marketState.category = target.dataset.marketCategory;
       marketState.mobileShowDetail = false;
-      rerender();
+      document.querySelectorAll('[data-market-category]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.marketCategory === marketState.category);
+      });
+      refreshMarketBrowserInPlace();
       return;
     }
     if (target.dataset.marketTimeframe) {
@@ -668,6 +702,7 @@ function bindEvents() {
       return;
     }
     if (target.hasAttribute('data-market-refresh')) {
+      refreshCuratedMarketList(true);
       loadMarketInstrument(marketState.selectedSymbol, { forceRefresh: true });
       showToast(`Refreshing quote for ${marketState.selectedSymbol}...`);
       return;
@@ -799,17 +834,14 @@ function bindEvents() {
   document.addEventListener('input', (e) => {
     if (e.target.id === 'marketSearchInput') {
       const val = e.target.value;
-      const cursorPos = e.target.selectionStart;
       if (marketSearchTimer) clearTimeout(marketSearchTimer);
       marketState.query = val;
-      marketSearchTimer = setTimeout(async () => {
-        await runMarketSearch(val);
-        const inp = document.getElementById('marketSearchInput');
-        if (inp) {
-          inp.focus();
-          if (cursorPos !== null) inp.setSelectionRange(cursorPos, cursorPos);
-        }
-      }, 240);
+      marketState.mobileShowDetail = false;
+      const clearBtn = document.getElementById('marketSearchClearBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !val.trim());
+      marketSearchTimer = setTimeout(() => {
+        runMarketSearch(val);
+      }, 160);
       return;
     }
     if (e.target.id === 'holdingsSearchInput') {
@@ -1025,13 +1057,22 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeAllModals();
+    if (e.key === 'Escape') {
+      closeAllModals();
+      return;
+    }
+    if (e.key === 'Enter' && e.target && e.target.id === 'marketSearchInput') {
+      e.preventDefault();
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      runMarketSearch(e.target.value, { selectFirstOnResolve: true });
+    }
   });
 }
 
 bindEvents();
 rerender();
 if (store.getState().activeTab === 'markets') {
+  refreshCuratedMarketList();
   loadMarketInstrument(marketState.selectedSymbol);
 }
 initPWA();
