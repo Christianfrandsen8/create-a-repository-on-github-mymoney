@@ -292,6 +292,30 @@
       "created_at": "2026-12-03T09:36:28.339Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "53e61e43-66f9-4673-8a54-ee4e989be729",
+      "role": "user",
+      "content": "Great. Now how do I add a password to get in?",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-03T09:38:28.229Z",
+      "sender": "ios",
+      "is_cancelled": false
+    },
+    {
+      "id": "a128fb57-d247-4834-af83-f95ad3ddcbaa",
+      "role": "agent",
+      "content": "Your weekly Google allowance for this model is used up.\nIt comes back in about 7 days.\nTwo ways to keep going now:\n- Pick another model in the app — each family has its own allowance, and the picker shows what's left.\n- Get more from Google: https://antigravity.google/g1-upgrade",
+      "status": "completed",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "53e61e43-66f9-4673-8a54-ee4e989be729",
+      "created_at": "2026-12-03T09:38:30.138Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
