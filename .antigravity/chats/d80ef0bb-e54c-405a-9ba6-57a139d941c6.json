@@ -388,6 +388,30 @@
       "created_at": "2026-12-03T09:50:21.816Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "60afa0be-776c-4dc1-b218-0e6d31bce606",
+      "role": "user",
+      "content": "Let’s instead focus on making the markets page better. Right now it is really slow and bad. If i search for Demant, nothing comes up",
+      "status": "pending",
+      "model": "auto",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-03T09:50:54.685Z",
+      "sender": "ios",
+      "is_cancelled": false
+    },
+    {
+      "id": "faf4d926-6610-441e-a113-32cac01005c4",
+      "role": "agent",
+      "content": "Your weekly Google allowance for this model is used up.\nIt comes back in about 7 days.\nTwo ways to keep going now:\n- Pick another model in the app — each family has its own allowance, and the picker shows what's left.\n- Get more from Google: https://antigravity.google/g1-upgrade",
+      "status": "error",
+      "model": "auto",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "60afa0be-776c-4dc1-b218-0e6d31bce606",
+      "created_at": "2026-12-03T09:51:00.883Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
