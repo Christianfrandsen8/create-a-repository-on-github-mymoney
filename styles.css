@@ -1393,7 +1393,7 @@ body {
 
 .market-search-input {
   width: 100%;
-  padding: 10px 14px 10px 38px;
+  padding: 10px 64px 10px 38px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   font-size: 13.5px;
@@ -1403,9 +1403,86 @@ body {
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
+.market-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .market-search-input:focus {
   border-color: var(--nordnet-blue);
   background: #ffffff;
+}
+
+.market-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: var(--ink-secondary);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.market-search-clear:hover {
+  background: #cbd5e1;
+  color: var(--ink-primary);
+}
+
+.search-inline-spinner {
+  position: absolute;
+  right: 40px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--nordnet-blue);
+  border-radius: 999px;
+  animation: spin 0.65s linear infinite;
+  pointer-events: none;
+}
+
+.market-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.market-quick-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.quick-search-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.quick-search-chip:hover {
+  border-color: var(--nordnet-blue);
+  color: var(--nordnet-blue-dark);
+  background: var(--nordnet-blue-soft);
 }
 
 .market-sources-badges {
@@ -2168,6 +2245,39 @@ body {
   border-radius: 999px;
   margin: 0 auto 12px;
   animation: spin 0.75s linear infinite;
+}
+
+.spinner.spinner-sm {
+  width: 20px;
+  height: 20px;
+  border-width: 2.5px;
+  margin-bottom: 8px;
+}
+
+.sync-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--nordnet-blue);
+  margin-right: 6px;
+  vertical-align: middle;
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+.circle-icon-btn.is-syncing svg {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
 }
 
 @keyframes spin {
