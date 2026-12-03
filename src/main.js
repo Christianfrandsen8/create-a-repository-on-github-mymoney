@@ -18,6 +18,9 @@ import {
 } from './marketData.js';
 import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
+import { logout, requireCloudLogin, requireLogin } from './auth.js';
+import { isCloudConfigured } from './config.js';
+import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
@@ -1069,8 +1072,38 @@ function bindEvents() {
   });
 }
 
+const cloudEnabled = isCloudConfigured();
+const cloud = cloudEnabled ? await import('./cloud.js') : null;
+if (cloud) {
+  await requireCloudLogin(cloud);
+} else {
+  await requireLogin();
+}
+document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+  if (cloud) {
+    await cloud.signOut().catch(() => {});
+    window.location.reload();
+  } else {
+    logout();
+  }
+});
 bindEvents();
 rerender();
+const importView = initImportView({ store, showToast, enabled: cloudEnabled });
+document.getElementById('openSettingsBtn')?.addEventListener('click', () => importView.refresh());
+if (cloud) {
+  const syncEl = document.getElementById('syncStatus');
+  const labels = { saving: 'Saving…', saved: 'Saved', offline: 'Offline – will sync', error: 'Not saved', updated: 'Updated' };
+  await cloud.startStateSync(store, {
+    onStatus(status, detail) {
+      syncEl.classList.remove('hidden');
+      syncEl.textContent = labels[status] || '';
+      syncEl.title = detail || '';
+      if (status === 'updated') showToast('Loaded changes from the other device');
+      if (status === 'error') showToast(`Could not save to the database: ${detail}`);
+    },
+  });
+}
 if (store.getState().activeTab === 'markets') {
   refreshCuratedMarketList();
   loadMarketInstrument(marketState.selectedSymbol);
