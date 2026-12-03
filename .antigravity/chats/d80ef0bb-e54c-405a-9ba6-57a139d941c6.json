@@ -328,6 +328,18 @@
       "created_at": "2026-12-03T09:46:55.223Z",
       "sender": "ios",
       "is_cancelled": false
+    },
+    {
+      "id": "5c4d855f-d781-4171-8e2b-6c048303e2e7",
+      "role": "agent",
+      "content": "Sorry about that—my reply to your previous question didn't go through! Here is the answer on adding a password:\n\nRight now, MyMoney does **not** have a built-in password or login screen. Because it is a pure client-side app with no backend server, your portfolio data is only saved locally in your own browser/device (`localStorage` in [src/store.js](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/src/store.js#L9-L78))—other visitors to the site don't see your personal numbers.\n\nDepending on what kind of protection you want, here are your options:\n\n1. **In-App Password / PIN Lock (I can build this for you)**\n   - I can add a **Password / PIN Lock** in **Settings** that encrypts your saved `localStorage` data in the browser (using Web Crypto `PBKDF2` + `AES-GCM`) and prompts for your password/PIN whenever you open the app.\n   - *Trade-off*: It protects your saved financial data on your phone/computer, though the blank app shell itself is still public, and if you forget the password the encrypted data cannot be recovered (unless you have an exported JSON backup).\n\n2. **iPhone Face ID Lock (no code needed)**\n   - On iOS 18+, you can lock an app on your Home Screen with Face ID by long-pressing its icon and tapping **Require Face ID** (note: iOS supports this for App Store apps, while Safari web clips may vary by iOS version).\n\n3. **Full Site-Wide Login (blocks anyone from even opening the URL)**\n   - That requires hosting-level authentication (like Cloudflare Access, Vercel/Netlify password protection, or a backend server), since a static GitHub-backed site has no server to check credentials before serving [index.html](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/index.html).\n\nWould you like me to add the **in-app Password / PIN Lock with encrypted local storage** to MyMoney?",
+      "status": "completed",
+      "model": "auto",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "d15f83af-ee3d-4285-8f3e-e51aa52f7cf9",
+      "created_at": "2026-12-03T09:48:14.207Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
