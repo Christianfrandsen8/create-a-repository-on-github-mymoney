@@ -12,6 +12,7 @@ import {
   searchMarketInstruments,
 } from './marketData.js';
 import { PortfolioStore } from './store.js';
+import { logout, requireLogin } from './auth.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
@@ -910,6 +911,8 @@ function bindEvents() {
   });
 }
 
+await requireLogin();
+document.getElementById('logoutBtn')?.addEventListener('click', logout);
 bindEvents();
 rerender();
 if (store.getState().activeTab === 'markets') {
