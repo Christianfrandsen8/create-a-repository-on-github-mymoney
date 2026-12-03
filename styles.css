@@ -1344,3 +1344,861 @@ body {
     grid-column: span 1;
   }
 }
+
+/* Clickable Holding Title -> Inspect in Markets */
+.asset-title-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink-primary);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.asset-title-btn:hover {
+  color: var(--nordnet-blue-dark);
+  text-decoration: underline;
+}
+
+/* Markets Search & Category Bar */
+.market-search-card {
+  padding: 16px 20px;
+}
+
+.market-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.market-search-input-wrap {
+  position: relative;
+  flex: 1 1 360px;
+}
+
+.market-search-input-wrap .search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.market-search-input {
+  width: 100%;
+  padding: 10px 14px 10px 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: 13.5px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.market-search-input:focus {
+  border-color: var(--nordnet-blue);
+  background: #ffffff;
+}
+
+.market-sources-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.source-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.market-category-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+/* Markets Two-Column Browser + Nordnet Detail Layout */
+.markets-layout {
+  display: grid;
+  grid-template-columns: 350px 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.markets-browser-col {
+  padding: 0;
+  overflow: hidden;
+}
+
+.markets-browser-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.markets-browser-head strong {
+  color: var(--ink-primary);
+  font-size: 13.5px;
+}
+
+.markets-list {
+  max-height: 760px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.market-list-item {
+  appearance: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  width: 100%;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.market-list-item:hover {
+  background: var(--bg-subtle);
+}
+
+.market-list-item.active {
+  background: var(--nordnet-blue-soft);
+  border-left: 3px solid var(--nordnet-blue);
+}
+
+.market-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.market-item-text {
+  min-width: 0;
+}
+
+.market-item-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.market-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.market-item-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.market-item-price {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink-primary);
+}
+
+.market-item-pct {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.market-item-cat {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.watch-dot {
+  color: #f59e0b;
+  font-size: 12px;
+}
+
+/* Nordnet-Style Instrument Detail Card (matching attached screenshot) */
+.inst-detail-card {
+  padding: 20px 24px;
+}
+
+.inst-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.inst-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.circle-icon-btn {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #f1f5f9;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.circle-icon-btn:hover {
+  background: #e2e8f0;
+}
+
+.circle-icon-btn.watched {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+}
+
+.exchange-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.inst-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.inst-identity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.inst-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12.5px;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.market-list-item .inst-logo {
+  width: 34px;
+  height: 34px;
+  font-size: 11px;
+}
+
+.source-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: var(--ink-secondary);
+}
+
+.source-pill.live {
+  background: var(--pos-bg);
+  color: var(--pos-text);
+}
+
+.inst-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.inst-name {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.inst-fullname {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.inst-price-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.inst-price {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--ink-primary);
+  line-height: 1.1;
+}
+
+.inst-currency {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.session-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  align-self: center;
+}
+
+.inst-delta-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.inst-delta-label {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.inst-tool-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.circle-tool-btn {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #f1f5f9;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.circle-tool-btn.active {
+  background: #e0f2fe;
+  border-color: var(--nordnet-blue);
+  color: var(--nordnet-blue-dark);
+}
+
+.compare-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--nordnet-blue-dark);
+  background: var(--nordnet-blue-soft);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.inst-chart-container {
+  margin: 6px -6px 8px;
+}
+
+.instrument-svg {
+  width: 100%;
+  height: 270px;
+  display: block;
+}
+
+/* Timeframe Return Strip (1D | 1W | 1M | 3M | 6M | YTD | 1Y | 5Y | MAX) */
+.inst-timeframe-strip {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(54px, 1fr));
+  gap: 4px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.inst-tf-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.inst-tf-btn:hover {
+  background: var(--bg-subtle);
+}
+
+.inst-tf-btn.active {
+  background: #f1f5f9;
+  box-shadow: inset 0 -2px 0 var(--ink-primary);
+}
+
+.inst-tf-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.inst-tf-btn.active .inst-tf-label {
+  color: var(--ink-primary);
+}
+
+.inst-tf-ret {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Sub-navigation tabs */
+.inst-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+  margin-top: 4px;
+  overflow-x: auto;
+}
+
+.inst-subtab {
+  appearance: none;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  background: transparent;
+  padding: 12px 2px 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inst-subtab:hover {
+  color: var(--ink-primary);
+}
+
+.inst-subtab.active {
+  color: var(--ink-primary);
+  border-bottom-color: var(--ink-primary);
+}
+
+/* Nordnet Buy / Sell Pill Buttons */
+.inst-trade-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.btn-nordnet-buy {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  padding: 12px 20px;
+  background: #007694;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-nordnet-buy:hover {
+  background: #006079;
+}
+
+.btn-nordnet-sell {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  padding: 12px 20px;
+  background: #c92a54;
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-nordnet-sell:hover {
+  background: #a82044;
+}
+
+.btn-nordnet-plan {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 12px 18px;
+  background: #ffffff;
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-nordnet-plan:hover {
+  background: var(--bg-subtle);
+}
+
+/* Subtab Bodies */
+.inst-subtab-body {
+  margin-top: 8px;
+}
+
+.inst-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.inst-stat {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inst-stat span {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.inst-stat strong {
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.range-52w-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.range-52w-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.range-52w-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fecdd3, #bae6fd, #bbf7d0);
+}
+
+.range-52w-marker {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 2px solid #ffffff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.inst-about-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.inst-about-box h4 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+}
+
+.inst-about-box p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.inst-news-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inst-news-item {
+  display: block;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.inst-news-item:hover {
+  border-color: var(--nordnet-blue);
+  background: var(--bg-subtle);
+}
+
+.inst-news-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.inst-news-pub {
+  font-weight: 600;
+  color: var(--nordnet-blue-dark);
+}
+
+.inst-news-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+}
+
+.depth-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+}
+
+.depth-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 10px;
+}
+
+.depth-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.depth-col-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.depth-row {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-size: 12.5px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+
+.depth-row .depth-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.depth-row.bid .depth-bar {
+  right: 0;
+  background: #10b981;
+}
+
+.depth-row.ask .depth-bar {
+  left: 0;
+  background: #ef4444;
+}
+
+.analysts-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+}
+
+.analysts-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.analysts-verdict {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--pos-text);
+}
+
+.analysts-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.inst-portfolio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.inst-portfolio-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.inst-portfolio-block h4 {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+}
+
+.inst-pos-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.inst-pos-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.inst-empty-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.inst-loading {
+  padding: 64px 20px;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border);
+  border-top-color: var(--nordnet-blue);
+  border-radius: 999px;
+  margin: 0 auto 12px;
+  animation: spin 0.75s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 960px) {
+  .markets-layout {
+    grid-template-columns: 1fr;
+  }
+  .markets-layout:not(.mobile-detail-open) .markets-detail-col {
+    display: none;
+  }
+  .markets-layout.mobile-detail-open .markets-browser-col {
+    display: none;
+  }
+  .inst-detail-card {
+    padding: 16px;
+  }
+  .inst-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .inst-trade-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .btn-nordnet-plan {
+    grid-column: span 2;
+  }
+  .depth-grid {
+    grid-template-columns: 1fr;
+  }
+}
