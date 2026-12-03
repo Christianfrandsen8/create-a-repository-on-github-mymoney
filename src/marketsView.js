@@ -330,10 +330,21 @@ function renderDetailSubtabContent(detail, marketState, store) {
     </div>`;
 }
 
-export function renderMarketsView(container, store, marketState) {
+const QUICK_POPULAR_SEARCHES = [
+  { label: 'Demant', query: 'Demant' },
+  { label: 'Novo Nordisk', query: 'NOVO-B.CO' },
+  { label: 'Vestas', query: 'Vestas' },
+  { label: 'NVIDIA', query: 'NVDA' },
+  { label: 'ASML', query: 'ASML' },
+  { label: 'VWCE ETF', query: 'VWCE.DE' },
+  { label: 'Bitcoin', query: 'BTC-USD' },
+];
+
+function resolveMarketListDisplay(store, marketState) {
   const watchlist = store.getWatchlist();
   const activeCategory = marketState.category || 'ALL';
   const baseResults = marketState.searchResults || CURATED_INSTRUMENTS;
+  const query = String(marketState.query || '').trim();
 
   const filteredList = baseResults.filter((item) => {
     if (activeCategory === 'WATCHLIST') {
@@ -345,18 +356,43 @@ export function renderMarketsView(container, store, marketState) {
     return true;
   });
 
-  // Include watchlisted curated items if user chose Watchlist and search was active
-  const listToDisplay =
-    activeCategory === 'WATCHLIST' && !filteredList.length && !marketState.query
-      ? CURATED_INSTRUMENTS.filter((item) =>
-          watchlist.some((s) => s.toUpperCase() === item.symbol.toUpperCase())
-        )
-      : filteredList;
+  // Include watchlisted curated items if user chose Watchlist and search was cleared
+  if (activeCategory === 'WATCHLIST' && !filteredList.length && !query) {
+    return {
+      listToDisplay: CURATED_INSTRUMENTS.filter((item) =>
+        watchlist.some((s) => s.toUpperCase() === item.symbol.toUpperCase())
+      ),
+      activeCategory,
+      showingAllCategoriesForQuery: false,
+      watchlist,
+    };
+  }
 
+  // If a user is actively searching and a category pill would hide all matches, show all matches
+  if (query && activeCategory !== 'ALL' && activeCategory !== 'WATCHLIST' && !filteredList.length && baseResults.length) {
+    return {
+      listToDisplay: baseResults,
+      activeCategory,
+      showingAllCategoriesForQuery: true,
+      watchlist,
+    };
+  }
+
+  return {
+    listToDisplay: filteredList,
+    activeCategory,
+    showingAllCategoriesForQuery: false,
+    watchlist,
+  };
+}
+
+export function buildMarketBrowserParts(store, marketState) {
+  const { listToDisplay, activeCategory, showingAllCategoriesForQuery } = resolveMarketListDisplay(
+    store,
+    marketState
+  );
   const selectedSym = String(marketState.selectedSymbol || 'NVDA').toUpperCase();
-  const detail = marketState.detail;
-  const activeTf = marketState.timeframe || '5Y';
-  const isWatched = store.isWatchlisted(selectedSym);
+  const query = String(marketState.query || '').trim();
 
   const listHtml = listToDisplay.length
     ? listToDisplay
@@ -365,6 +401,7 @@ export function renderMarketsView(container, store, marketState) {
           const itemWatched = store.isWatchlisted(item.symbol);
           const hasPrice = Number.isFinite(Number(item.price));
           const pct = Number(item.dailyChangePct);
+          const hasPct = Number.isFinite(pct);
           const pctCls = pct >= 0 ? 'pos' : 'neg';
           return `
             <button type="button" class="market-list-item ${isSelected ? 'active' : ''}" data-select-symbol="${escapeHtml(
@@ -386,7 +423,11 @@ export function renderMarketsView(container, store, marketState) {
                     ? `<div class="num market-item-price">${escapeHtml(formatQuotePrice(item.price))} ${escapeHtml(
                         item.currency || ''
                       )}</div>
-                       <div class="num market-item-pct ${pctCls}">${escapeHtml(formatPercent(pct))}</div>`
+                       ${
+                         hasPct
+                           ? `<div class="num market-item-pct ${pctCls}">${escapeHtml(formatPercent(pct))}</div>`
+                           : `<div class="market-item-cat">${escapeHtml(item.category)}</div>`
+                       }`
                     : `<div class="market-item-cat">${escapeHtml(item.category)}</div>`
                 }
                 ${itemWatched ? '<span class="watch-dot" title="Watchlisted">&#9733;</span>' : ''}
@@ -394,9 +435,73 @@ export function renderMarketsView(container, store, marketState) {
             </button>`;
         })
         .join('')
-    : `<div class="empty-state" style="padding:28px 14px;">
-         <p>No instruments match "${escapeHtml(marketState.query || activeCategory)}".</p>
-       </div>`;
+    : marketState.searching
+      ? `<div class="empty-state market-searching-empty">
+           <div class="spinner spinner-sm"></div>
+           <p>Searching global markets for <strong>"${escapeHtml(query)}"</strong>...</p>
+         </div>`
+      : `<div class="empty-state" style="padding:28px 14px;">
+           <p>No instruments match "${escapeHtml(query || activeCategory)}".</p>
+           ${
+             query
+               ? `<button type="button" class="btn btn-secondary btn-sm" data-market-clear-search>Clear search</button>`
+               : ''
+           }
+         </div>`;
+
+  const catLabel = showingAllCategoriesForQuery
+    ? 'All Matching Results'
+    : MARKET_CATEGORIES.find((c) => c.id === activeCategory)?.label || 'Tradable Instruments';
+
+  const countText = marketState.searching
+    ? `${listToDisplay.length} found · searching...`
+    : `${listToDisplay.length} instrument${listToDisplay.length === 1 ? '' : 's'}`;
+
+  const sourcesHtml = (marketState.sourcesUsed || ['TradingView', 'Yahoo Finance', 'CoinGecko', 'ECB FX'])
+    .map((src) => `<span class="source-chip">${escapeHtml(src)}</span>`)
+    .join('');
+
+  return {
+    catLabel,
+    countText,
+    listHtml,
+    sourcesHtml,
+    listToDisplay,
+  };
+}
+
+/**
+ * Incrementally update only the Markets search results list & badges without
+ * destroying #marketSearchInput or re-rendering the right-hand detail chart.
+ */
+export function updateMarketBrowserDom(container, store, marketState) {
+  if (!container) return false;
+  const listEl = container.querySelector('#marketListBody');
+  const headEl = container.querySelector('#marketBrowserHead');
+  const sourcesEl = container.querySelector('#marketSourcesBadges');
+  const clearBtn = container.querySelector('#marketSearchClearBtn');
+  const spinnerEl = container.querySelector('#marketSearchSpinner');
+  if (!listEl || !headEl) return false;
+
+  const { catLabel, countText, listHtml, sourcesHtml } = buildMarketBrowserParts(store, marketState);
+  headEl.innerHTML = `<strong>${escapeHtml(catLabel)}</strong><span>${escapeHtml(countText)}</span>`;
+  listEl.innerHTML = listHtml;
+  if (sourcesEl) sourcesEl.innerHTML = sourcesHtml;
+  if (clearBtn) clearBtn.classList.toggle('hidden', !String(marketState.query || '').trim());
+  if (spinnerEl) spinnerEl.classList.toggle('hidden', !marketState.searching);
+  return true;
+}
+
+export function renderMarketsView(container, store, marketState) {
+  const watchlist = store.getWatchlist();
+  const activeCategory = marketState.category || 'ALL';
+  const { catLabel, countText, listHtml, sourcesHtml } = buildMarketBrowserParts(store, marketState);
+
+  const selectedSym = String(marketState.selectedSymbol || 'NVDA').toUpperCase();
+  const detail = marketState.detail;
+  const activeTf = marketState.timeframe || '5Y';
+  const isWatched = store.isWatchlisted(selectedSym);
+  const hasQuery = Boolean(String(marketState.query || '').trim());
 
   let detailHtml = '';
   if (marketState.loading && (!detail || detail.symbol.toUpperCase() !== selectedSym)) {
@@ -404,7 +509,7 @@ export function renderMarketsView(container, store, marketState) {
       <div class="card inst-detail-card">
         <div class="inst-loading">
           <div class="spinner"></div>
-          <p>Fetching quote &amp; chart for <strong>${escapeHtml(selectedSym)}</strong> from Yahoo Finance &amp; public feeds...</p>
+          <p>Fetching live quote &amp; chart for <strong>${escapeHtml(selectedSym)}</strong>...</p>
         </div>
       </div>`;
   } else if (detail) {
@@ -435,7 +540,7 @@ export function renderMarketsView(container, store, marketState) {
                 <path d="M5 3.5h10a1 1 0 0 1 1 1v12.5l-6-3.6-6 3.6V4.5a1 1 0 0 1 1-1z" />
               </svg>
             </button>
-            <button type="button" class="circle-icon-btn" data-market-refresh title="Refresh live quote (${escapeHtml(
+            <button type="button" class="circle-icon-btn ${marketState.syncing ? 'is-syncing' : ''}" data-market-refresh title="Refresh live quote (${escapeHtml(
               detail.source
             )})" aria-label="Refresh quote">
               <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
@@ -451,7 +556,13 @@ export function renderMarketsView(container, store, marketState) {
           <div class="inst-identity-row">
             ${getInstrumentLogoHtml(detail)}
             <span class="source-pill ${detail.isLive ? 'live' : ''}">
-              ${detail.isLive ? 'Live' : 'Reference'} &middot; ${escapeHtml(detail.source.replace(' (Live)', ''))}
+              ${
+                marketState.syncing
+                  ? '<span class="sync-dot" aria-hidden="true"></span>Syncing live chart...'
+                  : `${detail.isLive ? 'Live' : 'Reference'} &middot; ${escapeHtml(
+                      detail.source.replace(' (Live)', '')
+                    )}`
+              }
             </span>
           </div>
 
@@ -589,15 +700,26 @@ export function renderMarketsView(container, store, marketState) {
             type="search"
             id="marketSearchInput"
             class="market-search-input"
-            placeholder="Search any stock, index, ETF, fund, crypto, or FX (e.g. NVDA, NOVO-B.CO, ^GSPC, BTC-USD)..."
+            autocomplete="off"
+            placeholder="Search any stock, ETF, index, fund, crypto, or FX (e.g. Demant, NVDA, NOVO-B.CO, VWCE.DE, BTC-USD)..."
             value="${escapeHtml(marketState.query || '')}"
           />
+          <span id="marketSearchSpinner" class="search-inline-spinner ${marketState.searching ? '' : 'hidden'}" aria-hidden="true"></span>
+          <button type="button" id="marketSearchClearBtn" class="market-search-clear ${hasQuery ? '' : 'hidden'}" data-market-clear-search aria-label="Clear search" title="Clear search">&times;</button>
         </div>
-        <div class="market-sources-badges">
-          ${(marketState.sourcesUsed || ['Yahoo Finance', 'CoinGecko', 'ECB FX'])
-            .map((src) => `<span class="source-chip">${escapeHtml(src)}</span>`)
-            .join('')}
+        <div id="marketSourcesBadges" class="market-sources-badges">
+          ${sourcesHtml}
         </div>
+      </div>
+
+      <div class="market-quick-row">
+        <span class="market-quick-label">Quick search:</span>
+        ${QUICK_POPULAR_SEARCHES.map(
+          (q) =>
+            `<button type="button" class="quick-search-chip" data-market-quick="${escapeHtml(q.query)}">${escapeHtml(
+              q.label
+            )}</button>`
+        ).join('')}
       </div>
 
       <div class="market-category-pills" role="group" aria-label="Asset categories">
@@ -614,13 +736,11 @@ export function renderMarketsView(container, store, marketState) {
 
     <div class="markets-layout ${marketState.mobileShowDetail ? 'mobile-detail-open' : ''}">
       <aside class="card markets-browser-col">
-        <div class="markets-browser-head">
-          <strong>${escapeHtml(
-            MARKET_CATEGORIES.find((c) => c.id === activeCategory)?.label || 'Tradable Instruments'
-          )}</strong>
-          <span>${listToDisplay.length} instrument${listToDisplay.length === 1 ? '' : 's'}</span>
+        <div id="marketBrowserHead" class="markets-browser-head">
+          <strong>${escapeHtml(catLabel)}</strong>
+          <span>${escapeHtml(countText)}</span>
         </div>
-        <div class="markets-list">
+        <div id="marketListBody" class="markets-list">
           ${listHtml}
         </div>
       </aside>
