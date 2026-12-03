@@ -4,11 +4,135 @@ import {
   formatCurrency,
   formatPercent,
 } from './calculations.js';
+import {
+  CURATED_INSTRUMENTS,
+  clearMarketCaches,
+  fetchInstrumentDetail,
+  mapCategoryToHoldingAssetType,
+  searchMarketInstruments,
+} from './marketData.js';
 import { PortfolioStore } from './store.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
 let deferredInstallPrompt = null;
+
+const HOLDING_SYMBOL_ALIASES = {
+  'NOVO-B': 'NOVO-B.CO',
+  BTC: 'BTC-USD',
+  ETH: 'ETH-USD',
+  VWCE: 'VWCE.DE',
+  'NORD-GLOB': '0P0001I62B.IR',
+};
+
+const marketState = {
+  query: '',
+  category: 'ALL',
+  searchResults: CURATED_INSTRUMENTS,
+  sourcesUsed: ['Yahoo Finance', 'CoinGecko', 'ECB FX'],
+  selectedSymbol: 'NVDA',
+  timeframe: '5Y',
+  detailTab: 'overview',
+  detail: null,
+  loading: false,
+  areaFill: true,
+  showGrid: true,
+  compareBenchmark: false,
+  compareSeries: null,
+  mobileShowDetail: false,
+};
+
+let marketSearchTimer = null;
+let marketRequestSeq = 0;
+
+function resolveMarketSymbol(rawSymbol) {
+  const upper = String(rawSymbol || '').trim().toUpperCase();
+  return HOLDING_SYMBOL_ALIASES[upper] || upper || 'NVDA';
+}
+
+function rerender() {
+  renderApp(store, marketState);
+}
+
+async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe, forceRefresh = false, showMobileDetail = false } = {}) {
+  const targetSymbol = resolveMarketSymbol(symbol);
+  marketState.selectedSymbol = targetSymbol;
+  marketState.timeframe = timeframe;
+  if (showMobileDetail) marketState.mobileShowDetail = true;
+
+  if (forceRefresh) clearMarketCaches();
+
+  const hint =
+    marketState.searchResults.find((x) => x.symbol.toUpperCase() === targetSymbol) ||
+    CURATED_INSTRUMENTS.find((x) => x.symbol.toUpperCase() === targetSymbol) ||
+    null;
+
+  const seq = ++marketRequestSeq;
+  marketState.loading = true;
+  if (store.getState().activeTab === 'markets') rerender();
+
+  try {
+    const detail = await fetchInstrumentDetail(targetSymbol, timeframe, { baseHint: hint });
+    if (seq !== marketRequestSeq) return;
+    marketState.detail = detail;
+    if (marketState.compareBenchmark && targetSymbol !== '^GSPC') {
+      const bench = await fetchInstrumentDetail('^GSPC', timeframe);
+      if (seq === marketRequestSeq) marketState.compareSeries = bench.points;
+    } else {
+      marketState.compareSeries = null;
+    }
+  } finally {
+    if (seq === marketRequestSeq) {
+      marketState.loading = false;
+      if (store.getState().activeTab === 'markets') rerender();
+    }
+  }
+}
+
+function rerenderPreservingSearchInput() {
+  const prev = document.activeElement;
+  const wasMarketSearch = prev && prev.id === 'marketSearchInput';
+  const selStart = wasMarketSearch ? prev.selectionStart : null;
+  const selEnd = wasMarketSearch ? prev.selectionEnd : null;
+  rerender();
+  if (wasMarketSearch) {
+    const inp = document.getElementById('marketSearchInput');
+    if (inp) {
+      inp.focus();
+      if (selStart !== null && selEnd !== null) inp.setSelectionRange(selStart, selEnd);
+    }
+  }
+}
+
+async function runMarketSearch(queryText) {
+  marketState.query = queryText;
+  const q = String(queryText || '').trim();
+  if (!q) {
+    marketState.searchResults = CURATED_INSTRUMENTS;
+    marketState.sourcesUsed = ['Yahoo Finance', 'CoinGecko', 'ECB FX'];
+    rerenderPreservingSearchInput();
+    return;
+  }
+
+  // Instant local match while async Yahoo/CoinGecko search resolves
+  const lower = q.toLowerCase();
+  marketState.searchResults = CURATED_INSTRUMENTS.filter((item) =>
+    `${item.symbol} ${item.name} ${item.shortName} ${item.category} ${item.exchangeDisplay}`
+      .toLowerCase()
+      .includes(lower)
+  );
+  rerenderPreservingSearchInput();
+
+  try {
+    const res = await searchMarketInstruments(q);
+    if (marketState.query !== queryText) return;
+    marketState.searchResults = res.results;
+    marketState.sourcesUsed = res.sourcesUsed.length ? res.sourcesUsed : ['Directory'];
+    rerenderPreservingSearchInput();
+  } catch {
+    // Keep local matches
+  }
+}
 
 function isStandaloneApp() {
   return (
@@ -136,7 +260,7 @@ function updateHoldingLivePreview() {
   `;
 }
 
-function openHoldingModal(holdingId = null) {
+function openHoldingModal(holdingId = null, prefill = null) {
   const state = store.getState();
   const platforms = store.getAllPlatforms();
   const owners = store.getAllOwners();
@@ -159,11 +283,25 @@ function openHoldingModal(holdingId = null) {
 
   document.getElementById('holdingModalTitle').textContent = holding
     ? 'Edit Investment'
-    : 'Add Investment';
+    : prefill
+      ? `Buy ${prefill.shortName || prefill.name}`
+      : 'Add Investment';
   document.getElementById('holdingId').value = holding ? holding.id : '';
-  document.getElementById('holdingName').value = holding ? holding.name : '';
-  document.getElementById('holdingTicker').value = holding ? holding.ticker : '';
-  document.getElementById('holdingAssetType').value = holding ? holding.assetType : 'Index Fund';
+  document.getElementById('holdingName').value = holding
+    ? holding.name
+    : prefill
+      ? prefill.name || ''
+      : '';
+  document.getElementById('holdingTicker').value = holding
+    ? holding.ticker
+    : prefill
+      ? prefill.ticker || ''
+      : '';
+  document.getElementById('holdingAssetType').value = holding
+    ? holding.assetType
+    : prefill
+      ? prefill.assetType || 'Stocks'
+      : 'Index Fund';
   document.getElementById('holdingPlatformSelect').value = holding
     ? holding.platform
     : state.filters.platform !== 'ALL'
@@ -177,13 +315,28 @@ function openHoldingModal(holdingId = null) {
     : state.filters.owner !== 'ALL'
       ? state.filters.owner
       : owners[0] || 'Joint';
-  document.getElementById('holdingCurrency').value = holding
+  const targetCurrency = holding
     ? holding.currency
-    : state.displayCurrency;
+    : prefill && SUPPORTED_CURRENCIES.includes(prefill.currency)
+      ? prefill.currency
+      : state.displayCurrency;
+  document.getElementById('holdingCurrency').value = targetCurrency;
   document.getElementById('holdingQuantity').value = holding ? holding.quantity : '';
-  document.getElementById('holdingAvgCost').value = holding ? holding.avgCost : '';
-  document.getElementById('holdingCurrentPrice').value = holding ? holding.currentPrice : '';
-  document.getElementById('holdingDailyChangePct').value = holding ? holding.dailyChangePct : 0;
+  document.getElementById('holdingAvgCost').value = holding
+    ? holding.avgCost
+    : prefill && prefill.price
+      ? prefill.price
+      : '';
+  document.getElementById('holdingCurrentPrice').value = holding
+    ? holding.currentPrice
+    : prefill && prefill.price
+      ? prefill.price
+      : '';
+  document.getElementById('holdingDailyChangePct').value = holding
+    ? holding.dailyChangePct
+    : prefill && Number.isFinite(prefill.dailyChangePct)
+      ? prefill.dailyChangePct
+      : 0;
   document.getElementById('holdingNotes').value = holding ? holding.notes || '' : '';
 
   updateHoldingLivePreview();
@@ -197,7 +350,7 @@ function toggleScheduleDateFields() {
   document.getElementById('scheduleDateWrap').classList.toggle('hidden', !isOnce);
 }
 
-function openScheduleModal(scheduleId = null) {
+function openScheduleModal(scheduleId = null, prefill = null) {
   const state = store.getState();
   const platforms = store.getAllPlatforms();
   const owners = store.getAllOwners();
@@ -226,9 +379,17 @@ function openScheduleModal(scheduleId = null) {
     : 'Add Investment Schedule';
 
   document.getElementById('scheduleId').value = item ? item.id : '';
-  document.getElementById('scheduleTitle').value = item ? item.title : '';
+  document.getElementById('scheduleTitle').value = item
+    ? item.title
+    : prefill
+      ? `${prefill.shortName || prefill.name} Plan`
+      : '';
   document.getElementById('scheduleHoldingId').value = item ? item.holdingId || '' : '';
-  document.getElementById('scheduleTicker').value = item ? item.ticker || '' : '';
+  document.getElementById('scheduleTicker').value = item
+    ? item.ticker || ''
+    : prefill
+      ? prefill.ticker || ''
+      : '';
   document.getElementById('schedulePlatformSelect').value = item
     ? item.platform
     : state.filters.platform !== 'ALL'
@@ -243,7 +404,9 @@ function openScheduleModal(scheduleId = null) {
   document.getElementById('scheduleAmount').value = item ? item.amount : '';
   document.getElementById('scheduleCurrency').value = item
     ? item.currency
-    : state.displayCurrency;
+    : prefill && SUPPORTED_CURRENCIES.includes(prefill.currency)
+      ? prefill.currency
+      : state.displayCurrency;
   document.getElementById('scheduleFrequency').value = item ? item.frequency : 'monthly';
   document.getElementById('scheduleDayOfMonth').value = item ? item.dayOfMonth || 15 : 15;
   document.getElementById('scheduleSpecificDate').value =
@@ -297,7 +460,7 @@ function downloadFile(filename, content, mimeType) {
 function bindEvents() {
   // Re-render whenever store state changes
   store.subscribe(() => {
-    renderApp(store);
+    rerender();
   });
 
   // Topbar currency switcher
@@ -314,21 +477,129 @@ function bindEvents() {
 
   // Global delegated click handler
   document.addEventListener('click', (e) => {
-    const target = e.target.closest('[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal]');
+    const target = e.target.closest(
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule]'
+    );
     if (!target) return;
 
     if (target.dataset.tab) {
       store.setActiveTab(target.dataset.tab);
+      if (target.dataset.tab === 'markets' && !marketState.detail && !marketState.loading) {
+        loadMarketInstrument(marketState.selectedSymbol);
+      }
       return;
     }
     if (target.dataset.gotoTab) {
       store.setActiveTab(target.dataset.gotoTab);
+      if (target.dataset.gotoTab === 'markets' && !marketState.detail && !marketState.loading) {
+        loadMarketInstrument(marketState.selectedSymbol);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (target.dataset.nav) {
       e.preventDefault();
       store.setActiveTab(target.dataset.nav);
+      return;
+    }
+    if (target.dataset.inspectSymbol) {
+      store.setActiveTab('markets');
+      loadMarketInstrument(target.dataset.inspectSymbol, { showMobileDetail: true });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (target.dataset.selectSymbol) {
+      loadMarketInstrument(target.dataset.selectSymbol, { showMobileDetail: true });
+      return;
+    }
+    if (target.dataset.marketCategory) {
+      marketState.category = target.dataset.marketCategory;
+      marketState.mobileShowDetail = false;
+      rerender();
+      return;
+    }
+    if (target.dataset.marketTimeframe) {
+      loadMarketInstrument(marketState.selectedSymbol, {
+        timeframe: target.dataset.marketTimeframe,
+      });
+      return;
+    }
+    if (target.dataset.marketSubtab) {
+      marketState.detailTab = target.dataset.marketSubtab;
+      rerender();
+      return;
+    }
+    if (target.dataset.marketToggle) {
+      const key = target.dataset.marketToggle;
+      marketState[key] = !marketState[key];
+      if (key === 'compareBenchmark') {
+        loadMarketInstrument(marketState.selectedSymbol);
+      } else {
+        rerender();
+      }
+      return;
+    }
+    if (target.dataset.toggleWatchlist) {
+      const added = store.toggleWatchlist(target.dataset.toggleWatchlist);
+      showToast(
+        added
+          ? `Saved ${target.dataset.toggleWatchlist} to watchlist`
+          : `Removed ${target.dataset.toggleWatchlist} from watchlist`
+      );
+      return;
+    }
+    if (target.hasAttribute('data-market-refresh')) {
+      loadMarketInstrument(marketState.selectedSymbol, { forceRefresh: true });
+      showToast(`Refreshing quote for ${marketState.selectedSymbol}...`);
+      return;
+    }
+    if (target.hasAttribute('data-market-back')) {
+      marketState.mobileShowDetail = false;
+      rerender();
+      return;
+    }
+    if (target.dataset.marketBuy) {
+      const d = marketState.detail;
+      if (d) {
+        openHoldingModal(null, {
+          name: d.name || d.shortName,
+          shortName: d.shortName,
+          ticker: d.symbol,
+          assetType: mapCategoryToHoldingAssetType(d.category),
+          currency: d.currency,
+          price: d.price,
+          dailyChangePct: d.dailyChangePct,
+        });
+      }
+      return;
+    }
+    if (target.dataset.marketSell) {
+      const sym = String(target.dataset.marketSell || '').toUpperCase();
+      const baseSym = sym.split('.')[0];
+      const existing = store
+        .getState()
+        .holdings.find((h) => {
+          const t = String(h.ticker || '').toUpperCase();
+          return t && (t === sym || t === baseSym);
+        });
+      if (existing) {
+        openHoldingModal(existing.id);
+        showToast(`Adjust units or remove ${existing.name} to record a sale`);
+      } else {
+        showToast(`No open position for ${sym} in your portfolio yet — use Buy to add one`);
+      }
+      return;
+    }
+    if (target.dataset.marketSchedule) {
+      const d = marketState.detail;
+      if (d) {
+        openScheduleModal(null, {
+          name: d.name || d.shortName,
+          shortName: d.shortName,
+          ticker: d.symbol,
+          currency: d.currency,
+        });
+      }
       return;
     }
     if (target.dataset.filterOwner !== undefined) {
@@ -407,6 +678,21 @@ function bindEvents() {
 
   // Search & projection sliders (delegated input events)
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'marketSearchInput') {
+      const val = e.target.value;
+      const cursorPos = e.target.selectionStart;
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      marketState.query = val;
+      marketSearchTimer = setTimeout(async () => {
+        await runMarketSearch(val);
+        const inp = document.getElementById('marketSearchInput');
+        if (inp) {
+          inp.focus();
+          if (cursorPos !== null) inp.setSelectionRange(cursorPos, cursorPos);
+        }
+      }, 240);
+      return;
+    }
     if (e.target.id === 'holdingsSearchInput') {
       const cursorPos = e.target.selectionStart;
       store.setFilters({ search: e.target.value });
@@ -625,5 +911,8 @@ function bindEvents() {
 }
 
 bindEvents();
-renderApp(store);
+rerender();
+if (store.getState().activeTab === 'markets') {
+  loadMarketInstrument(marketState.selectedSymbol);
+}
 initPWA();
