@@ -13,6 +13,7 @@ A Nordnet-inspired web application for tracking a household's combined investmen
   - One-click **Execute** action that logs the monthly deposit and updates the linked holding's units and average purchase cost.
   - Interactive **Wealth Projection Simulator** combining current portfolio value and monthly contributions.
 - **Local Persistence & Backups**: Automatically saves to `localStorage`, with JSON backup export/import, CSV holdings export, and options to restore demo data or start empty.
+- **Installable App & Offline Support (PWA)**: Includes a web app manifest, app icons, and service worker caching so it can be installed on desktop or mobile and used offline.
 
 ## Running Locally & Tests
 
