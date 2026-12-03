@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Figtree:wght@400;500;600;700&display=swap" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
-  <body>
+  <body class="locked">
     <div id="app" class="app-shell">
       <!-- Nordnet-inspired Top Navigation Bar -->
       <header class="topbar">
@@ -63,6 +63,10 @@
 
             <button type="button" id="installAppHeaderBtn" class="btn btn-ghost hidden" title="Install MyMoney as an app">
               Install App
+            </button>
+            <span id="syncStatus" class="sync-status hidden" aria-live="polite"></span>
+            <button type="button" id="logoutBtn" class="btn btn-ghost" title="Sign out">
+              Log out
             </button>
             <button type="button" id="openSettingsBtn" class="btn btn-ghost" title="Household, Import &amp; Export">
               Settings
@@ -365,6 +369,18 @@
             </div>
           </section>
 
+          <section class="settings-section" id="csvSection">
+            <h3>CSV Imports</h3>
+            <p id="csvStatusText" class="pwa-status-text"></p>
+            <div class="settings-actions">
+              <label class="btn btn-secondary file-btn" id="csvImportBtn">
+                Import CSV Files
+                <input type="file" id="csvImportInput" accept=".csv,.tsv,.txt,text/csv" multiple hidden />
+              </label>
+            </div>
+            <ul id="csvImportList" class="import-list"></ul>
+          </section>
+
           <section class="settings-section">
             <h3>Backup, Import &amp; Reset</h3>
             <div class="settings-actions">
@@ -381,6 +397,57 @@
             </div>
           </section>
         </div>
+      </div>
+    </div>
+
+    <!-- CSV Import Modal -->
+    <div id="csvModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="csvModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="csvModalTitle">Import CSV</h2>
+            <p id="csvModalSubtitle" class="modal-subtitle"></p>
+          </div>
+          <button type="button" class="icon-close" data-close-modal="csvModal" aria-label="Close">&times;</button>
+        </div>
+
+        <form id="csvForm" class="modal-form">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="csvPlatform">Platform / Broker *</label>
+              <input type="text" id="csvPlatform" list="csvPlatformList" required placeholder="e.g. Nordnet" />
+              <datalist id="csvPlatformList"></datalist>
+            </div>
+            <div class="form-field">
+              <label for="csvOwner">Belongs to</label>
+              <select id="csvOwner"></select>
+            </div>
+            <div class="form-field">
+              <label for="csvKind">The file contains</label>
+              <select id="csvKind">
+                <option value="transactions">Transactions (buys, sells, dividends, deposits…)</option>
+                <option value="holdings">Holdings (current positions)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="csvProfileName">Remember columns as</label>
+              <input type="text" id="csvProfileName" placeholder="e.g. Nordnet transactions" />
+            </div>
+          </div>
+
+          <h3 class="csv-subhead">Columns</h3>
+          <p class="modal-subtitle">Check which column in the file holds each value. Leave a field empty if the file doesn't have it.</p>
+          <div id="csvMapping" class="form-grid csv-mapping"></div>
+
+          <h3 class="csv-subhead">Preview</h3>
+          <div id="csvPreview" class="csv-preview"></div>
+
+          <p id="csvError" class="auth-error" role="alert"></p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-close-modal="csvModal">Cancel</button>
+            <button type="submit" id="csvSubmit" class="btn btn-primary">Import</button>
+          </div>
+        </form>
       </div>
     </div>
 

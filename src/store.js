@@ -55,6 +55,29 @@ function renameDemoMembers(state) {
   }
 }
 
+function normalizeState(parsed) {
+  renameDemoMembers(parsed);
+  return {
+    ...createSampleState(),
+    ...parsed,
+    filters: {
+      platform: 'ALL',
+      owner: 'ALL',
+      search: '',
+      ...(parsed.filters || {}),
+    },
+    projection: {
+      years: 10,
+      annualReturnPct: 7.5,
+      ...(parsed.projection || {}),
+    },
+    watchlist: Array.isArray(parsed.watchlist)
+      ? parsed.watchlist
+      : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
+    employeePlan: normalizeEmployeePlan(parsed.employeePlan),
+  };
+}
+
 export class PortfolioStore {
   constructor(initialState = null) {
     this.listeners = new Set();
@@ -69,26 +92,7 @@ export class PortfolioStore {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.holdings) && Array.isArray(parsed.schedules)) {
-            renameDemoMembers(parsed);
-            return {
-              ...createSampleState(),
-              ...parsed,
-              filters: {
-                platform: 'ALL',
-                owner: 'ALL',
-                search: '',
-                ...(parsed.filters || {}),
-              },
-              projection: {
-                years: 10,
-                annualReturnPct: 7.5,
-                ...(parsed.projection || {}),
-              },
-              watchlist: Array.isArray(parsed.watchlist)
-                ? parsed.watchlist
-                : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
-              employeePlan: normalizeEmployeePlan(parsed.employeePlan),
-            };
+            return normalizeState(parsed);
           }
         }
       } catch {
@@ -107,6 +111,13 @@ export class PortfolioStore {
         // Ignore quota errors cleanly
       }
     }
+  }
+
+  /** Replaces the whole state (e.g. with the copy from the database). */
+  replaceState(newState) {
+    if (!newState || !Array.isArray(newState.holdings) || !Array.isArray(newState.schedules)) return;
+    this.state = normalizeState(newState);
+    this.notify();
   }
 
   subscribe(listener) {

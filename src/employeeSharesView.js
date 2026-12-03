@@ -50,7 +50,7 @@ function thresholdsToText(table = {}) {
 }
 
 /** Transient UI state (busy flag and messages) owned by main.js. */
-export const employeeUi = { busy: false, message: '' };
+export const employeeUi = { busy: false, message: '', cloud: false };
 
 export function renderEmployeeSharesView(container, state, uiState = employeeUi) {
   const plan = normalizeEmployeePlan(state.employeePlan);
@@ -351,7 +351,11 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       <div class="card-header">
         <div>
           <h2 class="card-title">Plan Settings</h2>
-          <p class="card-subtitle">Saved only in this browser, never in the code repository.</p>
+          <p class="card-subtitle">${
+            uiState.cloud
+              ? "Saved in your household's private database, never in the code repository."
+              : 'Saved only in this browser, never in the code repository.'
+          }</p>
         </div>
       </div>
       <form id="espSettingsForm" class="modal-form">

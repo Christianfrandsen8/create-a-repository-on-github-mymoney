@@ -1395,7 +1395,7 @@ body {
 
 .market-search-input {
   width: 100%;
-  padding: 10px 14px 10px 38px;
+  padding: 10px 64px 10px 38px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   font-size: 13.5px;
@@ -1405,9 +1405,86 @@ body {
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
+.market-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .market-search-input:focus {
   border-color: var(--nordnet-blue);
   background: #fffdf9;
+}
+
+.market-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: #e2d6c5;
+  color: var(--ink-secondary);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.market-search-clear:hover {
+  background: #cdbda8;
+  color: var(--ink-primary);
+}
+
+.search-inline-spinner {
+  position: absolute;
+  right: 40px;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--nordnet-blue);
+  border-radius: 999px;
+  animation: spin 0.65s linear infinite;
+  pointer-events: none;
+}
+
+.market-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.market-quick-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.quick-search-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: #fffdf9;
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.quick-search-chip:hover {
+  border-color: var(--nordnet-blue);
+  color: var(--nordnet-blue-dark);
+  background: var(--nordnet-blue-soft);
 }
 
 .market-sources-badges {
@@ -2172,6 +2249,39 @@ body {
   animation: spin 0.75s linear infinite;
 }
 
+.spinner.spinner-sm {
+  width: 20px;
+  height: 20px;
+  border-width: 2.5px;
+  margin-bottom: 8px;
+}
+
+.sync-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--nordnet-blue);
+  margin-right: 6px;
+  vertical-align: middle;
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+.circle-icon-btn.is-syncing svg {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -2203,6 +2313,201 @@ body {
   .depth-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Login gate */
+body.locked #app {
+  display: none;
+}
+
+.auth-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--bg-header);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--bg-card);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-brand {
+  text-align: center;
+}
+
+.auth-brand h1 {
+  margin: 8px 0 2px;
+  font-size: 22px;
+}
+
+.auth-brand p {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.auth-field input {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink-primary);
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.auth-field input:focus {
+  outline: 2px solid var(--nordnet-blue);
+  outline-offset: -1px;
+}
+
+.auth-second {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.auth-error {
+  margin: 0;
+  min-height: 1em;
+  font-size: 13px;
+  color: var(--neg-text);
+}
+
+.auth-submit {
+  padding: 11px 14px;
+  font-size: 15px;
+}
+
+.auth-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.auth-reset {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* CSV imports */
+.csv-subhead {
+  margin: 18px 0 4px;
+  font-size: 14px;
+}
+
+.csv-mapping {
+  margin-top: 10px;
+}
+
+.csv-preview {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  max-height: 220px;
+}
+
+.csv-preview table {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+}
+
+.csv-preview th,
+.csv-preview td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.csv-preview th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+}
+
+.csv-preview .num {
+  text-align: right;
+}
+
+.csv-preview-note {
+  margin: 6px 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.import-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.import-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  font-size: 13px;
+}
+
+.import-list .import-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-list .import-meta strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.import-list .import-meta span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.sync-status {
+  font-size: 12px;
+  color: #a89888;
+  white-space: nowrap;
 }
 
 /* Employee share plan (EquatePlus) */
@@ -2653,4 +2958,15 @@ h1.card-title {
 
 .esp-roi td.num {
   white-space: nowrap;
+}
+
+.auth-brand h1 {
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.auth-card {
+  border-radius: var(--radius-lg);
 }

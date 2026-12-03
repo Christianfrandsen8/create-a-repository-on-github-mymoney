@@ -6,15 +6,24 @@ import {
 } from './calculations.js';
 import {
   CURATED_INSTRUMENTS,
+  buildFallbackSeries,
+  buildOrderBook,
   clearMarketCaches,
   fetchInstrumentDetail,
   fetchYahooJson,
+  getExchangeMeta,
   mapCategoryToHoldingAssetType,
+  mapQuoteTypeToCategory,
+  refreshInstrumentQuotes,
   searchMarketInstruments,
 } from './marketData.js';
+import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
 import { getDuePurchases, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
 import { employeeUi } from './employeeSharesView.js';
+import { logout, requireCloudLogin, requireLogin } from './auth.js';
+import { isCloudConfigured } from './config.js';
+import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
@@ -32,12 +41,14 @@ const marketState = {
   query: '',
   category: 'ALL',
   searchResults: CURATED_INSTRUMENTS,
-  sourcesUsed: ['Yahoo Finance', 'CoinGecko', 'ECB FX'],
+  sourcesUsed: ['TradingView', 'Yahoo Finance', 'CoinGecko', 'ECB FX'],
   selectedSymbol: 'NVDA',
   timeframe: '5Y',
   detailTab: 'overview',
   detail: null,
   loading: false,
+  syncing: false,
+  searching: false,
   areaFill: true,
   showGrid: true,
   compareBenchmark: false,
@@ -47,6 +58,9 @@ const marketState = {
 
 let marketSearchTimer = null;
 let marketRequestSeq = 0;
+let marketSearchSeq = 0;
+let marketSearchAbort = null;
+let marketDetailAbort = null;
 
 function resolveMarketSymbol(rawSymbol) {
   const upper = String(rawSymbol || '').trim().toUpperCase();
@@ -57,6 +71,65 @@ function rerender() {
   renderApp(store, marketState);
 }
 
+function refreshMarketBrowserInPlace() {
+  if (store.getState().activeTab !== 'markets') return;
+  const mainEl = document.getElementById('mainContent');
+  if (!updateMarketBrowserDom(mainEl, store, marketState)) {
+    rerender();
+  }
+}
+
+function buildInstantPreviewDetail(targetSymbol, timeframe, hint) {
+  if (!hint) return null;
+  const ex = getExchangeMeta(hint.exchange, hint.exchangeDisplay, targetSymbol);
+  const price = Number(hint.price) || 100;
+  const returnsHint = hint.returnsHint || {};
+  return {
+    symbol: targetSymbol,
+    name: hint.name || hint.shortName || targetSymbol,
+    shortName: hint.shortName || hint.name || targetSymbol,
+    category: hint.category || mapQuoteTypeToCategory('', targetSymbol),
+    exchange: hint.exchange || '',
+    exchangeDisplay: hint.exchangeDisplay || ex.name,
+    flag: hint.flag || ex.flag,
+    currency: hint.currency || 'USD',
+    price,
+    dailyChangePct: hint.dailyChangePct ?? 0,
+    dailyChangeAbs: hint.dailyChangeAbs ?? 0,
+    extendedPrice: hint.extendedPrice ?? null,
+    extendedChangePct: hint.extendedChangePct ?? null,
+    extendedChangeAbs: hint.extendedChangeAbs ?? null,
+    extendedLabel: hint.extendedLabel || '',
+    dayLow: hint.dayLow ?? null,
+    dayHigh: hint.dayHigh ?? null,
+    week52Low: hint.week52Low ?? null,
+    week52High: hint.week52High ?? null,
+    volume: hint.volume ?? 0,
+    marketCap: hint.marketCap ?? null,
+    peRatio: hint.peRatio ?? null,
+    dividendYieldPct: hint.dividendYieldPct ?? null,
+    sector: hint.sector || '',
+    industry: hint.industry || '',
+    badgeColor: hint.badgeColor || '#00A9E0',
+    summary: hint.summary || `${hint.name || targetSymbol} tradable market instrument (${targetSymbol}).`,
+    analystConsensus: hint.analystConsensus || null,
+    returnsByTimeframe: { ...returnsHint },
+    points: buildFallbackSeries({ ...hint, symbol: targetSymbol, price, returnsHint }, timeframe),
+    news: [],
+    orderBook: buildOrderBook(price, hint.currency || 'USD'),
+    source: hint.isLive ? `${hint.source || 'TradingView'} (Live)` : 'Reference Cache',
+    isLive: Boolean(hint.isLive),
+  };
+}
+
+async function refreshCuratedMarketList(force = false) {
+  const updated = await refreshInstrumentQuotes(CURATED_INSTRUMENTS, { force });
+  if (!String(marketState.query || '').trim()) {
+    marketState.searchResults = updated;
+    refreshMarketBrowserInPlace();
+  }
+}
+
 async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe, forceRefresh = false, showMobileDetail = false } = {}) {
   const targetSymbol = resolveMarketSymbol(symbol);
   marketState.selectedSymbol = targetSymbol;
@@ -64,6 +137,8 @@ async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe,
   if (showMobileDetail) marketState.mobileShowDetail = true;
 
   if (forceRefresh) clearMarketCaches();
+  if (marketDetailAbort) marketDetailAbort.abort();
+  marketDetailAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
   const hint =
     marketState.searchResults.find((x) => x.symbol.toUpperCase() === targetSymbol) ||
@@ -71,15 +146,41 @@ async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe,
     null;
 
   const seq = ++marketRequestSeq;
-  marketState.loading = true;
-  if (store.getState().activeTab === 'markets') rerender();
+  const sameSymbolDetail =
+    marketState.detail && marketState.detail.symbol.toUpperCase() === targetSymbol
+      ? marketState.detail
+      : null;
+
+  if (sameSymbolDetail && !forceRefresh) {
+    // Switching timeframe on an already loaded instrument: keep current detail visible while syncing
+    marketState.loading = false;
+    marketState.syncing = true;
+  } else if (hint) {
+    // Instant 0ms preview from search hit / curated directory while live chart & news load
+    marketState.detail = buildInstantPreviewDetail(targetSymbol, timeframe, hint);
+    marketState.loading = false;
+    marketState.syncing = true;
+  } else {
+    marketState.loading = true;
+    marketState.syncing = true;
+  }
+
+  if (store.getState().activeTab === 'markets') {
+    rerenderPreservingSearchInput();
+  }
 
   try {
-    const detail = await fetchInstrumentDetail(targetSymbol, timeframe, { baseHint: hint });
+    const detail = await fetchInstrumentDetail(targetSymbol, timeframe, {
+      baseHint: hint,
+      signal: marketDetailAbort?.signal || null,
+      forceRefresh,
+    });
     if (seq !== marketRequestSeq) return;
     marketState.detail = detail;
     if (marketState.compareBenchmark && targetSymbol !== '^GSPC') {
-      const bench = await fetchInstrumentDetail('^GSPC', timeframe);
+      const bench = await fetchInstrumentDetail('^GSPC', timeframe, {
+        signal: marketDetailAbort?.signal || null,
+      });
       if (seq === marketRequestSeq) marketState.compareSeries = bench.points;
     } else {
       marketState.compareSeries = null;
@@ -87,7 +188,10 @@ async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe,
   } finally {
     if (seq === marketRequestSeq) {
       marketState.loading = false;
-      if (store.getState().activeTab === 'markets') rerender();
+      marketState.syncing = false;
+      if (store.getState().activeTab === 'markets') {
+        rerenderPreservingSearchInput();
+      }
     }
   }
 }
@@ -107,33 +211,51 @@ function rerenderPreservingSearchInput() {
   }
 }
 
-async function runMarketSearch(queryText) {
+async function runMarketSearch(queryText, { selectFirstOnResolve = false } = {}) {
   marketState.query = queryText;
   const q = String(queryText || '').trim();
+  if (marketSearchAbort) marketSearchAbort.abort();
+
   if (!q) {
-    marketState.searchResults = CURATED_INSTRUMENTS;
-    marketState.sourcesUsed = ['Yahoo Finance', 'CoinGecko', 'ECB FX'];
-    rerenderPreservingSearchInput();
+    marketState.searching = false;
+    const res = await searchMarketInstruments('');
+    marketState.searchResults = res.results;
+    marketState.sourcesUsed = ['TradingView', 'Yahoo Finance', 'CoinGecko', 'ECB FX'];
+    refreshMarketBrowserInPlace();
     return;
   }
 
-  // Instant local match while async Yahoo/CoinGecko search resolves
+  // Instant local match while async live search resolves (without destroying input or chart)
   const lower = q.toLowerCase();
-  marketState.searchResults = CURATED_INSTRUMENTS.filter((item) =>
+  const baseList = (await searchMarketInstruments('')).results || CURATED_INSTRUMENTS;
+  marketState.searchResults = baseList.filter((item) =>
     `${item.symbol} ${item.name} ${item.shortName} ${item.category} ${item.exchangeDisplay}`
       .toLowerCase()
       .includes(lower)
   );
-  rerenderPreservingSearchInput();
+  marketState.searching = true;
+  refreshMarketBrowserInPlace();
+
+  const seq = ++marketSearchSeq;
+  marketSearchAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
   try {
-    const res = await searchMarketInstruments(q);
-    if (marketState.query !== queryText) return;
+    const res = await searchMarketInstruments(q, {
+      signal: marketSearchAbort?.signal || null,
+    });
+    if (seq !== marketSearchSeq || marketState.query !== queryText) return;
     marketState.searchResults = res.results;
     marketState.sourcesUsed = res.sourcesUsed.length ? res.sourcesUsed : ['Directory'];
-    rerenderPreservingSearchInput();
+    marketState.searching = false;
+    refreshMarketBrowserInPlace();
+    if (selectFirstOnResolve && res.results.length) {
+      loadMarketInstrument(res.results[0].symbol, { showMobileDetail: true });
+    }
   } catch {
-    // Keep local matches
+    if (seq === marketSearchSeq) {
+      marketState.searching = false;
+      refreshMarketBrowserInPlace();
+    }
   }
 }
 
@@ -559,22 +681,28 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-delete-esp], [data-delete-ess], [data-esp-refresh]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh]'
     );
     if (!target) return;
 
     if (target.dataset.tab) {
       store.setActiveTab(target.dataset.tab);
       if (target.dataset.tab === 'employee') refreshEmployeePlan();
-      if (target.dataset.tab === 'markets' && !marketState.detail && !marketState.loading) {
-        loadMarketInstrument(marketState.selectedSymbol);
+      if (target.dataset.tab === 'markets') {
+        refreshCuratedMarketList();
+        if (!marketState.detail && !marketState.loading) {
+          loadMarketInstrument(marketState.selectedSymbol);
+        }
       }
       return;
     }
     if (target.dataset.gotoTab) {
       store.setActiveTab(target.dataset.gotoTab);
-      if (target.dataset.gotoTab === 'markets' && !marketState.detail && !marketState.loading) {
-        loadMarketInstrument(marketState.selectedSymbol);
+      if (target.dataset.gotoTab === 'markets') {
+        refreshCuratedMarketList();
+        if (!marketState.detail && !marketState.loading) {
+          loadMarketInstrument(marketState.selectedSymbol);
+        }
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -586,6 +714,7 @@ function bindEvents() {
     }
     if (target.dataset.inspectSymbol) {
       store.setActiveTab('markets');
+      refreshCuratedMarketList();
       loadMarketInstrument(target.dataset.inspectSymbol, { showMobileDetail: true });
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -594,10 +723,37 @@ function bindEvents() {
       loadMarketInstrument(target.dataset.selectSymbol, { showMobileDetail: true });
       return;
     }
+    if (target.hasAttribute('data-market-clear-search')) {
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      const inp = document.getElementById('marketSearchInput');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      marketState.mobileShowDetail = false;
+      runMarketSearch('');
+      return;
+    }
+    if (target.dataset.marketQuick) {
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      const q = target.dataset.marketQuick;
+      const inp = document.getElementById('marketSearchInput');
+      if (inp) inp.value = q;
+      marketState.category = 'ALL';
+      marketState.mobileShowDetail = false;
+      document.querySelectorAll('[data-market-category]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.marketCategory === 'ALL');
+      });
+      runMarketSearch(q, { selectFirstOnResolve: true });
+      return;
+    }
     if (target.dataset.marketCategory) {
       marketState.category = target.dataset.marketCategory;
       marketState.mobileShowDetail = false;
-      rerender();
+      document.querySelectorAll('[data-market-category]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.marketCategory === marketState.category);
+      });
+      refreshMarketBrowserInPlace();
       return;
     }
     if (target.dataset.marketTimeframe) {
@@ -631,6 +787,7 @@ function bindEvents() {
       return;
     }
     if (target.hasAttribute('data-market-refresh')) {
+      refreshCuratedMarketList(true);
       loadMarketInstrument(marketState.selectedSymbol, { forceRefresh: true });
       showToast(`Refreshing quote for ${marketState.selectedSymbol}...`);
       return;
@@ -779,17 +936,14 @@ function bindEvents() {
   document.addEventListener('input', (e) => {
     if (e.target.id === 'marketSearchInput') {
       const val = e.target.value;
-      const cursorPos = e.target.selectionStart;
       if (marketSearchTimer) clearTimeout(marketSearchTimer);
       marketState.query = val;
-      marketSearchTimer = setTimeout(async () => {
-        await runMarketSearch(val);
-        const inp = document.getElementById('marketSearchInput');
-        if (inp) {
-          inp.focus();
-          if (cursorPos !== null) inp.setSelectionRange(cursorPos, cursorPos);
-        }
-      }, 240);
+      marketState.mobileShowDetail = false;
+      const clearBtn = document.getElementById('marketSearchClearBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !val.trim());
+      marketSearchTimer = setTimeout(() => {
+        runMarketSearch(val);
+      }, 160);
       return;
     }
     if (e.target.id === 'holdingsSearchInput') {
@@ -1088,14 +1242,54 @@ function bindEvents() {
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeAllModals();
+    if (e.key === 'Escape') {
+      closeAllModals();
+      return;
+    }
+    if (e.key === 'Enter' && e.target && e.target.id === 'marketSearchInput') {
+      e.preventDefault();
+      if (marketSearchTimer) clearTimeout(marketSearchTimer);
+      runMarketSearch(e.target.value, { selectFirstOnResolve: true });
+    }
   });
 }
 
+const cloudEnabled = isCloudConfigured();
+employeeUi.cloud = cloudEnabled;
+const cloud = cloudEnabled ? await import('./cloud.js') : null;
+if (cloud) {
+  await requireCloudLogin(cloud);
+} else {
+  await requireLogin();
+}
+document.getElementById('logoutBtn')?.addEventListener('click', async () => {
+  if (cloud) {
+    await cloud.signOut().catch(() => {});
+    window.location.reload();
+  } else {
+    logout();
+  }
+});
 bindEvents();
 rerender();
+const importView = initImportView({ store, showToast, enabled: cloudEnabled });
+document.getElementById('openSettingsBtn')?.addEventListener('click', () => importView.refresh());
+if (cloud) {
+  const syncEl = document.getElementById('syncStatus');
+  const labels = { saving: 'Saving…', saved: 'Saved', offline: 'Offline – will sync', error: 'Not saved', updated: 'Updated' };
+  await cloud.startStateSync(store, {
+    onStatus(status, detail) {
+      syncEl.classList.remove('hidden');
+      syncEl.textContent = labels[status] || '';
+      syncEl.title = detail || '';
+      if (status === 'updated') showToast('Loaded changes from the other device');
+      if (status === 'error') showToast(`Could not save to the database: ${detail}`);
+    },
+  });
+}
 if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();
 if (store.getState().activeTab === 'markets') {
+  refreshCuratedMarketList();
   loadMarketInstrument(marketState.selectedSymbol);
 }
 initPWA();
