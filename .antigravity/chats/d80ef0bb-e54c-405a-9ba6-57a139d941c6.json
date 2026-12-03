@@ -208,6 +208,18 @@
       "created_at": "2026-12-03T09:09:22.897Z",
       "sender": "ios",
       "is_cancelled": false
+    },
+    {
+      "id": "8950dfbf-aaae-45ff-8f10-b079963dbe1c",
+      "role": "agent",
+      "content": "MyMoney is now a full installable Progressive Web App (PWA) with offline caching.\n\n### What was added\n- **Web App Manifest & App Icons**: Added [manifest.webmanifest](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/manifest.webmanifest) with `display: \"standalone\"` and relative scope/start URLs (`./`), plus icons in `icons/`: [icon.svg](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/icons/icon.svg), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, and `apple-touch-icon.png` (180×180 for iOS).\n- **Offline Service Worker**: Added [sw.js](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/sw.js), which precaches all app files (`index.html`, `styles.css`, `src/*.js`, `manifest.webmanifest`, and icons) and uses a network-first strategy with cached offline fallback so updates load when online and the app still opens and runs offline (with portfolio data stored in `localStorage`).\n- **Install UI & Mobile Meta Tags**: Updated [index.html](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/index.html), [src/main.js](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/src/main.js), and [styles.css](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/styles.css) with PWA/iOS meta tags, service worker registration (`initPWA()`), safe-area bottom padding, an **Install App** button (shown in the header and Settings when the browser offers `beforeinstallprompt`), and an **App & Offline Mode** status section in Settings.\n- **Verification**: Syntax-checked `src/main.js` and `sw.js` (`node --check`) and ran `npm test` (`11 pass, 0 fail`), including new PWA asset checks in [pwa.test.js](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/tests/pwa.test.js). Also updated [README.md](https://github.com/Christianfrandsen8/create-a-repository-on-github-mymoney/blob/main/README.md).\n\n---\n\n### How to install and use it as an app\nOpen the live site: https://antigravity.luch.dev/site/f684d65d-69a1-4867-b730-6d6511ecce83/f8f2815ad9e059cfb6257a26/ (saved a few seconds after this reply):\n\n- **Android / Desktop (Chrome, Edge)**: Click **Install App** in the top bar (or in **Settings → App & Offline Mode**), or use the browser's install icon in the address bar / menu.\n- **iPhone / iPad (Safari)**: Tap **Share** → **Add to Home Screen**. It will launch fullscreen without browser bars and keep working offline.",
+      "status": "completed",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": "73f46648-584b-4a80-bade-5d8adddf4b83",
+      "created_at": "2026-12-03T09:16:30.320Z",
+      "sender": "macOS",
+      "is_cancelled": false
     }
   ]
 }
