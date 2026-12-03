@@ -190,10 +190,31 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
                 .map((y) => `<tr><td>Share income realised ${esc(y)}</td><td class="num">${money(sum.incomeByYear[y])}</td></tr>`)
                 .join('')}
               <tr><td>Tax on realised sales</td><td class="num neg">−${money(sum.realisedTax)}</td></tr>
-              <tr><td>Profit after tax, realised</td><td class="num">${money(sum.realisedProfit, { showSign: true })}</td></tr>
-              <tr><td>Profit after tax, not realised (sold next year)</td><td class="num">${money(sum.nextYear.profit, { showSign: true })}</td></tr>
-              <tr><td><strong>Total profit after tax</strong></td><td class="num ${sum.totalProfit >= 0 ? 'pos' : 'neg'}"><strong>${money(sum.totalProfit, { showSign: true })}</strong></td></tr>
-              <tr><td><em>ROI</em></td><td class="num"><em>${esc(formatPercent(sum.roiPct, { showSign: false }))}</em></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-wrap esp-roi">
+          <table class="nordnet-table">
+            <thead><tr><th>Return on</th><th class="num">Net cost</th><th class="num">Profit after tax</th><th class="num">ROI</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>Sold<br /><span class="esp-roi-sub">${esc(fmtShares(Math.round(sum.sharesSold * 100) / 100))} shares</span></td>
+                <td class="num">${money(sum.costOfSold)}</td>
+                <td class="num">${money(sum.realisedProfit, { showSign: true })}</td>
+                <td class="num">${sum.sharesSold > 0 ? esc(formatPercent(sum.realisedRoiPct, { showSign: false })) : '—'}</td>
+              </tr>
+              <tr>
+                <td>Remaining<br /><span class="esp-roi-sub">${esc(fmtShares(Math.round(sum.sharesHeld * 100) / 100))} shares</span></td>
+                <td class="num">${money(sum.nextYear.netCost)}</td>
+                <td class="num">${money(sum.nextYear.profit, { showSign: true })}</td>
+                <td class="num">${sum.sharesHeld > 0 ? esc(formatPercent(sum.nextYear.returnPct, { showSign: false })) : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>Whole plan</strong></td>
+                <td class="num"><strong>${money(sum.cashNotPaidOut)}</strong></td>
+                <td class="num ${sum.totalProfit >= 0 ? 'pos' : 'neg'}"><strong>${money(sum.totalProfit, { showSign: true })}</strong></td>
+                <td class="num"><strong>${esc(formatPercent(sum.roiPct, { showSign: false }))}</strong></td>
+              </tr>
             </tbody>
           </table>
         </div>

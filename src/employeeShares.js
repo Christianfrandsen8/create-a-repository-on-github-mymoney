@@ -284,6 +284,8 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
     incomeByYear,
     realisedTax,
     realisedProfit,
+    costOfSold,
+    realisedRoiPct: costOfSold > 0 ? (realisedProfit / costOfSold) * 100 : 0,
     thisYear,
     nextYear,
     totalProfit,

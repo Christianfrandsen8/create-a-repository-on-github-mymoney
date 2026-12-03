@@ -89,6 +89,9 @@ test('sales use the average cost method and year-based share income tax', () => 
   close(s.thisYear.tax, 4500 * 0.27);
   close(s.thisYear.profit, 4500 * 0.73 - 1500);
   close(s.totalProfit, s.realisedProfit + s.nextYear.profit);
+  close(s.costOfSold, 500);
+  close(s.realisedRoiPct, ((1250 - 1250 * 0.27 - 500) / 500) * 100);
+  close(s.costOfSold + s.nextYear.netCost, s.cashNotPaidOut);
 });
 
 test('cannot sell more shares than held', () => {

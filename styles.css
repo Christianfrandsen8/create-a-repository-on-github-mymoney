@@ -2641,3 +2641,16 @@ h1.card-title {
     transition: none;
   }
 }
+
+.esp-roi {
+  margin-top: 18px;
+}
+
+.esp-roi-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.esp-roi td.num {
+  white-space: nowrap;
+}
