@@ -23,6 +23,7 @@ const SOURCE_LABELS = {
   auto: '<span class="status-badge paused" title="Bought automatically at the opening price. Check the exact number in EquatePlus.">Auto</span>',
   import: '<span class="status-badge executed">Imported</span>',
   manual: '<span class="status-badge active">Manual</span>',
+  stored: '<span class="status-badge executed" title="Stored in the database">Saved</span>',
 };
 
 function capNotice(summary) {

@@ -82,6 +82,8 @@ function sameTime(a, b) {
 function stripUiState(state) {
   const copy = { ...state };
   for (const key of UI_ONLY_KEYS) delete copy[key];
+  // Demant purchases and sales are stored in the demant_transactions table instead.
+  if (copy.employeePlan) copy.employeePlan = { ...copy.employeePlan, purchases: [], sales: [] };
   return copy;
 }
 
@@ -140,8 +142,18 @@ export async function startStateSync(store, { onStatus = () => {} } = {}) {
 
   function applyRemote(remote) {
     applyingRemote = true;
-    const ui = Object.fromEntries(UI_ONLY_KEYS.map((k) => [k, store.getState()[k]]));
-    store.replaceState({ ...remote.state, ...ui });
+    const local = store.getState();
+    const ui = Object.fromEntries(UI_ONLY_KEYS.map((k) => [k, local[k]]));
+    const next = { ...remote.state, ...ui };
+    const localPlan = local.employeePlan;
+    const remotePlan = remote.state.employeePlan;
+    // Older saves still carry purchases/sales in the JSON; keep them so they can be moved
+    // into the table once. Otherwise keep this device's copy (loaded from the table).
+    const remoteHasTrades = remotePlan && ((remotePlan.purchases || []).length || (remotePlan.sales || []).length);
+    if (remotePlan && localPlan && !remoteHasTrades) {
+      next.employeePlan = { ...remotePlan, purchases: localPlan.purchases || [], sales: localPlan.sales || [] };
+    }
+    store.replaceState(next);
     applyingRemote = false;
     lastSyncedJson = syncedJson();
     lastRemoteUpdatedAt = remote.updated_at;

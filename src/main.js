@@ -21,6 +21,7 @@ import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
 import { getDuePurchases, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
 import { employeeUi } from './employeeSharesView.js';
+import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -584,6 +585,34 @@ function downloadFile(filename, content, mimeType) {
 
 // ---- Employee shares: live price and automatic monthly purchases ----
 
+// Signed-in Supabase client when the database is used; Demant trades then live in the
+// demant_transactions table and are added through its add_demant_transaction function.
+let demantDb = null;
+
+async function reloadDemantTrades({ migrate = false } = {}) {
+  if (!demantDb) return;
+  try {
+    let rows = await demant.fetchTrades(demantDb);
+    if (migrate && !rows.length) {
+      // First run with the table: move trades saved in the old app data into it.
+      const plan = store.getEmployeePlan();
+      const ccy = plan.settings.currency || 'DKK';
+      const trades = [
+        ...plan.purchases.filter((p) => p.source !== 'auto').map((p) => demant.purchaseToTrade(p, ccy)),
+        ...plan.sales.map((x) => demant.saleToTrade(x, ccy)),
+      ].filter((t) => t.shares > 0);
+      if (trades.length) {
+        await demant.addTrades(demantDb, trades);
+        rows = await demant.fetchTrades(demantDb);
+        showToast(`Moved ${trades.length} Demant trades into the database`);
+      }
+    }
+    store.setEmployeeTransactions(demant.rowsToPlan(rows));
+  } catch (err) {
+    showToast(`Could not load Demant trades: ${err.message}`);
+  }
+}
+
 const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 let employeeLastRefresh = 0;
 
@@ -915,15 +944,20 @@ function bindEvents() {
       return;
     }
 
-    if (target.dataset.deleteEss) {
-      store.deleteEmployeeSale(target.dataset.deleteEss);
-      showToast('Sale removed');
-      return;
-    }
-
-    if (target.dataset.deleteEsp) {
-      store.deleteEmployeePurchase(target.dataset.deleteEsp);
-      showToast('Purchase removed');
+    if (target.dataset.deleteEss || target.dataset.deleteEsp) {
+      const id = target.dataset.deleteEss || target.dataset.deleteEsp;
+      const label = target.dataset.deleteEss ? 'Sale' : 'Purchase';
+      if (demantDb && demant.isStoredId(id)) {
+        demant
+          .deleteTrade(demantDb, id)
+          .then(() => reloadDemantTrades())
+          .then(() => showToast(`${label} removed`))
+          .catch((err) => showToast(`Could not remove it: ${err.message}`));
+      } else {
+        if (target.dataset.deleteEss) store.deleteEmployeeSale(id);
+        else store.deleteEmployeePurchase(id);
+        showToast(`${label} removed`);
+      }
       return;
     }
 
@@ -1047,6 +1081,21 @@ function bindEvents() {
         showToast('Enter the number of shares or the price per share');
         return;
       }
+      if (demantDb) {
+        const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+        const trade = demant.purchaseToTrade(
+          { date: val('espDate') || new Date().toISOString().slice(0, 10), amount: val('espAmount'), shares, price },
+          ccy
+        );
+        try {
+          const result = await demant.addTrade(demantDb, trade);
+          await reloadDemantTrades();
+          showToast(result.created ? 'Purchase saved' : 'That purchase was already saved');
+        } catch (err) {
+          showToast(err.message);
+        }
+        return;
+      }
       store.addEmployeePurchase({
         date: val('espDate'),
         amount: Number(val('espAmount')) || 0,
@@ -1064,6 +1113,18 @@ function bindEvents() {
       const price = Number(val('essPrice'));
       if (!(shares > 0) || !(price > 0)) {
         showToast('Enter shares sold and the sell price');
+        return;
+      }
+      if (demantDb) {
+        const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+        const trade = demant.saleToTrade({ date: val('essDate') || new Date().toISOString().slice(0, 10), shares, price }, ccy);
+        try {
+          const result = await demant.addTrade(demantDb, trade);
+          await reloadDemantTrades();
+          showToast(result.created ? 'Sale saved' : 'That sale was already saved');
+        } catch (err) {
+          showToast(err.message);
+        }
         return;
       }
       store.addEmployeeSale({ date: val('essDate'), shares, price });
@@ -1084,6 +1145,30 @@ function bindEvents() {
       const replace = checked('espImportReplace');
       if (replace && (plan.purchases.length || plan.sales.length)) {
         if (!window.confirm('Replace your existing purchases and sales with the imported rows?')) return;
+      }
+      if (demantDb) {
+        const ccy = plan.settings.currency || 'DKK';
+        const trades = [
+          ...parsed.purchases.map((p) => demant.purchaseToTrade(p, ccy)),
+          ...parsed.sales.map((x) => demant.saleToTrade(x, ccy)),
+        ];
+        try {
+          if (replace) await demant.deleteAllTrades(demantDb);
+          const { created, existing } = await demant.addTrades(demantDb, trades);
+          const latest = [...parsed.purchases].filter((p) => p.grossSalary > 0 && p.amount > 0).pop();
+          if (latest) {
+            store.updateEmployeePlanSettings({
+              grossMonthlySalary: latest.grossSalary,
+              contributionPct: Number(((latest.amount / latest.grossSalary) * 100).toFixed(3)),
+            });
+          }
+          showToast(`Saved ${created} trades${existing ? ` (${existing} were already saved)` : ''}`);
+        } catch (err) {
+          showToast(`Import stopped: ${err.message}`);
+        }
+        await reloadDemantTrades();
+        refreshEmployeePlan({ force: true });
+        return;
       }
       const result = store.importEmployeeHistory(parsed, { replace });
       showToast(`Imported ${result.purchases} purchases and ${result.sales} sales`);
@@ -1285,6 +1370,11 @@ if (cloud) {
       if (status === 'updated') showToast('Loaded changes from the other device');
       if (status === 'error') showToast(`Could not save to the database: ${detail}`);
     },
+  });
+  demantDb = await cloud.getClient();
+  await reloadDemantTrades({ migrate: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reloadDemantTrades();
   });
 }
 if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();

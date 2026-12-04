@@ -45,6 +45,22 @@ Without a database configured the app works as before, with everything kept in t
 5. **Connect the app:** copy *Project Settings → API → Project URL* and the *anon / publishable* key into [`src/config.js`](src/config.js). Never use the `service_role` / secret key in the app.
 6. Deploy as before. The first device that signs in uploads its current data to the database; every device after that loads it from there.
 
+### Demant employee-share trades
+
+Purchases and sales from the Employee Shares tab are stored one per row in `demant_transactions` (created by [`supabase/demant_transactions.sql`](supabase/demant_transactions.sql)). New trades always go through the database function `add_demant_transaction`, which both the website and the Python script call, so the same rules apply everywhere: a trade already stored is skipped, and a sale can't be for more shares than were held on that date.
+
+Add trades from the command line with [`scripts/demant_transactions.py`](scripts/demant_transactions.py) (Python 3, nothing to install):
+
+```bash
+python3 scripts/demant_transactions.py add 2026-02-10 buy 13.12336 3750      # shares, contribution
+python3 scripts/demant_transactions.py add 2026-03-16 sell 10 2950           # shares, value sold
+python3 scripts/demant_transactions.py import monthly-log.csv --dry-run      # preview the spreadsheet
+python3 scripts/demant_transactions.py import monthly-log.csv                # add every month
+python3 scripts/demant_transactions.py list
+```
+
+It signs in with your app email and password (asked for, or `SUPABASE_EMAIL` / `SUPABASE_PASSWORD`). With a Supabase personal access token in `SUPABASE_ACCESS_TOKEN` it uses the Management API instead. The import reads the monthly-log sheet (Date, Contribution, Shares bought, Shares sold, Sell price, Value sold), exported as CSV or tab-separated text.
+
 To update the bundled Supabase client: `./scripts/bundle-supabase.sh [version]`.
 
 ## Running Locally & Tests

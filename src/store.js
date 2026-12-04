@@ -458,6 +458,21 @@ export class PortfolioStore {
     return entries;
   }
 
+  /**
+   * Database mode: purchases and sales come from the demant_transactions table.
+   * Automatic estimates newer than the last stored purchase are kept until the
+   * real trade is stored.
+   */
+  setEmployeeTransactions({ purchases = [], sales = [] }) {
+    const plan = this.getEmployeePlan();
+    const lastStored = purchases.reduce((max, p) => (String(p.date) > max ? String(p.date) : max), '');
+    const estimates = plan.purchases.filter((p) => p.source === 'auto' && String(p.date) > lastStored);
+    plan.purchases = [...purchases, ...estimates];
+    plan.sales = sales;
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
   deleteEmployeePurchase(purchaseId) {
     const plan = this.getEmployeePlan();
     plan.purchases = plan.purchases.filter((p) => p.id !== purchaseId);
