@@ -26,7 +26,7 @@ import {
   parsePlanHistory,
   pickOpeningPrice,
 } from './employeeShares.js';
-import { employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
+import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -1186,12 +1186,12 @@ function bindEvents() {
       }
       return;
     }
-    if (e.target.id === 'espChosenReturn') {
+    if (e.target.id === 'espChosenContribution') {
       // Redraw only the plot, so the slider keeps its grip while it is dragged.
-      employeeUi.chosenReturn = Number(e.target.value) || 0;
-      const v = employeeUi.chosenReturn;
+      employeeUi.chosenContribution = Number(e.target.value) || null;
       const label = document.getElementById('espChosenLabel');
-      if (label) label.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}% a year`;
+      const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+      if (label) label.innerHTML = contributionLabel(employeeUi.chosenContribution, Number(e.target.dataset.current), ccy);
       const plot = document.getElementById('espBePlot');
       if (plot) plot.innerHTML = renderBreakEvenPlot(store.getEmployeePlan());
       return;
