@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v16';
+const CACHE_NAME = 'mymoney-cache-v17';
 
 const PRECACHE_ASSETS = [
   './',

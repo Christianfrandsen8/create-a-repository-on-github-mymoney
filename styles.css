@@ -3825,19 +3825,6 @@ dl.esp-logic-example dd {
 }
 
 /* How bad can Demant get? (break-even card) */
-.esp-be-headline {
-  margin: 14px 0 4px;
-  font-family: var(--font-display);
-  font-size: 26px;
-  line-height: 1.2;
-  color: var(--ink-primary);
-}
-.esp-be-sub {
-  margin: 0 0 16px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink-secondary);
-}
 .esp-be-loss { fill: var(--neg-bg); opacity: 0.6; }
 .esp-be-mark {
   stroke: var(--neg-text);
@@ -3851,7 +3838,6 @@ dl.esp-logic-example dd {
 .esp-be-row td { font-weight: 700; background: var(--neg-bg); }
 .esp-be-hist td { background: var(--bg-subtle); }
 @media (max-width: 640px) {
-  .esp-be-headline { font-size: 22px; }
   .esp-be-table th, .esp-be-table td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
   .esp-be-table th { white-space: normal; font-size: 10.5px; }
   .esp-be-table .esp-tag { display: block; width: max-content; margin: 3px 0 0; }
@@ -3878,7 +3864,7 @@ dl.esp-logic-example dd {
 .esp-be-sold { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 640px) {
   /* The plot is scaled down to the phone's width, so its text and dots are drawn larger. */
-  .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be { font-size: 24px; }
+  .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be { font-size: 22px; }
   .esp-sc-dot { r: 9px; }
 }
 
@@ -3898,9 +3884,6 @@ dl.esp-logic-example dd {
 }
 .esp-be-choose input[type='range'] { width: 100%; accent-color: var(--nordnet-blue); }
 .esp-be-choose output { min-width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; }
-.esp-be-pick { margin: 8px 0 6px; font-size: 14px; line-height: 1.5; color: var(--ink-primary); }
-.esp-be-pick.pos strong:nth-of-type(n+2) { color: var(--pos-text); }
-.esp-be-pick.neg strong:nth-of-type(n+2) { color: var(--neg-text); }
 .esp-sc-pick { fill: none; stroke: var(--ink-primary); stroke-width: 3; }
 .esp-sc-pickline { stroke: var(--ink-primary); stroke-width: 1.2; stroke-dasharray: 2 4; }
 .esp-sc-picklabel { font-size: 12.5px; font-weight: 700; fill: var(--ink-primary); font-family: var(--font-sans); paint-order: stroke; stroke: #faf6ef; stroke-width: 4px; }
