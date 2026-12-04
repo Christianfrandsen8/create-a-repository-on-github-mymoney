@@ -9,6 +9,7 @@ import {
   OWNERS,
   SPENDING_CATEGORIES,
   airbnbSummary,
+  filterHousehold,
   householdOverview,
   monthlyAmount,
   normalizeHousehold,
@@ -46,19 +47,24 @@ const kpi = (label, value, sub = '', valueCls = '', boxCls = '') =>
 const ownerOptions = (selected = 'Joint') =>
   OWNERS.map((o) => `<option value="${o}" ${o === selected ? 'selected' : ''}>${o}</option>`).join('');
 
-/** Segmented picker for the accounts or properties inside a tab. */
+/** Pill tabs for the accounts or properties inside a tab, like the earlier platform tabs. */
 function picker(key, items, active) {
+  if (!items.length) return '';
   return `
-    <nav class="hh-picker" aria-label="Choose">
+    <nav class="hh-tabs" aria-label="Choose">
       ${items
         .map(
-          (it) => `<button type="button" class="hh-pick ${it.id === active ? 'active' : ''}" data-subview="${key}:${esc(it.id)}" aria-pressed="${it.id === active}">
-            <strong>${esc(it.label)}</strong><span>${esc(it.owner)}</span>
-          </button>`
+          (it) => `<button type="button" class="filter-pill ${it.id === active ? 'active' : ''}" data-subview="${key}:${esc(it.id)}" aria-pressed="${it.id === active}">${
+            it.color ? `<span class="pill-dot" style="background:${it.color}"></span>` : ''
+          }${esc(it.label)}</button>`
         )
         .join('')}
     </nav>`;
 }
+
+/** The Everyone / Joint / Janne / Christian filter from the story circles. */
+const ownerFilter = (state) => (state.filters && state.filters.owner) || 'ALL';
+const ownerName = (owner) => (owner === 'ALL' ? 'everyone' : owner);
 
 /** Holdings value per owner in the display currency. Account platforms decide the owner. */
 export function investmentsByOwner(state) {
@@ -77,8 +83,9 @@ export function investmentsByOwner(state) {
 export function renderHouseholdOverview(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
-  const h = normalizeHousehold(state.household);
-  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state) });
+  const owner = ownerFilter(state);
+  const h = filterHousehold(normalizeHousehold(state.household), owner);
+  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner });
   const parts = [
     { key: 'inv', label: 'Investments', value: o.investments, tab: 'investments' },
     { key: 'prop', label: 'Property equity', value: o.propertyEquity, tab: 'properties' },
@@ -90,11 +97,17 @@ export function renderHouseholdOverview(container, state) {
 
   container.innerHTML = `
     <section class="card">
-      <h1 class="card-title">Household</h1>
-      <p class="card-subtitle">Everything you own minus what you owe, for Janne, Christian and what you own together.</p>
+      <h1 class="card-title">${owner === 'ALL' ? 'Household' : esc(owner)}</h1>
+      <p class="card-subtitle">${
+        owner === 'ALL'
+          ? 'Everything you own minus what you owe, for Janne, Christian and what you own together.'
+          : owner === 'Joint'
+            ? 'What you own together, minus what you owe on it.'
+            : `What ${esc(owner)} owns, minus what ${esc(owner)} owes.`
+      }</p>
       <div class="esp-kpis">
         ${kpi('Net worth', kpiMoney(o.netWorth, ccy), `Investments ${money(o.investments)} · property equity ${money(o.propertyEquity)} · pension ${money(o.pension)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${o.people
+        ${(owner === 'ALL' ? o.people : [])
           .map((p) =>
             kpi(
               esc(p.owner),
@@ -164,7 +177,8 @@ function spendingItemForm(item = {}) {
 export function renderSpendingView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
-  const h = normalizeHousehold(state.household);
+  const owner = ownerFilter(state);
+  const h = filterHousehold(normalizeHousehold(state.household), owner);
   const s = spendingSummary(h.spending);
   const top = s.categories[0] ? s.categories[0].amount : 1;
   const byCat = SPENDING_CATEGORIES.concat(Object.keys(s.categories.reduce((a, c) => ({ ...a, [c.category]: 1 }), {})))
@@ -175,10 +189,10 @@ export function renderSpendingView(container, state) {
   container.innerHTML = `
     <section class="card">
       <h1 class="card-title">Household spending</h1>
-      <p class="card-subtitle">Fixed and regular expenses. Yearly and quarterly ones are counted per month.</p>
+      <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
       <div class="esp-kpis">
         ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('')}
+        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
       </div>
     </section>
 
@@ -219,7 +233,7 @@ export function renderSpendingView(container, state) {
       }
       <details class="esp-details" ${h.spending.length ? '' : 'open'}>
         <summary>Add an expense</summary>
-        ${spendingItemForm()}
+        ${spendingItemForm({ owner: owner === 'ALL' ? 'Joint' : owner })}
       </details>
     </section>`;
 }
@@ -231,12 +245,16 @@ const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
 const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
 
-function renderBrokerView(container, state, account) {
+function renderBrokerView(container, state, account, owner = 'ALL') {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const isOther = account.id === 'other';
   const holdings = (state.holdings || [])
-    .filter((h) => (isOther ? !ACCOUNT_PLATFORMS.includes(h.platform) : h.platform === account.platform))
+    .filter((h) =>
+      isOther
+        ? !ACCOUNT_PLATFORMS.includes(h.platform) && (owner === 'ALL' || (h.owner || 'Joint') === owner)
+        : h.platform === account.platform
+    )
     .map((h) => computeHoldingMetrics(h, ccy))
     .sort((a, b) => b.marketValue - a.marketValue);
   const value = holdings.reduce((t, h) => t + h.marketValue, 0);
@@ -285,13 +303,23 @@ function renderBrokerView(container, state, account) {
 }
 
 export function renderInvestmentsView(container, state, uiState) {
-  const hasOther = (state.holdings || []).some((h) => !ACCOUNT_PLATFORMS.includes(h.platform));
-  const accounts = hasOther ? [...INVESTMENT_ACCOUNTS, OTHER_ACCOUNT] : INVESTMENT_ACCOUNTS;
-  const active = accounts.find((a) => a.id === state.investmentsView) || INVESTMENT_ACCOUNTS[0];
+  const owner = ownerFilter(state);
+  const others = (state.holdings || []).filter(
+    (h) => !ACCOUNT_PLATFORMS.includes(h.platform) && (owner === 'ALL' || (h.owner || 'Joint') === owner)
+  );
+  const accounts = [
+    ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner),
+    ...(others.length ? [OTHER_ACCOUNT] : []),
+  ].map((a) => ({ ...a, color: a.platform ? getPlatformColor(a.platform) : '#a89888' }));
+  if (!accounts.length) {
+    container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Everyone, Janne or Christian at the top.</p></section>`;
+    return;
+  }
+  const active = accounts.find((a) => a.id === state.investmentsView) || accounts[0];
   container.innerHTML = `${picker('investments', accounts, active.id)}<div id="hhSubview" class="hh-subview"></div>`;
   const sub = container.querySelector('#hhSubview');
   if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
-  else renderBrokerView(sub, state, active);
+  else renderBrokerView(sub, state, active, owner);
 }
 
 // ---------- Properties ----------
@@ -299,8 +327,13 @@ export function renderInvestmentsView(container, state, uiState) {
 export function renderPropertiesView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
-  const h = normalizeHousehold(state.household);
-  const items = h.properties.map((p) => ({ id: p.id, label: p.name, owner: p.owner }));
+  const owner = ownerFilter(state);
+  const h = filterHousehold(normalizeHousehold(state.household), owner);
+  if (!h.properties.length) {
+    container.innerHTML = `<section class="card"><h1 class="card-title">Properties</h1><p class="esp-empty">No properties for ${esc(ownerName(owner))}. Choose Everyone, Joint or Christian at the top.</p></section>`;
+    return;
+  }
+  const items = h.properties.map((p) => ({ id: p.id, label: p.name }));
   const p = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
   const s = propertySummary(p);
   const rental = p.kind === 'rental';
@@ -388,7 +421,8 @@ function pensionForm(item = {}) {
 export function renderPensionView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
-  const h = normalizeHousehold(state.household);
+  const owner = ownerFilter(state);
+  const h = filterHousehold(normalizeHousehold(state.household), owner);
   const s = pensionSummary(h.pensions);
 
   container.innerHTML = `
@@ -397,8 +431,7 @@ export function renderPensionView(container, state) {
       <p class="card-subtitle">Balances from your pension providers. Update them when you get a statement.</p>
       <div class="esp-kpis">
         ${kpi('Total', kpiMoney(s.total, ccy), `${money(s.monthly)} paid in a month`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Janne', kpiMoney(s.byOwner.Janne || 0, ccy))}
-        ${kpi('Christian', kpiMoney(s.byOwner.Christian || 0, ccy))}
+        ${owner === 'ALL' ? `${kpi('Janne', kpiMoney(s.byOwner.Janne || 0, ccy))}${kpi('Christian', kpiMoney(s.byOwner.Christian || 0, ccy))}` : ''}
       </div>
     </section>
 
@@ -421,7 +454,7 @@ export function renderPensionView(container, state) {
       }
       <details class="esp-details" ${h.pensions.length ? '' : 'open'}>
         <summary>Add a pension account</summary>
-        ${pensionForm()}
+        ${pensionForm({ owner: owner === 'ALL' || owner === 'Joint' ? 'Janne' : owner })}
       </details>
     </section>`;
 }
@@ -449,7 +482,8 @@ function bookingForm(item = {}, properties = []) {
 export function renderAirbnbView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
-  const h = normalizeHousehold(state.household);
+  const all = normalizeHousehold(state.household);
+  const h = { ...filterHousehold(all, ownerFilter(state)), properties: all.properties };
   const s = airbnbSummary(h.airbnb);
   const top = Math.max(1, ...s.months.map((m) => m.income));
   const propName = (id) => (h.properties.find((p) => p.id === id) || { name: '' }).name;

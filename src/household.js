@@ -26,7 +26,7 @@ export const INVESTMENT_ACCOUNTS = [
 
 export function createDefaultProperties() {
   return [
-    { id: 'home', name: 'Home', owner: 'Joint', kind: 'home', value: 0, monthlyCosts: 0, monthlyRent: 0, loans: [] },
+    { id: 'home', name: 'Our Home ♥️', owner: 'Joint', kind: 'home', value: 0, monthlyCosts: 0, monthlyRent: 0, loans: [] },
     { id: 'sydhavnen', name: 'Rental Sydhavnen', owner: 'Christian', kind: 'rental', value: 0, monthlyCosts: 0, monthlyRent: 0, loans: [] },
     { id: 'osterbro', name: 'Rental Østerbro', owner: 'Christian', kind: 'rental', value: 0, monthlyCosts: 0, monthlyRent: 0, loans: [] },
   ];
@@ -53,7 +53,9 @@ export function normalizeHousehold(data) {
   const stored = Array.isArray(src.properties) ? src.properties : [];
   const properties = defaults.properties.map((p) => {
     const found = stored.find((s) => s && s.id === p.id);
-    return found ? { ...p, ...found, loans: Array.isArray(found.loans) ? found.loans : [] } : p;
+    if (!found) return p;
+    const name = found.name && found.name !== 'Home' ? found.name : p.name;
+    return { ...p, ...found, name, loans: Array.isArray(found.loans) ? found.loans : [] };
   });
   for (const extra of stored) {
     if (extra && extra.id && !properties.some((p) => p.id === extra.id)) {
@@ -65,6 +67,22 @@ export function normalizeHousehold(data) {
     pensions: Array.isArray(src.pensions) ? src.pensions : [],
     spending: Array.isArray(src.spending) ? src.spending : [],
     airbnb: Array.isArray(src.airbnb) ? src.airbnb : [],
+  };
+}
+
+// ---------- Owner filter (Everyone / Joint / Janne / Christian) ----------
+
+/** Only what belongs to `owner`; Airbnb bookings follow the owner of their property. */
+export function filterHousehold(h, owner = 'ALL') {
+  if (!owner || owner === 'ALL') return h;
+  const mine = (x) => (x.owner || 'Joint') === owner;
+  const properties = h.properties.filter(mine);
+  const ids = new Set(properties.map((p) => p.id));
+  return {
+    properties,
+    pensions: h.pensions.filter(mine),
+    spending: h.spending.filter(mine),
+    airbnb: h.airbnb.filter((b) => ids.has(b.propertyId || 'home')),
   };
 }
 
@@ -191,8 +209,11 @@ export function airbnbSummary(bookings = [], { today = new Date() } = {}) {
  * Net worth and monthly flows across the whole household.
  * `investmentsByOwner` is the market value of holdings per owner, already in the display currency.
  */
-export function householdOverview({ household, investmentsByOwner = {}, airbnbToday = new Date() }) {
-  const h = normalizeHousehold(household);
+export function householdOverview({ household, investmentsByOwner = {}, airbnbToday = new Date(), owner = 'ALL' }) {
+  const h = filterHousehold(normalizeHousehold(household), owner);
+  if (owner !== 'ALL') {
+    investmentsByOwner = Object.fromEntries(Object.entries(investmentsByOwner).filter(([o]) => o === owner));
+  }
   const owners = new Set(OWNERS);
   Object.keys(investmentsByOwner).forEach((o) => owners.add(o));
   h.properties.forEach((p) => owners.add(p.owner || 'Joint'));
@@ -220,7 +241,9 @@ export function householdOverview({ household, investmentsByOwner = {}, airbnbTo
   for (const [o, v] of Object.entries(pension.byOwner)) rows[o].pension += v;
 
   for (const r of Object.values(rows)) r.total = r.investments + r.propertyEquity + r.pension;
-  const people = Object.values(rows).filter((r) => r.total !== 0 || OWNERS.includes(r.owner));
+  const people = Object.values(rows).filter(
+    (r) => (owner === 'ALL' || r.owner === owner) && (r.total !== 0 || OWNERS.includes(r.owner))
+  );
 
   const investments = people.reduce((t, r) => t + r.investments, 0);
   const propertyEquity = propertyValue - propertyDebt;

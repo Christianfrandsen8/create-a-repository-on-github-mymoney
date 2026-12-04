@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   airbnbSummary,
   createDefaultHousehold,
+  filterHousehold,
   householdOverview,
   monthlyAmount,
   normalizeHousehold,
@@ -111,4 +112,24 @@ test('household net worth per person', () => {
   close(o.monthly.housingCost, 14000);
   close(o.monthly.rentalCashFlow, 3000);
   close(o.monthly.spending, 10000);
+});
+
+test('owner filter keeps only that person, Airbnb follows the property', () => {
+  const h = normalizeHousehold({
+    pensions: [{ owner: 'Janne', balance: 1 }, { owner: 'Christian', balance: 2 }],
+    spending: [{ owner: 'Joint', amount: 3 }],
+    airbnb: [{ propertyId: 'home', payout: 4 }, { propertyId: 'sydhavnen', payout: 5 }],
+  });
+  const c = filterHousehold(h, 'Christian');
+  assert.deepEqual(c.properties.map((p) => p.id), ['sydhavnen', 'osterbro']);
+  assert.equal(c.pensions.length, 1);
+  assert.equal(c.spending.length, 0);
+  assert.deepEqual(c.airbnb.map((b) => b.payout), [5]);
+  assert.equal(filterHousehold(h, 'ALL'), h);
+  assert.equal(h.properties[0].name, 'Our Home ♥️');
+  assert.equal(normalizeHousehold({ properties: [{ id: 'home', name: 'Home' }] }).properties[0].name, 'Our Home ♥️');
+
+  const o = householdOverview({ household: h, investmentsByOwner: { Janne: 10, Christian: 20 }, owner: 'Janne' });
+  assert.deepEqual(o.people.map((p) => p.owner), ['Janne']);
+  assert.equal(o.investments, 10);
 });
