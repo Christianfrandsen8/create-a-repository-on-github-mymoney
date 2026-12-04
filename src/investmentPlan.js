@@ -1,0 +1,608 @@
+// Investment plan: the household's long-term strategy (50% tech, 25% crypto, 25% commodities),
+// where each month's money should go, the tax owed for the year, a tax buffer, sell ideas
+// and the ISM Manufacturing PMI as a business-cycle signal.
+// Pure functions only; the view is in investmentPlanView.js.
+
+import { INVESTMENT_ACCOUNTS } from './household.js';
+import { computeHoldingMetrics } from './calculations.js';
+import { computeShareIncomeTax } from './employeeShares.js';
+
+export const SLEEVES = [
+  { id: 'tech', label: 'Tech', target: 0.5, color: '#3f5e78' },
+  { id: 'crypto', label: 'Crypto', target: 0.25, color: '#c28a3a' },
+  { id: 'commodities', label: 'Commodities', target: 0.25, color: '#7d8f5a' },
+];
+export const OTHER_SLEEVE = { id: 'other', label: 'Outside the strategy', target: 0, color: '#b8aa9a' };
+
+/**
+ * Danish tax figures per year. threshold = 27% limit on share income (per person, not married);
+ * askCap = deposit cap on an aktiesparekonto. 2027 comes from the 2027 finance and tax agreement.
+ */
+export const TAX_YEARS = {
+  2025: { threshold: 67500, askCap: 166200 },
+  2026: { threshold: 79400, askCap: 174200 },
+  2027: { threshold: 113300, askCap: 334300, agreed: true },
+};
+export const SHARE_TAX_LOW = 27;
+export const SHARE_TAX_HIGH = 42;
+export const ASK_TAX = 17;
+
+/** Example ETFs per sleeve. Always check Skat's positive list before buying. */
+export const ETF_IDEAS = {
+  tech: [
+    { name: 'iShares NASDAQ 100 UCITS ETF (Acc)', isin: 'IE00B53SZB19', broad: true },
+    { name: 'Invesco EQQQ NASDAQ-100 UCITS ETF', isin: 'IE0032077012', broad: true },
+    { name: 'SPDR MSCI World Technology UCITS ETF', isin: 'IE00BYTRRD19', broad: true },
+  ],
+  crypto: [
+    { name: 'VanEck Crypto and Blockchain Innovators UCITS ETF', isin: 'IE00BMDKNW35', broad: false },
+    { name: 'Invesco CoinShares Global Blockchain UCITS ETF', isin: 'IE00BGBN6P67', broad: false },
+  ],
+  commodities: [
+    { name: 'iShares Gold Producers UCITS ETF', isin: 'IE00B6R52036', broad: false },
+    { name: 'VanEck Gold Miners UCITS ETF', isin: 'IE00BQQP9F84', broad: false },
+  ],
+};
+
+export function taxYear(year) {
+  const known = Object.keys(TAX_YEARS).map(Number).sort((a, b) => a - b);
+  let pick = known[0];
+  for (const y of known) if (y <= year) pick = y;
+  return { year: pick, ...TAX_YEARS[pick] };
+}
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const round = (v) => Math.round(num(v));
+
+const SLEEVE_PATTERNS = [
+  ['crypto', /crypto|krypto|blockchain|bitcoin|ethereum|coinshares/i],
+  ['commodities', /gold|guld|silver|sølv|miner|mining|commodit|råvar|metal|energy|oil|uranium|copper/i],
+  ['tech', /tech|nasdaq|nvidia|alphabet|google|microsoft|apple|amazon|meta platforms|tesla|semicon|robot|automation|software/i],
+];
+
+/** Strategy sleeve for a holding: its own `sleeve` field, else a guess from name and ticker. */
+export function classifySleeve(holding) {
+  if (holding.sleeve && [...SLEEVES, OTHER_SLEEVE].some((s) => s.id === holding.sleeve)) return holding.sleeve;
+  const text = `${holding.name || ''} ${holding.ticker || ''}`;
+  for (const [id, re] of SLEEVE_PATTERNS) if (re.test(text)) return id;
+  return 'other';
+}
+
+/** 'ask' (aktiesparekonto), 'monthly' (månedsopsparing) or 'depot' (normal account). */
+export function accountKind(holding) {
+  const t = String(holding.accountType || '');
+  if (/aktiespare|^ask\b|\bask\b/i.test(t)) return 'ask';
+  if (/måneds|maaneds|monthly/i.test(t)) return 'monthly';
+  return 'depot';
+}
+
+/** ETFs and funds are taxed every year on their value change (lager); shares only when sold. */
+export function isLagerTaxed(holding) {
+  return /etf|fund|fond/i.test(String(holding.assetType || '')) || /\betf\b|ucits/i.test(String(holding.name || ''));
+}
+
+export function holdingOwner(holding) {
+  const account = INVESTMENT_ACCOUNTS.find((a) => a.platform === holding.platform);
+  return account ? account.owner : holding.owner || 'Joint';
+}
+
+const isEmployeeShares = (h) => h.platform === 'EquatePlus';
+
+/** Holdings with value, cost, owner, sleeve and account kind; employee shares left out. */
+export function planHoldings(holdings = [], ccy = 'DKK') {
+  return holdings
+    .filter((h) => !isEmployeeShares(h))
+    .map((h) => {
+      const m = computeHoldingMetrics(h, ccy);
+      return {
+        id: h.id,
+        name: h.name,
+        platform: h.platform,
+        owner: holdingOwner(h),
+        sleeve: classifySleeve(h),
+        kind: accountKind(h),
+        lager: isLagerTaxed(h),
+        value: m.marketValue,
+        cost: m.costBasis,
+        gain: m.unrealizedGain,
+        returnPct: m.returnPct,
+      };
+    });
+}
+
+/** Current split across the sleeves against the 50/25/25 target. */
+export function allocation(rows) {
+  const total = rows.reduce((t, r) => t + r.value, 0);
+  const inStrategy = rows.filter((r) => r.sleeve !== 'other').reduce((t, r) => t + r.value, 0);
+  const sleeves = [...SLEEVES, OTHER_SLEEVE].map((s) => {
+    const value = rows.filter((r) => r.sleeve === s.id).reduce((t, r) => t + r.value, 0);
+    return {
+      ...s,
+      value,
+      pct: total > 0 ? value / total : 0,
+      // The gap is measured on the whole portfolio, so money outside the strategy counts as "to move".
+      targetValue: total * s.target,
+      gap: total * s.target - value,
+    };
+  });
+  return { total, inStrategy, sleeves };
+}
+
+// ---------- PMI ----------
+
+/** ISM Manufacturing PMI readings sorted by month: [{ month: '2026-11', value: 55.4 }]. */
+export function normalizePmi(readings = []) {
+  const byMonth = new Map();
+  for (const r of readings || []) {
+    const month = String(r.month || '').slice(0, 7);
+    const value = Number(r.value);
+    if (/^\d{4}-\d{2}$/.test(month) && Number.isFinite(value) && value > 0 && value < 100) byMonth.set(month, value);
+  }
+  return [...byMonth.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([month, value]) => ({ month, value }));
+}
+
+/** ISM Manufacturing PMI, public monthly figures (released the first business day of the next month). */
+export const DEFAULT_PMI = [
+  ['2025-12', 47.9], ['2026-01', 52.6], ['2026-02', 52.4], ['2026-03', 52.7], ['2026-04', 52.7], ['2026-05', 54.0],
+  ['2026-06', 53.3], ['2026-07', 55.6], ['2026-08', 54.6], ['2026-09', 54.5], ['2026-10', 55.5], ['2026-11', 55.4],
+].map(([month, value]) => ({ month, value }));
+
+/** The four phases of the business cycle as read from the PMI. */
+export const PMI_PHASES = {
+  1: { label: 'Early cycle', growth: 'up', rates: 'down', inflation: 'down', text: 'PMI below 50 and rising: growth is returning, rates and inflation are falling.' },
+  2: { label: 'Expansion', growth: 'up, slowing', rates: 'flat', inflation: 'flat', text: 'PMI above 50 and rising: the economy grows, but the pace is slowing as the peak nears.' },
+  3: { label: 'Slowdown', growth: 'down', rates: 'up', inflation: 'up', text: 'PMI above 50 and falling: growth slows while rates and inflation rise.' },
+  4: { label: 'Recession', growth: 'down', rates: 'down', inflation: 'down', text: 'PMI below 50 and falling: the economy shrinks. The bottom is the buy point.' },
+};
+
+/**
+ * How asset classes tend to do in each phase (up = 1, down = -1), from the matrix
+ * "Investering gennem konjunkturcyklusser" in the book the owners use:
+ * early cycle (growth low but improving), expansion (high and rising),
+ * slowdown (high but falling), recession (low and falling).
+ */
+export const CYCLE_ASSETS = [
+  { id: 'stocks', label: 'Stocks (tech)', sleeve: 'tech' },
+  { id: 'crypto', label: 'Crypto', sleeve: 'crypto' },
+  { id: 'commodities', label: 'Commodities', sleeve: 'commodities' },
+  { id: 'bonds', label: 'Bonds' },
+  { id: 'cash', label: 'Cash' },
+  { id: 'property', label: 'Property' },
+];
+export const CYCLE_MATRIX = {
+  1: { stocks: 1, crypto: 1, commodities: -1, bonds: -1, cash: -1, property: 1 },
+  2: { stocks: 1, crypto: 1, commodities: 1, bonds: -1, cash: -1, property: 1 },
+  3: { stocks: -1, crypto: -1, commodities: 1, bonds: 1, cash: 1, property: -1 },
+  4: { stocks: -1, crypto: -1, commodities: -1, bonds: 1, cash: 1, property: -1 },
+};
+
+/**
+ * Split for NEW money in each phase: the long-term 50/25/25 tilted toward what the matrix favours.
+ * Early cycle: big tech and bitcoin. Expansion: everything works. Slowdown: gold and
+ * other commodities hold up. Recession: back to the base split, with lump sums spread out.
+ * Holdings are never sold to follow the tilt; it only steers new money.
+ */
+export const PHASE_TARGETS = {
+  1: { tech: 0.55, crypto: 0.3, commodities: 0.15 },
+  2: { tech: 0.5, crypto: 0.25, commodities: 0.25 },
+  3: { tech: 0.45, crypto: 0.15, commodities: 0.4 },
+  4: { tech: 0.5, crypto: 0.25, commodities: 0.25 },
+};
+
+export function targetsFor(sig) {
+  const base = Object.fromEntries(SLEEVES.map((s) => [s.id, s.target]));
+  return sig ? { ...base, ...PHASE_TARGETS[sig.phase] } : base;
+}
+
+/**
+ * Business-cycle signal from the PMI. Below 45 has historically come before upturns (buy signal),
+ * above 60 before downturns (sell signal); in between the plan just runs.
+ * The phase uses the level (50 = growth or not) and the direction against the three months before.
+ */
+export function pmiSignal(readings, { buyBelow = 45, sellAbove = 60 } = {}) {
+  const list = normalizePmi(readings);
+  if (!list.length) return null;
+  const latest = list[list.length - 1];
+  const earlier = list.slice(-4, -1);
+  const base = earlier.length ? earlier.reduce((t, r) => t + r.value, 0) / earlier.length : latest.value;
+  const change = latest.value - base;
+  const direction = Math.abs(change) < 0.3 ? 'flat' : change > 0 ? 'rising' : 'falling';
+  const growing = latest.value >= 50;
+  const phase = growing ? (direction === 'falling' ? 3 : 2) : direction === 'rising' ? 1 : 4;
+  const signal = latest.value < buyBelow ? 'buy' : latest.value > sellAbove ? 'sell' : 'neutral';
+  return { latest, change, direction, phase, phaseInfo: PMI_PHASES[phase], signal, readings: list, buyBelow, sellAbove };
+}
+
+/** What the PMI signal means for the plan: a headline, one line, and how many months to spread a lump sum over. */
+export function pmiAdvice(sig) {
+  if (!sig) return { title: 'Add the latest PMI', text: 'Enter the ISM Manufacturing PMI each month to get a business-cycle signal.', lumpMonths: 1 };
+  const v = sig.latest.value;
+  if (sig.signal === 'buy')
+    return {
+      title: 'Buy signal',
+      text: `PMI ${v} is below ${sig.buyBelow}. Historically an upturn has followed: invest lump sums now and keep the monthly plan.`,
+      lumpMonths: 1,
+    };
+  if (sig.signal === 'sell')
+    return {
+      title: 'Sell signal',
+      text: `PMI ${v} is above ${sig.sellAbove}. Historically a downturn has followed: spread lump sums over 6 months, fill the tax buffer first and consider taking some profit.`,
+      lumpMonths: 6,
+    };
+  if (sig.phase === 3)
+    return {
+      title: 'Late in the cycle',
+      text: `PMI ${v} is falling from a high level. Keep the monthly plan, spread lump sums over 6 months and keep the tax buffer full.`,
+      lumpMonths: 6,
+    };
+  if (sig.phase === 4)
+    return {
+      title: 'Getting close to a buy point',
+      text: `PMI ${v} is falling below 50. Keep buying monthly; a reading under ${sig.buyBelow} has historically been the time to add more.`,
+      lumpMonths: 3,
+    };
+  return {
+    title: 'No signal: keep to the plan',
+    text: `PMI ${v} is between ${sig.buyBelow} and ${sig.sellAbove}. Keep the monthly plan and spread lump sums over 3 months.`,
+    lumpMonths: 3,
+  };
+}
+
+// ---------- Monthly plan ----------
+
+/**
+ * Where this month's money goes, for the household as one economy. All money is pooled and placed
+ * where it is taxed least: ASKs with deposit room first (17%), then normal accounts by the owner's
+ * current share-tax rate (27% before 42%). Someone who buys only broad ETFs (Christian) gets tech;
+ * crypto and commodities go to accounts that allow them. Gaps against 50/25/25 are filled first.
+ * people: [{ owner, monthly, lumpSum, sleeves?, askDeposited }]; marginal: { owner: 27 | 42 }
+ */
+export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFullYear(), marginal = {} }) {
+  const lumpMonths = pmiAdvice(pmi).lumpMonths;
+  // Measured on the whole portfolio, like the split card: holdings outside the strategy
+  // are meant to move into it over time.
+  const portfolioValue = rows.reduce((t, r) => t + r.value, 0);
+  const contributions = people.map((p) => {
+    const lump = num(p.lumpSum);
+    const lumpNow = lump > 0 ? lump / lumpMonths : 0;
+    return { owner: p.owner, amount: num(p.monthly) + lumpNow, lumpNow, lumpLeft: lump - lumpNow };
+  });
+  const total = contributions.reduce((t, c) => t + c.amount, 0);
+  const after = portfolioValue + total;
+  const targets = targetsFor(pmi);
+  const need = {};
+  for (const s of SLEEVES) {
+    const have = rows.filter((r) => r.sleeve === s.id).reduce((t, r) => t + r.value, 0);
+    need[s.id] = Math.max(0, after * targets[s.id] - have);
+  }
+
+  const cap = taxYear(year).askCap;
+  const all = SLEEVES.map((s) => s.id);
+  const accounts = [];
+  for (const p of people) {
+    const allowed = p.sleeves?.length ? p.sleeves : all;
+    const room = Math.max(0, cap - num(p.askDeposited));
+    if (room > 0) accounts.push({ owner: p.owner, kind: 'ask', rate: ASK_TAX, room, allowed, broadOnly: Boolean(p.sleeves?.length), buys: {} });
+    accounts.push({ owner: p.owner, kind: 'depot', rate: marginal[p.owner] || SHARE_TAX_LOW, room: Infinity, allowed, broadOnly: Boolean(p.sleeves?.length), buys: {} });
+  }
+  accounts.sort((x, y) => x.rate - y.rate || (x.kind === 'ask' ? -1 : 1));
+
+  const place = (sleeve, amount) => {
+    let left = amount;
+    const fits = accounts.filter((acc) => acc.allowed.includes(sleeve));
+    for (const acc of [...fits, ...accounts]) {
+      if (left <= 0.005) break;
+      const x = Math.min(left, acc.room);
+      if (x <= 0) continue;
+      acc.buys[sleeve] = (acc.buys[sleeve] || 0) + x;
+      acc.room -= x;
+      left -= x;
+    }
+    return amount - left;
+  };
+
+  const needSum = Object.values(need).reduce((t, v) => t + v, 0);
+  let placed = 0;
+  if (needSum > 0) {
+    const scale = Math.min(1, total / needSum);
+    for (const s of SLEEVES) placed += place(s.id, need[s.id] * scale);
+  }
+  const leftover = total - placed;
+  if (leftover > 0.5) for (const s of SLEEVES) place(s.id, leftover * targets[s.id]);
+
+  const out = accounts
+    .map((acc) => {
+      const buys = Object.entries(acc.buys)
+        .filter(([, v]) => v >= 1)
+        .map(([sleeve, v]) => ({ sleeve, amount: round(v), idea: (ETF_IDEAS[sleeve] || []).find((e) => !acc.broadOnly || e.broad) || null }));
+      return { owner: acc.owner, kind: acc.kind, rate: acc.rate, amount: buys.reduce((t, b) => t + b.amount, 0), buys };
+    })
+    .filter((acc) => acc.amount > 0);
+
+  // Who moves money to whom, so each account gets what the plan puts there.
+  const balance = contributions.map((c) => ({
+    owner: c.owner,
+    diff: out.filter((acc) => acc.owner === c.owner).reduce((t, acc) => t + acc.amount, 0) - c.amount,
+  }));
+  const transfers = [];
+  const givers = balance.filter((b) => b.diff < -0.5).map((b) => ({ ...b, diff: -b.diff }));
+  for (const r of balance.filter((b) => b.diff > 0.5)) {
+    let needIn = r.diff;
+    for (const g of givers) {
+      const x = Math.min(needIn, g.diff);
+      if (x >= 1) transfers.push({ from: g.owner, to: r.owner, amount: round(x) });
+      g.diff -= x;
+      needIn -= x;
+    }
+  }
+
+  return {
+    total: round(total),
+    lumpMonths,
+    targets,
+    contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
+    accounts: out,
+    transfers,
+  };
+}
+
+// ---------- Tax ----------
+
+/** Value of Demant shares sold in a year (the full sale value is share income). */
+export function employeeSalesInYear(plan, year) {
+  return (plan?.sales || [])
+    .filter((s) => String(s.date || '').startsWith(String(year)))
+    .reduce((t, s) => t + num(s.shares) * num(s.price), 0);
+}
+
+/**
+ * Tax owed for the year per person, paid with the tax return in spring.
+ * - Share income: employee shares sold + realised gains outside the ASK + this year's change on ETFs
+ *   outside the ASK (rows; value at 1 Jan given per person, 0 if nothing was held).
+ * - ASK: 17% of the year's gain (value − value at 1 Jan − deposits ≈ gain on holdings + realised).
+ * input per person: { employeeSales, realisedDepot, realisedAsk, depotEtfGainAtStart, prepaid }
+ */
+export function taxOwed({ rows, year, people }) {
+  const { threshold } = taxYear(year);
+  return people.map((p) => {
+    const mine = rows.filter((r) => r.owner === p.owner);
+    // ETFs outside the ASK are taxed on the year's change. With nothing held at 1 January
+    // that is value − cost; startValueDepotEtfGain is the gain already taxed in earlier years.
+    const depotEtfGain = mine.filter((r) => r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.gain, 0) - num(p.depotEtfGainAtStart);
+    const shareIncome = num(p.employeeSales) + num(p.realisedDepot) + depotEtfGain;
+    const shareTax = computeShareIncomeTax(shareIncome, { lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH, threshold });
+    const askGain = mine.filter((r) => r.kind === 'ask').reduce((t, r) => t + r.gain, 0) + num(p.realisedAsk);
+    const askTax = Math.max(0, askGain) * (ASK_TAX / 100);
+    const marginal = shareIncome > threshold ? SHARE_TAX_HIGH : SHARE_TAX_LOW;
+    const lowRoomLeft = Math.max(0, threshold - shareIncome);
+    const prepaid = num(p.prepaid);
+    return {
+      owner: p.owner,
+      threshold,
+      shareIncome: round(shareIncome),
+      employeeSales: round(p.employeeSales),
+      realisedDepot: round(p.realisedDepot),
+      depotEtfGain: round(depotEtfGain),
+      shareTax: round(shareTax),
+      askGain: round(askGain),
+      askTax: round(askTax),
+      marginal,
+      lowRoomLeft: round(lowRoomLeft),
+      prepaid: round(prepaid),
+      personalOwed: round(Math.max(0, shareTax - prepaid)),
+      total: round(Math.max(0, shareTax - prepaid) + askTax),
+    };
+  });
+}
+
+/**
+ * Tax buffer: an ETF outside the ASK to sell from when the tax falls due. An ETF on lager
+ * has already been taxed on its gains each year, so selling it adds no new tax. ASK tax is
+ * taken from the ASK's own cash, so that cash should cover it.
+ */
+export function bufferSuggestion({ rows, tax, askCash = {} }) {
+  return tax
+    .filter((t) => t.total > 0)
+    .map((t) => {
+      // Shared economy: any ETF outside an ASK can pay the tax; the owner's own and those outside the strategy first.
+      const candidates = rows
+        .filter((r) => r.kind !== 'ask' && r.lager)
+        .sort(
+          (a, b) =>
+            (a.owner === t.owner ? -1 : 0) - (b.owner === t.owner ? -1 : 0) ||
+            (a.sleeve === 'other' ? -1 : 0) - (b.sleeve === 'other' ? -1 : 0) ||
+            b.value - a.value
+        );
+      const etf = candidates[0] || null;
+      const cash = num(askCash[t.owner]);
+      return {
+        owner: t.owner,
+        personalOwed: t.personalOwed,
+        askTax: t.askTax,
+        etf,
+        covered: etf ? etf.value >= t.personalOwed : t.personalOwed === 0,
+        shortfall: round(Math.max(0, t.personalOwed - (etf ? etf.value : 0))),
+        askCashShort: round(Math.max(0, t.askTax - cash)),
+      };
+    });
+}
+
+/**
+ * Sell ideas, newest thinking first:
+ * - ASK holdings outside the strategy: switch inside the ASK (no extra tax, the ASK is taxed on lager).
+ * - Shares outside the ASK with a loss: sell before 31 December to set the loss against this year's share income.
+ * - Shares outside the ASK with a gain while above the 27% limit: wait to January if next year's limit is higher.
+ * - PMI sell signal: take some profit from the biggest winner into the buffer.
+ */
+export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [] }) {
+  const ideas = [];
+  // Asset location for the household: crypto and commodities can only sit with people who buy
+  // thematic ETFs. If such a person holds tech in their ASK while a broad-only person has ASK room,
+  // swap: they buy crypto/commodities inside their ASK and the other buys the tech in theirs.
+  const cap = taxYear(year).askCap;
+  const broadWithRoom = people.filter((p) => p.sleeves?.length && cap - num(p.askDeposited) > 0);
+  const themeGap = (alloc?.sleeves || []).filter((s) => s.id === 'crypto' || s.id === 'commodities').reduce((t, s) => t + Math.max(0, s.gap), 0);
+  if (broadWithRoom.length && themeGap > 0) {
+    const room = broadWithRoom.reduce((t, p) => t + (cap - num(p.askDeposited)), 0);
+    const flexible = new Set(people.filter((p) => !p.sleeves?.length).map((p) => p.owner));
+    let budget = Math.min(room, themeGap);
+    for (const r of rows.filter((x) => x.kind === 'ask' && x.sleeve === 'tech' && flexible.has(x.owner)).sort((a, b) => b.value - a.value)) {
+      if (budget < 1) break;
+      const amount = Math.min(r.value, budget);
+      budget -= amount;
+      const other = broadWithRoom[0].owner;
+      ideas.push({
+        kind: 'locate',
+        holding: r,
+        title: `Swap ${r.name} into crypto/commodities`,
+        text: `Sell inside ${r.owner}'s ASK and buy crypto and commodities there (no extra tax). ${other} buys the same amount of tech in his ASK instead, which has room. Same household split, but everything sits at 17%.`,
+        amount: round(amount),
+      });
+    }
+  }
+  const under = [...(alloc?.sleeves || [])].filter((s) => s.id !== 'other').sort((a, b) => b.gap - a.gap)[0];
+  const next = taxYear(year + 1);
+  const thisYear = taxYear(year);
+  for (const r of rows) {
+    const t = tax.find((x) => x.owner === r.owner);
+    if (r.kind === 'ask' && r.sleeve === 'other' && r.value > 0) {
+      ideas.push({
+        kind: 'switch',
+        holding: r,
+        title: `Switch ${r.name}`,
+        text: `Outside the 50/25/25 plan. Sell inside the ASK and buy ${under ? under.label.toLowerCase() : 'the plan'}: the switch itself costs no extra tax.`,
+        amount: round(r.value),
+      });
+    }
+    if (r.kind !== 'ask' && !r.lager && r.gain < 0 && month >= 9) {
+      const rate = t ? t.marginal : SHARE_TAX_LOW;
+      ideas.push({
+        kind: 'harvest',
+        holding: r,
+        title: `Sell ${r.name} before 31 Dec`,
+        text: `The loss of ${round(-r.gain).toLocaleString('en-US')} counts against this year's share income at ${rate}% (saves about ${round(-r.gain * rate / 100).toLocaleString('en-US')}). Buy back later or move the money to the plan.`,
+        amount: round(r.value),
+        saving: round((-r.gain * rate) / 100),
+      });
+    }
+    if (r.kind !== 'ask' && !r.lager && r.gain > 0 && t && t.marginal === SHARE_TAX_HIGH && next.threshold > thisYear.threshold && month >= 9) {
+      ideas.push({
+        kind: 'wait',
+        holding: r,
+        title: `Wait to sell ${r.name}`,
+        text: `This year it would be taxed at 42%. From 1 January the 27% limit is ${next.threshold.toLocaleString('en-US')}${next.agreed ? ' (agreed)' : ''}.`,
+        amount: round(r.value),
+      });
+    }
+  }
+  if (pmi?.signal === 'sell') {
+    const winner = rows.filter((r) => r.gain > 0).sort((a, b) => b.gain - a.gain)[0];
+    if (winner)
+      ideas.push({
+        kind: 'profit',
+        holding: winner,
+        title: `Take some profit in ${winner.name}`,
+        text: 'The PMI gives a sell signal. Moving part of the biggest winner to the tax buffer locks in some of the gain.',
+        amount: round(winner.gain),
+      });
+  }
+  const order = { harvest: 0, locate: 1, switch: 2, wait: 3, profit: 4 };
+  return ideas.sort((a, b) => order[a.kind] - order[b.kind] || b.amount - a.amount);
+}
+
+// ---------- Return over time ----------
+
+/** Adds today's value and cost to the snapshot list (one per day, latest wins). */
+export function addSnapshot(snapshots = [], { date, value, cost }) {
+  const list = (snapshots || []).filter((s) => s.date !== date);
+  list.push({ date, value: round(value), cost: round(cost) });
+  return list.sort((a, b) => a.date.localeCompare(b.date)).slice(-800);
+}
+
+// ---------- Saved settings ----------
+
+const PERSON_DEFAULTS = {
+  monthly: 0,
+  lumpSum: 0,
+  broadOnly: false,
+  askDeposited: 0,
+  askCash: 0,
+  realisedDepot: 0,
+  realisedAsk: 0,
+  depotEtfGainAtStart: 0,
+  prepaid: 0,
+};
+
+/** The plan's saved settings, with defaults for anything missing. PMI figures merge with the built-in list. */
+export function normalizeInvestPlan(plan = {}) {
+  const p = plan && typeof plan === 'object' ? plan : {};
+  const people = p.people && typeof p.people === 'object' ? p.people : {};
+  const person = (owner, defaults) => {
+    const out = { ...PERSON_DEFAULTS, ...defaults, ...(people[owner] || {}) };
+    for (const k of Object.keys(PERSON_DEFAULTS)) if (k !== 'broadOnly') out[k] = num(out[k]);
+    out.broadOnly = Boolean(out.broadOnly);
+    return out;
+  };
+  return {
+    people: {
+      Janne: person('Janne', { monthly: 5000 }),
+      Christian: person('Christian', { monthly: 5000, lumpSum: 100000, broadOnly: true }),
+    },
+    pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
+    snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
+  };
+}
+
+/** People in the plan's input format. Broad-only people buy only tech (broad Nasdaq / world tech ETFs). */
+export function planPeople(settings) {
+  return Object.entries(settings.people).map(([owner, s]) => ({ owner, ...s, sleeves: s.broadOnly ? ['tech'] : [] }));
+}
+
+// ---------- One-tap import ----------
+
+/**
+ * Data handed over in a link (#plan-import=<base64url JSON>), so it never sits in the repo.
+ * Shape: { platform, owner, holdings: [{ name, accountType, assetType, quantity, avgCost, currentPrice }], people: { Janne: {...} } }
+ * Returns null when the payload is not valid.
+ */
+export function parsePlanImport(encoded) {
+  try {
+    const b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
+    const json = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    const data = JSON.parse(json);
+    const platform = String(data.platform || '').trim();
+    const owner = String(data.owner || '').trim();
+    if (!platform || !owner || !Array.isArray(data.holdings)) return null;
+    const holdings = data.holdings
+      .map((h) => ({
+        name: String(h.name || '').trim(),
+        ticker: String(h.ticker || '').trim(),
+        accountType: String(h.accountType || '').trim(),
+        assetType: String(h.assetType || 'Stocks'),
+        quantity: num(h.quantity),
+        avgCost: num(h.avgCost),
+        currentPrice: num(h.currentPrice),
+        currency: String(h.currency || 'DKK'),
+      }))
+      .filter((h) => h.name && h.quantity > 0 && h.currentPrice > 0);
+    if (!holdings.length) return null;
+    const people = {};
+    for (const [who, patch] of Object.entries(data.people || {})) {
+      if (patch && typeof patch === 'object') {
+        people[who] = Object.fromEntries(Object.entries(patch).filter(([k]) => k in PERSON_DEFAULTS).map(([k, v]) => [k, k === 'broadOnly' ? Boolean(v) : num(v)]));
+      }
+    }
+    return { platform, owner, holdings, people };
+  } catch {
+    return null;
+  }
+}
+
+/** base64url JSON for parsePlanImport (used to make the link). */
+export function encodePlanImport(data) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
