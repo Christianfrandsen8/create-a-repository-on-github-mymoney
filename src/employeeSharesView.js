@@ -1,4 +1,5 @@
 import { formatCurrency, formatPercent } from './calculations.js';
+import { salaryContribution, salaryFor } from './demantTransactions.js';
 import {
   SECTION_7P_BASE_CAP_PCT,
   SECTION_7P_BROAD_CAP_PCT,
@@ -51,6 +52,74 @@ function thresholdsToText(table = {}) {
 }
 
 /** Trades added automatically that wait for approval (database mode). */
+function monthLabel(iso) {
+  const [y, m] = String(iso).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Salary history (database mode): every salary change and what it puts into shares each month. */
+function salaryHistoryCard(salaries, ccy) {
+  const money = (v) => esc(formatCurrency(v, ccy, { maximumFractionDigits: 0 }));
+  const today = new Date().toISOString().slice(0, 10);
+  const current = salaryFor(salaries, today);
+  const thisMonth = today.slice(0, 7);
+  const rows = [...salaries]
+    .reverse()
+    .map(
+      (r) => `
+        <tr${current && r.id === current.id ? ' class="esp-salary-current"' : ''}>
+          <td>${esc(monthLabel(r.validFrom))}${r.validFrom.slice(0, 7) > thisMonth ? ' <span class="esp-tag">upcoming</span>' : current && r.id === current.id ? ' <span class="esp-tag">now</span>' : ''}</td>
+          <td class="num">${money(r.grossSalary)}</td>
+          <td class="num">${esc(r.contributionPct)}%</td>
+          <td class="num">${money(salaryContribution(r))}</td>
+          <td class="num"><button type="button" class="btn btn-sm btn-ghost" data-delete-salary="${esc(r.id)}" aria-label="Delete the ${esc(monthLabel(r.validFrom))} salary">✕</button></td>
+        </tr>`
+    )
+    .join('');
+  const last = salaries[salaries.length - 1];
+  const monthNow = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  })();
+  return `
+    <section class="card" id="espSalaryCard">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Salary history</h2>
+          <p class="card-subtitle">Each month's purchase is the salary that applies that month × contribution %, in whole ${esc(ccy)}.
+            Add a line whenever your salary changes; earlier months keep their own salary.</p>
+        </div>
+      </div>
+      ${
+        salaries.length
+          ? `<div class="table-wrap"><table class="nordnet-table">
+              <thead><tr><th>From</th><th class="num">Gross salary</th><th class="num">Contribution</th><th class="num">Per month</th><th class="num"></th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table></div>`
+          : `<div class="esp-notice">No salary yet. Add your gross monthly salary and contribution % below: the automatic monthly purchase uses it.</div>`
+      }
+      <form id="espSalaryForm" class="modal-form">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="espSalaryFrom">From month</label>
+            <input type="month" id="espSalaryFrom" required value="${esc(monthNow)}" />
+          </div>
+          <div class="form-field">
+            <label for="espSalaryGross">Gross monthly salary</label>
+            <input type="number" id="espSalaryGross" min="0" step="any" required />
+          </div>
+          <div class="form-field">
+            <label for="espSalaryPct">Contribution (% of salary)</label>
+            <input type="number" id="espSalaryPct" min="0" max="100" step="any" required value="${esc(last ? last.contributionPct : '')}" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary">Add salary change</button>
+        </div>
+      </form>
+    </section>`;
+}
+
 function pendingBox(pending = [], ccy) {
   if (!pending.length) return '';
   const rows = pending
@@ -81,7 +150,8 @@ function pendingBox(pending = [], ccy) {
 }
 
 /** Transient UI state (busy flag and messages) owned by main.js. */
-export const employeeUi = { busy: false, message: '', cloud: false };
+// salaries: the salary history from the database (cloud mode), null when not loaded.
+export const employeeUi = { busy: false, message: '', cloud: false, salaries: null };
 
 export function renderEmployeeSharesView(container, state, uiState = employeeUi) {
   const plan = normalizeEmployeePlan(state.employeePlan);
@@ -162,7 +232,10 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       }
       ${pendingBox(plan.pending, ccy)}
       ${
-        !plan.isDemo && !(Number(s.grossMonthlySalary) > 0 && Number(s.contributionPct) > 0)
+        uiState.salaries && !plan.isDemo && !salaryFor(uiState.salaries, today)
+          ? `<div class="esp-notice">Add your gross monthly salary and contribution % in <strong>Salary history</strong> below.
+              The automatic monthly purchase uses it. Until then it repeats your last purchase amount.</div>`
+          : !uiState.salaries && !plan.isDemo && !(Number(s.grossMonthlySalary) > 0 && Number(s.contributionPct) > 0)
           ? `<div class="esp-notice">Set your current gross monthly salary and contribution % in <strong>Plan Settings</strong> below.
               The automatic monthly purchase uses them, so update them whenever your salary changes.
               Until then it repeats your last purchase amount.</div>`
@@ -394,6 +467,8 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       </form>
     </section>
 
+    ${uiState.salaries ? salaryHistoryCard(uiState.salaries, ccy) : ''}
+
     <section class="card">
       <div class="card-header">
         <div>
@@ -423,14 +498,18 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
             <label for="espOwner">Owner</label>
             <select id="espOwner">${ownerOptions}</select>
           </div>
-          <div class="form-field">
+          ${
+            uiState.salaries
+              ? ''
+              : `<div class="form-field">
             <label for="espSalary">Gross monthly salary now</label>
             <input type="number" id="espSalary" min="0" step="any" value="${esc(s.grossMonthlySalary || '')}" />
           </div>
           <div class="form-field">
             <label for="espPct">Contribution (% of salary)</label>
             <input type="number" id="espPct" min="0" max="100" step="any" value="${esc(s.contributionPct)}" />
-          </div>
+          </div>`
+          }
           <div class="form-field">
             <label for="espPurchaseDay">Purchase day of month</label>
             <input type="number" id="espPurchaseDay" min="1" max="28" step="1" value="${esc(s.purchaseDay)}" />

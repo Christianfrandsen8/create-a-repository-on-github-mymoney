@@ -3020,3 +3020,18 @@ h1.card-title {
   line-height: 18px;
   text-align: center;
 }
+
+/* Salary history (Employee Shares, database mode) */
+#espSalaryCard .table-wrap { margin-bottom: 1rem; }
+.esp-salary-current td { font-weight: 600; }
+.esp-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--nordnet-blue-soft);
+  color: var(--nordnet-blue);
+  vertical-align: middle;
+}

@@ -8,6 +8,7 @@ import {
   saleToTrade,
   sortTrades,
 } from '../src/demantTransactions.js';
+import * as demant from '../src/demantTransactions.js';
 
 test('table rows become purchases and sales with the price derived from amount / shares', () => {
   const plan = rowsToPlan([
@@ -67,4 +68,38 @@ test('pending rows are kept apart from the purchases and sales that count', () =
 test('only database ids count as stored', () => {
   assert.ok(isStoredId('3f6c1a2e-9b4d-4c8e-a1f7-2d5b8e0c9a41'));
   assert.ok(!isStoredId('esp-1a2b3c4d'));
+});
+
+test('salary contribution is whole kroner and matches what the plan paid', () => {
+  const at = (grossSalary) => demant.salaryContribution({ grossSalary, contributionPct: 15.068 });
+  assert.deepEqual([53000, 56180, 57585, 60585, 65000].map(at), [7986, 8465, 8677, 9129, 9794]);
+  assert.equal(demant.salaryContribution(null), 0);
+});
+
+test('salaryFor picks the latest change in or before the month', () => {
+  const salaries = [
+    { id: 'a', validFrom: '2025-02-01', grossSalary: 53000, contributionPct: 15.068 },
+    { id: 'c', validFrom: '2026-11-01', grossSalary: 65000, contributionPct: 15.068 },
+    { id: 'b', validFrom: '2025-05-01', grossSalary: 56180, contributionPct: 15.068 },
+  ];
+  assert.equal(demant.salaryFor(salaries, '2025-01-31'), null);
+  assert.equal(demant.salaryFor(salaries, '2025-04-08').id, 'a');
+  assert.equal(demant.salaryFor(salaries, '2026-10-30').id, 'b');
+  assert.equal(demant.salaryFor(salaries, '2026-11-01').id, 'c');
+  assert.equal(demant.salaryFor(salaries, '2026-11-10').id, 'c');
+  assert.equal(demant.salaryFor([], '2026-11-10'), null);
+});
+
+test('salaryChanges keeps one entry per salary change from an imported sheet', () => {
+  const purchases = [
+    { date: '2025-03-10', grossSalary: 53000, amount: 7986 },
+    { date: '2025-02-10', grossSalary: 53000, amount: 7986 },
+    { date: '2025-05-08', grossSalary: 56180, amount: 8465 },
+    { date: '2025-06-09', grossSalary: 56180, amount: 8465 },
+    { date: '2025-07-08', grossSalary: 0, amount: 8465 },
+  ];
+  assert.deepEqual(demant.salaryChanges(purchases), [
+    { validFrom: '2025-02-01', grossSalary: 53000, contributionPct: 15.068, currency: 'DKK' },
+    { validFrom: '2025-05-01', grossSalary: 56180, contributionPct: 15.068, currency: 'DKK' },
+  ]);
 });

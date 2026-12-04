@@ -113,3 +113,88 @@ export async function addTrades(sb, trades) {
   }
   return { created, existing };
 }
+
+// ---- Salary history (demant_salaries) ----------------------------------------
+//
+// One row per salary change. From valid_from's month on, the monthly purchase is
+// gross_salary x contribution_pct %, in whole kroner, as the plan pays it
+// (60,585 x 15.068% = 9,128.95 -> 9,129). The database function demant_contribution_for
+// and scripts/demant_transactions.py use the same rule.
+
+/** Monthly contribution of a salary row, in whole kroner. */
+export function salaryContribution(row) {
+  if (!row) return 0;
+  return Math.round((Number(row.grossSalary) * Number(row.contributionPct)) / 100);
+}
+
+/** The salary that applies on a date: the latest change in or before that month. */
+export function salaryFor(salaries, dateIso) {
+  const month = `${String(dateIso).slice(0, 7)}-01`;
+  let found = null;
+  for (const s of salaries || []) {
+    if (s.validFrom <= month && (!found || s.validFrom > found.validFrom)) found = s;
+  }
+  return found;
+}
+
+/**
+ * Salary changes in imported spreadsheet purchases: one entry per month the gross salary
+ * changed, with the % implied by that month's contribution (3 decimals).
+ */
+export function salaryChanges(purchases, currency = 'DKK') {
+  const changes = [];
+  const sorted = [...purchases].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  for (const p of sorted) {
+    const gross = Number(p.grossSalary);
+    const amount = Number(p.amount);
+    if (!(gross > 0 && amount > 0)) continue;
+    if (changes.length && changes[changes.length - 1].grossSalary === gross) continue;
+    changes.push({
+      validFrom: `${String(p.date).slice(0, 7)}-01`,
+      grossSalary: gross,
+      contributionPct: Math.round((amount / gross) * 100 * 1000) / 1000,
+      currency,
+    });
+  }
+  return changes;
+}
+
+const toSalary = (r) => ({
+  id: r.id,
+  validFrom: String(r.valid_from).slice(0, 10),
+  grossSalary: Number(r.gross_salary),
+  contributionPct: Number(r.contribution_pct),
+  currency: r.currency,
+});
+
+export async function fetchSalaries(sb) {
+  const { data, error } = await sb
+    .from('demant_salaries')
+    .select('id, valid_from, gross_salary, contribution_pct, currency')
+    .order('valid_from');
+  if (error) throw new Error(error.message);
+  return data.map(toSalary);
+}
+
+/** Sets the salary from a month on; a second entry for the same month replaces the first. */
+export async function saveSalary(sb, { validFrom, grossSalary, contributionPct, currency = 'DKK' }, { replace = true } = {}) {
+  const month = /^\d{4}-\d{2}/.test(String(validFrom)) ? `${String(validFrom).slice(0, 7)}-01` : '';
+  if (!month) throw new Error('Choose the month the salary applies from');
+  if (!(Number(grossSalary) > 0)) throw new Error('Salary must be more than 0');
+  if (!(Number(contributionPct) > 0 && Number(contributionPct) <= 100)) throw new Error('Contribution % must be between 0 and 100');
+  const { error } = await sb.from('demant_salaries').upsert(
+    {
+      valid_from: month,
+      gross_salary: Math.round(Number(grossSalary) * 100) / 100,
+      contribution_pct: Math.round(Number(contributionPct) * 1000) / 1000,
+      currency,
+    },
+    { onConflict: 'valid_from', ignoreDuplicates: !replace }
+  );
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteSalary(sb, id) {
+  const { error } = await sb.from('demant_salaries').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}

@@ -13,9 +13,12 @@ Examples
   python3 scripts/demant_transactions.py import monthly-log.csv
   python3 scripts/demant_transactions.py auto            # add this month's purchase as pending
   python3 scripts/demant_transactions.py list
+  python3 scripts/demant_transactions.py salary add 2026-11 65000 15.068
+  python3 scripts/demant_transactions.py salary list
 
 `auto` is what the scheduled GitHub Action runs: for every month whose purchase day has
-passed without a purchase, it adds one at that day's opening price as *pending*. Pending
+passed without a purchase, it adds one at that day's opening price as *pending*. The amount
+is that month's gross salary x contribution % from the salary history (demant_salaries). Pending
 trades don't count until someone approves (or corrects) them in the app.
 
 Connecting (one of):
@@ -49,6 +52,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_JS = ROOT / "src" / "config.js"
 FUNCTION = "add_demant_transaction"
 VIEW = "demant_transactions_running"
+SALARIES = "demant_salaries"
+CONTRIBUTION_FOR = "demant_contribution_for"
 
 
 # ---------------------------------------------------------------------------
@@ -99,6 +104,50 @@ def add_transaction(conn, date, type, shares, amount, currency="DKK", status="ap
 # ---------------------------------------------------------------------------
 # Connections
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class Salary:
+    """A salary change: from valid_from's month on, gross_salary x contribution_pct % goes to shares."""
+
+    valid_from: dt.date
+    gross_salary: Decimal
+    contribution_pct: Decimal
+    currency: str = "DKK"
+
+    def __post_init__(self):
+        if isinstance(self.valid_from, str):
+            text = self.valid_from.strip()
+            if not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", text):
+                raise ValueError(f"Month must be YYYY-MM, not {self.valid_from!r}")
+            self.valid_from = dt.date.fromisoformat(text[:7] + "-01")
+        self.valid_from = self.valid_from.replace(day=1)
+        salary = parse_number(self.gross_salary)
+        pct = parse_number(self.contribution_pct, decimal_dot_only=True)  # "15.068" is a %, not 15068
+        if salary is None or pct is None:
+            raise ValueError("Salary and contribution % are required")
+        self.gross_salary = salary.quantize(Decimal("0.01"), ROUND_HALF_UP)
+        self.contribution_pct = pct.quantize(Decimal("0.001"), ROUND_HALF_UP)
+        self.currency = str(self.currency).strip().upper()
+        if self.gross_salary <= 0:
+            raise ValueError("Salary must be more than 0")
+        if not (0 < self.contribution_pct <= 100):
+            raise ValueError("Contribution % must be between 0 and 100")
+        if not re.fullmatch(r"[A-Z]{3}", self.currency):
+            raise ValueError(f"Currency must be 3 letters, not {self.currency!r}")
+
+    @property
+    def contribution(self) -> Decimal:
+        """Whole kroner, as the plan pays it (60,585 x 15.068% = 9,128.95 -> 9,129)."""
+        return (self.gross_salary * self.contribution_pct / 100).quantize(Decimal("1"), ROUND_HALF_UP)
+
+    def row(self) -> dict:
+        return {
+            "valid_from": self.valid_from.isoformat(),
+            "gross_salary": format(self.gross_salary, "f"),
+            "contribution_pct": format(self.contribution_pct, "f"),
+            "currency": self.currency,
+        }
 
 
 class DatabaseError(RuntimeError):
@@ -164,6 +213,17 @@ class RestConnection:
         rows = _request("GET", f"{self.url}/rest/v1/app_state?select=state&id=eq.1", self._headers())
         return ((rows or [{}])[0].get("state") or {}).get("employeePlan") or {} if rows else {}
 
+    def contribution_for(self, date) -> dict | None:
+        """The salary row that applies on a date, with its monthly contribution (None if none yet)."""
+        return _request("POST", f"{self.url}/rest/v1/rpc/{CONTRIBUTION_FOR}", self._headers(), {"p_date": date.isoformat()})
+
+    def salaries(self) -> list[dict]:
+        return _request("GET", f"{self.url}/rest/v1/{SALARIES}?select=*&order=valid_from", self._headers())
+
+    def set_salary(self, salary: "Salary") -> None:
+        headers = {**self._headers(), "prefer": "resolution=merge-duplicates,return=minimal"}
+        _request("POST", f"{self.url}/rest/v1/{SALARIES}?on_conflict=valid_from", headers, salary.row())
+
 
 class ManagementConnection:
     """Runs SQL through the Supabase Management API with a personal access token."""
@@ -194,6 +254,23 @@ class ManagementConnection:
         rows = self.query("select state->'employeePlan' as p from public.app_state where id = 1")
         value = rows[0]["p"] if rows else None
         return (json.loads(value) if isinstance(value, str) else value) or {}
+
+    def contribution_for(self, date) -> dict | None:
+        rows = self.query(f"select public.{CONTRIBUTION_FOR}(date '{date.isoformat()}') as r")
+        value = rows[0]["r"] if rows else None
+        return json.loads(value) if isinstance(value, str) else value
+
+    def salaries(self) -> list[dict]:
+        return self.query(f"select * from public.{SALARIES} order by valid_from")
+
+    def set_salary(self, salary: "Salary") -> None:
+        # Every value is validated by Salary, so these literals can't carry anything else.
+        self.query(
+            f"insert into public.{SALARIES} (valid_from, gross_salary, contribution_pct, currency) "
+            f"values (date '{salary.valid_from.isoformat()}', {salary.gross_salary:f}, {salary.contribution_pct:f}, "
+            f"'{salary.currency}') on conflict (valid_from) do update set gross_salary = excluded.gross_salary, "
+            f"contribution_pct = excluded.contribution_pct, currency = excluded.currency"
+        )
 
 
 def _config_value(name):
@@ -419,6 +496,20 @@ def monthly_amount(plan, approved_buys):
     return Decimal(str(last["amount"])).quantize(Decimal("0.01")), f"last purchase ({last['date']}); set salary and % in the app"
 
 
+def amount_for(conn, date, plan, approved_buys):
+    """The month's contribution: the salary history first, else the older fallbacks.
+
+    Returns (amount, where it came from, currency or None).
+    """
+    row = conn.contribution_for(date) if hasattr(conn, "contribution_for") else None
+    if row:
+        amount = Decimal(str(row["contribution"])).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        basis = f"salary history: {row['gross_salary']} x {row['contribution_pct']}% from {row['valid_from']}"
+        return amount, basis, row.get("currency")
+    amount, basis = monthly_amount(plan, approved_buys)
+    return amount, basis + " (no salary in the salary history for this month)", None
+
+
 def auto_purchases(conn, today=None, fetch=None, log=print):
     """Adds each due month's purchase as pending. Returns the trades added."""
     today = today or dt.date.today()
@@ -433,9 +524,7 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
         log("No approved purchases yet: nothing to base the monthly amount on.")
         return []
     last = max(approved_buys, key=lambda r: str(r["date"]))
-    amount, basis = monthly_amount(plan, approved_buys)
     currency = last.get("currency") or "DKK"
-    log(f"Monthly amount {amount} {currency} from {basis}.")
 
     added = []
     for date in due_purchase_dates(rows, today, purchase_day, weekend_rule):
@@ -444,6 +533,9 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
             log(f"{date}: no opening price yet, try again later.")
             continue
         price, traded = found
+        amount, basis, ccy = amount_for(conn, traded, plan, approved_buys)
+        currency = ccy or currency
+        log(f"{traded}: monthly amount {amount} {currency} from {basis}.")
         shares = (amount / price).quantize(Decimal("0.00001"), ROUND_HALF_UP)
         trade = Trade(traded, "buy", shares, amount, currency, "pending")
         result = conn.add(trade)
@@ -487,6 +579,15 @@ def main(argv=None):
     sub.add_parser("auto", help="add due monthly purchases as pending (run by the scheduled job)")
     sub.add_parser("list", help="show all trades with running totals")
 
+    p_sal = sub.add_parser("salary", help="the salary history behind the monthly amount")
+    sal_sub = p_sal.add_subparsers(dest="salary_command", required=True)
+    p_sal_add = sal_sub.add_parser("add", help="set the salary from a month on (replaces that month's entry)")
+    p_sal_add.add_argument("month", help="YYYY-MM, the first month the salary applies")
+    p_sal_add.add_argument("gross_salary", help="gross monthly salary")
+    p_sal_add.add_argument("contribution_pct", help="share of the salary that buys shares, e.g. 15.068")
+    p_sal_add.add_argument("--currency", default="DKK")
+    sal_sub.add_parser("list", help="show the salary history")
+
     args = parser.parse_args(argv)
 
     if args.command == "import":
@@ -509,6 +610,19 @@ def main(argv=None):
     conn = connect()
     if args.command == "auto":
         auto_purchases(conn)
+        return 0
+    if args.command == "salary":
+        if args.salary_command == "add":
+            salary = Salary(args.month, args.gross_salary, args.contribution_pct, args.currency)
+            conn.set_salary(salary)
+            print(f"From {salary.valid_from:%Y-%m}: {salary.gross_salary} x {salary.contribution_pct}% = "
+                  f"{salary.contribution} {salary.currency} a month.")
+        else:
+            for row in conn.salaries():
+                pct = Decimal(str(row["contribution_pct"]))
+                gross = Decimal(str(row["gross_salary"]))
+                monthly = Salary(row["valid_from"], gross, pct, row["currency"]).contribution
+                print(f"from {str(row['valid_from'])[:7]}  {gross:>10} x {pct}%  = {monthly:>9} {row['currency']}")
         return 0
     if args.command == "add":
         result = add_transaction(conn, args.date, args.type, args.shares, args.amount, args.currency)

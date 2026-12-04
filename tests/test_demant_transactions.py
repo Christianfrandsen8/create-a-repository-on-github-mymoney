@@ -164,5 +164,60 @@ class AutoPurchaseTests(unittest.TestCase):
         self.assertEqual(d.monthly_amount({"settings": {"grossMonthlySalary": 0}}, buys)[0], Decimal("9129.00"))
 
 
+class SalaryTests(unittest.TestCase):
+    def test_salary_month_and_whole_kroner_contribution(self):
+        s = d.Salary("2026-06", "60.585", "15.068")
+        self.assertEqual(s.valid_from, dt.date(2026, 6, 1))
+        self.assertEqual(s.gross_salary, Decimal("60585.00"))
+        self.assertEqual(s.contribution_pct, Decimal("15.068"))  # not 15068
+        self.assertEqual(s.contribution, Decimal("9129"))
+        # reproduces every amount actually paid
+        for salary, paid in [(53000, 7986), (56180, 8465), (57585, 8677), (65000, 9794)]:
+            self.assertEqual(d.Salary("2025-01", salary, "15.068").contribution, Decimal(paid))
+        self.assertEqual(d.Salary(dt.date(2026, 11, 15), 65000, 15).valid_from, dt.date(2026, 11, 1))
+
+    def test_salary_validation(self):
+        for args in [("2026-06", 0, 15), ("2026-06", 60000, 0), ("2026-06", 60000, 101), ("June", 60000, 15)]:
+            with self.assertRaises(ValueError):
+                d.Salary(*args)
+
+    def test_management_sql_upserts_on_month(self):
+        class Conn(d.ManagementConnection):
+            def __init__(self):
+                self.sql = []
+
+            def query(self, sql):
+                self.sql.append(sql)
+                return []
+
+        conn = Conn()
+        conn.set_salary(d.Salary("2026-11", 65000, "15.068"))
+        self.assertIn("values (date '2026-11-01', 65000.00, 15.068, 'DKK') on conflict (valid_from)", conn.sql[0])
+
+    def test_auto_uses_the_salary_for_each_month(self):
+        rows = AutoPurchaseTests.ROWS
+        history = [d.Salary("2025-02", 53000, "15.068"), d.Salary("2026-12", 70000, "15.068")]
+
+        class Conn(FakeConnection):
+            def plan(self):
+                return {"isDemo": True, "settings": {}}
+
+            def list(self):
+                return rows
+
+            def contribution_for(self, date):
+                s = max((s for s in history if s.valid_from <= date), key=lambda s: s.valid_from)
+                return {"valid_from": str(s.valid_from), "gross_salary": str(s.gross_salary),
+                        "contribution_pct": str(s.contribution_pct), "contribution": str(s.contribution),
+                        "currency": "DKK"}
+
+        payload = chart([(dt.date(2026, 11, 10), 350.0), (dt.date(2026, 12, 8), 400.0)])
+        added = d.auto_purchases(Conn(), today=dt.date(2026, 12, 9), fetch=lambda url: payload, log=lambda *_: None)
+        self.assertEqual([(t.date, t.amount) for t in added],
+                         [(dt.date(2026, 11, 10), Decimal("7986")), (dt.date(2026, 12, 8), Decimal("10548"))])
+        self.assertEqual(added[1].shares, Decimal("26.37000"))
+        self.assertTrue(all(t.status == "pending" for t in added))
+
+
 if __name__ == "__main__":
     unittest.main()
