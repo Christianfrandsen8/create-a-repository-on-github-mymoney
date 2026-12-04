@@ -34,6 +34,7 @@ export const employeeUi = {
   historyError: '',
   daily: null, // daily opening prices since 2000, for the break-even scatter plot
   chosenContribution: null, // break-even card: gross monthly contribution on the slider (null = today's)
+  sellContribution: null, // when-to-sell card: gross monthly contribution (slider; null = today's)
   sellDemantPct: 0, // when-to-sell card: Demant's return over the year (slider)
   sellMarketPct: 7, // when-to-sell card: the market's return before tax (slider)
   dailyError: '',
@@ -594,10 +595,16 @@ export function sellPctLabel(v) {
 
 function sellTimingFor(plan, uiState) {
   const s = plan.settings;
-  const contribution = currentContribution(plan, uiState);
-  if (!(contribution > 0)) return null;
+  const current = currentContribution(plan, uiState);
+  if (!(current > 0)) return null;
+  const max = Math.max(20000, Math.ceil((current * 2) / 1000) * 1000);
+  const picked = Number(uiState.sellContribution);
+  const near = picked > 0 && Math.abs(picked - current) < CONTRIBUTION_STEP / 2;
+  const contribution = picked > 0 && !near ? Math.min(max, Math.max(CONTRIBUTION_MIN, picked)) : current;
   return {
     contribution,
+    current,
+    max,
     t: sellTiming({
       contribution,
       salaryTaxPct: Number(s.salaryMarginalTaxPct) || 0,
@@ -633,16 +640,23 @@ export function renderSellTiming(employeePlan, uiState = employeeUi) {
       ${bar('Sell immediately, invest in the market', t.now.end, t.now.pct, !holdWins)}
     </div>
     <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>
-    <p class="esp-st-note">The market return is taxed after the Demant sales, on top of them, so it uses what is left of the threshold.</p>`;
+    <p class="esp-st-note">The market return is taxed after the Demant sales, on top of them, so it uses what is left of the threshold.</p>
+    <p class="esp-st-note">Two drivers for holding Demant at the same expected return: (i) postponing taxation, (ii) leveraging the low tax rate.</p>`;
 }
 
 function renderSellTimingCard(plan, uiState, ccy) {
-  if (!sellTimingFor(plan, uiState)) return '';
+  const data = sellTimingFor(plan, uiState);
+  if (!data) return '';
   const d = Number(uiState.sellDemantPct) || 0;
   const m = Number(uiState.sellMarketPct) || 0;
   return `
     <section class="card" id="espSellTimingCard">
       <h2 class="card-title">When to sell: immediately or after a year?</h2>
+      <div class="esp-be-choose">
+        <label for="espSellContribution">Gross contribution a month</label>
+        <input type="range" id="espSellContribution" min="${CONTRIBUTION_MIN}" max="${data.max}" step="${CONTRIBUTION_STEP}" value="${data.contribution}" data-current="${data.current}" />
+        <output id="espSellContributionLabel" for="espSellContribution">${contributionLabel(data.contribution, data.current, ccy)}</output>
+      </div>
       <div class="esp-be-choose">
         <label for="espSellDemant">Demant over the year</label>
         <input type="range" id="espSellDemant" min="-50" max="60" step="1" value="${d}" />
