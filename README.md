@@ -59,6 +59,8 @@ python3 scripts/demant_transactions.py import monthly-log.csv                # a
 python3 scripts/demant_transactions.py list
 ```
 
+**Automatic monthly purchases.** The GitHub Action [`.github/workflows/demant-monthly-purchase.yml`](.github/workflows/demant-monthly-purchase.yml) runs `python3 scripts/demant_transactions.py auto` on the 8th–12th of each month. It adds each due month's purchase at that day's opening price (amount: the last approved purchase) as **pending**. The app does the same check when the Employee Shares tab is opened. Pending trades don't count until approved: the tab shows them under "New trades to approve", where you can correct date, shares and amount from EquatePlus and approve or reject. Entering the real purchase for that month yourself also replaces the estimate. The Action needs two repository secrets, `SUPABASE_EMAIL` and `SUPABASE_PASSWORD` (one household login).
+
 It signs in with your app email and password (asked for, or `SUPABASE_EMAIL` / `SUPABASE_PASSWORD`). With a Supabase personal access token in `SUPABASE_ACCESS_TOKEN` it uses the Management API instead. The import reads the monthly-log sheet (Date, Contribution, Shares bought, Shares sold, Sell price, Value sold), exported as CSV or tab-separated text.
 
 To update the bundled Supabase client: `./scripts/bundle-supabase.sh [version]`.

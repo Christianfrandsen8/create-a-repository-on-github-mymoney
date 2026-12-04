@@ -2978,3 +2978,45 @@ h1.card-title {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* Employee shares: trades waiting for approval */
+.esp-pending {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--warn-text);
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+}
+
+.esp-pending p {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.esp-pending input {
+  width: 100%;
+  min-width: 90px;
+  padding: 5px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background: #ffffff;
+}
+
+.esp-pending-actions {
+  white-space: nowrap;
+}
+
+.nav-tab .nav-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--warn-text);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}

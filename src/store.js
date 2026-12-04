@@ -466,7 +466,7 @@ export class PortfolioStore {
    * Automatic estimates newer than the last stored purchase are kept until the
    * real trade is stored.
    */
-  setEmployeeTransactions({ purchases = [], sales = [] }) {
+  setEmployeeTransactions({ purchases = [], sales = [], pending = [] }) {
     const plan = this.getEmployeePlan();
     const lastStored = purchases.reduce((max, p) => (String(p.date) > max ? String(p.date) : max), '');
     const estimates = plan.isDemo
@@ -481,6 +481,7 @@ export class PortfolioStore {
     }
     plan.purchases = [...purchases, ...estimates];
     plan.sales = sales;
+    plan.pending = pending;
     this.syncEmployeePlanHolding();
     this.notify();
   }

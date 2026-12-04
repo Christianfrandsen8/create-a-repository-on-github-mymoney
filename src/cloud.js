@@ -83,7 +83,7 @@ function stripUiState(state) {
   const copy = { ...state };
   for (const key of UI_ONLY_KEYS) delete copy[key];
   // Demant purchases and sales are stored in the demant_transactions table instead.
-  if (copy.employeePlan) copy.employeePlan = { ...copy.employeePlan, purchases: [], sales: [] };
+  if (copy.employeePlan) copy.employeePlan = { ...copy.employeePlan, purchases: [], sales: [], pending: [] };
   return copy;
 }
 
@@ -151,7 +151,12 @@ export async function startStateSync(store, { onStatus = () => {} } = {}) {
     // into the table once. Otherwise keep this device's copy (loaded from the table).
     const remoteHasTrades = remotePlan && ((remotePlan.purchases || []).length || (remotePlan.sales || []).length);
     if (remotePlan && localPlan && !remoteHasTrades) {
-      next.employeePlan = { ...remotePlan, purchases: localPlan.purchases || [], sales: localPlan.sales || [] };
+      next.employeePlan = {
+        ...remotePlan,
+        purchases: localPlan.purchases || [],
+        sales: localPlan.sales || [],
+        pending: localPlan.pending || [],
+      };
     }
     store.replaceState(next);
     applyingRemote = false;

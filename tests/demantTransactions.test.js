@@ -37,6 +37,7 @@ test('trades are added in date order with buys before same-day sells', async () 
   const sb = {
     async rpc(name, params) {
       calls.push([name, params.p_date, params.p_type]);
+      assert.equal(params.p_status, 'approved');
       return { data: { id: 'x', created: params.p_type === 'buy' }, error: null };
     },
   };
@@ -52,6 +53,15 @@ test('trades are added in date order with buys before same-day sells', async () 
   ]);
   assert.deepEqual(result, { created: 2, existing: 1 });
   assert.equal(sortTrades([]).length, 0);
+});
+
+test('pending rows are kept apart from the purchases and sales that count', () => {
+  const plan = rowsToPlan([
+    { id: 'a', date: '2026-10-08', type: 'buy', shares: '28.40335', amount: '9129.00', currency: 'DKK', status: 'approved' },
+    { id: 'b', date: '2026-11-10', type: 'buy', shares: '25.99374', amount: '9129.00', currency: 'DKK', status: 'pending' },
+  ]);
+  assert.deepEqual(plan.purchases.map((p) => p.id), ['a']);
+  assert.deepEqual(plan.pending.map((p) => [p.id, p.type, p.shares, p.amount]), [['b', 'buy', 25.99374, 9129]]);
 });
 
 test('only database ids count as stored', () => {

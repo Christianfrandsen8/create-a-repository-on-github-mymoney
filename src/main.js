@@ -608,9 +608,29 @@ async function reloadDemantTrades({ migrate = false } = {}) {
       }
     }
     store.setEmployeeTransactions(demant.rowsToPlan(rows));
+    updatePendingBadge();
   } catch (err) {
     showToast(`Could not load Demant trades: ${err.message}`);
   }
+}
+
+/** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
+function updatePendingBadge() {
+  const count = (store.getEmployeePlan().pending || []).length;
+  document.querySelectorAll('[data-tab="employee"]').forEach((tab) => {
+    let badge = tab.querySelector('.nav-badge');
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'nav-badge';
+      tab.appendChild(badge);
+    }
+    badge.textContent = String(count);
+    badge.title = `${count} Demant trade${count > 1 ? 's' : ''} to approve`;
+  });
 }
 
 const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
@@ -652,7 +672,9 @@ async function refreshEmployeePlan({ force = false } = {}) {
   }
 
   if (plan.settings.autoPurchases && !plan.isDemo) {
-    const due = getDuePurchases(store.getEmployeePlan(), new Date());
+    const current = store.getEmployeePlan();
+    // Months already waiting for approval aren't due again.
+    const due = getDuePurchases({ ...current, purchases: [...current.purchases, ...(current.pending || [])] }, new Date());
     const added = [];
     for (const item of due) {
       try {
@@ -674,7 +696,21 @@ async function refreshEmployeePlan({ force = false } = {}) {
         notes.push(`Could not fetch the opening price for ${item.date}.`);
       }
     }
-    if (added.length) {
+    if (added.length && demantDb) {
+      // Database mode: store them as pending; they count once approved.
+      const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+      let created = 0;
+      for (const a of added) {
+        try {
+          const result = await demant.addTrade(demantDb, { ...demant.purchaseToTrade(a, ccy), status: 'pending' });
+          if (result && result.created) created += 1;
+        } catch (err) {
+          notes.push(`Could not add the ${a.date} purchase: ${err.message}`);
+        }
+      }
+      await reloadDemantTrades();
+      if (created) notes.unshift(`Added ${created} purchase${created > 1 ? 's' : ''} at the opening price. Approve ${created > 1 ? 'them' : 'it'} below.`);
+    } else if (added.length) {
       store.addEmployeePurchases(added);
       notes.unshift(
         `Added ${added.length} purchase${added.length > 1 ? 's' : ''} at the opening price: ${added
@@ -710,7 +746,7 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty], [data-esp-approve], [data-esp-reject]'
     );
     if (!target) return;
 
@@ -939,6 +975,35 @@ function bindEvents() {
       showToast('Reverted monthly execution check');
       return;
     }
+    if (target.dataset.espApprove || target.dataset.espReject) {
+      if (!demantDb) return;
+      const id = target.dataset.espApprove || target.dataset.espReject;
+      const field = (name) => document.getElementById(`pend${name}-${id}`)?.value ?? '';
+      target.disabled = true;
+      const work = target.dataset.espApprove
+        ? demant
+            .approveTrade(demantDb, id, {
+              date: field('Date'),
+              shares: Number(field('Shares')),
+              amount: Number(field('Amount')),
+            })
+            .then(() => 'Trade approved')
+        : (window.confirm('Reject this trade? It will be deleted.')
+            ? demant.deleteTrade(demantDb, id).then(() => 'Trade rejected')
+            : Promise.resolve(null));
+      work
+        .then(async (message) => {
+          if (!message) return;
+          await reloadDemantTrades();
+          showToast(message);
+        })
+        .catch((err) => showToast(err.message))
+        .finally(() => {
+          target.disabled = false;
+        });
+      return;
+    }
+
     if (target.dataset.espStartEmpty !== undefined) {
       store.startEmptyEmployeePlan();
       showToast('Example figures removed');
@@ -1379,6 +1444,8 @@ if (cloud) {
   });
   demantDb = await cloud.getClient();
   await reloadDemantTrades({ migrate: true });
+  const waiting = (store.getEmployeePlan().pending || []).length;
+  if (waiting) showToast(`${waiting} new Demant trade${waiting > 1 ? 's' : ''} to approve in Employee Shares`);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') reloadDemantTrades();
   });

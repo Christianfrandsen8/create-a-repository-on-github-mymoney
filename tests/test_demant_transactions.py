@@ -102,7 +102,55 @@ class AddTransactionTests(unittest.TestCase):
         Capture("ref", "token").add(d.Trade(dt.date(2026, 2, 10), "buy", Decimal("1E+1"), Decimal("3750.5")))
         self.assertEqual(
             captured["sql"],
-            "select public.add_demant_transaction(date '2026-02-10', 'buy', 10::numeric, 3750.5::numeric, 'DKK') as result",
+            "select public.add_demant_transaction(date '2026-02-10', 'buy', 10::numeric, 3750.5::numeric, 'DKK', 'approved') as result",
+        )
+
+
+def chart(day_opens):
+    """A Yahoo daily chart payload: [(date, open), ...]."""
+    stamps = [int(dt.datetime(d.year, d.month, d.day, 7, tzinfo=dt.timezone.utc).timestamp()) for d, _ in day_opens]
+    return {"chart": {"result": [{"timestamp": stamps, "indicators": {"quote": [{"open": [o for _, o in day_opens]}]}}]}}
+
+
+class AutoPurchaseTests(unittest.TestCase):
+    ROWS = [
+        {"date": "2026-09-08", "type": "buy", "amount": "9129.00", "currency": "DKK", "status": "approved"},
+        {"date": "2026-09-14", "type": "sell", "amount": "80960.00", "currency": "DKK", "status": "approved"},
+        {"date": "2026-10-08", "type": "buy", "amount": "9129.00", "currency": "DKK", "status": "approved"},
+    ]
+
+    def test_purchase_day_weekend_rules(self):
+        # 8 Nov 2026 is a Sunday
+        self.assertEqual(d.purchase_date(2026, 11, 8, "tenth"), dt.date(2026, 11, 10))
+        self.assertEqual(d.purchase_date(2026, 11, 8, "next"), dt.date(2026, 11, 9))
+        self.assertEqual(d.purchase_date(2026, 12, 8), dt.date(2026, 12, 8))
+
+    def test_due_dates_are_months_after_the_last_purchase_whose_day_has_passed(self):
+        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 9)), [])
+        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 10)), [dt.date(2026, 11, 10)])
+        self.assertEqual(
+            d.due_purchase_dates(self.ROWS, dt.date(2026, 12, 9)), [dt.date(2026, 11, 10), dt.date(2026, 12, 8)]
+        )
+
+    def test_opening_price_takes_the_first_trading_day_on_or_after_the_date(self):
+        payload = chart([(dt.date(2026, 11, 9), 340.0), (dt.date(2026, 11, 10), 351.2), (dt.date(2026, 11, 11), 355.0)])
+        self.assertEqual(d.opening_price("DEMANT.CO", dt.date(2026, 11, 10), lambda url: payload),
+                         (Decimal("351.2000"), dt.date(2026, 11, 10)))
+        self.assertIsNone(d.opening_price("DEMANT.CO", dt.date(2026, 11, 12), lambda url: payload))
+
+    def test_auto_adds_pending_purchase_with_last_approved_amount(self):
+        class Conn(FakeConnection):
+            def plan_settings(self):
+                return {"purchaseDay": 8, "weekendRule": "tenth", "marketSymbol": "DEMANT.CO"}
+
+            def list(self):
+                return AutoPurchaseTests.ROWS
+
+        conn = Conn()
+        payload = chart([(dt.date(2026, 11, 10), 351.2)])
+        added = d.auto_purchases(conn, today=dt.date(2026, 11, 12), fetch=lambda url: payload, log=lambda *_: None)
+        self.assertEqual(
+            added, [d.Trade(dt.date(2026, 11, 10), "buy", Decimal("25.99374"), Decimal("9129.00"), "DKK", "pending")]
         )
 
 

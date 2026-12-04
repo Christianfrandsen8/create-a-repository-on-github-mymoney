@@ -50,6 +50,36 @@ function thresholdsToText(table = {}) {
     .join(', ');
 }
 
+/** Trades added automatically that wait for approval (database mode). */
+function pendingBox(pending = [], ccy) {
+  if (!pending.length) return '';
+  const rows = pending
+    .map(
+      (t) => `
+        <tr>
+          <td><input type="date" id="pendDate-${esc(t.id)}" value="${esc(t.date)}" aria-label="Date" /></td>
+          <td>${t.type === 'buy' ? 'Buy' : 'Sell'}</td>
+          <td class="num"><input type="number" step="any" min="0" id="pendShares-${esc(t.id)}" value="${esc(t.shares)}" aria-label="Shares" /></td>
+          <td class="num"><input type="number" step="any" min="0" id="pendAmount-${esc(t.id)}" value="${esc(t.amount)}" aria-label="Amount" /></td>
+          <td class="num">${esc(fmtPrice(t.price, t.currency || ccy))}</td>
+          <td class="num esp-pending-actions">
+            <button type="button" class="btn btn-sm btn-primary" data-esp-approve="${esc(t.id)}">Approve</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-esp-reject="${esc(t.id)}">Reject</button>
+          </td>
+        </tr>`
+    )
+    .join('');
+  return `
+    <div class="esp-pending" role="region" aria-label="Trades to approve">
+      <strong>${pending.length} new trade${pending.length > 1 ? 's' : ''} to approve</strong>
+      <p>Added automatically at the opening price. Check the shares and amount against EquatePlus, correct them if needed, then approve. They don't count until approved.</p>
+      <div class="table-wrap"><table class="nordnet-table">
+        <thead><tr><th>Date</th><th>Type</th><th class="num">Shares</th><th class="num">Amount</th><th class="num">Price</th><th class="num"></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </div>`;
+}
+
 /** Transient UI state (busy flag and messages) owned by main.js. */
 export const employeeUi = { busy: false, message: '', cloud: false };
 
@@ -130,6 +160,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
             </div>`
           : ''
       }
+      ${pendingBox(plan.pending, ccy)}
       ${capNotice(sum)}
       ${uiState.message ? `<div class="esp-info">${esc(uiState.message)}</div>` : ''}
 

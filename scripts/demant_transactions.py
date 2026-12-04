@@ -11,7 +11,12 @@ Examples
   python3 scripts/demant_transactions.py add 2026-03-16 sell 10 2950
   python3 scripts/demant_transactions.py import monthly-log.csv --dry-run
   python3 scripts/demant_transactions.py import monthly-log.csv
+  python3 scripts/demant_transactions.py auto            # add this month's purchase as pending
   python3 scripts/demant_transactions.py list
+
+`auto` is what the scheduled GitHub Action runs: for every month whose purchase day has
+passed without a purchase, it adds one at that day's opening price as *pending*. Pending
+trades don't count until someone approves (or corrects) them in the app.
 
 Connecting (one of):
   As a household member (normal use): your app email and password.
@@ -58,6 +63,7 @@ class Trade:
     shares: Decimal
     amount: Decimal  # buy: contribution, sell: value sold
     currency: str = "DKK"
+    status: str = "approved"  # automatic purchases are "pending" until approved in the app
 
     def __post_init__(self):
         if self.type not in ("buy", "sell"):
@@ -66,14 +72,17 @@ class Trade:
             raise ValueError("shares must be more than 0")
         if self.amount < 0:
             raise ValueError("amount must be 0 or more")
+        if self.status not in ("pending", "approved"):
+            raise ValueError(f"status must be pending or approved, not {self.status!r}")
         if not re.fullmatch(r"[A-Z]{3}", self.currency):
             raise ValueError(f"currency must be a 3-letter code like DKK, not {self.currency!r}")
 
 
-def add_transaction(conn, date, type, shares, amount, currency="DKK") -> dict:
+def add_transaction(conn, date, type, shares, amount, currency="DKK", status="approved") -> dict:
     """Adds one trade through public.add_demant_transaction.
 
-    Returns {"id": "<uuid>", "created": True}, or created False if it was already stored.
+    Returns {"id": "<uuid>", "created": True, "replaced": False}. created is False when nothing
+    new was stored: the trade was already there, or (pending) the month already has a purchase.
     Raises DatabaseError with the database's message if the trade is refused.
     """
     trade = Trade(
@@ -82,6 +91,7 @@ def add_transaction(conn, date, type, shares, amount, currency="DKK") -> dict:
         shares=Decimal(str(shares)),
         amount=Decimal(str(amount)),
         currency=str(currency or "DKK").strip().upper(),
+        status=str(status).strip().lower(),
     )
     return conn.add(trade)
 
@@ -142,11 +152,16 @@ class RestConnection:
                 "p_shares": format(trade.shares, "f"),
                 "p_amount": format(trade.amount, "f"),
                 "p_currency": trade.currency,
+                "p_status": trade.status,
             },
         )
 
     def list(self) -> list[dict]:
         return _request("GET", f"{self.url}/rest/v1/{VIEW}?select=*&order=date,type,id", self._headers())
+
+    def plan_settings(self) -> dict:
+        rows = _request("GET", f"{self.url}/rest/v1/app_state?select=state&id=eq.1", self._headers())
+        return ((rows or [{}])[0].get("state") or {}).get("employeePlan", {}).get("settings", {}) if rows else {}
 
 
 class ManagementConnection:
@@ -164,7 +179,7 @@ class ManagementConnection:
         sql = (
             f"select public.{FUNCTION}("
             f"date '{trade.date.isoformat()}', '{trade.type}', "
-            f"{trade.shares:f}::numeric, {trade.amount:f}::numeric, '{trade.currency}') as result"
+            f"{trade.shares:f}::numeric, {trade.amount:f}::numeric, '{trade.currency}', '{trade.status}') as result"
         )
         rows = self.query(sql)
         result = rows[0]["result"]
@@ -172,6 +187,11 @@ class ManagementConnection:
 
     def list(self) -> list[dict]:
         return self.query(f"select * from public.{VIEW} order by date, type, id")
+
+    def plan_settings(self) -> dict:
+        rows = self.query("select state->'employeePlan'->'settings' as s from public.app_state where id = 1")
+        value = rows[0]["s"] if rows else None
+        return (json.loads(value) if isinstance(value, str) else value) or {}
 
 
 def _config_value(name):
@@ -235,10 +255,18 @@ def parse_number(raw, *, decimal_dot_only=False):
         raise ValueError(f"not a number: {raw!r}") from None
 
 
-def purchase_date(year, month, purchase_day=8):
-    """The plan buys on day 8; if that is a Saturday or Sunday, on the 10th."""
-    d = dt.date(year, month, purchase_day)
-    return d.replace(day=purchase_day + 2) if d.weekday() >= 5 else d
+def purchase_date(year, month, purchase_day=8, weekend_rule="tenth"):
+    """The plan buys on day 8. On a Saturday or Sunday: the 10th ("tenth"), or the next weekday ("next").
+
+    Same rule as getPurchaseDate in src/employeeShares.js.
+    """
+    day = min(28, max(1, int(purchase_day or 8)))
+    d = dt.date(year, month, day)
+    if d.weekday() >= 5:
+        if weekend_rule == "next":
+            return d + dt.timedelta(days=7 - d.weekday())
+        return d.replace(day=day + 2)
+    return d
 
 
 def parse_date(raw, purchase_day=8):
@@ -324,6 +352,90 @@ def parse_spreadsheet(text, purchase_day=8, currency="DKK") -> list[Trade]:
 
 
 # ---------------------------------------------------------------------------
+# Automatic monthly purchases (pending until approved in the app)
+# ---------------------------------------------------------------------------
+
+YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&period1={start}&period2={end}"
+
+
+def due_purchase_dates(rows, today, purchase_day=8, weekend_rule="tenth"):
+    """Purchase dates that have passed in months after the latest purchase, with no purchase yet."""
+    buy_months = {str(r["date"])[:7] for r in rows if r["type"] == "buy"}
+    if not buy_months:
+        return []
+    year, month = map(int, max(buy_months).split("-"))
+    due = []
+    for _ in range(24):
+        month += 1
+        if month > 12:
+            year, month = year + 1, 1
+        date = purchase_date(year, month, purchase_day, weekend_rule)
+        if date > today:
+            break
+        if f"{year}-{month:02d}" not in buy_months:
+            due.append(date)
+    return due
+
+
+def opening_price(symbol, date, fetch=None):
+    """Opening price on the date, or the first trading day after it within a week. None if not yet known."""
+    start = int(dt.datetime(date.year, date.month, date.day, tzinfo=dt.timezone.utc).timestamp())
+    url = YAHOO_CHART.format(symbol=urllib.request.quote(symbol), start=start, end=start + 7 * 86400)
+    if fetch is None:
+        req = urllib.request.Request(url, headers={"user-agent": "Mozilla/5.0 (MyMoney monthly job)"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            payload = json.load(resp)
+    else:
+        payload = fetch(url)
+    result = ((payload or {}).get("chart") or {}).get("result") or []
+    if not result:
+        return None
+    stamps = result[0].get("timestamp") or []
+    opens = (((result[0].get("indicators") or {}).get("quote") or [{}])[0]).get("open") or []
+    for ts, price in zip(stamps, opens):
+        day = dt.datetime.fromtimestamp(ts, dt.timezone.utc).date()
+        if day >= date and price:
+            return Decimal(str(price)).quantize(Decimal("0.0001")), day
+    return None
+
+
+def auto_purchases(conn, today=None, fetch=None, log=print):
+    """Adds each due month's purchase as pending. Returns the trades added."""
+    today = today or dt.date.today()
+    settings = conn.plan_settings() or {}
+    purchase_day = int(settings.get("purchaseDay") or 8)
+    weekend_rule = settings.get("weekendRule") or "tenth"
+    symbol = settings.get("marketSymbol") or "DEMANT.CO"
+    rows = conn.list()
+    approved_buys = [r for r in rows if r["type"] == "buy" and r.get("status", "approved") == "approved"]
+    if not approved_buys:
+        log("No approved purchases yet: nothing to base the monthly amount on.")
+        return []
+    last = max(approved_buys, key=lambda r: str(r["date"]))
+    amount = Decimal(str(last["amount"]))
+    currency = last.get("currency") or "DKK"
+
+    added = []
+    for date in due_purchase_dates(rows, today, purchase_day, weekend_rule):
+        found = opening_price(symbol, date, fetch)
+        if not found:
+            log(f"{date}: no opening price yet, try again later.")
+            continue
+        price, traded = found
+        shares = (amount / price).quantize(Decimal("0.00001"))
+        trade = Trade(traded, "buy", shares, amount, currency, "pending")
+        result = conn.add(trade)
+        if result.get("created"):
+            added.append(trade)
+            log(f"{traded}: added pending purchase of {shares} shares for {amount} {currency} (open {price}).")
+        else:
+            log(f"{traded}: that month already has a purchase, nothing added.")
+    if not added:
+        log("Nothing new to add.")
+    return added
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 
@@ -350,6 +462,7 @@ def main(argv=None):
     p_imp.add_argument("--currency", default="DKK")
     p_imp.add_argument("--dry-run", action="store_true", help="only show what would be added")
 
+    sub.add_parser("auto", help="add due monthly purchases as pending (run by the scheduled job)")
     sub.add_parser("list", help="show all trades with running totals")
 
     args = parser.parse_args(argv)
@@ -372,6 +485,9 @@ def main(argv=None):
         return 0
 
     conn = connect()
+    if args.command == "auto":
+        auto_purchases(conn)
+        return 0
     if args.command == "add":
         result = add_transaction(conn, args.date, args.type, args.shares, args.amount, args.currency)
         print("Added." if result.get("created") else "Already stored, nothing added.", result.get("id"))
@@ -380,6 +496,7 @@ def main(argv=None):
             print(
                 f"{row['date']}  {row['type']:<4}  {row['shares']:>12}  {row['amount']:>12} {row['currency']}"
                 f"  price {row['price']}  held {row['shares_held']}"
+                + ("  PENDING approval" if row.get("status") == "pending" else "")
             )
     return 0
 
