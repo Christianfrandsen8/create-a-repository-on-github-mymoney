@@ -8,8 +8,8 @@
 // what keep the data private to the emails in household_members.
 //
 // Leave both empty to run MyMoney without a database (data stays in this browser).
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_URL = 'https://btsvtxlwgrikkoonewcg.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_KCUX_5nXwEKSxrY3rarS3Q_flWpz9e4';
 
 export function isCloudConfigured() {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
