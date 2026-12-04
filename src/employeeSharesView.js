@@ -454,6 +454,7 @@ function breakEvenSetup(plan, uiState) {
   };
   return {
     contribution,
+    married: Boolean(s.marriedDoubleThreshold),
     current,
     max,
     opts,
@@ -465,13 +466,12 @@ function breakEvenSetup(plan, uiState) {
 
 /** The calculation step by step, worked through for the chosen contribution at an unchanged Demant price. */
 function breakEvenLogic(setup, ccy) {
-  const { opts, be, salaryBe, contribution, years } = setup;
+  const { opts, be, salaryBe, contribution, years, married } = setup;
   const salaryBetter = years.filter((d) => d.yourReturnPct < 0);
   const chosen = 0; // worked example: Demant's price unchanged
-  const flat = returnVsShare({ ...opts, shareReturnPct: 0 });
   const losing = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
-  const money = (v) => esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
+  const money = whole; // whole kroner throughout
   const res = returnVsShare({ ...opts, shareReturnPct: chosen });
   const salaryYear = 12 * res.netCost;
   const lowPart = Math.min(res.yearlySale, opts.threshold);
@@ -500,11 +500,14 @@ function breakEvenLogic(setup, ccy) {
       <ol class="esp-logic-steps">
         <li><strong>One rule for every purchase:</strong> it is held exactly one year, then sold. The purchase on 8 January is sold on 8 January the next year, and the one on 8 December is sold on 8 December the next year, so December's purchase also gets a full year of Demant's return.</li>
         <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))} after tax</strong> (the horizontal line): the money should make at least this much elsewhere after that investment's own tax. Both sides are after tax, so they compare directly.</li>
-        <li><strong>Break-even</strong> is the Demant return where the return on net cost reaches the benchmark: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the plan falls short of ${esc(pctText(BENCHMARK_PCT, 0))}. Against the salary alone (0 %) it would be ${salaryBe === null ? 'none' : esc(pctText(salaryBe))}. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
+        <li><strong>The tax numbers</strong> come from the plan's Settings on this tab:
+          ${esc(opts.salaryTaxPct)}% marginal tax on salary (the contribution comes out of gross salary, so it should include the 8% labour market contribution);
+          ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share income tax with a threshold of ${whole(opts.threshold)}${married ? ', doubled because you are married (the unused part moves between spouses)' : '. Married couples share a double threshold: tick "Married" in Settings if that applies'}.
+          The contribution is set with the slider; the same numbers are used for every year.</li>
+        <li><strong>Break-even</strong> is the Demant return where the return on net cost reaches the benchmark: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the plan makes less than ${esc(pctText(BENCHMARK_PCT, 0))}. Without the benchmark, the plan only matches the salary at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
         <li><strong>The dots</strong> are the same calculation on Demant's real prices. For each calendar year${years.length ? ` since ${years[0].year}` : ''}: the 12 purchases on the purchase day (the 8th, or the next trading day) at that day's opening price, each sold exactly a year later at that day's opening price. The dot's x is the average price change of those 12 purchases; its y is step 7.
           ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}; the salary itself would have been better in ${salaryBetter.length}${salaryBetter.length ? ` (${salaryBetter.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
-        <li><strong>The same numbers are used for every year:</strong> ${whole(contribution)} a month (set with the slider), ${esc(opts.salaryTaxPct)}% salary tax, ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share income tax and a threshold of ${whole(opts.threshold)}.</li>
-        <li><strong>Not included:</strong> dividends and fees. What the money could have earned elsewhere (e.g. an index fund) is only the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark line.</li>
+        <li><strong>Not included:</strong> fees, and any other share income you have in the same year (dividends and gains outside an investment savings account or pension), which uses up the same threshold. Demant pays no dividend, so there is none to add.</li>
       </ol>
     </div>`;
 }
@@ -1018,7 +1021,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
             </div>`
             }
             <div class="form-field">
-              <label for="espMarginal">Marginal tax on salary (%)</label>
+              <label for="espMarginal">Marginal tax on salary (%), incl. 8% labour market contribution</label>
               <input type="number" id="espMarginal" min="0" max="100" step="0.1" inputmode="decimal" value="${esc(s.salaryMarginalTaxPct)}" />
             </div>
             <div class="form-field">
@@ -1036,7 +1039,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="espMarried" ${s.marriedDoubleThreshold ? 'checked' : ''} />
-                <span>Married (double threshold)</span>
+                <span>Married: double share income threshold (the unused part moves between spouses)</span>
               </label>
             </div>
           </div>
