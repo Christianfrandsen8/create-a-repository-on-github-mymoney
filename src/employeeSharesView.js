@@ -4,6 +4,8 @@ import {
   SECTION_7P_BASE_CAP_PCT,
   SECTION_7P_BROAD_CAP_PCT,
   analyzeHistory,
+  annualizedReturnPct,
+  breakEvenShareReturn,
   buildForwardPlan,
   computeEmployeePlanSummary,
   computeNormalInvestor,
@@ -11,7 +13,9 @@ import {
   getMonthlyContribution,
   getNetCost,
   getNextPurchase,
+  getShareTaxThreshold,
   normalizeEmployeePlan,
+  returnVsShare,
   sellNowQuote,
 } from './employeeShares.js';
 
@@ -27,6 +31,7 @@ export const employeeUi = {
   planShares: null,
   history: null,
   historyError: '',
+  holdYears: 1, // break-even card: how long each purchase is held before it is sold
 };
 
 function esc(str) {
@@ -326,6 +331,153 @@ function renderProfitChart(sum, ccy) {
       <span><i class="esp-swatch esp-swatch-realised"></i>Realised ${esc(formatCurrency(last.realised, ccy, { showSign: true }))}</span>
       ${sum.saleCount ? '<span><i class="esp-swatch esp-swatch-sale"></i>Sale</span>' : ''}
     </div>`;
+}
+
+// ---------- When would the plan stop paying off? ----------
+
+const HOLD_CHOICES = [1, 2, 3, 5];
+
+/** This month's contribution: salary history, else Plan Settings, else the last purchase. */
+function currentContribution(plan, uiState) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (uiState.salaries) {
+    const salary = salaryFor(uiState.salaries, today);
+    if (salary) return salaryContribution(salary);
+  }
+  const fromSettings = getMonthlyContribution(plan.settings);
+  if (fromSettings > 0) return Math.round(fromSettings);
+  const last = [...plan.purchases].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
+  return last ? Number(last.amount) || 0 : 0;
+}
+
+const pctText = (v, digits = 1) =>
+  `${v > 0.05 ? '+' : v < -0.05 ? '−' : ''}${Math.abs(v).toFixed(digits)}%`;
+
+function breakEvenChart(opts, be, ccy) {
+  const W = 600;
+  const H = 220;
+  const xMin = -40;
+  const xMax = 30;
+  const xs = [];
+  for (let r = xMin; r <= xMax; r += 1) xs.push(r);
+  const you = xs.map((r) => returnVsShare({ ...opts, shareReturnPct: r }).annualReturnPct);
+  const all = [...you, xMin, xMax, 0];
+  const yMax = Math.ceil(Math.max(...all) / 10) * 10;
+  const yMin = Math.floor(Math.min(...all) / 10) * 10;
+  const x = (r) => ((r - xMin) / (xMax - xMin)) * W;
+  const y = (v) => H - ((v - yMin) / (yMax - yMin)) * H;
+  const line = (vals) => xs.map((r, i) => `${x(r).toFixed(1)},${y(vals[i]).toFixed(1)}`).join(' ');
+  const pctLeft = (r) => `${(((r - xMin) / (xMax - xMin)) * 100).toFixed(2)}%`;
+  const ticks = [-40, -30, -20, -10, 0, 10, 20, 30];
+  const loss = be !== null && be > xMin
+    ? `<rect x="0" y="0" width="${x(Math.min(be, xMax)).toFixed(1)}" height="${H}" class="esp-be-loss" />`
+    : '';
+  const beLine = be !== null && be >= xMin && be <= xMax
+    ? `<line x1="${x(be).toFixed(1)}" x2="${x(be).toFixed(1)}" y1="0" y2="${H}" class="esp-be-mark" />`
+    : '';
+  return `
+    <div class="esp-chart esp-be-chart">
+      <span class="esp-chart-max">${esc(pctText(yMax, 0))}</span>
+      <span class="esp-chart-min">${esc(pctText(yMin, 0))}</span>
+      ${be !== null && be >= xMin && be <= xMax ? `<span class="esp-be-label" style="left:${pctLeft(be)}">Break-even ${esc(pctText(be))}</span>` : ''}
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+        aria-label="Your yearly return after tax against Demant's yearly return. Break-even at ${be === null ? 'none' : pctText(be)}.">
+        ${loss}
+        ${ticks.map((t) => `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="0" y2="${H}" class="esp-chart-grid" />`).join('')}
+        <line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="esp-chart-zero" />
+        <polyline points="${line(xs)}" class="esp-chart-cost" />
+        <polyline points="${line(you)}" class="esp-chart-value" />
+        ${beLine}
+      </svg>
+      <div class="esp-be-axis">${ticks.map((t) => `<span style="left:${pctLeft(t)}"${t % 20 && t !== xMax ? ' class="esp-be-minor"' : ''}>${esc(pctText(t, 0))}</span>`).join('')}</div>
+      <p class="esp-be-axis-title">Demant's share price, per year</p>
+    </div>
+    <div class="esp-legend">
+      <span><i class="esp-swatch"></i>You, after tax, per year</span>
+      <span><i class="esp-swatch esp-swatch-cost"></i>Demant's share price</span>
+      <span><i class="esp-swatch esp-swatch-loss"></i>You'd have been better off with the salary</span>
+    </div>`;
+}
+
+/** How badly Demant can do before the plan gives less than taking the money as salary. */
+function renderBreakEvenCard(plan, uiState, ccy) {
+  const s = plan.settings;
+  const contribution = currentContribution(plan, uiState);
+  const head = `<h2 class="card-title">How bad can Demant get?</h2>`;
+  if (!(contribution > 0)) {
+    return `<section class="card" id="espBreakEvenCard">${head}<p class="esp-empty">Add your salary to see this.</p></section>`;
+  }
+  const holdYears = HOLD_CHOICES.includes(uiState.holdYears) ? uiState.holdYears : 1;
+  const year = new Date().getFullYear() + 1;
+  const opts = {
+    contribution,
+    holdYears,
+    salaryTaxPct: Number(s.salaryMarginalTaxPct) || 0,
+    lowPct: Number(s.shareTaxLowPct) || 0,
+    highPct: Number(s.shareTaxHighPct) || 0,
+    threshold: getShareTaxThreshold(year, s),
+  };
+  const be = breakEvenShareReturn(opts);
+  const flat = returnVsShare({ ...opts, shareReturnPct: 0 });
+  const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
+  const exact = (v) => esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
+  const years = holdYears === 1 ? '1 year' : `${holdYears} years`;
+
+  const history = [1, 3, 5]
+    .map((n) => ({ n, pct: annualizedReturnPct(uiState.history, n) }))
+    .filter((h) => h.pct !== null);
+  const rowsData = [-30, -20, -15, -10, -5, 0, 5, 10, 20].map((r) => ({ r }));
+  if (be !== null) rowsData.push({ r: be, label: 'Break-even', cls: 'esp-be-row' });
+  for (const h of history) rowsData.push({ r: h.pct, label: `Demant's last ${h.n === 1 ? 'year' : `${h.n} years`}`, cls: 'esp-be-hist' });
+  rowsData.sort((a, b) => b.r - a.r);
+  const rows = rowsData
+    .map(({ r, label, cls }) => {
+      const res = returnVsShare({ ...opts, shareReturnPct: r });
+      const sign = res.annualReturnPct >= 0.005 ? 'pos' : res.annualReturnPct <= -0.005 ? 'neg' : '';
+      return `<tr class="${cls || ''}">
+        <td>${esc(pctText(r))}${label ? ` <span class="esp-tag">${esc(label)}</span>` : ''}</td>
+        <td class="num ${sign}">${esc(pctText(res.annualReturnPct))}</td>
+        <td class="num ${sign}">${res.gainPerPurchase >= 0 ? '+' : '−'}${whole(Math.abs(res.gainPerPurchase))}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const headline = be === null
+    ? 'With these settings the plan never beats taking the money as salary.'
+    : be < 0
+      ? `Demant can fall <strong>${esc(pctText(Math.abs(be)).replace('+', ''))} a year</strong> before you lose money on the plan.`
+      : `Demant has to rise at least <strong>${esc(pctText(be))} a year</strong> for the plan to pay off.`;
+
+  return `
+    <section class="card" id="espBreakEvenCard">
+      ${head}
+      <p class="card-subtitle">Your yearly return after all tax, compared with getting the same money paid out as salary, for any yearly return on Demant's share price. With your current schedule: ${whole(contribution)} a month.</p>
+      <div class="esp-be-hold">
+        <span>Each purchase is sold after</span>
+        <div class="timeframe-tabs" role="group" aria-label="Years each purchase is held">
+          ${HOLD_CHOICES.map((n) => `<button type="button" class="tf-btn ${n === holdYears ? 'active' : ''}" data-esp-hold="${n}">${n} yr</button>`).join('')}
+        </div>
+      </div>
+      <p class="esp-be-headline">${headline}</p>
+      <p class="esp-be-sub">If Demant's price stays flat you make <strong>${esc(pctText(flat.annualReturnPct))} a year</strong> after tax, all of it from the tax rules.
+        ${be !== null && be < 0 ? `Below ${esc(pctText(be))} a year you'd have been better off taking the ${whole(contribution)} as salary.` : ''}</p>
+      ${breakEvenChart(opts, be, ccy)}
+      <div class="table-wrap"><table class="nordnet-table esp-be-table">
+        <thead><tr><th>Demant per year</th><th class="num">You per year after tax</th><th class="num">Gain per purchase</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <details class="esp-details">
+        <summary>How this is worked out</summary>
+        <ol class="esp-logic-steps">
+          <li><strong>What it costs you.</strong> ${whole(contribution)} of gross salary buys shares each month. As salary you'd have kept ${whole(contribution)} × (1 − ${esc(opts.salaryTaxPct)}%) = <strong>${exact(flat.netCost)}</strong>. That is what each purchase really costs you, and what you compare with.</li>
+          <li><strong>What you get.</strong> Each purchase grows with Demant's yearly return for ${years} and is then sold. All of the sale value is share income (§ 7 P): ${esc(opts.lowPct)}% up to the yearly threshold (${whole(opts.threshold)}), ${esc(opts.highPct)}% above it.</li>
+          <li><strong>Your schedule.</strong> The purchases keep coming every month, so each year you sell about 12 purchases, about ${whole(flat.yearlySale)} a year if the price is flat. ${flat.yearlySale > opts.threshold ? `That is more than the threshold, so part of it is taxed at ${esc(opts.highPct)}%: ${esc(flat.effectiveTaxPct.toFixed(1))}% tax overall.` : `That fits under the threshold, so it is all taxed at ${esc(opts.lowPct)}%.`}</li>
+          <li><strong>Your return.</strong> What is left after tax, against ${exact(flat.netCost)}, as a yearly rate over the ${years}.</li>
+          <li><strong>Why holding longer narrows the margin.</strong> The tax advantage is earned once, when the salary goes into shares untaxed. Over more years it is spread thinner, so Demant's own return matters more.</li>
+          <li><strong>Not included:</strong> dividends, fees, and what the money could have earned elsewhere (e.g. an index fund). Demant's past returns are share price only.</li>
+        </ol>
+      </details>
+    </section>`;
 }
 
 // ---------- The share over 5 years: peaks and trend ----------
@@ -648,6 +800,8 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       <p class="card-subtitle">Share income up to the yearly threshold is taxed at ${esc(s.shareTaxLowPct)}%, the rest at ${esc(s.shareTaxHighPct)}%. Your monthly purchases keep adding shares.</p>
       ${renderSellCard(plan, sum, uiState)}
     </section>
+
+    ${renderBreakEvenCard(plan, uiState, ccy)}
 
     ${renderHistoryCard(sum, uiState, s)}
 

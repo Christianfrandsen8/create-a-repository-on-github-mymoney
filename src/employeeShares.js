@@ -913,3 +913,70 @@ export function analyzeHistory(points, { window = 13, maPeriod = 26 } = {}) {
     vsTrendPct: (current / trend[trend.length - 1] - 1) * 100,
   };
 }
+
+// ---------- When does the plan stop paying off? ----------
+
+/**
+ * Your yearly return after tax for a given yearly return on the share, with the
+ * monthly schedule continuing in steady state: every month `contribution` of gross
+ * salary buys shares, each purchase is sold after `holdYears`, so each year you sell
+ * about twelve purchases. That year's sale value is all share income (low rate up to
+ * the threshold, high rate above). Compared with taking the contribution as salary:
+ * contribution x (1 - salary tax), which is what the plan really costs you.
+ */
+export function returnVsShare({
+  contribution,
+  shareReturnPct,
+  holdYears = 1,
+  salaryTaxPct = 42,
+  lowPct = 27,
+  highPct = 42,
+  threshold = 79400,
+}) {
+  const c = Math.max(0, num(contribution));
+  const h = Math.max(0.25, num(holdYears) || 1);
+  const growth = Math.max(0, 1 + num(shareReturnPct) / 100) ** h;
+  const netCost = getNetCost(c, salaryTaxPct);
+  const yearlySale = 12 * c * growth;
+  const tax = computeShareIncomeTax(yearlySale, { lowPct, highPct, threshold });
+  const netPerPurchase = (yearlySale - tax) / 12;
+  const ratio = netCost > 0 ? netPerPurchase / netCost : 0;
+  return {
+    contribution: c,
+    netCost,
+    saleValue: c * growth,
+    yearlySale,
+    tax,
+    effectiveTaxPct: yearlySale > 0 ? (tax / yearlySale) * 100 : 0,
+    netPerPurchase,
+    gainPerPurchase: netPerPurchase - netCost,
+    annualReturnPct: ratio > 0 ? (ratio ** (1 / h) - 1) * 100 : -100,
+  };
+}
+
+/** The share's yearly return at which the plan gives exactly what the salary would have (0 % after tax). */
+export function breakEvenShareReturn(options) {
+  let lo = -99.9;
+  let hi = 200;
+  if (returnVsShare({ ...options, shareReturnPct: hi }).annualReturnPct < 0) return null;
+  for (let i = 0; i < 80; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (returnVsShare({ ...options, shareReturnPct: mid }).annualReturnPct < 0) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Yearly price return over the last `years` of a [{ date, close }] history (oldest first). */
+export function annualizedReturnPct(points, years, today = new Date()) {
+  if (!Array.isArray(points) || points.length < 2) return null;
+  const last = points[points.length - 1];
+  const target = new Date(today);
+  target.setFullYear(target.getFullYear() - years);
+  const targetIso = target.toISOString().slice(0, 10);
+  const first = points.find((p) => String(p.date) >= targetIso);
+  if (!first || first === last || String(points[0].date) > targetIso) return null;
+  const span = (Date.parse(last.date) - Date.parse(first.date)) / (365.25 * 86400000);
+  if (!(span > 0.5) || !(num(first.close) > 0)) return null;
+  return ((num(last.close) / num(first.close)) ** (1 / span) - 1) * 100;
+}

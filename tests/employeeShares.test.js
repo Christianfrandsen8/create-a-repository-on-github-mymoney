@@ -27,6 +27,7 @@ import {
   pickOpeningPrice,
   withDemoIfEmpty,
 } from '../src/employeeShares.js';
+import * as esp from '../src/employeeShares.js';
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
@@ -326,4 +327,31 @@ test('profit over time ends at the total profit', () => {
   close(last.realised, s.realisedProfit);
   assert.equal(s.series[0].realised, 0);
   close(s.series[2].realised, s.realisedProfit);
+});
+
+test('break-even: how far the share can fall before the plan loses to taking the salary', () => {
+  const o = { contribution: 9794, salaryTaxPct: 42, lowPct: 27, highPct: 42, threshold: 79400 };
+  // Flat price, sold after a year: 117,528 sold a year, 31.9 % tax, against 5,680.52 a month.
+  const flat = esp.returnVsShare({ ...o, shareReturnPct: 0, holdYears: 1 });
+  close(flat.netCost, 5680.52);
+  close(flat.yearlySale, 117528);
+  close(flat.annualReturnPct, 17.47, 0.01);
+  close(esp.breakEvenShareReturn({ ...o, holdYears: 1 }), -17.47, 0.01);
+  close(esp.returnVsShare({ ...o, shareReturnPct: -17.47, holdYears: 1 }).annualReturnPct, 0, 0.02);
+  // Holding longer spreads the one-off tax advantage over more years.
+  close(esp.breakEvenShareReturn({ ...o, holdYears: 3 }), -6.2, 0.01);
+  // All at the high rate (no threshold): the tax advantage disappears, break-even at 0 %.
+  close(esp.breakEvenShareReturn({ ...o, threshold: 0, holdYears: 1 }), 0, 0.01);
+});
+
+test('annualized return over the last years of a price history', () => {
+  const points = [
+    { date: '2021-12-01', close: 100 },
+    { date: '2023-12-01', close: 110 },
+    { date: '2025-12-01', close: 121 },
+    { date: '2026-12-01', close: 133.1 },
+  ];
+  close(esp.annualizedReturnPct(points, 1, new Date('2026-12-01T12:00:00Z')), 10, 0.1);
+  close(esp.annualizedReturnPct(points, 5, new Date('2026-12-01T12:00:00Z')), 5.88, 0.05);
+  assert.equal(esp.annualizedReturnPct(points, 10, new Date('2026-12-01T12:00:00Z')), null);
 });
