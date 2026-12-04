@@ -482,8 +482,6 @@ function breakEvenLogic(setup, ccy) {
   const { opts, be, salaryBe, contribution, years, married } = setup;
   const chosen = 0; // worked example: Demant's price unchanged
   const losing = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
-  // Worked example for the dots: the best year, which is also labelled in the plot.
-  const ex = years.length ? years.reduce((a, b) => (b.yourReturnPct > a.yourReturnPct ? b : a)) : null;
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
   const money = whole; // whole kroner throughout
   const res = returnVsShare({ ...opts, shareReturnPct: chosen });
@@ -511,7 +509,7 @@ function breakEvenLogic(setup, ccy) {
       <ol class="esp-logic-steps">
         <li><strong>Each purchase is held one year</strong>, then sold. Return on net cost is worked out as for your real Demant shares.</li>
         <li><strong>Break-even ${be === null ? 'none' : esc(pctText(be))}:</strong> where the return reaches the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark after tax. Below it (red) you do worse; the salary alone is matched at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. A bigger contribution shrinks the margin.</li>
-        <li><strong>Each dot</strong> is a year: monthly investments throughout that year, each sold 1 year later, at Demant's real prices.${ex ? ` For example ${ex.year}: invested monthly throughout ${ex.year}, each sold 1 year later in ${ex.soldIn}. Paid in ${whole(12 * contribution)}, sold for ${whole(ex.saleValue)} (x ${esc(pctText(ex.shareReturnPct))}); kept ${whole(ex.saleValue - ex.tax)} after tax on a net cost of ${whole(12 * res.netCost)} (y ${esc(pctText(ex.yourReturnPct))}).` : ''}
+        <li><strong>Each dot</strong> is a year: monthly investments throughout that year, each sold 1 year later, at Demant's real prices.
           ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
         <li><strong>Assumptions:</strong> today's contribution and tax for every year (${esc(opts.lowPct)}% / ${esc(opts.highPct)}%, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings). Opening prices, no fees, no other share income. Demant pays no dividend.</li>
       </ol>
