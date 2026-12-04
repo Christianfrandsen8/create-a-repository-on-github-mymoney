@@ -675,6 +675,9 @@ async function refreshEmployeePlan({ force = false } = {}) {
     const current = store.getEmployeePlan();
     // Months already waiting for approval aren't due again.
     const due = getDuePurchases({ ...current, purchases: [...current.purchases, ...(current.pending || [])] }, new Date());
+    // Salary x contribution % from Plan Settings; if not set, repeat the last purchase amount.
+    const lastAmount = [...current.purchases].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop()?.amount || 0;
+    for (const item of due) if (!(item.amount > 0)) item.amount = lastAmount;
     const added = [];
     for (const item of due) {
       try {

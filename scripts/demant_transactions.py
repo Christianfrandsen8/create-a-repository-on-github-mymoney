@@ -42,7 +42,7 @@ import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -159,9 +159,10 @@ class RestConnection:
     def list(self) -> list[dict]:
         return _request("GET", f"{self.url}/rest/v1/{VIEW}?select=*&order=date,type,id", self._headers())
 
-    def plan_settings(self) -> dict:
+    def plan(self) -> dict:
+        """The Employee Shares plan from the app (its Plan Settings live in settings)."""
         rows = _request("GET", f"{self.url}/rest/v1/app_state?select=state&id=eq.1", self._headers())
-        return ((rows or [{}])[0].get("state") or {}).get("employeePlan", {}).get("settings", {}) if rows else {}
+        return ((rows or [{}])[0].get("state") or {}).get("employeePlan") or {} if rows else {}
 
 
 class ManagementConnection:
@@ -188,9 +189,10 @@ class ManagementConnection:
     def list(self) -> list[dict]:
         return self.query(f"select * from public.{VIEW} order by date, type, id")
 
-    def plan_settings(self) -> dict:
-        rows = self.query("select state->'employeePlan'->'settings' as s from public.app_state where id = 1")
-        value = rows[0]["s"] if rows else None
+    def plan(self) -> dict:
+        """The Employee Shares plan from the app (its Plan Settings live in settings)."""
+        rows = self.query("select state->'employeePlan' as p from public.app_state where id = 1")
+        value = rows[0]["p"] if rows else None
         return (json.loads(value) if isinstance(value, str) else value) or {}
 
 
@@ -399,10 +401,29 @@ def opening_price(symbol, date, fetch=None):
     return None
 
 
+def monthly_amount(plan, approved_buys):
+    """Gross salary x contribution % from the app's Plan Settings.
+
+    Falls back to the last approved purchase when no real salary is set (or the app
+    still shows its example plan). Returns (amount, where it came from).
+    """
+    settings = plan.get("settings") or {}
+    try:
+        salary = Decimal(str(settings.get("grossMonthlySalary") or 0))
+        pct = Decimal(str(settings.get("contributionPct") or 0))
+    except InvalidOperation:
+        salary = pct = Decimal(0)
+    if not plan.get("isDemo") and salary > 0 and pct > 0:
+        return (salary * pct / 100).quantize(Decimal("0.01"), ROUND_HALF_UP), f"Plan Settings: {salary} x {pct}%"
+    last = max(approved_buys, key=lambda r: str(r["date"]))
+    return Decimal(str(last["amount"])).quantize(Decimal("0.01")), f"last purchase ({last['date']}); set salary and % in the app"
+
+
 def auto_purchases(conn, today=None, fetch=None, log=print):
     """Adds each due month's purchase as pending. Returns the trades added."""
     today = today or dt.date.today()
-    settings = conn.plan_settings() or {}
+    plan = conn.plan() or {}
+    settings = plan.get("settings") or {}
     purchase_day = int(settings.get("purchaseDay") or 8)
     weekend_rule = settings.get("weekendRule") or "tenth"
     symbol = settings.get("marketSymbol") or "DEMANT.CO"
@@ -412,8 +433,9 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
         log("No approved purchases yet: nothing to base the monthly amount on.")
         return []
     last = max(approved_buys, key=lambda r: str(r["date"]))
-    amount = Decimal(str(last["amount"]))
+    amount, basis = monthly_amount(plan, approved_buys)
     currency = last.get("currency") or "DKK"
+    log(f"Monthly amount {amount} {currency} from {basis}.")
 
     added = []
     for date in due_purchase_dates(rows, today, purchase_day, weekend_rule):
@@ -422,7 +444,7 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
             log(f"{date}: no opening price yet, try again later.")
             continue
         price, traded = found
-        shares = (amount / price).quantize(Decimal("0.00001"))
+        shares = (amount / price).quantize(Decimal("0.00001"), ROUND_HALF_UP)
         trade = Trade(traded, "buy", shares, amount, currency, "pending")
         result = conn.add(trade)
         if result.get("created"):

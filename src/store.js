@@ -6,6 +6,7 @@ import {
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
 import {
+  DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
   EMPLOYEE_PLAN_PLATFORM,
   computeEmployeePlanSummary,
@@ -473,7 +474,14 @@ export class PortfolioStore {
       ? []
       : plan.purchases.filter((p) => p.source === 'auto' && String(p.date) > lastStored);
     if (purchases.length || sales.length) {
-      // Real trades from the database replace the example figures.
+      // Real trades from the database replace the example figures, salary included:
+      // the real salary and contribution % are set in Plan Settings.
+      if (plan.isDemo) {
+        const example =
+          Number(plan.settings.grossMonthlySalary) === DEMO_SALARY_SETTINGS.grossMonthlySalary &&
+          Number(plan.settings.contributionPct) === DEMO_SALARY_SETTINGS.contributionPct;
+        if (example) plan.settings = { ...plan.settings, grossMonthlySalary: 0, contributionPct: 0 };
+      }
       plan.isDemo = false;
       plan.demoCleared = true;
     } else if (plan.isDemo) {

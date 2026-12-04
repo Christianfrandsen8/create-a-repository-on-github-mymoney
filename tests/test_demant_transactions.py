@@ -140,8 +140,10 @@ class AutoPurchaseTests(unittest.TestCase):
 
     def test_auto_adds_pending_purchase_with_last_approved_amount(self):
         class Conn(FakeConnection):
-            def plan_settings(self):
-                return {"purchaseDay": 8, "weekendRule": "tenth", "marketSymbol": "DEMANT.CO"}
+            def plan(self):
+                return {"isDemo": True, "settings": {"purchaseDay": 8, "weekendRule": "tenth",
+                                                     "marketSymbol": "DEMANT.CO", "grossMonthlySalary": 52000,
+                                                     "contributionPct": 10}}
 
             def list(self):
                 return AutoPurchaseTests.ROWS
@@ -152,6 +154,14 @@ class AutoPurchaseTests(unittest.TestCase):
         self.assertEqual(
             added, [d.Trade(dt.date(2026, 11, 10), "buy", Decimal("25.99374"), Decimal("9129.00"), "DKK", "pending")]
         )
+
+    def test_amount_comes_from_plan_settings_when_a_real_salary_is_set(self):
+        buys = [r for r in self.ROWS if r["type"] == "buy"]
+        plan = {"settings": {"grossMonthlySalary": 65000, "contributionPct": 15.0673}}
+        self.assertEqual(d.monthly_amount(plan, buys)[0], Decimal("9793.75"))
+        # example plan or no salary: repeat the last approved purchase
+        self.assertEqual(d.monthly_amount({**plan, "isDemo": True}, buys)[0], Decimal("9129.00"))
+        self.assertEqual(d.monthly_amount({"settings": {"grossMonthlySalary": 0}}, buys)[0], Decimal("9129.00"))
 
 
 if __name__ == "__main__":

@@ -161,6 +161,13 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
           : ''
       }
       ${pendingBox(plan.pending, ccy)}
+      ${
+        !plan.isDemo && !(Number(s.grossMonthlySalary) > 0 && Number(s.contributionPct) > 0)
+          ? `<div class="esp-notice">Set your current gross monthly salary and contribution % in <strong>Plan Settings</strong> below.
+              The automatic monthly purchase uses them, so update them whenever your salary changes.
+              Until then it repeats your last purchase amount.</div>`
+          : ''
+      }
       ${capNotice(sum)}
       ${uiState.message ? `<div class="esp-info">${esc(uiState.message)}</div>` : ''}
 
