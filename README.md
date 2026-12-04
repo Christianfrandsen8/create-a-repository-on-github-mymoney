@@ -4,6 +4,8 @@ A Nordnet-inspired web application for tracking a household's combined investmen
 
 ## Features
 
+The app is organised in six tabs: **Overview** (household net worth for Janne, Christian and joint, and what comes in and goes out every month), **Household spending**, **Investments** (EquatePlus, Saxo Bank and Nordnet, plus any other platform you have holdings on), **Properties** (Home, Rental Sydhavnen, Rental Østerbro: value, loans, costs, rent), **Pension** and **Airbnb** (bookings and payouts).
+
 - **Nordnet-Inspired Overview**: Hero KPI strip (Total Market Value, Development Today, Total Return, Cash & Savings, Monthly Schedule), interactive SVG performance area chart (`1D` to `MAX`) with invested cost-basis benchmark line, and clean multi-platform holdings tables.
 - **Multi-Platform & Household Tracking**: Add, edit, and filter investments across Nordnet, Kron, Interactive Brokers, Avanza, DNB, Coinbase, High-Yield Savings, or any **custom platform** you enter. Filter dynamically by household member (`Joint`, `Janne`, `Christian`, or add your own).
 - **Multi-Currency Support**: Track holdings and scheduled contributions in `NOK`, `SEK`, `DKK`, `EUR`, or `USD` with instant portfolio-wide display currency switching.

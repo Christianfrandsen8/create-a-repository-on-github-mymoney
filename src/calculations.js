@@ -45,6 +45,7 @@ export const DEFAULT_PLATFORMS = [
   'Coinbase',
   'High-Yield Savings',
   'EquatePlus',
+  'Saxo Bank',
 ];
 
 export const PLATFORM_COLORS = {
@@ -59,6 +60,7 @@ export const PLATFORM_COLORS = {
   Coinbase: '#5F6F86',
   'High-Yield Savings': '#C8A46E',
   EquatePlus: '#C08A80',
+  'Saxo Bank': '#6F7F95',
 };
 
 export const ASSET_TYPE_COLORS = {
