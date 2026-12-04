@@ -11,6 +11,7 @@ import {
   computeEmployeePlanSummary,
   createDefaultEmployeePlan,
   normalizeEmployeePlan,
+  withDemoIfEmpty,
 } from './employeeShares.js';
 
 const STORAGE_KEY = 'mymoney_household_portfolio_v1';
@@ -74,7 +75,7 @@ function normalizeState(parsed) {
     watchlist: Array.isArray(parsed.watchlist)
       ? parsed.watchlist
       : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
-    employeePlan: normalizeEmployeePlan(parsed.employeePlan),
+    employeePlan: withDemoIfEmpty(parsed.employeePlan),
   };
 }
 
@@ -82,6 +83,7 @@ export class PortfolioStore {
   constructor(initialState = null) {
     this.listeners = new Set();
     this.state = initialState || this.load();
+    this.syncEmployeePlanHolding();
   }
 
   load() {
@@ -117,6 +119,7 @@ export class PortfolioStore {
   replaceState(newState) {
     if (!newState || !Array.isArray(newState.holdings) || !Array.isArray(newState.schedules)) return;
     this.state = normalizeState(newState);
+    this.syncEmployeePlanHolding();
     this.notify();
   }
 
@@ -458,6 +461,19 @@ export class PortfolioStore {
     return entries;
   }
 
+  /** Drop the example figures and start with an empty plan. */
+  startEmptyEmployeePlan() {
+    const plan = this.getEmployeePlan();
+    this.state.employeePlan = {
+      ...createDefaultEmployeePlan(),
+      settings: { ...createDefaultEmployeePlan().settings, owner: plan.settings.owner },
+      holdingId: plan.holdingId,
+      demoCleared: true,
+    };
+    this.syncEmployeePlanHolding();
+    this.notify();
+  }
+
   deleteEmployeePurchase(purchaseId) {
     const plan = this.getEmployeePlan();
     plan.purchases = plan.purchases.filter((p) => p.id !== purchaseId);
@@ -499,6 +515,9 @@ export class PortfolioStore {
       shares: Math.max(0, Number(s.shares) || 0),
       price: Math.max(0, Number(s.price) || 0),
     }));
+    // Example data is always replaced, never mixed with real history.
+    if (plan.isDemo) replace = true;
+    plan.isDemo = false;
     plan.purchases = replace ? newPurchases : [...plan.purchases, ...newPurchases];
     plan.sales = replace ? newSales : [...plan.sales, ...newSales];
 
@@ -577,7 +596,7 @@ export class PortfolioStore {
       executionLog: [],
       projection: { years: 10, annualReturnPct: 7.5 },
       watchlist: [],
-      employeePlan: createDefaultEmployeePlan(),
+      employeePlan: { ...createDefaultEmployeePlan(), demoCleared: true },
     };
     this.notify();
   }

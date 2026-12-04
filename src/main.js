@@ -622,7 +622,7 @@ async function refreshEmployeePlan({ force = false } = {}) {
     notes.push('Could not fetch the share price right now.');
   }
 
-  if (plan.settings.autoPurchases) {
+  if (plan.settings.autoPurchases && !plan.isDemo) {
     const due = getDuePurchases(store.getEmployeePlan(), new Date());
     const added = [];
     for (const item of due) {
@@ -681,7 +681,7 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty]'
     );
     if (!target) return;
 
@@ -910,6 +910,12 @@ function bindEvents() {
       showToast('Reverted monthly execution check');
       return;
     }
+    if (target.dataset.espStartEmpty !== undefined) {
+      store.startEmptyEmployeePlan();
+      showToast('Example figures removed');
+      return;
+    }
+
     if (target.dataset.espRefresh !== undefined) {
       refreshEmployeePlan({ force: true });
       return;
