@@ -35,12 +35,11 @@ test('monthly contribution and net cost', () => {
   close(getNetCost(5000, 42), 2900);
 });
 
-test('purchase date is the 8th, moved to the 10th on weekends by default', () => {
+test('purchase date is the 8th, or the next trading day (Monday) on weekends', () => {
   assert.equal(getPurchaseDate(2026, 12, {}), '2026-12-08'); // Tuesday
-  assert.equal(getPurchaseDate(2026, 11, {}), '2026-11-10'); // 8th is a Sunday
+  assert.equal(getPurchaseDate(2026, 11, {}), '2026-11-09'); // 8th is a Sunday
   assert.equal(getPurchaseDate(2025, 2, {}), '2025-02-10'); // 8th is a Saturday
-  assert.equal(getPurchaseDate(2026, 11, { weekendRule: 'next' }), '2026-11-09');
-  assert.equal(getPurchaseDate(2025, 2, { weekendRule: 'next' }), '2025-02-10');
+  assert.equal(getPurchaseDate(2026, 11, { weekendRule: 'tenth' }), '2026-11-09'); // old setting is ignored
 });
 
 test('share tax threshold per year falls back to the latest known year', () => {
@@ -125,7 +124,7 @@ test('next purchase and due purchases follow the purchase-day rule', () => {
   const due = getDuePurchases(plan, new Date('2027-01-05T12:00:00'));
   assert.deepEqual(
     due.map((d) => d.date),
-    ['2026-11-10', '2026-12-08']
+    ['2026-11-09', '2026-12-08']
   );
   close(due[0].amount, 4000);
   assert.deepEqual(getDuePurchases(planWith(settings), new Date()), []);
@@ -181,7 +180,7 @@ test('imports rows pasted from the Monthly log sheet', () => {
   assert.equal(sales.length, 1);
   close(sales[0].shares, 100);
   close(sales[0].price, 260);
-  assert.deepEqual(skipped, ['2026-11-10']);
+  assert.deepEqual(skipped, ['2026-11-09']);
 });
 
 test('imports a file with a header row in any column order', () => {

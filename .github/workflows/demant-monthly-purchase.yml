@@ -1,8 +1,8 @@
 # Adds the monthly Demant employee-share purchase to the database as *pending*,
 # at that day's opening price. Approve or correct it in the app (Employee Shares tab).
 #
-# Runs on the 8th-12th of every month, so a purchase moved to the 10th because of a
-# weekend is still picked up. Running more than once is harmless: a month that already
+# Runs on the 8th-12th of every month, so a purchase moved to the next trading day
+# (a weekend or a holiday) is still picked up. Running more than once is harmless: a month that already
 # has a purchase is skipped by the database function add_demant_transaction.
 #
 # Needs two repository secrets (Settings -> Secrets and variables -> Actions):

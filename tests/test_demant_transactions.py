@@ -42,20 +42,20 @@ class ParseTests(unittest.TestCase):
     def test_dates_follow_the_purchase_day_rule(self):
         self.assertEqual(d.parse_date("2026-02-10"), dt.date(2026, 2, 10))
         self.assertEqual(d.parse_date("16-03-2026"), dt.date(2026, 3, 16))
-        # 8 Feb 2026 is a Sunday -> the 10th
-        self.assertEqual(d.parse_date("feb-26"), dt.date(2026, 2, 10))
+        # 8 Feb 2026 is a Sunday -> Monday the 9th
+        self.assertEqual(d.parse_date("feb-26"), dt.date(2026, 2, 9))
         # 8 Apr 2026 is a Wednesday
         self.assertEqual(d.parse_date("Apr 2026"), dt.date(2026, 4, 8))
-        self.assertEqual(d.parse_date("2026-03"), dt.date(2026, 3, 10))
+        self.assertEqual(d.parse_date("2026-03"), dt.date(2026, 3, 9))
 
     def test_spreadsheet_rows_become_buys_and_sells(self):
         trades = d.parse_spreadsheet(SHEET)
         self.assertEqual(
             [(t.date.isoformat(), t.type, t.shares, t.amount) for t in trades],
             [
-                ("2026-02-10", "buy", Decimal("13.12336"), Decimal("3750")),
-                ("2026-03-10", "buy", Decimal("12.5"), Decimal("3750")),
-                ("2026-03-10", "sell", Decimal("10"), Decimal("2950")),
+                ("2026-02-09", "buy", Decimal("13.12336"), Decimal("3750")),
+                ("2026-03-09", "buy", Decimal("12.5"), Decimal("3750")),
+                ("2026-03-09", "sell", Decimal("10"), Decimal("2950")),
             ],
         )
 
@@ -119,18 +119,22 @@ class AutoPurchaseTests(unittest.TestCase):
         {"date": "2026-10-08", "type": "buy", "amount": "9129.00", "currency": "DKK", "status": "approved"},
     ]
 
-    def test_purchase_day_weekend_rules(self):
-        # 8 Nov 2026 is a Sunday
-        self.assertEqual(d.purchase_date(2026, 11, 8, "tenth"), dt.date(2026, 11, 10))
-        self.assertEqual(d.purchase_date(2026, 11, 8, "next"), dt.date(2026, 11, 9))
-        self.assertEqual(d.purchase_date(2026, 12, 8), dt.date(2026, 12, 8))
+    def test_purchase_day_moves_to_the_next_trading_day(self):
+        self.assertEqual(d.purchase_date(2026, 11, 8), dt.date(2026, 11, 9))  # Sunday -> Monday
+        self.assertEqual(d.purchase_date(2025, 2, 8), dt.date(2025, 2, 10))  # Saturday -> Monday
+        self.assertEqual(d.purchase_date(2026, 12, 8), dt.date(2026, 12, 8))  # Tuesday
 
     def test_due_dates_are_months_after_the_last_purchase_whose_day_has_passed(self):
-        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 9)), [])
-        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 10)), [dt.date(2026, 11, 10)])
+        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 8)), [])
+        self.assertEqual(d.due_purchase_dates(self.ROWS, dt.date(2026, 11, 9)), [dt.date(2026, 11, 9)])
         self.assertEqual(
-            d.due_purchase_dates(self.ROWS, dt.date(2026, 12, 9)), [dt.date(2026, 11, 10), dt.date(2026, 12, 8)]
+            d.due_purchase_dates(self.ROWS, dt.date(2026, 12, 9)), [dt.date(2026, 11, 9), dt.date(2026, 12, 8)]
         )
+
+    def test_a_holiday_moves_the_purchase_to_the_next_day_with_a_price(self):
+        payload = chart([(dt.date(2026, 12, 28), 380.0)])  # 24-26 Dec closed
+        self.assertEqual(d.opening_price("DEMANT.CO", dt.date(2026, 12, 24), lambda url: payload),
+                         (Decimal("380.0000"), dt.date(2026, 12, 28)))
 
     def test_opening_price_takes_the_first_trading_day_on_or_after_the_date(self):
         payload = chart([(dt.date(2026, 11, 9), 340.0), (dt.date(2026, 11, 10), 351.2), (dt.date(2026, 11, 11), 355.0)])
@@ -141,7 +145,7 @@ class AutoPurchaseTests(unittest.TestCase):
     def test_auto_adds_pending_purchase_with_last_approved_amount(self):
         class Conn(FakeConnection):
             def plan(self):
-                return {"isDemo": True, "settings": {"purchaseDay": 8, "weekendRule": "tenth",
+                return {"isDemo": True, "settings": {"purchaseDay": 8,
                                                      "marketSymbol": "DEMANT.CO", "grossMonthlySalary": 52000,
                                                      "contributionPct": 10}}
 
@@ -149,10 +153,10 @@ class AutoPurchaseTests(unittest.TestCase):
                 return AutoPurchaseTests.ROWS
 
         conn = Conn()
-        payload = chart([(dt.date(2026, 11, 10), 351.2)])
+        payload = chart([(dt.date(2026, 11, 9), 351.2)])
         added = d.auto_purchases(conn, today=dt.date(2026, 11, 12), fetch=lambda url: payload, log=lambda *_: None)
         self.assertEqual(
-            added, [d.Trade(dt.date(2026, 11, 10), "buy", Decimal("25.99374"), Decimal("9129.00"), "DKK", "pending")]
+            added, [d.Trade(dt.date(2026, 11, 9), "buy", Decimal("25.99374"), Decimal("9129.00"), "DKK", "pending")]
         )
 
     def test_amount_comes_from_plan_settings_when_a_real_salary_is_set(self):
@@ -211,10 +215,10 @@ class SalaryTests(unittest.TestCase):
                         "contribution_pct": str(s.contribution_pct), "contribution": str(s.contribution),
                         "currency": "DKK"}
 
-        payload = chart([(dt.date(2026, 11, 10), 350.0), (dt.date(2026, 12, 8), 400.0)])
+        payload = chart([(dt.date(2026, 11, 9), 350.0), (dt.date(2026, 12, 8), 400.0)])
         added = d.auto_purchases(Conn(), today=dt.date(2026, 12, 9), fetch=lambda url: payload, log=lambda *_: None)
         self.assertEqual([(t.date, t.amount) for t in added],
-                         [(dt.date(2026, 11, 10), Decimal("7986")), (dt.date(2026, 12, 8), Decimal("10548"))])
+                         [(dt.date(2026, 11, 9), Decimal("7986")), (dt.date(2026, 12, 8), Decimal("10548"))])
         self.assertEqual(added[1].shares, Decimal("26.37000"))
         self.assertTrue(all(t.status == "pending" for t in added))
 

@@ -716,10 +716,11 @@ async function refreshEmployeePlan({ force = false } = {}) {
         const payload = await fetchYahooJson(
           yahooChartUrl(symbol, { period1: String(start), period2: String(start + 6 * 86400) })
         );
+        // The first day with an opening price: the purchase day, or the next trading day after a holiday.
         const open = pickOpeningPrice(payload, item.date);
         if (!open) continue;
         added.push({
-          date: item.date,
+          date: open.date,
           amount: item.amount,
           price: open.price,
           shares: item.amount / open.price,
@@ -1204,7 +1205,6 @@ function bindEvents() {
           ? { grossMonthlySalary: Number(val('espSalary')) || 0, contributionPct: Number(val('espPct')) || 0 }
           : {}),
         purchaseDay: Number(val('espPurchaseDay')) || 8,
-        weekendRule: val('espWeekendRule') || 'tenth',
         currentPrice: Number(val('espCurrentPrice')) || 0,
         salaryMarginalTaxPct: Number(val('espMarginal')) || 0,
         shareTaxLowPct: Number(val('espLow')) || 0,

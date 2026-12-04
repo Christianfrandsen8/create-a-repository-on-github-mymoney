@@ -14,7 +14,7 @@ A Nordnet-inspired web application for tracking a household's combined investmen
   - Interactive **Wealth Projection Simulator** combining current portfolio value and monthly contributions.
 - **Employee Shares (EquatePlus)**: Track company shares bought every month from gross salary under Danish § 7 P.
   - Import history by pasting rows from a spreadsheet (Danish formats such as `40.000`, `12,34`, `feb-25`) or from a CSV/TSV file.
-  - New monthly purchases are added automatically on the purchase day (the 8th, or the 10th when that is a weekend) at the opening price from Yahoo Finance, using salary × contribution %. The current share price updates automatically.
+  - New monthly purchases are added automatically on the purchase day (the 8th, or the next trading day when the exchange is closed: a weekend becomes the Monday) at the opening price from Yahoo Finance, using salary × contribution %. The current share price updates automatically.
   - Register sales. Profit uses the average cost method on net cost (contribution minus the salary tax saved). Share income is taxed per calendar year with that year's threshold (27 % / 42 %).
   - Shows "if you sell the remaining shares this year vs. next year", the whole plan's profit after tax, and ROI. Keeps an `EquatePlus` holding in sync.
 - **Local Persistence & Backups**: Automatically saves to `localStorage`, with JSON backup export/import, CSV holdings export, and options to restore demo data or start empty.
