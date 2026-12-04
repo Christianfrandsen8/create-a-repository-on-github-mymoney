@@ -19,8 +19,8 @@ import {
 } from './marketData.js';
 import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
-import { getDuePurchases, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
-import { employeeUi } from './employeeSharesView.js';
+import { getDuePurchases, normalizeHistory, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
+import { employeeUi, renderSellQuote } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -675,6 +675,40 @@ function yahooChartUrl(symbol, params) {
   return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${query}`;
 }
 
+// Five years of weekly closes for the Employee Shares chart, cached for half a day.
+const HISTORY_CACHE_KEY = 'mymoney_esp_history_v1';
+const HISTORY_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+function readHistoryCache(symbol) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(HISTORY_CACHE_KEY) || 'null');
+    if (cached && cached.symbol === symbol && Array.isArray(cached.points)) return cached;
+  } catch {
+    // Ignore a broken cache entry.
+  }
+  return null;
+}
+
+async function loadShareHistory(symbol, { force = false } = {}) {
+  const cached = readHistoryCache(symbol);
+  if (cached) employeeUi.history = cached.points;
+  if (!force && cached && Date.now() - cached.at < HISTORY_MAX_AGE_MS) return;
+  try {
+    const payload = await fetchYahooJson(yahooChartUrl(symbol, { range: '5y', interval: '1wk' }));
+    const points = normalizeHistory(payload);
+    if (points.length < 30) throw new Error('not enough data');
+    employeeUi.history = points;
+    employeeUi.historyError = '';
+    try {
+      localStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify({ symbol, at: Date.now(), points }));
+    } catch {
+      // Storage full or blocked: keep it in memory only.
+    }
+  } catch (err) {
+    if (!employeeUi.history) employeeUi.historyError = err.message || 'no connection';
+  }
+}
+
 async function refreshEmployeePlan({ force = false } = {}) {
   const plan = store.getEmployeePlan();
   const symbol = (plan.settings.marketSymbol || '').trim();
@@ -693,6 +727,7 @@ async function refreshEmployeePlan({ force = false } = {}) {
   } catch {
     notes.push('Could not fetch the share price right now.');
   }
+  await loadShareHistory(symbol, { force });
 
   if (plan.settings.autoPurchases && !plan.isDemo) {
     const current = store.getEmployeePlan();
@@ -1107,6 +1142,15 @@ function bindEvents() {
         newInput.focus();
         newInput.setSelectionRange(cursorPos, cursorPos);
       }
+      return;
+    }
+    if (e.target.id === 'espPlanShares') {
+      const shares = Number(e.target.value) || 0;
+      employeeUi.planShares = shares;
+      const label = document.getElementById('espPlanLabel');
+      if (label) label.textContent = shares.toLocaleString('en-US', { maximumFractionDigits: 2 });
+      const result = document.getElementById('espPlanResult');
+      if (result) result.innerHTML = renderSellQuote(store.getEmployeePlan(), shares);
       return;
     }
     if (e.target.id === 'projYearsInput') {

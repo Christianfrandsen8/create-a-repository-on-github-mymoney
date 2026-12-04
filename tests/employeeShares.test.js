@@ -4,6 +4,13 @@ import assert from 'node:assert/strict';
 import {
   computeEmployeePlanSummary,
   createDemoEmployeePlan,
+  analyzeHistory,
+  buildForwardPlan,
+  buildSellAdvice,
+  computeNormalInvestor,
+  normalizeHistory,
+  sellNowQuote,
+  planSaleSplit,
   computeShareIncomeTax,
   createDefaultEmployeePlan,
   getDuePurchases,
@@ -218,4 +225,90 @@ test('an empty plan shows example figures until cleared or set up', () => {
   const real = { purchases: [{ date: '2026-01-08', amount: 1000, shares: 5 }] };
   assert.equal(withDemoIfEmpty(real).isDemo, false);
   assert.equal(createDemoEmployeePlan().sales.length, 1);
+});
+
+test('average buy price, timeline and sell planner', () => {
+  const plan = planWith({ currentPrice: 200, salaryMarginalTaxPct: 50, shareTaxThresholds: { 2026: 10000 } });
+  plan.purchases = [
+    { date: '2026-01-08', amount: 2000, shares: 20, price: 100 },
+    { date: '2026-02-10', amount: 3000, shares: 20, price: 150 },
+  ];
+  plan.sales = [{ date: '2026-03-15', shares: 10, price: 160 }];
+  const today = new Date('2026-06-01T12:00:00');
+  const s = computeEmployeePlanSummary(plan, { today });
+  close(s.avgBuyPrice, 125);
+  close(s.avgNetCost, 62.5);
+  assert.equal(s.series.length, 4);
+  close(s.series[1].value, 40 * 150);
+  close(s.series[3].value, 30 * 200);
+
+  // 1,600 realised; 8,400 of low-rate room left = 42 shares, but only 30 held.
+  const split = planSaleSplit(plan, 30, { today });
+  close(split.taxThis, 6000 * 0.27);
+  close(split.taxNext, 0);
+  const advice = buildSellAdvice(plan, { today });
+  close(advice.lowRoom, 30);
+  close(advice.recommended.tax, 6000 * 0.27);
+  assert.equal(advice.spread.length, 1);
+
+  // Nothing left at the low rate: wait for next year.
+  plan.sales = [{ date: '2026-03-15', shares: 10, price: 1000 }];
+  const advice2 = buildSellAdvice(plan, { today });
+  close(advice2.lowRoom, 0);
+  close(advice2.recommended.taxThis, 0);
+  assert.ok(advice2.allNow.tax > advice2.allNext.tax);
+});
+
+test('normal investor comparison, forward plan and sell-now quote', () => {
+  const plan = planWith({
+    currentPrice: 200,
+    salaryMarginalTaxPct: 50,
+    grossMonthlySalary: 20000,
+    contributionPct: 10,
+    shareTaxThresholds: { 2026: 10000 },
+  });
+  plan.purchases = [
+    { date: '2026-01-08', amount: 2000, shares: 20, price: 100 },
+    { date: '2026-02-10', amount: 2000, shares: 20, price: 100 },
+  ];
+  const today = new Date('2026-06-01T12:00:00');
+  const s = computeEmployeePlanSummary(plan, { today });
+
+  // A normal investor gets half the shares (50 % salary tax) for the same 2,000 cash.
+  const n = computeNormalInvestor(plan, { today, summary: s });
+  const normalGain = 20 * 200 - 2000;
+  close(n.unrealisedProfit, normalGain - normalGain * 0.27);
+  close(n.advantage, s.totalProfit - n.totalProfit);
+  assert.ok(n.advantage > 0);
+
+  // 2,000 a month, sell up to the 10,000 threshold each year at 200 a share.
+  const f = buildForwardPlan(plan, { today, years: 2, summary: s });
+  assert.equal(f.rows[0].purchases, 7); // Jun–Dec 2026
+  close(f.rows[1].boughtValue, 24000);
+  close(f.rows[1].sellValue, 10000);
+  close(f.yearlyExcess, 14000);
+
+  const q = sellNowQuote(plan, 10, { today, summary: s });
+  close(q.value, 2000);
+  close(q.tax, 2000 * 0.27);
+  close(q.realCost, 10 * 50);
+});
+
+test('price history: peaks, trend and moving average', () => {
+  const points = [];
+  for (let i = 0; i < 120; i += 1) {
+    const d = new Date(Date.UTC(2022, 0, 3 + i * 7)).toISOString().slice(0, 10);
+    const close = 100 * 1.002 ** i + (i === 40 ? 60 : 0) + (i === 90 ? 50 : 0);
+    points.push({ date: d, close });
+  }
+  const a = analyzeHistory(points);
+  assert.deepEqual(a.peaks.map((p) => p.index), [40, 90]);
+  assert.equal(a.high.date, points[90].date);
+  assert.ok(a.trendPctPerYear > 5 && a.trendPctPerYear < 20);
+  assert.equal(a.ma[24], null);
+  assert.ok(a.ma[25] > 0);
+  const payload = {
+    chart: { result: [{ timestamp: [1700000000, 1700604800], indicators: { quote: [{ close: [10, null] }] } }] },
+  };
+  assert.deepEqual(normalizeHistory(payload), [{ date: '2023-11-14', close: 10 }]);
 });

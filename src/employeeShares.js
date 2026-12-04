@@ -221,6 +221,8 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
 
   let sharesHeld = 0;
   let costHeld = 0;
+  let grossHeld = 0;
+  const timeline = [];
   let sharesBought = 0;
   let sharesSold = 0;
   let totalContribution = 0;
@@ -239,28 +241,35 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
       sharesHeld += shares;
       sharesBought += shares;
       costHeld += netCost;
+      grossHeld += amount;
       totalContribution += amount;
       cashNotPaidOut += netCost;
-      purchaseRows.push({ ...ev.item, shares, amount, netCost, price: getPurchasePrice(ev.item) });
+      const buyPrice = getPurchasePrice(ev.item);
+      purchaseRows.push({ ...ev.item, shares, amount, netCost, price: buyPrice });
+      timeline.push({ date: ev.date, price: buyPrice, shares: sharesHeld, cost: costHeld });
     } else {
       const requested = Math.max(0, num(ev.item.shares));
       const shares = Math.min(requested, sharesHeld);
       const avg = sharesHeld > 0 ? costHeld / sharesHeld : 0;
       const value = shares * Math.max(0, num(ev.item.price));
       const cost = avg * shares;
+      const grossAvg = sharesHeld > 0 ? grossHeld / sharesHeld : 0;
       sharesHeld -= shares;
       costHeld -= cost;
+      grossHeld -= grossAvg * shares;
       sharesSold += shares;
       costOfSold += cost;
       saleValue += value;
       const y = yearOf(ev.date);
       incomeByYear[y] = (incomeByYear[y] || 0) + value;
       saleRows.push({ ...ev.item, shares, value, netCostOfShares: cost, oversold: requested > shares + 1e-9 });
+      timeline.push({ date: ev.date, price: num(ev.item.price), shares: sharesHeld, cost: costHeld });
     }
   }
   if (sharesHeld < 1e-9) {
     sharesHeld = 0;
     costHeld = 0;
+    grossHeld = 0;
   }
 
   const realisedTax = Object.entries(incomeByYear).reduce(
@@ -273,6 +282,12 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
   const currentPrice = num(settings.currentPrice) > 0 ? num(settings.currentPrice) : lastPrice;
   const marketValue = sharesHeld * currentPrice;
   const avgNetCost = sharesHeld > 0 ? costHeld / sharesHeld : 0;
+  const avgBuyPrice = sharesHeld > 0 ? grossHeld / sharesHeld : 0;
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const series = timeline.map((t) => ({ date: t.date, value: t.shares * t.price, cost: t.cost, price: t.price }));
+  if (series.length && currentPrice > 0) {
+    series.push({ date: todayIso, value: marketValue, cost: costHeld, price: currentPrice });
+  }
 
   const scenario = (year) => {
     const already = incomeByYear[year] || 0;
@@ -325,6 +340,9 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
     sharesHeld,
     currentPrice,
     avgNetCost,
+    avgBuyPrice,
+    salaryTaxPct: num(marginalPct),
+    series,
     marketValue,
     totalContribution,
     salaryTaxAvoided: totalContribution - cashNotPaidOut,
@@ -537,4 +555,342 @@ export function parsePlanHistory(text, settings = {}) {
   }
 
   return { purchases, sales, skipped };
+}
+
+// ---------- Sell planner ----------
+
+/**
+ * Tax and net proceeds if `sharesThisYear` are sold this year and the rest next year,
+ * at today's price, given share income already realised this year.
+ */
+export function planSaleSplit(plan, sharesThisYear, { today = new Date(), summary = null } = {}) {
+  const { settings } = normalizeEmployeePlan(plan);
+  const sum = summary || computeEmployeePlanSummary(plan, { today });
+  const year = today.getFullYear();
+  const price = sum.currentPrice;
+  const held = sum.sharesHeld;
+  const x = Math.min(held, Math.max(0, num(sharesThisYear)));
+  const already = sum.incomeByYear[year] || 0;
+  const valueThis = x * price;
+  const valueNext = (held - x) * price;
+  const taxThis = taxForYear(year, already + valueThis, settings) - taxForYear(year, already, settings);
+  const alreadyNext = sum.incomeByYear[year + 1] || 0;
+  const taxNext = taxForYear(year + 1, alreadyNext + valueNext, settings) - taxForYear(year + 1, alreadyNext, settings);
+  const net = valueThis + valueNext - taxThis - taxNext;
+  return {
+    sharesThisYear: x,
+    sharesNextYear: held - x,
+    valueThis,
+    valueNext,
+    taxThis,
+    taxNext,
+    tax: taxThis + taxNext,
+    net,
+    profit: net - sum.thisYear.netCost,
+    effectiveTaxPct: valueThis + valueNext > 0 ? ((taxThis + taxNext) / (valueThis + valueNext)) * 100 : 0,
+  };
+}
+
+/** Shares that fit in this year's remaining low-rate room at today's price. */
+export function sharesAtLowRateThisYear(summary) {
+  const price = summary.currentPrice;
+  if (!(price > 0)) return 0;
+  return Math.min(summary.sharesHeld, summary.thisYear.thresholdLeft / price);
+}
+
+/**
+ * Advice for this year vs next year, plus a plan that keeps every year's sale
+ * inside the low-rate threshold (at today's price, ignoring price changes).
+ */
+export function buildSellAdvice(plan, { today = new Date() } = {}) {
+  const { settings } = normalizeEmployeePlan(plan);
+  const summary = computeEmployeePlanSummary(plan, { today });
+  const year = today.getFullYear();
+  const price = summary.currentPrice;
+  const held = summary.sharesHeld;
+  const lowRoom = sharesAtLowRateThisYear(summary);
+  const recommended = planSaleSplit(plan, lowRoom, { today, summary });
+  const allNow = planSaleSplit(plan, held, { today, summary });
+  const allNext = planSaleSplit(plan, 0, { today, summary });
+
+  const spread = [];
+  let left = held;
+  let y = year;
+  if (lowRoom > 0) {
+    spread.push({ year: y, shares: lowRoom });
+    left -= lowRoom;
+  }
+  for (let i = 0; i < 15 && left > 1e-9 && price > 0; i += 1) {
+    y += 1;
+    const already = summary.incomeByYear[y] || 0;
+    const room = Math.max(0, getShareTaxThreshold(y, settings) - already) / price;
+    const shares = Math.min(left, room);
+    if (shares <= 0) break;
+    spread.push({ year: y, shares });
+    left -= shares;
+  }
+  const spreadRows = spread.map((r) => ({
+    ...r,
+    value: r.shares * price,
+    tax: r.shares * price * (num(settings.shareTaxLowPct) / 100),
+  }));
+  const spreadTax = spreadRows.reduce((t, r) => t + r.tax, 0);
+
+  return {
+    year,
+    price,
+    held,
+    lowRoom,
+    recommended,
+    allNow,
+    allNext,
+    savingVsAllNow: allNow.tax - recommended.tax,
+    spread: spreadRows,
+    spreadTax,
+    spreadSavingVsAllNext: allNext.tax - spreadTax,
+    thresholdLeft: summary.thisYear.thresholdLeft,
+    lowPct: num(settings.shareTaxLowPct),
+    highPct: num(settings.shareTaxHighPct),
+  };
+}
+
+// ---------- Advantage over a normal investor ----------
+
+/**
+ * What a normal investor (not employed at the company) would have made with the same
+ * cash out of pocket: each month they get the contribution as salary, pay salary tax,
+ * and buy shares at the same price with what is left. Only their gain is share income.
+ * The employee route is the plan itself, where the full sale value is share income.
+ */
+export function computeNormalInvestor(plan, { today = new Date(), summary = null } = {}) {
+  const { settings, purchases } = normalizeEmployeePlan(plan);
+  const sum = summary || computeEmployeePlanSummary(plan, { today });
+  const factor = 1 - Math.min(100, Math.max(0, num(settings.salaryMarginalTaxPct))) / 100;
+  const year = today.getFullYear();
+
+  const events = [
+    ...purchases.map((p) => ({ kind: 'buy', date: String(p.date || ''), item: p })),
+    ...sum.sales.map((s) => ({ kind: 'sell', date: String(s.date || ''), item: s })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'buy' ? -1 : 1));
+
+  let shares = 0;
+  let cost = 0;
+  let saleValue = 0;
+  let costOfSold = 0;
+  const gainByYear = {};
+  for (const ev of events) {
+    if (ev.kind === 'buy') {
+      shares += getPurchaseShares(ev.item) * factor;
+      cost += Math.max(0, num(ev.item.amount)) * factor;
+    } else {
+      const sold = Math.min(shares, num(ev.item.shares) * factor);
+      const avg = shares > 0 ? cost / shares : 0;
+      const value = sold * num(ev.item.price);
+      shares -= sold;
+      cost -= avg * sold;
+      saleValue += value;
+      costOfSold += avg * sold;
+      const y = yearOf(ev.date);
+      gainByYear[y] = (gainByYear[y] || 0) + (value - avg * sold);
+    }
+  }
+  const realisedTax = Object.entries(gainByYear).reduce(
+    (t, [y, gain]) => t + taxForYear(Number(y), Math.max(0, gain), settings),
+    0
+  );
+  const realisedProfit = saleValue - costOfSold - realisedTax;
+
+  const value = shares * sum.currentPrice;
+  const gain = value - cost;
+  const next = year + 1;
+  const already = Math.max(0, gainByYear[next] || 0);
+  const unrealisedTax = Math.max(0, gain) > 0
+    ? taxForYear(next, already + gain, settings) - taxForYear(next, already, settings)
+    : 0;
+  const unrealisedProfit = gain - unrealisedTax;
+  const totalProfit = realisedProfit + unrealisedProfit;
+
+  return {
+    realisedProfit,
+    unrealisedProfit,
+    totalProfit,
+    roiPct: sum.cashNotPaidOut > 0 ? (totalProfit / sum.cashNotPaidOut) * 100 : 0,
+    advantage: sum.totalProfit - totalProfit,
+    realisedAdvantage: sum.realisedProfit - realisedProfit,
+    unrealisedAdvantage: sum.nextYear.profit - unrealisedProfit,
+  };
+}
+
+// ---------- Selling with purchases that keep coming ----------
+
+/** Selling `shares` now: this year's share income tax on top of what is already realised. */
+export function sellNowQuote(plan, shares, { today = new Date(), summary = null } = {}) {
+  const { settings } = normalizeEmployeePlan(plan);
+  const sum = summary || computeEmployeePlanSummary(plan, { today });
+  const year = today.getFullYear();
+  const n = Math.min(sum.sharesHeld, Math.max(0, num(shares)));
+  const value = n * sum.currentPrice;
+  const already = sum.incomeByYear[year] || 0;
+  const tax = taxForYear(year, already + value, settings) - taxForYear(year, already, settings);
+  const threshold = getShareTaxThreshold(year, settings);
+  const lowPart = Math.max(0, Math.min(value, threshold - already));
+  return {
+    shares: n,
+    value,
+    tax,
+    net: value - tax,
+    realCost: n * sum.avgNetCost,
+    profit: value - tax - n * sum.avgNetCost,
+    lowPart,
+    highPart: value - lowPart,
+    effectivePct: value > 0 ? (tax / value) * 100 : 0,
+  };
+}
+
+/**
+ * Year-by-year plan that assumes the monthly purchases continue and that every year
+ * you sell up to that year's low-rate threshold, at today's price.
+ * `contributionFor(dateIso)` gives the amount for a purchase date (salary x %).
+ */
+export function buildForwardPlan(
+  plan,
+  { today = new Date(), years = 4, summary = null, contributionFor = null } = {}
+) {
+  const { settings } = normalizeEmployeePlan(plan);
+  const sum = summary || computeEmployeePlanSummary(plan, { today });
+  const price = sum.currentPrice;
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  const amountFor = contributionFor || (() => getMonthlyContribution(settings));
+  const known = new Set(sum.purchases.map((p) => String(p.date).slice(0, 7)));
+  const lowPct = num(settings.shareTaxLowPct);
+  const highPct = num(settings.shareTaxHighPct);
+
+  let holding = sum.sharesHeld;
+  const rows = [];
+  for (let i = 0; i < years; i += 1) {
+    const y = today.getFullYear() + i;
+    let boughtValue = 0;
+    let purchases = 0;
+    for (let m = 1; m <= 12; m += 1) {
+      const date = getPurchaseDate(y, m, settings);
+      if (date <= todayIso || known.has(date.slice(0, 7))) continue;
+      boughtValue += num(amountFor(date));
+      purchases += 1;
+    }
+    const boughtShares = price > 0 ? boughtValue / price : 0;
+    holding += boughtShares;
+    const threshold = getShareTaxThreshold(y, settings);
+    const room = Math.max(0, threshold - (sum.incomeByYear[y] || 0));
+    const sellValue = Math.min(room, holding * price);
+    const sellShares = price > 0 ? sellValue / price : 0;
+    holding -= sellShares;
+    rows.push({
+      year: y,
+      purchases,
+      boughtValue,
+      boughtShares,
+      threshold,
+      room,
+      sellValue,
+      sellShares,
+      tax: sellValue * (lowPct / 100),
+      holdingShares: holding,
+      holdingValue: holding * price,
+    });
+  }
+
+  const fullYear = rows.find((r) => r.purchases === 12) || rows[rows.length - 1];
+  const yearlyBuy = fullYear ? fullYear.boughtValue : 0;
+  const yearlyThreshold = fullYear ? fullYear.threshold : 0;
+  return {
+    price,
+    rows,
+    yearlyBuy,
+    yearlyThreshold,
+    yearlyExcess: Math.max(0, yearlyBuy - yearlyThreshold),
+    lowPct,
+    highPct,
+    thisYearRoom: rows[0] ? rows[0].room : 0,
+  };
+}
+
+// ---------- Share price history (e.g. 5 years of weekly closes) ----------
+
+/** Yahoo chart payload -> [{ date, close }], oldest first. */
+export function normalizeHistory(payload) {
+  const result = payload?.chart?.result?.[0];
+  if (!result) return [];
+  const ts = result.timestamp || [];
+  const closes = result.indicators?.quote?.[0]?.close || [];
+  const points = [];
+  for (let i = 0; i < ts.length; i += 1) {
+    const close = num(closes[i]);
+    if (close > 0) points.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), close });
+  }
+  return points;
+}
+
+/**
+ * Peaks, troughs, a moving average and the overall trend of a price history.
+ * Peaks are the highest close within `window` points on each side, at least 10 %
+ * above the lowest close in that span.
+ */
+export function analyzeHistory(points, { window = 13, maPeriod = 26 } = {}) {
+  if (!Array.isArray(points) || points.length < 3) return null;
+  const closes = points.map((p) => p.close);
+  let hi = 0;
+  let lo = 0;
+  closes.forEach((c, i) => {
+    if (c > closes[hi]) hi = i;
+    if (c < closes[lo]) lo = i;
+  });
+
+  const peaks = [];
+  for (let i = 0; i < closes.length; i += 1) {
+    const from = Math.max(0, i - window);
+    const to = Math.min(closes.length - 1, i + window);
+    const span = closes.slice(from, to + 1);
+    if (closes[i] === Math.max(...span) && closes[i] >= Math.min(...span) * 1.1) {
+      if (!peaks.length || i - peaks[peaks.length - 1].index > window) {
+        peaks.push({ index: i, date: points[i].date, close: closes[i] });
+      }
+    }
+  }
+
+  const ma = closes.map((_, i) => {
+    if (i + 1 < maPeriod) return null;
+    const slice = closes.slice(i + 1 - maPeriod, i + 1);
+    return slice.reduce((a, b) => a + b, 0) / maPeriod;
+  });
+
+  // Least squares on log price against time in years.
+  const t0 = Date.parse(points[0].date);
+  const xs = points.map((p) => (Date.parse(p.date) - t0) / (365.25 * 86400000));
+  const ys = closes.map((c) => Math.log(c));
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0;
+  let sxx = 0;
+  for (let i = 0; i < n; i += 1) {
+    sxy += (xs[i] - mx) * (ys[i] - my);
+    sxx += (xs[i] - mx) ** 2;
+  }
+  const slope = sxx > 0 ? sxy / sxx : 0;
+  const intercept = my - slope * mx;
+  const trend = xs.map((x) => Math.exp(intercept + slope * x));
+
+  const current = closes[closes.length - 1];
+  return {
+    high: { date: points[hi].date, close: closes[hi] },
+    low: { date: points[lo].date, close: closes[lo] },
+    current,
+    fromHighPct: (current / closes[hi] - 1) * 100,
+    fromLowPct: (current / closes[lo] - 1) * 100,
+    peaks,
+    ma,
+    trend,
+    trendPctPerYear: (Math.exp(slope) - 1) * 100,
+    vsTrendPct: (current / trend[trend.length - 1] - 1) * 100,
+  };
 }
