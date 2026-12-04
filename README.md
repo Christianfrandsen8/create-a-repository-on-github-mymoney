@@ -39,7 +39,7 @@ Without a database configured the app works as before, with everything kept in t
      ('you@example.com', 'You'),
      ('partner@example.com', 'Partner');
    ```
-   Then run [`supabase/demant_transactions.sql`](supabase/demant_transactions.sql) the same way. It creates the `demant_transactions` table (one row per Demant employee-share purchase or sale) and the `demant_transactions_running` view with running share count and totals.
+   Then run [`supabase/demant_transactions.sql`](supabase/demant_transactions.sql) the same way. It creates the `demant_transactions` table (one row per Demant employee-share purchase or sale: date, type, shares, amount, currency, gross salary) and the `demant_transactions_running` view with year, price, running share count and totals.
 3. **Accounts:** *Authentication → Users → Add user → Create new user* for each of you (email + password, tick *Auto Confirm User*).
 4. **Close sign-ups:** *Authentication → Sign In / Providers* → turn off *Allow new users to sign up*. (Even if it's left on, strangers can't see data, because they aren't in `household_members`.)
 5. **Connect the app:** copy *Project Settings → API → Project URL* and the *anon / publishable* key into [`src/config.js`](src/config.js). Never use the `service_role` / secret key in the app.
