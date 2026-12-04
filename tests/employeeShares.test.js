@@ -312,3 +312,18 @@ test('price history: peaks, trend and moving average', () => {
   };
   assert.deepEqual(normalizeHistory(payload), [{ date: '2023-11-14', close: 10 }]);
 });
+
+test('profit over time ends at the total profit', () => {
+  const plan = planWith({ currentPrice: 300, salaryMarginalTaxPct: 50 });
+  plan.purchases = [
+    { date: '2026-01-08', amount: 2000, shares: 20, price: 100 },
+    { date: '2026-02-10', amount: 2000, shares: 10, price: 200 },
+  ];
+  plan.sales = [{ date: '2026-03-15', shares: 10, price: 250 }];
+  const s = computeEmployeePlanSummary(plan, { today: new Date('2026-06-01T12:00:00') });
+  const last = s.series[s.series.length - 1];
+  close(last.profit, s.totalProfit);
+  close(last.realised, s.realisedProfit);
+  assert.equal(s.series[0].realised, 0);
+  close(s.series[2].realised, s.realisedProfit);
+});

@@ -269,9 +269,9 @@ function monthlyLogicCard(plan, uiState, ccy) {
     </section>`;
 }
 
-// ---------- Chart: value of the shares you hold vs what they cost you ----------
+// ---------- Chart: total profit after tax over time ----------
 
-function renderValueChart(sum, ccy) {
+function renderProfitChart(sum, ccy) {
   const pts = sum.series;
   if (pts.length < 2) {
     return '<p class="esp-empty">The chart appears after your first two purchases.</p>';
@@ -281,43 +281,49 @@ function renderValueChart(sum, ccy) {
   const t0 = Date.parse(pts[0].date);
   const t1 = Date.parse(pts[pts.length - 1].date) || t0 + 1;
   const span = Math.max(1, t1 - t0);
-  const maxY = Math.max(...pts.map((p) => Math.max(p.value, p.cost))) * 1.08 || 1;
+  const all = pts.flatMap((p) => [p.profit, p.realised]);
+  const maxY = Math.max(0, ...all) * 1.1 || 1;
+  const minY = Math.min(0, ...all) * 1.1;
   const x = (d) => ((Date.parse(d) - t0) / span) * W;
-  const y = (v) => H - (v / maxY) * H;
+  const y = (v) => H - ((v - minY) / (maxY - minY)) * H;
 
-  const valueLine = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
-  const costLine = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.cost).toFixed(1)}`).join(' ');
-  const area = `0,${H} ${valueLine} ${W},${H}`;
+  const profitLine = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.profit).toFixed(1)}`).join(' ');
+  // Realised profit only changes at a sale, so draw it as steps.
+  let realisedLine = '';
+  pts.forEach((p, i) => {
+    const px = x(p.date).toFixed(1);
+    if (i > 0) realisedLine += ` ${px},${y(pts[i - 1].realised).toFixed(1)}`;
+    realisedLine += ` ${px},${y(p.realised).toFixed(1)}`;
+  });
+  const zero = y(0).toFixed(1);
+  const area = `0,${zero} ${profitLine} ${W},${zero}`;
   const sales = sum.sales
     .map((s) => `<line x1="${x(s.date).toFixed(1)}" x2="${x(s.date).toFixed(1)}" y1="0" y2="${H}" class="esp-chart-sale" />`)
     .join('');
   const last = pts[pts.length - 1];
-  const grid = [0.25, 0.5, 0.75]
-    .map((f) => `<line x1="0" x2="${W}" y1="${(H * f).toFixed(1)}" y2="${(H * f).toFixed(1)}" class="esp-chart-grid" />`)
-    .join('');
 
   return `
     <div class="esp-chart">
-      <span class="esp-chart-max">${esc(formatCurrency(maxY / 1.08, ccy, { compact: true }))}</span>
+      <span class="esp-chart-max">${esc(formatCurrency(maxY / 1.1, ccy, { compact: true }))}</span>
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
-        aria-label="Value of your shares compared with their real cost, from ${esc(fmtDate(pts[0].date))} to today">
+        aria-label="Total profit after tax from ${esc(fmtDate(pts[0].date))} to today, now ${esc(formatCurrency(last.profit, ccy))}">
         <defs>
           <linearGradient id="espArea" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#5c4536" stop-opacity="0.22" />
-            <stop offset="100%" stop-color="#5c4536" stop-opacity="0.02" />
+            <stop offset="0%" stop-color="#7e9172" stop-opacity="0.3" />
+            <stop offset="100%" stop-color="#7e9172" stop-opacity="0.03" />
           </linearGradient>
         </defs>
-        ${grid}
+        <line x1="0" x2="${W}" y1="${zero}" y2="${zero}" class="esp-chart-zero" />
         ${sales}
         <polygon points="${area}" fill="url(#espArea)" />
-        <polyline points="${costLine}" class="esp-chart-cost" />
-        <polyline points="${valueLine}" class="esp-chart-value" />
+        <polyline points="${realisedLine.trim()}" class="esp-chart-realised" />
+        <polyline points="${profitLine}" class="esp-chart-value" />
       </svg>
       <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
     </div>
     <div class="esp-legend">
-      <span><i class="esp-swatch esp-swatch-value"></i>Value ${esc(formatCurrency(last.value, ccy))}</span>
-      <span><i class="esp-swatch esp-swatch-cost"></i>Your real cost ${esc(formatCurrency(last.cost, ccy))}</span>
+      <span><i class="esp-swatch esp-swatch-value"></i>Total profit ${esc(formatCurrency(last.profit, ccy, { showSign: true }))}</span>
+      <span><i class="esp-swatch esp-swatch-realised"></i>Realised ${esc(formatCurrency(last.realised, ccy, { showSign: true }))}</span>
       ${sum.saleCount ? '<span><i class="esp-swatch esp-swatch-sale"></i>Sale</span>' : ''}
     </div>`;
 }
@@ -626,17 +632,15 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
     </section>
 
     <section class="card">
-      <h2 class="card-title">Value over time</h2>
-      <p class="card-subtitle">What the shares you hold are worth, against their real cost (the price paid minus the salary tax you saved).</p>
-      ${renderValueChart(sum, ccy)}
-    </section>
-
-    ${renderHistoryCard(sum, uiState, s)}
-
-    <section class="card">
       <h2 class="card-title">What a share cost you</h2>
       <p class="card-subtitle">Per share, averaged over the ${esc(fmtShares(sum.sharesHeld))} shares you hold.</p>
       ${renderCostBars(sum, ccy)}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Profit over time</h2>
+      <p class="card-subtitle">Total profit after tax at each point: what you had realised, plus what the shares you held would have given after tax if sold the year after. Today it matches the KPIs above.</p>
+      ${renderProfitChart(sum, ccy)}
     </section>
 
     <section class="card">
@@ -644,6 +648,8 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       <p class="card-subtitle">Share income up to the yearly threshold is taxed at ${esc(s.shareTaxLowPct)}%, the rest at ${esc(s.shareTaxHighPct)}%. Your monthly purchases keep adding shares.</p>
       ${renderSellCard(plan, sum, uiState)}
     </section>
+
+    ${renderHistoryCard(sum, uiState, s)}
 
     <section class="card">
       <h2 class="card-title">Register a sale</h2>

@@ -232,6 +232,11 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
   const incomeByYear = {};
   const purchaseRows = [];
   const saleRows = [];
+  // Realised profit after tax so far: sales minus their real cost minus each year's share tax.
+  const realisedSoFar = () =>
+    saleValue -
+    costOfSold -
+    Object.entries(incomeByYear).reduce((t, [y, income]) => t + taxForYear(Number(y), income, settings), 0);
 
   for (const ev of events) {
     if (ev.kind === 'buy') {
@@ -246,7 +251,7 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
       cashNotPaidOut += netCost;
       const buyPrice = getPurchasePrice(ev.item);
       purchaseRows.push({ ...ev.item, shares, amount, netCost, price: buyPrice });
-      timeline.push({ date: ev.date, price: buyPrice, shares: sharesHeld, cost: costHeld });
+      timeline.push({ date: ev.date, price: buyPrice, shares: sharesHeld, cost: costHeld, realised: realisedSoFar() });
     } else {
       const requested = Math.max(0, num(ev.item.shares));
       const shares = Math.min(requested, sharesHeld);
@@ -263,7 +268,7 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
       const y = yearOf(ev.date);
       incomeByYear[y] = (incomeByYear[y] || 0) + value;
       saleRows.push({ ...ev.item, shares, value, netCostOfShares: cost, oversold: requested > shares + 1e-9 });
-      timeline.push({ date: ev.date, price: num(ev.item.price), shares: sharesHeld, cost: costHeld });
+      timeline.push({ date: ev.date, price: num(ev.item.price), shares: sharesHeld, cost: costHeld, realised: realisedSoFar() });
     }
   }
   if (sharesHeld < 1e-9) {
@@ -284,9 +289,23 @@ export function computeEmployeePlanSummary(plan, { today = new Date() } = {}) {
   const avgNetCost = sharesHeld > 0 ? costHeld / sharesHeld : 0;
   const avgBuyPrice = sharesHeld > 0 ? grossHeld / sharesHeld : 0;
   const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
-  const series = timeline.map((t) => ({ date: t.date, value: t.shares * t.price, cost: t.cost, price: t.price }));
+  // Profit over time: realised so far + what the shares held then would give after tax if
+  // sold the following year (the same rule as the unrealised profit KPI).
+  const unrealisedAt = (dateIso, value, cost) => {
+    const y = yearOf(dateIso) + 1;
+    // Points in the past ignore sales that came later; today's point matches the KPI.
+    const already = y > currentYear ? incomeByYear[y] || 0 : 0;
+    return value - (taxForYear(y, already + value, settings) - taxForYear(y, already, settings)) - cost;
+  };
+  const series = timeline.map((t) => {
+    const value = t.shares * t.price;
+    const unrealised = unrealisedAt(t.date, value, t.cost);
+    return { date: t.date, value, cost: t.cost, price: t.price, realised: t.realised, unrealised, profit: t.realised + unrealised };
+  });
   if (series.length && currentPrice > 0) {
-    series.push({ date: todayIso, value: marketValue, cost: costHeld, price: currentPrice });
+    const realised = saleValue - costOfSold - Object.entries(incomeByYear).reduce((t, [y, income]) => t + taxForYear(Number(y), income, settings), 0);
+    const unrealised = unrealisedAt(todayIso, marketValue, costHeld);
+    series.push({ date: todayIso, value: marketValue, cost: costHeld, price: currentPrice, realised, unrealised, profit: realised + unrealised });
   }
 
   const scenario = (year) => {
