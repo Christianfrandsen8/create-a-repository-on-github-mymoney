@@ -4,6 +4,10 @@ import {
   SECTION_7P_BASE_CAP_PCT,
   SECTION_7P_BROAD_CAP_PCT,
   computeEmployeePlanSummary,
+  getDuePurchases,
+  getMonthlyContribution,
+  getNetCost,
+  getNextPurchase,
   normalizeEmployeePlan,
 } from './employeeShares.js';
 
@@ -59,7 +63,7 @@ function monthLabel(iso) {
 
 /** Salary history (database mode): every salary change and what it puts into shares each month. */
 function salaryHistoryCard(salaries, ccy) {
-  const money = (v) => esc(formatCurrency(v, ccy, { maximumFractionDigits: 0 }));
+  const money = (v) => esc(formatCurrency(v, ccy));
   const today = new Date().toISOString().slice(0, 10);
   const current = salaryFor(salaries, today);
   const thisMonth = today.slice(0, 7);
@@ -117,6 +121,115 @@ function salaryHistoryCard(salaries, ccy) {
           <button type="submit" class="btn btn-primary">Add salary change</button>
         </div>
       </form>
+    </section>`;
+}
+
+const ordinal = (n) => {
+  const v = n % 100;
+  return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+};
+
+function longDate(iso) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+/**
+ * The bottom of the tab: exactly how a monthly purchase is added, step by step,
+ * with the next purchase worked through using the plan's own numbers.
+ */
+function monthlyLogicCard(plan, uiState, ccy) {
+  const s = plan.settings;
+  const cloud = Boolean(uiState.salaries);
+  const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
+  const exact = (v) =>
+    esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
+  const day = Number(s.purchaseDay) || 8;
+  const weekendText = s.weekendRule === 'next' ? 'the next weekday (Monday)' : 'the 10th';
+  const symbol = s.marketSymbol || 'DEMANT.CO';
+  const marginal = Number(s.salaryMarginalTaxPct) || 0;
+
+  // The purchase to work through: a due month not added yet, otherwise the next one.
+  const known = [...plan.purchases, ...(plan.pending || [])];
+  const overdue = known.length ? getDuePurchases({ ...plan, purchases: known }, new Date()) : [];
+  const target = overdue[0] ? overdue[0].date : getNextPurchase(s, new Date()).date;
+  const moved = Number(String(target).slice(8, 10)) !== day;
+  const lastBuy = [...plan.purchases].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
+
+  let salaryLine;
+  let amount;
+  if (cloud) {
+    const salary = salaryFor(uiState.salaries, target);
+    if (salary) {
+      amount = salaryContribution(salary);
+      const raw = (salary.grossSalary * salary.contributionPct) / 100;
+      salaryLine = `Salary from <strong>${esc(monthLabel(salary.validFrom))}</strong> in the salary history:
+        ${whole(salary.grossSalary)} × ${esc(salary.contributionPct)}% = ${exact(raw)} → <strong>${whole(amount)}</strong>`;
+    }
+  } else if (Number(s.grossMonthlySalary) > 0 && Number(s.contributionPct) > 0) {
+    amount = getMonthlyContribution(s);
+    salaryLine = `Plan Settings: ${whole(s.grossMonthlySalary)} × ${esc(s.contributionPct)}% = <strong>${exact(amount)}</strong>`;
+  }
+  if (!salaryLine) {
+    amount = lastBuy ? Number(lastBuy.amount) : 0;
+    salaryLine = lastBuy
+      ? `No salary set for this month, so the last approved purchase is repeated: <strong>${whole(amount)}</strong> (${esc(longDate(lastBuy.date))})`
+      : 'No salary set and no earlier purchase: nothing can be added until a salary is set.';
+  }
+
+  const pendingCount = (plan.pending || []).length;
+  const exampleRows = [
+    ['Purchase day', `<strong>${esc(longDate(target))}</strong>${
+      moved ? ` (the ${ordinal(day)} is a weekend, so ${esc(weekendText)})` : ''
+    }${overdue[0] ? ' <span class="esp-tag">due, not added yet</span>' : ''}`],
+    ['Amount', salaryLine],
+    ['Shares', `${amount > 0 ? whole(amount) : 'Amount'} ÷ opening price of ${esc(symbol)} that morning, to 5 decimals`],
+    ['Your net cost', amount > 0 ? `${whole(amount)} × (1 − ${esc(marginal)}% salary tax) = <strong>${exact(getNetCost(amount, marginal))}</strong>` : '—'],
+    ['Then', cloud ? 'Added as <strong>waiting for approval</strong> until you approve it above' : 'Added to your purchases straight away'],
+  ]
+    .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`)
+    .join('');
+
+  const steps = [
+    `<strong>When.</strong> A purchase happens on the <strong>${ordinal(day)}</strong> of every month. If that is a Saturday or Sunday,
+      it happens on <strong>${esc(weekendText)}</strong> instead. A month is <em>due</em> once its purchase day has passed and it is after
+      the latest purchase. A month that already has a purchase, approved or waiting, is never added twice.`,
+    cloud
+      ? `<strong>Who checks.</strong> A scheduled job checks on the 8th–12th of each month at 09:23 UTC (10:23 Danish winter time,
+        11:23 summer time). The app checks too, whenever this tab is opened${s.autoPurchases ? '' : ' <em>(switched off in Plan Settings)</em>'}.
+        Both use the same rules and the same database function, so a month is only added once.`
+      : `<strong>Who checks.</strong> The app checks whenever this tab is opened${s.autoPurchases ? '' : ' <em>(switched off in Plan Settings)</em>'}.`,
+    cloud
+      ? `<strong>Amount.</strong> The salary that applies that month: the latest line in <strong>Salary history</strong> from that month or
+        earlier. Amount = gross salary × contribution %, rounded to <strong>whole ${esc(ccy)}</strong>, as the plan pays it.
+        With no salary for the month, the last approved purchase amount is repeated.`
+      : `<strong>Amount.</strong> Gross salary × contribution % from Plan Settings. If no salary is set, the last purchase amount is repeated.`,
+    `<strong>Price and shares.</strong> The <strong>opening price</strong> on the purchase day from Yahoo Finance (${esc(symbol)}); if the
+      market was closed, the first trading day after. Shares = amount ÷ opening price, to 5 decimals. If there is no price yet,
+      nothing is added and the next check tries again.`,
+    cloud
+      ? `<strong>Approval.</strong> The purchase is added as <strong>waiting for approval</strong>${
+          pendingCount ? ` (${pendingCount} waiting now)` : ''
+        }. It does not count in shares held, cost, profit or tax until approved. Compare it with EquatePlus, correct the date,
+        shares or amount if they differ, then <strong>Approve</strong>. <strong>Reject</strong> deletes it. Entering that month's real
+        purchase yourself replaces it as well.`
+      : `<strong>Correcting.</strong> Estimated purchases are marked as such; edit or delete them if EquatePlus shows different numbers.`,
+    `<strong>Cost to you.</strong> It is paid from gross salary (§ 7 P), so what it really costs you is the amount minus the salary tax
+      you save: amount × (1 − ${esc(marginal)}%).`,
+  ];
+
+  return `
+    <section class="card esp-logic" id="espLogicCard">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">How the monthly purchase is added</h2>
+          <p class="card-subtitle">The exact rules, and the ${overdue[0] ? 'due' : 'next'} purchase worked through with your numbers.</p>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="esp-logic-example"><tbody>${exampleRows}</tbody></table></div>
+      <ol class="esp-logic-steps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
     </section>`;
 }
 
@@ -565,5 +678,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
         </div>
       </form>
     </section>
+
+    ${monthlyLogicCard(plan, uiState, ccy)}
   `;
 }

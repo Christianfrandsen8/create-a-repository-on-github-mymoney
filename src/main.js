@@ -1182,7 +1182,7 @@ function bindEvents() {
         await demant.saveSalary(demantDb, entry);
         await reloadSalaries();
         showToast(
-          `Salary from ${entry.validFrom} saved: ${formatCurrency(demant.salaryContribution(entry), entry.currency, { maximumFractionDigits: 0 })} a month into shares`
+          `Salary from ${entry.validFrom} saved: ${formatCurrency(demant.salaryContribution(entry), entry.currency)} a month into shares`
         );
       } catch (err) {
         showToast(err.message);
