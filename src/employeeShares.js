@@ -954,14 +954,17 @@ export function returnVsShare({
   };
 }
 
-/** The share's yearly return at which the plan gives exactly what the salary would have (0 % after tax). */
-export function breakEvenShareReturn(options) {
+/**
+ * The share's yearly return at which the plan gives exactly what the salary would have (0 % after tax),
+ * or, with targetPct, the share return needed for that return on net cost (e.g. a 5 % benchmark).
+ */
+export function breakEvenShareReturn(options, targetPct = 0) {
   let lo = -99.9;
   let hi = 200;
-  if (returnVsShare({ ...options, shareReturnPct: hi }).annualReturnPct < 0) return null;
+  if (returnVsShare({ ...options, shareReturnPct: hi }).annualReturnPct < targetPct) return null;
   for (let i = 0; i < 80; i += 1) {
     const mid = (lo + hi) / 2;
-    if (returnVsShare({ ...options, shareReturnPct: mid }).annualReturnPct < 0) lo = mid;
+    if (returnVsShare({ ...options, shareReturnPct: mid }).annualReturnPct < targetPct) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;

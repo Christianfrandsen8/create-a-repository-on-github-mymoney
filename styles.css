@@ -3275,6 +3275,10 @@ h1.card-title {
   border-top: 2px dashed #b5a595;
 }
 
+.esp-swatch-bench {
+  border-top: 2px dashed var(--ink-primary);
+}
+
 .esp-swatch-sale {
   width: 0;
   height: 12px;
@@ -3847,6 +3851,8 @@ dl.esp-logic-example dd {
 .esp-scatter svg { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto; overflow: visible; }
 .esp-sc-grid { stroke: #e9dfd1; stroke-width: 1; }
 .esp-sc-zero { stroke: #b8a794; stroke-width: 1.2; }
+.esp-sc-bench { stroke: var(--ink-primary); stroke-width: 1.5; stroke-dasharray: 8 5; }
+.esp-sc-benchlabel { font-size: 11.5px; font-weight: 600; fill: var(--ink-primary); font-family: var(--font-sans); }
 .esp-sc-tick { font-size: 11px; fill: var(--ink-muted); font-family: var(--font-sans); }
 .esp-sc-axis { font-size: 11.5px; fill: var(--ink-secondary); font-family: var(--font-sans); }
 .esp-sc-be { font-size: 11.5px; font-weight: 600; fill: var(--neg-text); font-family: var(--font-sans); }
@@ -3864,7 +3870,7 @@ dl.esp-logic-example dd {
 .esp-be-sold { color: var(--ink-muted); font-size: 12px; }
 @media (max-width: 640px) {
   /* The plot is scaled down to the phone's width, so its text and dots are drawn larger. */
-  .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be { font-size: 22px; }
+  .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be, .esp-sc-benchlabel { font-size: 22px; }
   .esp-sc-dot { r: 9px; }
 }
 

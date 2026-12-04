@@ -338,6 +338,9 @@ test('break-even: how far the share can fall before the plan loses to taking the
   close(flat.annualReturnPct, 17.47, 0.01);
   close(esp.breakEvenShareReturn({ ...o, holdYears: 1 }), -17.47, 0.01);
   close(esp.returnVsShare({ ...o, shareReturnPct: -17.47, holdYears: 1 }).annualReturnPct, 0, 0.02);
+  // With a target: the share return that gives a 5 % return on net cost.
+  const bench = esp.breakEvenShareReturn({ ...o, holdYears: 1 }, 5);
+  close(esp.returnVsShare({ ...o, shareReturnPct: bench, holdYears: 1 }).annualReturnPct, 5, 0.01);
   // Holding longer spreads the one-off tax advantage over more years.
   close(esp.breakEvenShareReturn({ ...o, holdYears: 3 }), -6.2, 0.01);
   // All at the high rate (no threshold): the tax advantage disappears, break-even at 0 %.
