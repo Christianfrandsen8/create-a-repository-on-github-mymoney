@@ -480,7 +480,6 @@ function breakEvenSetup(plan, uiState) {
 /** The calculation step by step, worked through for the chosen contribution at an unchanged Demant price. */
 function breakEvenLogic(setup, ccy) {
   const { opts, be, salaryBe, contribution, years, married } = setup;
-  const salaryBetter = years.filter((d) => d.yourReturnPct < 0);
   const chosen = 0; // worked example: Demant's price unchanged
   const losing = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
   // Worked example for the dots: the best year, which is also labelled in the plot.
@@ -495,16 +494,13 @@ function breakEvenLogic(setup, ccy) {
   const diff = left - salaryYear;
   const taxLine = highPart > 0
     ? `${whole(lowPart)} × ${esc(opts.lowPct)}% + ${whole(highPart)} × ${esc(opts.highPct)}% = <strong>${money(res.tax)}</strong>`
-    : `${whole(lowPart)} × ${esc(opts.lowPct)}% = <strong>${money(res.tax)}</strong> (all under the threshold of ${whole(opts.threshold)})`;
+    : `${whole(lowPart)} × ${esc(opts.lowPct)}% = <strong>${money(res.tax)}</strong>`;
   const rows = [
-    ['1. Each month', `${whole(contribution)} of your gross salary buys Demant shares.`],
-    ['2. Net cost', `What a purchase really costs you, the salary you give up after tax: ${whole(contribution)} × (1 − ${esc(opts.salaryTaxPct)}% tax) = <strong>${money(res.netCost)}</strong>. For a year of purchases: 12 × ${money(res.netCost)} = <strong>${money(salaryYear)}</strong>.`],
-    ['3. One year later', `Each purchase is sold exactly one year after it was bought. With Demant's price unchanged it is still worth <strong>${money(res.saleValue)}</strong>. (With another return r it is worth ${whole(contribution)} × (1 + r).)`],
-    ['4. A year of sales', `12 sales a year: 12 × ${money(res.saleValue)} = <strong>${money(res.yearlySale)}</strong>, all of it share income (§ 7 P).`],
-    ['5. Tax', `${esc(opts.lowPct)}% up to the yearly threshold, ${esc(opts.highPct)}% above it: ${taxLine}.`],
-    ['6. Left for you', `${money(res.yearlySale)} − ${money(res.tax)} = <strong>${money(left)}</strong>.`],
-    ['7. Return on net cost', `Profit: ${money(left)} − ${money(salaryYear)} = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}</strong>.
-      Return: profit ÷ net cost = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>. This is the y-axis, worked out the same way as the return on your real Demant shares (value − sale tax − net cost, over net cost). That is ${res.annualReturnPct >= BENCHMARK_PCT ? 'above' : 'below'} the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark.`],
+    ['1. Net cost', `${whole(contribution)} × (1 − ${esc(opts.salaryTaxPct)}% salary tax) × 12 = <strong>${money(salaryYear)}</strong> a year`],
+    ['2. Sold a year later', `12 × ${money(res.saleValue)} = <strong>${money(res.yearlySale)}</strong>, all share income (§ 7 P)`],
+    ['3. Share tax', `${taxLine}`],
+    ['4. Kept', `${money(res.yearlySale)} − ${money(res.tax)} = <strong>${money(left)}</strong>`],
+    ['5. Return', `(${money(left)} − ${money(salaryYear)}) ÷ ${money(salaryYear)} = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>, the y-axis`],
   ]
     .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`)
     .join('');
@@ -513,17 +509,11 @@ function breakEvenLogic(setup, ccy) {
       <h3 class="esp-be-logic-title">How it is calculated: ${whole(contribution)} a month, Demant's price unchanged</h3>
       <div class="table-wrap"><table class="esp-logic-example"><tbody>${rows}</tbody></table></div>
       <ol class="esp-logic-steps">
-        <li><strong>One rule for every purchase:</strong> it is held exactly one year, then sold. The purchase on 8 January is sold on 8 January the next year, and the one on 8 December is sold on 8 December the next year, so December's purchase also gets a full year of Demant's return.</li>
-        <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))} after tax</strong> (the horizontal line): the money should make at least this much elsewhere after that investment's own tax. Both sides are after tax, so they compare directly.</li>
-        <li><strong>The tax numbers</strong> come from the plan's Settings on this tab:
-          ${esc(opts.salaryTaxPct)}% marginal tax on salary (the contribution comes out of gross salary, so it should include the 8% labour market contribution);
-          ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share income tax with a threshold of ${whole(opts.threshold)}${married ? ', doubled because you are married (the unused part moves between spouses)' : '. Married couples share a double threshold: tick "Married" in Settings if that applies'}.
-          The contribution is set with the slider.</li>
-        <li><strong>Break-even</strong> is the Demant return where the return on net cost reaches the benchmark: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the plan makes less than ${esc(pctText(BENCHMARK_PCT, 0))}. Without the benchmark, the plan only matches the salary at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
-        <li><strong>The dots</strong> are what you would really have got in the plan, on Demant's real prices. ${ex ? `The ${ex.year} dot: the 12 purchases of ${ex.year} (the 8th, or the next trading day, at that day's opening price), each sold exactly a year later in ${ex.soldIn}. They were worth ${whole(ex.saleValue)} at sale against ${whole(12 * contribution)} paid in: that is the dot's x, ${esc(pctText(ex.shareReturnPct))}. After ${whole(ex.tax)} share income tax you keep ${whole(ex.saleValue - ex.tax)} against a net cost of ${whole(12 * res.netCost)}: that is the dot's y, ${esc(pctText(ex.yourReturnPct))}.` : 'Each dot is a calendar year of 12 purchases, each sold exactly a year later.'}
-          Every year uses today's contribution and today's tax rules, so only Demant's price differs between the dots. Year by year below lists every dot.
-          ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}; the salary itself would have been better in ${salaryBetter.length}${salaryBetter.length ? ` (${salaryBetter.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
-        <li><strong>Not included:</strong> fees, and any other share income you have in the same year (dividends and gains outside an investment savings account or pension), which uses up the same threshold. Demant pays no dividend, so there is none to add.</li>
+        <li><strong>Each purchase is held one year</strong>, then sold. Return on net cost is worked out as for your real Demant shares.</li>
+        <li><strong>Break-even ${be === null ? 'none' : esc(pctText(be))}:</strong> where the return reaches the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark after tax. Below it (red) you do worse; the salary alone is matched at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. A bigger contribution shrinks the margin.</li>
+        <li><strong>Each dot</strong> is a year of real purchases, sold a year later.${ex ? ` ${ex.year}: paid in ${whole(12 * contribution)}, sold for ${whole(ex.saleValue)} (x ${esc(pctText(ex.shareReturnPct))}); kept ${whole(ex.saleValue - ex.tax)} after tax on a net cost of ${whole(12 * res.netCost)} (y ${esc(pctText(ex.yourReturnPct))}).` : ''}
+          ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
+        <li><strong>Assumptions:</strong> today's contribution and tax for every year (${esc(opts.lowPct)}% / ${esc(opts.highPct)}%, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings). Opening prices, no fees, no other share income. Demant pays no dividend.</li>
       </ol>
     </div>`;
 }
