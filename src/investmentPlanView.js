@@ -1,10 +1,12 @@
 // Investments → Plan: the 50/25/25 strategy, this month's buys, tax owed, the tax buffer,
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
-import { formatCurrency, formatPercent } from './calculations.js';
+import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
+import { INVESTMENT_ACCOUNTS } from './household.js';
 import {
   CYCLE_ASSETS,
   CYCLE_MATRIX,
+  DEMO_HOLDING_IDS,
   ETF_IDEAS,
   PMI_PHASES,
   SLEEVES,
@@ -175,7 +177,7 @@ export function renderPlanView(container, state) {
   const advice = pmiAdvice(sig);
   // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
   const everyone = planPeople(settings);
-  const plOwner = state.employeePlan?.settings?.owner || 'Janne';
+  const plOwner = (INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus') || {}).owner || 'Janne';
   const taxAll = taxOwed({
     rows: allRows,
     year,
@@ -304,6 +306,22 @@ export function renderPlanView(container, state) {
         nextTax.year > thisTax.year ? `, ${money(nextTax.askCap)} from ${nextTax.year}` : ''
       }), then the normal account of whoever pays 27%.</p>
       ${moneyIn}
+      ${
+        plan.switches.total > 0 && shown(plan.switches.sells[0]?.holding.owner)
+          ? `<article class="ip-person ip-switch">
+        <header><strong>Switch inside ${esc(plan.switches.sells[0].holding.owner)}'s aktiesparekonto</strong><span>${money(plan.switches.total)}</span></header>
+        <p class="ip-where">No new money and no extra tax: sell inside the ASK and buy there instead.</p>
+        <ul class="ip-buys">
+          ${plan.switches.sells.map((x) => `<li><span class="ip-swatch" style="background:${sleeveOf(x.from).color}"></span><div><strong>Sell ${money(x.amount)} ${esc(x.holding.name)}</strong></div></li>`).join('')}
+          ${['crypto', 'commodities']
+            .filter((k) => plan.switches.buys[k] >= 1)
+            .map((k) => `<li><span class="ip-swatch" style="background:${sleeveOf(k).color}"></span><div><strong>Buy ${money(plan.switches.buys[k])} ${esc(sleeveOf(k).label.toLowerCase())}</strong><span>e.g. ${esc(ETF_IDEAS[k][0].name)}</span></div></li>`)
+            .join('')}
+        </ul>
+        <p class="ip-note">The first time this catches up the whole split; after that it is a small switch each month while the new money buys tech in the other ASK.</p>
+      </article>`
+          : ''
+      }
       <div class="ip-people">${monthCards || '<p class="esp-empty">Nothing for this person this month.</p>'}</div>
     </section>`;
 
@@ -411,7 +429,7 @@ export function renderPlanView(container, state) {
       ${settingsForms}
     </details>`;
 
-  container.innerHTML = `${importCard(ccy)}${hero}${cycle}${thisMonth}${strategy}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${hero}${cycle}${thisMonth}${strategy}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
 }
 
@@ -442,6 +460,21 @@ function importCard(ccy) {
       <button type="button" class="btn btn-primary" data-plan-import="save">Save</button>
       <button type="button" class="btn" data-plan-import="dismiss">Dismiss</button>
     </div>
+  </section>`;
+}
+
+/** The example holdings from the app's first start; they are not real and can be removed in one tap. */
+function demoCard(state, ccy) {
+  const demo = (state.holdings || []).filter((h) => DEMO_HOLDING_IDS.includes(h.id));
+  if (!demo.length) return '';
+  const money = (v) => esc(formatCurrency(v, ccy));
+  return `<section class="card ip-import">
+    <h2 class="card-title">Remove the example holdings?</h2>
+    <p class="card-subtitle">These came with the app and are not yours. The plan already leaves them out; removing them also clears them from the Nordnet tab and the overview.</p>
+    <ul class="esp-activity">${demo
+      .map((h) => `<li><div><strong>${esc(h.name)}</strong><span>${esc(h.platform)} · ${esc(h.owner)}</span></div><div class="esp-activity-right"><strong>${money(computeHoldingMetrics(h, ccy).marketValue)}</strong></div></li>`)
+      .join('')}</ul>
+    <div class="ip-import-actions"><button type="button" class="btn btn-primary" data-remove-demo>Remove ${demo.length} example holdings</button></div>
   </section>`;
 }
 

@@ -97,21 +97,31 @@ test('monthly plan pools household money where tax is lowest', () => {
   if (aIn > 1000) assert.equal(plan.transfers[0].from, 'B');
 });
 
-test('asset location: swap tech in the flexible ASK when the broad-only person has ASK room', () => {
-  const rows = planHoldings([h({ id: 'x', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000 })]);
-  const ideas = sellIdeas({
-    rows,
-    tax: [],
-    year: 2026,
-    month: 6,
-    alloc: allocation(rows),
-    people: [
-      { owner: 'Janne', sleeves: [], askDeposited: 174200 },
-      { owner: 'Christian', sleeves: ['tech'], askDeposited: 0 },
-    ],
-  });
-  assert.equal(ideas[0].kind, 'locate');
-  assert.equal(ideas[0].amount, 500);
+test('ASK switches: outside-plan holdings first, then tech while the broad-only person has room', () => {
+  const rows = planHoldings([
+    h({ id: 'x', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000 }),
+    h({ id: 'y', name: 'Shipping Co', accountType: 'Aktiesparekonto', avgCost: 300, currentPrice: 300 }),
+  ]);
+  const people = [
+    { owner: 'Janne', sleeves: [], askDeposited: 174200, monthly: 100 },
+    { owner: 'Christian', sleeves: ['tech'], askDeposited: 0, monthly: 100 },
+  ];
+  const ideas = sellIdeas({ rows, tax: [], year: 2026, month: 6, alloc: allocation(rows), people });
+  // Target crypto+commodities = 50% of 1300 + 200 new = 750: 300 from Shipping, 450 from tech.
+  assert.deepEqual(ideas.map((i) => [i.holding.name, i.amount]), [['World Tech ETF', 450], ['Shipping Co', 300]]);
+  // The monthly money then all goes to Christian's ASK as tech; nothing to Janne's normal account.
+  const plan = monthlyPlan({ rows, people, year: 2026, marginal: { Janne: 42, Christian: 27 } });
+  assert.deepEqual(plan.accounts.map((a) => [a.owner, a.kind]), [['Christian', 'ask']]);
+  assert.deepEqual(plan.transfers, [{ from: 'Janne', to: 'Christian', amount: 100 }]);
+  assert.equal(plan.switches.total, 750);
+});
+
+test('demo holdings and demo employee plans are left out; the old lump sum default is dropped', async () => {
+  const { normalizeInvestPlan } = await import('../src/investmentPlan.js');
+  assert.equal(planHoldings([h({ id: 'hold-nordnet-global', name: 'x', avgCost: 1, currentPrice: 1 })]).length, 0);
+  assert.equal(employeeSalesInYear({ isDemo: true, sales: [{ date: '2026-01-01', shares: 1, price: 1 }] }, 2026), 0);
+  assert.equal(normalizeInvestPlan({ people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 0);
+  assert.equal(normalizeInvestPlan({ version: 2, people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 100000);
 });
 
 test('tax owed: share income bands, ASK 17%, prepaid', () => {

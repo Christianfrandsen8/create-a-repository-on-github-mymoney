@@ -233,6 +233,13 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Remove holdings by id (the example holdings, after the user taps Remove). */
+  removeHoldings(ids) {
+    const set = new Set(ids);
+    this.state.holdings = this.state.holdings.filter((h) => !set.has(h.id));
+    this.notify();
+  }
+
   /** Add or correct a month's ISM Manufacturing PMI. */
   addPmiReading(month, value) {
     const plan = this.getInvestPlan();

@@ -4495,3 +4495,14 @@ dl.esp-logic-example dd {
   color: var(--ink-primary);
   border-radius: 8px 8px 0 0;
 }
+
+.ip-person header strong,
+.ip-tax header strong {
+  min-width: 0;
+}
+
+.ip-person header span,
+.ip-tax-total {
+  white-space: nowrap;
+  font-size: 1.35rem;
+}

@@ -88,10 +88,24 @@ export function holdingOwner(holding) {
 
 const isEmployeeShares = (h) => h.platform === 'EquatePlus';
 
+/** Example holdings from the app's first start (sampleData.js); never real, so left out of the plan. */
+export const DEMO_HOLDING_IDS = [
+  'hold-nordnet-global',
+  'hold-nordnet-norge',
+  'hold-nordnet-novo',
+  'hold-ibkr-vwce',
+  'hold-ibkr-msft',
+  'hold-kron-global',
+  'hold-kron-bonds',
+  'hold-coinbase-btc',
+  'hold-savings-buffer',
+];
+export const isDemoHolding = (h) => DEMO_HOLDING_IDS.includes(h.id);
+
 /** Holdings with value, cost, owner, sleeve and account kind; employee shares left out. */
 export function planHoldings(holdings = [], ccy = 'DKK') {
   return holdings
-    .filter((h) => !isEmployeeShares(h))
+    .filter((h) => !isEmployeeShares(h) && !isDemoHolding(h))
     .map((h) => {
       const m = computeHoldingMetrics(h, ccy);
       return {
@@ -251,6 +265,52 @@ export function pmiAdvice(sig) {
 // ---------- Monthly plan ----------
 
 /**
+ * Switches inside the ASK of people who may hold thematic ETFs (Janne): selling and buying inside
+ * an ASK costs no extra tax, so crypto and commodities are bought there by selling, first,
+ * holdings outside the plan and then tech, while someone with ASK room who buys only broad
+ * ETFs (Christian) buys that tech instead with the monthly money. The household split is the
+ * same, but more of it sits at 17% instead of the normal account's 27/42%.
+ */
+export function askSwitchPlan({ rows, people, year, targets, extra = 0 }) {
+  const cap = taxYear(year).askCap;
+  const after = rows.reduce((t, r) => t + r.value, 0) + extra;
+  const have = (id) => rows.filter((r) => r.sleeve === id).reduce((t, r) => t + r.value, 0);
+  const themeNeed = {
+    crypto: Math.max(0, after * targets.crypto - have('crypto')),
+    commodities: Math.max(0, after * targets.commodities - have('commodities')),
+  };
+  const sumNeed = themeNeed.crypto + themeNeed.commodities;
+  const flexible = new Set(people.filter((p) => !p.sleeves?.length).map((p) => p.owner));
+  const broad = people.filter((p) => p.sleeves?.length);
+  let room = broad.reduce((t, p) => t + Math.max(0, cap - num(p.askDeposited)), 0);
+  const askRows = rows.filter((r) => r.kind === 'ask' && flexible.has(r.owner)).sort((a, b) => b.value - a.value);
+  const sells = [];
+  let left = sumNeed;
+  for (const r of askRows.filter((x) => x.sleeve === 'other')) {
+    const x = Math.min(r.value, left);
+    if (x >= 1) sells.push({ holding: r, amount: x, from: 'other' });
+    left -= x;
+  }
+  for (const r of askRows.filter((x) => x.sleeve === 'tech')) {
+    const x = Math.min(r.value, left, room);
+    if (x >= 1) sells.push({ holding: r, amount: x, from: 'tech' });
+    left -= x;
+    room -= x;
+  }
+  const moved = sumNeed - Math.max(0, left);
+  return {
+    sells: sells.map((x) => ({ ...x, amount: round(x.amount) })),
+    buys: {
+      crypto: sumNeed > 0 ? (moved * themeNeed.crypto) / sumNeed : 0,
+      commodities: sumNeed > 0 ? (moved * themeNeed.commodities) / sumNeed : 0,
+    },
+    fromTech: sells.filter((x) => x.from === 'tech').reduce((t, x) => t + x.amount, 0),
+    total: round(moved),
+    techBuyer: broad[0]?.owner || null,
+  };
+}
+
+/**
  * Where this month's money goes, for the household as one economy. All money is pooled and placed
  * where it is taxed least: ASKs with deposit room first (17%), then normal accounts by the owner's
  * current share-tax rate (27% before 42%). Someone who buys only broad ETFs (Christian) gets tech;
@@ -275,6 +335,12 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     const have = rows.filter((r) => r.sleeve === s.id).reduce((t, r) => t + r.value, 0);
     need[s.id] = Math.max(0, after * targets[s.id] - have);
   }
+  // Crypto and commodities bought by switching inside an ASK need no new money; the tech sold
+  // for it is bought back with new money by the broad-only person.
+  const switches = askSwitchPlan({ rows, people, year, targets, extra: total });
+  need.crypto = Math.max(0, need.crypto - switches.buys.crypto);
+  need.commodities = Math.max(0, need.commodities - switches.buys.commodities);
+  need.tech += switches.fromTech;
 
   const cap = taxYear(year).askCap;
   const all = SLEEVES.map((s) => s.id);
@@ -340,6 +406,7 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     total: round(total),
     lumpMonths,
     targets,
+    switches,
     contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
     accounts: out,
     transfers,
@@ -350,7 +417,8 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
 
 /** Value of Demant shares sold in a year (the full sale value is share income). */
 export function employeeSalesInYear(plan, year) {
-  return (plan?.sales || [])
+  if (!plan || plan.isDemo) return 0;
+  return (plan.sales || [])
     .filter((s) => String(s.date || '').startsWith(String(year)))
     .reduce((t, s) => t + num(s.shares) * num(s.price), 0);
 }
@@ -436,36 +504,28 @@ export function bufferSuggestion({ rows, tax, askCash = {} }) {
  */
 export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [] }) {
   const ideas = [];
-  // Asset location for the household: crypto and commodities can only sit with people who buy
-  // thematic ETFs. If such a person holds tech in their ASK while a broad-only person has ASK room,
-  // swap: they buy crypto/commodities inside their ASK and the other buys the tech in theirs.
-  const cap = taxYear(year).askCap;
-  const broadWithRoom = people.filter((p) => p.sleeves?.length && cap - num(p.askDeposited) > 0);
-  const themeGap = (alloc?.sleeves || []).filter((s) => s.id === 'crypto' || s.id === 'commodities').reduce((t, s) => t + Math.max(0, s.gap), 0);
-  if (broadWithRoom.length && themeGap > 0) {
-    const room = broadWithRoom.reduce((t, p) => t + (cap - num(p.askDeposited)), 0);
-    const flexible = new Set(people.filter((p) => !p.sleeves?.length).map((p) => p.owner));
-    let budget = Math.min(room, themeGap);
-    for (const r of rows.filter((x) => x.kind === 'ask' && x.sleeve === 'tech' && flexible.has(x.owner)).sort((a, b) => b.value - a.value)) {
-      if (budget < 1) break;
-      const amount = Math.min(r.value, budget);
-      budget -= amount;
-      const other = broadWithRoom[0].owner;
-      ideas.push({
-        kind: 'locate',
-        holding: r,
-        title: `Swap ${r.name} into crypto/commodities`,
-        text: `Sell inside ${r.owner}'s ASK and buy crypto and commodities there (no extra tax). ${other} buys the same amount of tech in his ASK instead, which has room. Same household split, but everything sits at 17%.`,
-        amount: round(amount),
-      });
-    }
+  const monthlyIn = people.reduce((t, p) => t + num(p.monthly), 0);
+  const switchPlan = askSwitchPlan({ rows, people, year, targets: targetsFor(pmi), extra: monthlyIn });
+  const switched = new Set();
+  for (const x of switchPlan.sells) {
+    switched.add(x.holding.id);
+    ideas.push({
+      kind: 'switch',
+      holding: x.holding,
+      title: `Switch ${x.holding.name} into crypto/commodities`,
+      text:
+        x.from === 'other'
+          ? `Outside the 50/25/25 plan. Sell inside ${x.holding.owner}'s ASK and buy crypto and commodities there: the switch costs no extra tax.`
+          : `Sell inside ${x.holding.owner}'s ASK and buy crypto and commodities there (no extra tax). ${switchPlan.techBuyer} buys the tech in his ASK with the monthly money, so everything sits at 17%.`,
+      amount: x.amount,
+    });
   }
   const under = [...(alloc?.sleeves || [])].filter((s) => s.id !== 'other').sort((a, b) => b.gap - a.gap)[0];
   const next = taxYear(year + 1);
   const thisYear = taxYear(year);
   for (const r of rows) {
     const t = tax.find((x) => x.owner === r.owner);
-    if (r.kind === 'ask' && r.sleeve === 'other' && r.value > 0) {
+    if (r.kind === 'ask' && r.sleeve === 'other' && r.value > 0 && !switched.has(r.id)) {
       ideas.push({
         kind: 'switch',
         holding: r,
@@ -506,7 +566,7 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
         amount: round(winner.gain),
       });
   }
-  const order = { harvest: 0, locate: 1, switch: 2, wait: 3, profit: 4 };
+  const order = { harvest: 0, switch: 1, wait: 2, profit: 3 };
   return ideas.sort((a, b) => order[a.kind] - order[b.kind] || b.amount - a.amount);
 }
 
@@ -536,7 +596,11 @@ const PERSON_DEFAULTS = {
 /** The plan's saved settings, with defaults for anything missing. PMI figures merge with the built-in list. */
 export function normalizeInvestPlan(plan = {}) {
   const p = plan && typeof plan === 'object' ? plan : {};
-  const people = p.people && typeof p.people === 'object' ? p.people : {};
+  const people = p.people && typeof p.people === 'object' ? { ...p.people } : {};
+  // Version 1 had a 100,000 lump sum for Christian as a default; it was dropped.
+  if ((Number(p.version) || 1) < 2 && people.Christian && Number(people.Christian.lumpSum) === 100000) {
+    people.Christian = { ...people.Christian, lumpSum: 0 };
+  }
   const person = (owner, defaults) => {
     const out = { ...PERSON_DEFAULTS, ...defaults, ...(people[owner] || {}) };
     for (const k of Object.keys(PERSON_DEFAULTS)) if (k !== 'broadOnly') out[k] = num(out[k]);
@@ -544,9 +608,10 @@ export function normalizeInvestPlan(plan = {}) {
     return out;
   };
   return {
+    version: 2,
     people: {
       Janne: person('Janne', { monthly: 5000 }),
-      Christian: person('Christian', { monthly: 5000, lumpSum: 100000, broadOnly: true }),
+      Christian: person('Christian', { monthly: 5000, broadOnly: true }),
     },
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],

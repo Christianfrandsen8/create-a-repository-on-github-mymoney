@@ -29,7 +29,7 @@ import {
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { planSnapshot } from './investmentPlanView.js';
-import { parsePlanImport } from './investmentPlan.js';
+import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -1325,6 +1325,13 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Plan tab: remove the example holdings that came with the app
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-remove-demo]')) return;
+    store.removeHoldings(DEMO_HOLDING_IDS);
+    showToast('Example holdings removed');
   });
 
   // One-tap import: Save or Dismiss on the Plan tab
