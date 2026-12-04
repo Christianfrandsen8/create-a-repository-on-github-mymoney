@@ -2970,3 +2970,11 @@ h1.card-title {
 .auth-card {
   border-radius: var(--radius-lg);
 }
+
+.esp-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}

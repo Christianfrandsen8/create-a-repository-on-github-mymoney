@@ -122,6 +122,14 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
         <button type="button" class="btn btn-secondary" data-esp-refresh ${busy}>${uiState.busy ? 'Updating…' : '↻ Update price &amp; purchases'}</button>
       </div>
 
+      ${
+        plan.isDemo
+          ? `<div class="esp-info esp-demo">
+              <span>These are example figures, not anyone's real plan. Import your own history below to replace them.</span>
+              <button type="button" class="btn btn-sm btn-secondary" data-esp-start-empty>Start with an empty plan</button>
+            </div>`
+          : ''
+      }
       ${capNotice(sum)}
       ${uiState.message ? `<div class="esp-info">${esc(uiState.message)}</div>` : ''}
 
