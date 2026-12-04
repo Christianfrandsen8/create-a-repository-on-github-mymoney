@@ -410,7 +410,7 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
         ${xT.map((t) => `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-sc-grid" /><text x="${x(t).toFixed(1)}" y="${H - pad.b + 22}" class="esp-sc-tick" text-anchor="middle">${pctText(t, 0)}</text>`).join('')}
         ${yT.map((t) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="${t === 0 ? 'esp-sc-zero' : 'esp-sc-grid'}" /><text x="${pad.l - 8}" y="${(y(t) + 5).toFixed(1)}" class="esp-sc-tick" text-anchor="end">${pctText(t, 0)}</text>`).join('')}
         <line x1="${pad.l}" x2="${W - pad.r}" y1="${y(bench).toFixed(1)}" y2="${y(bench).toFixed(1)}" class="esp-sc-bench" />
-        <text x="${W - pad.r - 4}" y="${(y(bench) - 7).toFixed(1)}" class="esp-sc-benchlabel" text-anchor="end">Benchmark ${pctText(bench, 0)}</text>
+        <text x="${W - pad.r - 4}" y="${(y(bench) - 7).toFixed(1)}" class="esp-sc-benchlabel" text-anchor="end">Benchmark ${pctText(bench, 0)} after tax</text>
         <polyline points="${curve.map(([r, v]) => `${x(r).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="esp-sc-curve" />
         ${beX !== null ? `<line x1="${beX.toFixed(1)}" x2="${beX.toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-be-mark" /><text x="${beX.toFixed(1)}" y="${pad.t - 7}" class="esp-sc-be" text-anchor="middle">Break-even ${pctText(be)}</text>` : ''}
         ${dots}
@@ -422,11 +422,11 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
       <span><i class="esp-dot pos"></i>A year above the benchmark</span>
       <span><i class="esp-dot neg"></i>A year below the benchmark</span>
       <span><i class="esp-swatch esp-swatch-cost"></i>Any other Demant return</span>
-      <span><i class="esp-swatch esp-swatch-bench"></i>Benchmark ${pctText(bench, 0)} a year</span>
+      <span><i class="esp-swatch esp-swatch-bench"></i>Benchmark ${pctText(bench, 0)} a year after tax</span>
     </div>`;
 }
 
-/** Return on net cost to compare with: what the money would be expected to make elsewhere. */
+/** Return on net cost after tax to compare with: what the money should make elsewhere, after that investment's own tax. */
 const BENCHMARK_PCT = 5;
 const CONTRIBUTION_MIN = 1000;
 const CONTRIBUTION_STEP = 100;
@@ -489,7 +489,7 @@ function breakEvenLogic(setup, ccy) {
     ['5. Tax', `${esc(opts.lowPct)}% up to the yearly threshold, ${esc(opts.highPct)}% above it: ${taxLine}.`],
     ['6. Left for you', `${money(res.yearlySale)} − ${money(res.tax)} = <strong>${money(left)}</strong>.`],
     ['7. Return on net cost', `Profit: ${money(left)} − ${money(salaryYear)} = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}</strong>.
-      Return: profit ÷ net cost = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>. This is the y-axis, worked out the same way as the return on your real Demant shares (value − sale tax − net cost, over net cost). Benchmark: ${esc(pctText(BENCHMARK_PCT, 0))}.`],
+      Return: profit ÷ net cost = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>. This is the y-axis, worked out the same way as the return on your real Demant shares (value − sale tax − net cost, over net cost). That is ${res.annualReturnPct >= BENCHMARK_PCT ? 'above' : 'below'} the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark.`],
   ]
     .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`)
     .join('');
@@ -499,7 +499,7 @@ function breakEvenLogic(setup, ccy) {
       <div class="table-wrap"><table class="esp-logic-example"><tbody>${rows}</tbody></table></div>
       <ol class="esp-logic-steps">
         <li><strong>One rule for every purchase:</strong> it is held exactly one year, then sold. The purchase on 8 January is sold on 8 January the next year, and the one on 8 December is sold on 8 December the next year, so December's purchase also gets a full year of Demant's return.</li>
-        <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))}</strong> (the horizontal line): the return on net cost the money should at least make, as it could elsewhere.</li>
+        <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))} after tax</strong> (the horizontal line): the money should make at least this much elsewhere after that investment's own tax. Both sides are after tax, so they compare directly.</li>
         <li><strong>Break-even</strong> is the Demant return where the return on net cost reaches the benchmark: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the plan falls short of ${esc(pctText(BENCHMARK_PCT, 0))}. Against the salary alone (0 %) it would be ${salaryBe === null ? 'none' : esc(pctText(salaryBe))}. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
         <li><strong>The dots</strong> are the same calculation on Demant's real prices. For each calendar year${years.length ? ` since ${years[0].year}` : ''}: the 12 purchases on the purchase day (the 8th, or the next trading day) at that day's opening price, each sold exactly a year later at that day's opening price. The dot's x is the average price change of those 12 purchases; its y is step 7.
           ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}; the salary itself would have been better in ${salaryBetter.length}${salaryBetter.length ? ` (${salaryBetter.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
