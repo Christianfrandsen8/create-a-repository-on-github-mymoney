@@ -5,6 +5,7 @@ import {
   SECTION_7P_BROAD_CAP_PCT,
   analyzeHistory,
   breakEvenShareReturn,
+  sellTiming,
   buildForwardPlan,
   computeEmployeePlanSummary,
   computeNormalInvestor,
@@ -33,6 +34,8 @@ export const employeeUi = {
   historyError: '',
   daily: null, // daily opening prices since 2000, for the break-even scatter plot
   chosenContribution: null, // break-even card: gross monthly contribution on the slider (null = today's)
+  sellDemantPct: 0, // when-to-sell card: Demant's return over the year (slider)
+  sellMarketPct: 7, // when-to-sell card: the market's return before tax (slider)
   dailyError: '',
 };
 
@@ -389,7 +392,8 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   const extremes = new Set([
     ...losing.map((d) => d.year),
     years.length ? years[years.length - 1].year : null,
-    years.length ? years.reduce((a, b) => (b.yourReturnPct > a.yourReturnPct ? b : a)).year : null,
+    years.length ? years.reduce((a, b) => (b.shareReturnPct > a.shareReturnPct ? b : a)).year : null,
+    years.length ? years.reduce((a, b) => (b.shareReturnPct < a.shareReturnPct ? b : a)).year : null,
   ]);
   // Year labels go right of the dot; one that would collide with a label already placed goes left.
   const placed = [];
@@ -428,7 +432,7 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
         ${beX !== null ? `<line x1="${beX.toFixed(1)}" x2="${beX.toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-be-mark" /><text x="${beX.toFixed(1)}" y="${pad.t - 7}" class="esp-sc-be" text-anchor="middle">Break-even ${pctText(be)}</text>` : ''}
         ${dots}
         <text x="${((pad.l + W - pad.r) / 2).toFixed(1)}" y="${H - 6}" class="esp-sc-axis" text-anchor="middle">Demant's return on the year's purchases, held 1 year</text>
-        <text transform="translate(20 ${((pad.t + H - pad.b) / 2).toFixed(1)}) rotate(-90)" class="esp-sc-axis" text-anchor="middle">Return on net cost, after sale tax</text>
+        <text transform="translate(20 ${((pad.t + H - pad.b) / 2).toFixed(1)}) rotate(-90)" class="esp-sc-axis" text-anchor="middle">Return on net cost, after tax</text>
       </svg>
     </div>
     <div class="esp-legend">
@@ -477,41 +481,41 @@ function breakEvenSetup(plan, uiState) {
   };
 }
 
-/** The calculation step by step, worked through for the chosen contribution at an unchanged Demant price. */
+/** The calculation step by step for the chosen contribution, and how to read the plot. */
 function breakEvenLogic(setup, ccy) {
   const { opts, be, salaryBe, contribution, years, married } = setup;
-  const chosen = 0; // worked example: Demant's price unchanged
   const losing = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
-  const money = whole; // whole kroner throughout
-  const res = returnVsShare({ ...opts, shareReturnPct: chosen });
+  const res = returnVsShare({ ...opts, shareReturnPct: 0 }); // the sale equals the purchase
   const salaryYear = 12 * res.netCost;
   const lowPart = Math.min(res.yearlySale, opts.threshold);
   const highPart = Math.max(0, res.yearlySale - opts.threshold);
-  const left = res.yearlySale - res.tax;
-  const diff = left - salaryYear;
+  const kept = res.yearlySale - res.tax;
+  const pct = ((kept - salaryYear) / salaryYear) * 100;
   const taxLine = highPart > 0
-    ? `${whole(lowPart)} × ${esc(opts.lowPct)}% + ${whole(highPart)} × ${esc(opts.highPct)}% = <strong>${money(res.tax)}</strong>`
-    : `${whole(lowPart)} × ${esc(opts.lowPct)}% = <strong>${money(res.tax)}</strong>`;
+    ? `${whole(lowPart)} × ${esc(opts.lowPct)}% + ${whole(highPart)} × ${esc(opts.highPct)}% = <strong>${whole(res.tax)}</strong>`
+    : `${whole(lowPart)} × ${esc(opts.lowPct)}% = <strong>${whole(res.tax)}</strong>`;
   const rows = [
-    ['1. Net cost', `${whole(contribution)} × (1 − ${esc(opts.salaryTaxPct)}% salary tax) × 12 = <strong>${money(salaryYear)}</strong> a year`],
-    ['2. Sold a year later', `12 × ${money(res.saleValue)} = <strong>${money(res.yearlySale)}</strong>, all share income (§ 7 P)`],
-    ['3. Share tax', `${taxLine}`],
-    ['4. Kept', `${money(res.yearlySale)} − ${money(res.tax)} = <strong>${money(left)}</strong>`],
-    ['5. Return', `(${money(left)} − ${money(salaryYear)}) ÷ ${money(salaryYear)} = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>, the y-axis`],
+    ['1. Net cost', `${whole(contribution)} × (1 − ${esc(opts.salaryTaxPct)}% salary tax) × 12 = <strong>${whole(salaryYear)}</strong> a year`],
+    ['2. Sold a year later', `12 × ${whole(res.saleValue)} = <strong>${whole(res.yearlySale)}</strong>, all share income (§ 7 P)`],
+    ['3. Share tax', taxLine],
+    ['4. Kept', `${whole(res.yearlySale)} − ${whole(res.tax)} = <strong>${whole(kept)}</strong>`],
+    ['5. Return', `(${whole(kept)} − ${whole(salaryYear)}) ÷ ${whole(salaryYear)} = <strong class="${pct >= 0 ? 'pos' : 'neg'}">${esc(pctText(pct))}</strong>, the y-axis`],
   ]
     .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`)
     .join('');
+  const scheme = `<li><strong>Today's tax scheme for every year:</strong> what you would get under the current rules (${esc(opts.salaryTaxPct)}% salary tax, ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share tax, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings), and today's contribution. Opening prices, no fees, no other share income. Demant pays no dividend.</li>`;
+  const notes = `<li><strong>Each purchase is held one year</strong>, then sold. Return on net cost is worked out as for your real Demant shares.</li>
+        <li><strong>Break-even ${be === null ? 'none' : esc(pctText(be))}:</strong> where the return reaches the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark after tax. Below it (red) you do worse; the salary alone is matched at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. A bigger contribution shrinks the margin.</li>
+        <li><strong>Each dot</strong> is a year: monthly investments throughout that year, each sold 1 year later, at Demant's real prices.
+          ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
+        ${scheme}`;
   return `
     <div class="esp-be-logic">
       <h3 class="esp-be-logic-title">How it is calculated: ${whole(contribution)} a month, Demant's price unchanged</h3>
       <div class="table-wrap"><table class="esp-logic-example"><tbody>${rows}</tbody></table></div>
       <ol class="esp-logic-steps">
-        <li><strong>Each purchase is held one year</strong>, then sold. Return on net cost is worked out as for your real Demant shares.</li>
-        <li><strong>Break-even ${be === null ? 'none' : esc(pctText(be))}:</strong> where the return reaches the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark after tax. Below it (red) you do worse; the salary alone is matched at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. A bigger contribution shrinks the margin.</li>
-        <li><strong>Each dot</strong> is a year: monthly investments throughout that year, each sold 1 year later, at Demant's real prices.
-          ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
-        <li><strong>Today's tax scheme for every year:</strong> what you would get for a given Demant return under the current rules (${esc(opts.salaryTaxPct)}% salary tax, ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share tax, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings), and today's contribution. Opening prices, no fees, no other share income. Demant pays no dividend.</li>
+        ${notes}
       </ol>
     </div>`;
 }
@@ -519,48 +523,10 @@ function breakEvenLogic(setup, ccy) {
 /** The scatter plot and the calculation for the chosen contribution: redrawn while the slider moves. */
 function breakEvenPlot(setup, ccy) {
   const { opts, be, years } = setup;
+  const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
   return `
     ${breakEvenScatter(opts, be, years)}
-    ${breakEvenLogic(setup, ccy)}`;
-}
-
-/** Slider label: the amount, and what you contribute today when it differs. */
-export function contributionLabel(amount, current, ccy = 'DKK') {
-  const text = esc(formatCurrency(Math.round(amount), ccy));
-  return Math.round(amount) === Math.round(current) ? `${text} <span class="esp-be-now">today</span>` : `${text} <span class="esp-be-now">today ${esc(formatCurrency(Math.round(current), ccy))}</span>`;
-}
-
-/** Called by main.js while the monthly contribution slider moves. */
-export function renderBreakEvenPlot(employeePlan, uiState = employeeUi) {
-  const plan = normalizeEmployeePlan(employeePlan);
-  const setup = breakEvenSetup(plan, uiState);
-  return setup ? breakEvenPlot(setup, plan.settings.currency || 'DKK') : '';
-}
-
-/** How bad Demant can do before the plan gives less than taking the money as salary. */
-function renderBreakEvenCard(plan, uiState, ccy) {
-  const head = `<h2 class="card-title">How bad can Demant get?</h2>`;
-  const setup = breakEvenSetup(plan, uiState);
-  if (!setup) {
-    return `<section class="card" id="espBreakEvenCard">${head}<p class="esp-empty">Add your salary to see this.</p></section>`;
-  }
-  const { years, contribution, current, max } = setup;
-  const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
-
-  return `
-    <section class="card" id="espBreakEvenCard">
-      ${head}
-      ${
-        years.length
-          ? ''
-          : `<p class="esp-be-history">${uiState.dailyError ? `Couldn't load Demant's price history (${esc(uiState.dailyError)}).` : "Loading Demant's price history since 2000…"}</p>`
-      }
-      <div class="esp-be-choose">
-        <label for="espChosenContribution">Gross contribution a month</label>
-        <input type="range" id="espChosenContribution" min="${CONTRIBUTION_MIN}" max="${max}" step="${CONTRIBUTION_STEP}" value="${contribution}" data-current="${current}" />
-        <output id="espChosenLabel" for="espChosenContribution">${contributionLabel(contribution, current, ccy)}</output>
-      </div>
-      <div id="espBePlot">${breakEvenPlot(setup, ccy)}</div>
+    ${breakEvenLogic(setup, ccy)}
       ${
         years.length
           ? `<details class="esp-details">
@@ -577,7 +543,117 @@ function renderBreakEvenCard(plan, uiState, ccy) {
               </table></div>
             </details>`
           : ''
+      }`;
+}
+
+/** Slider label: the amount, and what you contribute today when it differs. */
+export function contributionLabel(amount, current, ccy = 'DKK') {
+  const text = esc(formatCurrency(Math.round(amount), ccy));
+  return Math.round(amount) === Math.round(current) ? `${text} <span class="esp-be-now">today</span>` : `${text} <span class="esp-be-now">today ${esc(formatCurrency(Math.round(current), ccy))}</span>`;
+}
+
+/** Called by main.js while either slider moves. */
+export function renderBreakEvenPlot(employeePlan, uiState = employeeUi) {
+  const plan = normalizeEmployeePlan(employeePlan);
+  const setup = breakEvenSetup(plan, uiState);
+  return setup ? breakEvenPlot(setup, plan.settings.currency || 'DKK') : '';
+}
+
+/** How bad Demant can do before the plan gives less than taking the money as salary. */
+function renderBreakEvenCard(plan, uiState, ccy) {
+  const head = `<h2 class="card-title">How bad can Demant get?</h2>`;
+  const setup = breakEvenSetup(plan, uiState);
+  if (!setup) {
+    return `<section class="card" id="espBreakEvenCard">${head}<p class="esp-empty">Add your salary to see this.</p></section>`;
+  }
+  const { years, contribution, current, max } = setup;
+
+  return `
+    <section class="card" id="espBreakEvenCard">
+      ${head}
+      ${
+        years.length
+          ? ''
+          : `<p class="esp-be-history">${uiState.dailyError ? `Couldn't load Demant's price history (${esc(uiState.dailyError)}).` : "Loading Demant's price history since 2000…"}</p>`
       }
+      <div class="esp-be-choose">
+        <label for="espChosenContribution">Gross contribution a month</label>
+        <input type="range" id="espChosenContribution" min="${CONTRIBUTION_MIN}" max="${max}" step="${CONTRIBUTION_STEP}" value="${contribution}" data-current="${current}" />
+        <output id="espChosenLabel" for="espChosenContribution">${contributionLabel(contribution, current, ccy)}</output>
+      </div>
+      <div id="espBePlot">${breakEvenPlot(setup, ccy)}</div>
+    </section>`;
+}
+
+// ---------- When to sell: immediately or after a year ----------
+
+/** Slider label for a yearly return. */
+export function sellPctLabel(v) {
+  return `${pctText(v, Number.isInteger(v) ? 0 : 1)} a year`;
+}
+
+function sellTimingFor(plan, uiState) {
+  const s = plan.settings;
+  const contribution = currentContribution(plan, uiState);
+  if (!(contribution > 0)) return null;
+  return {
+    contribution,
+    t: sellTiming({
+      contribution,
+      salaryTaxPct: Number(s.salaryMarginalTaxPct) || 0,
+      lowPct: Number(s.shareTaxLowPct) || 0,
+      highPct: Number(s.shareTaxHighPct) || 0,
+      threshold: getShareTaxThreshold(new Date().getFullYear(), s),
+      demantPct: Number(uiState.sellDemantPct) || 0,
+      marketPct: Number(uiState.sellMarketPct) || 0,
+    }),
+  };
+}
+
+/** The bars and the numbers behind them; redrawn while the sliders move. */
+export function renderSellTiming(employeePlan, uiState = employeeUi) {
+  const plan = normalizeEmployeePlan(employeePlan);
+  const ccy = plan.settings.currency || 'DKK';
+  const data = sellTimingFor(plan, uiState);
+  if (!data) return '';
+  const { t } = data;
+  const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
+  const top = Math.max(t.hold.end, t.now.end, 1);
+  const holdWins = t.hold.end > t.now.end;
+  const diff = Math.abs(t.hold.end - t.now.end);
+  const bar = (label, end, pct, win) => `
+    <div class="esp-st-row">
+      <div class="esp-st-head"><span>${label}</span><strong>${whole(end)} <span class="${pct >= 0 ? 'pos' : 'neg'}">${esc(pctText(pct))}</span></strong></div>
+      <div class="esp-st-track"><div class="esp-st-bar${win ? ' win' : ''}" style="width:${((Math.max(0, end) / top) * 100).toFixed(1)}%"></div></div>
+    </div>`;
+  const be = t.breakEvenDemantPct;
+  return `
+    <div class="esp-st-bars">
+      ${bar('Hold Demant 1 year', t.hold.end, t.hold.pct, holdWins)}
+      ${bar('Sell immediately, invest in the market', t.now.end, t.now.pct, !holdWins)}
+    </div>
+    <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>
+    <p class="esp-st-note">The market return is taxed after the Demant sales, on top of them, so it uses what is left of the threshold.</p>`;
+}
+
+function renderSellTimingCard(plan, uiState, ccy) {
+  if (!sellTimingFor(plan, uiState)) return '';
+  const d = Number(uiState.sellDemantPct) || 0;
+  const m = Number(uiState.sellMarketPct) || 0;
+  return `
+    <section class="card" id="espSellTimingCard">
+      <h2 class="card-title">When to sell: immediately or after a year?</h2>
+      <div class="esp-be-choose">
+        <label for="espSellDemant">Demant over the year</label>
+        <input type="range" id="espSellDemant" min="-50" max="60" step="1" value="${d}" />
+        <output id="espSellDemantLabel" for="espSellDemant">${esc(sellPctLabel(d))}</output>
+      </div>
+      <div class="esp-be-choose">
+        <label for="espSellMarket">Market before tax</label>
+        <input type="range" id="espSellMarket" min="-20" max="20" step="0.5" value="${m}" />
+        <output id="espSellMarketLabel" for="espSellMarket">${esc(sellPctLabel(m))}</output>
+      </div>
+      <div id="espSellBody">${renderSellTiming(plan, uiState)}</div>
     </section>`;
 }
 
@@ -903,6 +979,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
     </section>
 
     ${renderBreakEvenCard(plan, uiState, ccy)}
+    ${renderSellTimingCard(plan, uiState, ccy)}
 
     ${renderHistoryCard(sum, uiState, s)}
 

@@ -376,3 +376,17 @@ test('historical years replay the schedule on real daily prices', () => {
   close(years[0].yourReturnPct, esp.returnVsShare({ ...o, shareReturnPct: years[0].shareReturnPct }).annualReturnPct, 1e-6);
   assert.deepEqual(esp.historicalYears(daily.slice(0, 200), o), []);
 });
+
+test('sellTiming: sell immediately and invest, or hold Demant a year', () => {
+  const o = { contribution: 9794, salaryTaxPct: 42, lowPct: 27, highPct: 42, threshold: 79400 };
+  const t = esp.sellTiming({ ...o, demantPct: 0, marketPct: 7 });
+  close(t.yearCost, 68166.24, 0.01);
+  close(t.now.kept, 80076.24, 0.01); // 117,528 sold at once, 37,452 share tax
+  close(t.now.gain, 5605.34, 0.01);
+  close(t.now.gainTax, 2354.24, 0.01); // the gain lands above the threshold: 42 %
+  close(t.hold.end, 80076.24, 0.01); // Demant unchanged: the same as selling at once, without the market gain
+  // Both gains are taxed at 42 % here, but holding puts 117,528 to work instead of 80,076.
+  close(t.breakEvenDemantPct, 7 * (80076.24 / 117528), 0.01);
+  const up = esp.sellTiming({ ...o, demantPct: 10, marketPct: 7 });
+  assert.ok(up.hold.end > up.now.end);
+});

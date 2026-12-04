@@ -955,6 +955,48 @@ export function returnVsShare({
 }
 
 /**
+ * Sell immediately or hold Demant a year? One year of purchases under today's tax scheme.
+ * hold: every purchase is sold a year later, after Demant's return.
+ * now:  every purchase is sold at once (the sale equals the purchase); what is left after share tax
+ *       is invested for the year at the market's return before tax, and that gain is taxed as share
+ *       income on top of the year's Demant sales.
+ * breakEvenDemantPct is the Demant return at which both give the same.
+ */
+export function sellTiming({ contribution, salaryTaxPct = 42, lowPct = 27, highPct = 42, threshold = 79400, demantPct = 0, marketPct = 0 }) {
+  const c = Math.max(0, num(contribution));
+  const yearCost = 12 * getNetCost(c, salaryTaxPct);
+  const tax = (v) => computeShareIncomeTax(v, { lowPct, highPct, threshold });
+  const sale = 12 * c;
+  const holdFor = (r) => {
+    const holdSale = sale * Math.max(0, 1 + num(r) / 100);
+    return { sale: holdSale, tax: tax(holdSale), kept: holdSale - tax(holdSale) };
+  };
+  const nowKept = sale - tax(sale);
+  const gain = nowKept * (num(marketPct) / 100);
+  const gainTax = tax(sale + gain) - tax(sale);
+  const nowEnd = nowKept + gain - gainTax;
+  const hold = holdFor(demantPct);
+  const pct = (v) => (yearCost > 0 ? ((v - yearCost) / yearCost) * 100 : 0);
+  let lo = -99.9;
+  let hi = 500;
+  let breakEvenDemantPct = null;
+  if (holdFor(hi).kept >= nowEnd && holdFor(lo).kept <= nowEnd) {
+    for (let k = 0; k < 80; k += 1) {
+      const mid = (lo + hi) / 2;
+      if (holdFor(mid).kept < nowEnd) lo = mid;
+      else hi = mid;
+    }
+    breakEvenDemantPct = (lo + hi) / 2;
+  }
+  return {
+    yearCost,
+    hold: { ...hold, end: hold.kept, pct: pct(hold.kept) },
+    now: { sale, tax: tax(sale), kept: nowKept, gain, gainTax, end: nowEnd, pct: pct(nowEnd) },
+    breakEvenDemantPct,
+  };
+}
+
+/**
  * The share's yearly return at which the plan gives exactly what the salary would have (0 % after tax),
  * or, with targetPct, the share return needed for that return on net cost (e.g. a 5 % benchmark).
  */
