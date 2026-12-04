@@ -3275,6 +3275,10 @@ h1.card-title {
   border-top: 2px dashed #b5a595;
 }
 
+.esp-swatch-bench {
+  border-top: 2px dashed var(--ink-primary);
+}
+
 .esp-swatch-sale {
   width: 0;
   height: 12px;
@@ -3823,6 +3827,86 @@ dl.esp-logic-example dd {
 .esp-swatch-realised {
   border-top: 2px dashed #7e9172;
 }
+
+/* How bad can Demant get? (break-even card) */
+.esp-be-loss { fill: var(--neg-bg); opacity: 0.6; }
+.esp-be-mark {
+  stroke: var(--neg-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.esp-be-table { margin-top: 16px; }
+.esp-be-table td.pos { color: var(--pos-text); }
+.esp-be-table td.neg { color: var(--neg-text); }
+.esp-be-row td { font-weight: 700; background: var(--neg-bg); }
+.esp-be-hist td { background: var(--bg-subtle); }
+@media (max-width: 640px) {
+  .esp-be-table th, .esp-be-table td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+  .esp-be-table th { white-space: normal; font-size: 10.5px; }
+  .esp-be-table .esp-tag { display: block; width: max-content; margin: 3px 0 0; }
+}
+
+/* Break-even scatter plot */
+.esp-scatter svg { display: block; width: 100%; max-width: 760px; height: auto; margin: 0 auto; overflow: visible; }
+.esp-sc-grid { stroke: #e9dfd1; stroke-width: 1; }
+.esp-sc-zero { stroke: #b8a794; stroke-width: 1.2; }
+.esp-sc-bench { stroke: var(--ink-primary); stroke-width: 1.5; stroke-dasharray: 8 5; }
+.esp-sc-benchlabel { font-size: 11.5px; font-weight: 600; fill: var(--ink-primary); font-family: var(--font-sans); }
+.esp-sc-tick { font-size: 11px; fill: var(--ink-muted); font-family: var(--font-sans); }
+.esp-sc-axis { font-size: 11.5px; fill: var(--ink-secondary); font-family: var(--font-sans); }
+.esp-sc-be { font-size: 11.5px; font-weight: 600; fill: var(--neg-text); font-family: var(--font-sans); }
+.esp-sc-curve { fill: none; stroke: #b5a595; stroke-width: 1.6; stroke-dasharray: 5 4; }
+.esp-sc-dot { stroke: #fffdf9; stroke-width: 1.5; }
+.esp-sc-dot.pos { fill: var(--pos-text); }
+.esp-sc-dot.neg { fill: var(--neg-text); }
+.esp-sc-label { font-size: 11px; font-weight: 600; font-family: var(--font-sans); }
+.esp-sc-label.pos { fill: var(--pos-text); }
+.esp-sc-label.neg { fill: var(--neg-text); }
+.esp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.esp-dot.pos { background: var(--pos-text); }
+.esp-dot.neg { background: var(--neg-text); }
+.esp-be-history { margin: 0 0 10px; font-size: 14px; line-height: 1.5; color: var(--ink-primary); }
+.esp-be-sold { color: var(--ink-muted); font-size: 12px; }
+@media (max-width: 640px) {
+  /* The plot is scaled down to the phone's width, so its text and dots are drawn larger. */
+  .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be, .esp-sc-benchlabel { font-size: 22px; }
+  .esp-sc-dot { r: 9px; }
+}
+
+/* Break-even card: contribution slider */
+.esp-be-choose {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.esp-be-choose input[type='range'] { width: 100%; accent-color: var(--nordnet-blue); }
+.esp-be-choose output { min-width: 9em; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .esp-be-choose { grid-template-columns: 1fr auto; }
+  .esp-be-choose input[type='range'] { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Break-even card: the calculation under the plot */
+.esp-be-logic { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.esp-be-logic-title { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--ink-primary); }
+.esp-be-logic .esp-logic-example th { width: 11rem; }
+.esp-be-logic strong.pos { color: var(--pos-text); }
+.esp-be-logic strong.neg { color: var(--neg-text); }
+@media (max-width: 640px) {
+  .esp-be-logic .esp-logic-example th,
+  .esp-be-logic .esp-logic-example td { display: block; width: auto; }
+  .esp-be-logic .esp-logic-example th { padding-bottom: 0; border-bottom: 0; }
+}
+.esp-be-now { display: block; font-size: 11.5px; font-weight: 400; color: var(--ink-muted); }
 
 /* ==========================================================================
    Household structure: pickers, overview stack, spending bars, Airbnb months

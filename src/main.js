@@ -19,8 +19,14 @@ import {
 } from './marketData.js';
 import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
-import { getDuePurchases, normalizeHistory, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
-import { employeeUi, renderSellQuote } from './employeeSharesView.js';
+import {
+  getDuePurchases,
+  normalizeDailyOpens,
+  normalizeHistory,
+  parsePlanHistory,
+  pickOpeningPrice,
+} from './employeeShares.js';
+import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -715,6 +721,42 @@ async function loadShareHistory(symbol, { force = false } = {}) {
   }
 }
 
+// Daily opening prices since 2000 for the "How bad can Demant get?" scatter plot.
+// Kept compact ([date, open] pairs) in localStorage for a day.
+const DAILY_CACHE_KEY = 'mymoney_esp_daily_v1';
+const DAILY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+async function loadDailyHistory(symbol, { force = false } = {}) {
+  let cached = null;
+  try {
+    cached = JSON.parse(localStorage.getItem(DAILY_CACHE_KEY) || 'null');
+  } catch {
+    cached = null;
+  }
+  if (cached && cached.symbol === symbol && Array.isArray(cached.points)) {
+    employeeUi.daily = cached.points.map(([date, open]) => ({ date, open }));
+    if (!force && Date.now() - cached.at < DAILY_MAX_AGE_MS) return;
+  }
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const payload = await fetchYahooJson(yahooChartUrl(symbol, { period1: '946684800', period2: String(now) }));
+    const points = normalizeDailyOpens(payload);
+    if (points.length < 300) throw new Error('not enough data');
+    employeeUi.daily = points;
+    employeeUi.dailyError = '';
+    try {
+      localStorage.setItem(
+        DAILY_CACHE_KEY,
+        JSON.stringify({ symbol, at: Date.now(), points: points.map((p) => [p.date, Math.round(p.open * 100) / 100]) })
+      );
+    } catch {
+      // Storage full or blocked: keep it in memory only.
+    }
+  } catch (err) {
+    if (!employeeUi.daily) employeeUi.dailyError = err.message || 'no connection';
+  }
+}
+
 function isEquatePlusOpen() {
   const view = store.getState().investmentsView;
   return !view || view === 'equateplus';
@@ -738,7 +780,7 @@ async function refreshEmployeePlan({ force = false } = {}) {
   } catch {
     notes.push('Could not fetch the share price right now.');
   }
-  await loadShareHistory(symbol, { force });
+  await Promise.all([loadShareHistory(symbol, { force }), loadDailyHistory(symbol, { force })]);
 
   if (plan.settings.autoPurchases && !plan.isDemo) {
     const current = store.getEmployeePlan();
@@ -1181,6 +1223,18 @@ function bindEvents() {
         newInput.focus();
         newInput.setSelectionRange(cursorPos, cursorPos);
       }
+      return;
+    }
+    if (e.target.id === 'espChosenContribution') {
+      // Redraw only the plot, so the slider keeps its grip while it is dragged.
+      employeeUi.chosenContribution = Number(e.target.value) || null;
+      const label = document.getElementById('espChosenLabel');
+      const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+      const current = Number(e.target.dataset.current);
+      const shown = Math.abs(employeeUi.chosenContribution - current) < 50 ? current : employeeUi.chosenContribution;
+      if (label) label.innerHTML = contributionLabel(shown, current, ccy);
+      const plot = document.getElementById('espBePlot');
+      if (plot) plot.innerHTML = renderBreakEvenPlot(store.getEmployeePlan());
       return;
     }
     if (e.target.id === 'espPlanShares') {
