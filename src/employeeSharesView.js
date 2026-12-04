@@ -362,7 +362,7 @@ const pctText = (v, digits = 1) =>
 function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   const W = 600;
   const H = 380;
-  const pad = { l: 78, r: 16, t: 30, b: 58 };
+  const pad = { l: 100, r: 16, t: 30, b: 58 }; // room for the y-axis title next to phone-size ticks
   const xsData = years.map((y) => y.shareReturnPct);
   const ysData = years.map((y) => y.yourReturnPct);
   const lo = (v) => Math.floor(v / 10) * 10;
@@ -391,14 +391,27 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
     years.length ? years[years.length - 1].year : null,
     years.length ? years.reduce((a, b) => (b.yourReturnPct > a.yourReturnPct ? b : a)).year : null,
   ]);
+  // Year labels go right of the dot; one that would collide with a label already placed goes left.
+  const placed = [];
+  const labelFor = (d, cls, cx, cy) => {
+    const w = 50;
+    const h = 22;
+    const hits = (x0) => placed.some((b) => x0 < b.x + w && b.x < x0 + w && Math.abs(b.y - cy) < h);
+    let anchor = 'start';
+    let lx = cx + 8;
+    if (hits(lx)) {
+      anchor = 'end';
+      lx = cx - 8;
+      placed.push({ x: lx - w, y: cy });
+    } else placed.push({ x: lx, y: cy });
+    return `<text x="${lx.toFixed(1)}" y="${(cy + 4).toFixed(1)}" class="esp-sc-label ${cls}" text-anchor="${anchor}">${d.year}</text>`;
+  };
   const dots = years
     .map((d) => {
       const cls = d.yourReturnPct < bench ? 'neg' : 'pos';
       const cx = x(d.shareReturnPct).toFixed(1);
       const cy = y(d.yourReturnPct).toFixed(1);
-      const label = extremes.has(d.year)
-        ? `<text x="${(Number(cx) + 8).toFixed(1)}" y="${(Number(cy) + 4).toFixed(1)}" class="esp-sc-label ${cls}">${d.year}</text>`
-        : '';
+      const label = extremes.has(d.year) ? labelFor(d, cls, Number(cx), Number(cy)) : '';
       return `<circle cx="${cx}" cy="${cy}" r="6" class="esp-sc-dot ${cls}"><title>${d.year}: Demant ${pctText(d.shareReturnPct)}, return on net cost ${pctText(d.yourReturnPct)}</title></circle>${label}`;
     })
     .join('');
@@ -415,7 +428,7 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
         ${beX !== null ? `<line x1="${beX.toFixed(1)}" x2="${beX.toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-be-mark" /><text x="${beX.toFixed(1)}" y="${pad.t - 7}" class="esp-sc-be" text-anchor="middle">Break-even ${pctText(be)}</text>` : ''}
         ${dots}
         <text x="${((pad.l + W - pad.r) / 2).toFixed(1)}" y="${H - 6}" class="esp-sc-axis" text-anchor="middle">Demant's share price per year</text>
-        <text transform="translate(16 ${((pad.t + H - pad.b) / 2).toFixed(1)}) rotate(-90)" class="esp-sc-axis" text-anchor="middle">Return on net cost, after sale tax</text>
+        <text transform="translate(20 ${((pad.t + H - pad.b) / 2).toFixed(1)}) rotate(-90)" class="esp-sc-axis" text-anchor="middle">Return on net cost, after sale tax</text>
       </svg>
     </div>
     <div class="esp-legend">
