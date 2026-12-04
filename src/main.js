@@ -409,9 +409,11 @@ function openHoldingModal(holdingId = null, prefill = null) {
 
   document.getElementById('holdingModalTitle').textContent = holding
     ? 'Edit Investment'
-    : prefill
+    : prefill && (prefill.shortName || prefill.name)
       ? `Buy ${prefill.shortName || prefill.name}`
-      : 'Add Investment';
+      : prefill && prefill.platform
+        ? `Add holding at ${prefill.platform}`
+        : 'Add Investment';
   document.getElementById('holdingId').value = holding ? holding.id : '';
   document.getElementById('holdingName').value = holding
     ? holding.name
@@ -430,7 +432,9 @@ function openHoldingModal(holdingId = null, prefill = null) {
       : 'Index Fund';
   document.getElementById('holdingPlatformSelect').value = holding
     ? holding.platform
-    : state.filters.platform !== 'ALL'
+    : prefill && prefill.platform
+      ? prefill.platform
+      : state.filters.platform !== 'ALL'
       ? state.filters.platform
       : 'Nordnet';
   document.getElementById('holdingAccountType').value = holding
@@ -438,7 +442,9 @@ function openHoldingModal(holdingId = null, prefill = null) {
     : 'ASK (Share Savings)';
   document.getElementById('holdingOwnerSelect').value = holding
     ? holding.owner
-    : state.filters.owner !== 'ALL'
+    : prefill && prefill.owner
+      ? prefill.owner
+      : state.filters.owner !== 'ALL'
       ? state.filters.owner
       : owners[0] || 'Joint';
   const targetCurrency = holding
@@ -640,7 +646,7 @@ async function reloadSalaries() {
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
 function updatePendingBadge() {
   const count = (store.getEmployeePlan().pending || []).length;
-  document.querySelectorAll('[data-tab="employee"]').forEach((tab) => {
+  document.querySelectorAll('[data-tab="investments"]').forEach((tab) => {
     let badge = tab.querySelector('.nav-badge');
     if (!count) {
       if (badge) badge.remove();
@@ -707,6 +713,11 @@ async function loadShareHistory(symbol, { force = false } = {}) {
   } catch (err) {
     if (!employeeUi.history) employeeUi.historyError = err.message || 'no connection';
   }
+}
+
+function isEquatePlusOpen() {
+  const view = store.getState().investmentsView;
+  return !view || view === 'equateplus';
 }
 
 async function refreshEmployeePlan({ force = false } = {}) {
@@ -807,8 +818,8 @@ function bindEvents() {
   });
 
   // Header buttons
-  document.getElementById('addHoldingHeaderBtn').addEventListener('click', () => openHoldingModal());
-  document.getElementById('addScheduleHeaderBtn').addEventListener('click', () => openScheduleModal());
+  document.getElementById('addHoldingHeaderBtn')?.addEventListener('click', () => openHoldingModal());
+  document.getElementById('addScheduleHeaderBtn')?.addEventListener('click', () => openScheduleModal());
   document.getElementById('openSettingsBtn').addEventListener('click', () => openSettingsModal());
   document.getElementById('installAppHeaderBtn').addEventListener('click', triggerInstallPrompt);
   document.getElementById('installAppSettingsBtn').addEventListener('click', triggerInstallPrompt);
@@ -816,18 +827,46 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty], [data-esp-approve], [data-esp-reject], [data-delete-salary]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty], [data-esp-approve], [data-esp-reject], [data-delete-salary], [data-subview], [data-add-holding], [data-hh-delete], [data-hh-delete-loan]'
     );
     if (!target) return;
 
     if (target.dataset.tab) {
       store.setActiveTab(target.dataset.tab);
-      if (target.dataset.tab === 'employee') refreshEmployeePlan();
+      window.scrollTo(0, 0);
+      if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
       if (target.dataset.tab === 'markets') {
         refreshCuratedMarketList();
         if (!marketState.detail && !marketState.loading) {
           loadMarketInstrument(marketState.selectedSymbol);
         }
+      }
+      return;
+    }
+    if (target.dataset.subview) {
+      const [key, id] = target.dataset.subview.split(':');
+      store.setSubView(key, id);
+      if (key === 'investments' && id === 'equateplus') refreshEmployeePlan();
+      return;
+    }
+    if (target.dataset.addHolding) {
+      const [platform, owner] = target.dataset.addHolding.split('|');
+      openHoldingModal(null, { platform, owner });
+      return;
+    }
+    if (target.dataset.hhDelete) {
+      const [list, id] = target.dataset.hhDelete.split(':');
+      if (window.confirm('Delete this?')) {
+        store.deleteHouseholdItem(list, id);
+        showToast('Deleted');
+      }
+      return;
+    }
+    if (target.dataset.hhDeleteLoan) {
+      const [propertyId, loanId] = target.dataset.hhDeleteLoan.split(':');
+      if (window.confirm('Delete this loan?')) {
+        store.deletePropertyLoan(propertyId, loanId);
+        showToast('Loan deleted');
       }
       return;
     }
@@ -1203,6 +1242,33 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Household forms: spending, pensions, Airbnb bookings, property values and loans
+  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment'];
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    const kind = form && form.dataset ? form.dataset.hhForm : '';
+    if (!kind) return;
+    e.preventDefault();
+    const data = {};
+    for (const [k, v] of new FormData(form).entries()) {
+      data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();
+    }
+    if (kind === 'property') {
+      const { id, ...patch } = data;
+      store.updateProperty(id, patch);
+      showToast('Saved');
+    } else if (kind === 'loan') {
+      const { propertyId, ...loan } = data;
+      store.addPropertyLoan(propertyId, loan);
+      showToast('Loan added');
+    } else {
+      if (!data.id) delete data.id;
+      const isNew = !data.id;
+      store.upsertHouseholdItem(kind, data);
+      showToast(isNew ? 'Added' : 'Saved');
+    }
   });
 
   // Employee share plan forms (rendered inside the Employee Shares tab)

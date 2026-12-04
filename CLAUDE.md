@@ -22,6 +22,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/main.js` | Wiring: tabs, forms, click handlers, sync, Employee Shares refresh |
 | `src/store.js` | `PortfolioStore`: app state (JSON, localStorage) |
 | `src/cloud.js`, `src/auth.js`, `src/config.js` | Supabase sync of the state, login, project URL and publishable key |
+| `src/household.js`, `src/householdViews.js` | Tabs Overview (net worth), Household spending, Investments (EquatePlus / Saxo Bank / Nordnet picker), Properties (Home / Rental Sydhavnen / Rental Østerbro), Pension, Airbnb. Data in `state.household` |
 | `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |

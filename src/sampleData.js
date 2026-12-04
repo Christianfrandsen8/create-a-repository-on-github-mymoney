@@ -1,4 +1,5 @@
 import { createDemoEmployeePlan } from './employeeShares.js';
+import { createDefaultHousehold } from './household.js';
 
 /**
  * Initial household portfolio & investment schedule sample data.
@@ -11,7 +12,7 @@ export function createSampleState() {
   const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   return {
-    displayCurrency: 'NOK',
+    displayCurrency: 'DKK',
     timeframe: '1Y',
     activeTab: 'overview',
     filters: {
@@ -284,5 +285,8 @@ export function createSampleState() {
     },
     watchlist: ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
     employeePlan: createDemoEmployeePlan(),
+    household: createDefaultHousehold(),
+    investmentsView: 'equateplus',
+    propertyView: 'home',
   };
 }
