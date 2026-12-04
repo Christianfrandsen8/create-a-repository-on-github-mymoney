@@ -206,6 +206,33 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /**
+   * Replace one owner's holdings on a platform with imported ones and apply plan settings.
+   * Used by the one-tap import link after the user has seen the list and tapped Save.
+   */
+  applyPlanImport({ platform, owner, holdings, people }) {
+    this.ensureMemberAndPlatform(owner, platform);
+    this.state.holdings = this.state.holdings.filter((h) => !(h.platform === platform && (h.owner || 'Joint') === owner));
+    for (const h of [...holdings].reverse()) {
+      this.state.holdings.unshift({
+        id: generateId('hold'),
+        ticker: '',
+        notes: '',
+        dailyChangePct: 0,
+        ...h,
+        ticker: (h.ticker || '').toUpperCase(),
+        platform,
+        owner,
+      });
+    }
+    const plan = this.getInvestPlan();
+    for (const [who, patch] of Object.entries(people || {})) {
+      if (plan.people[who]) plan.people[who] = { ...plan.people[who], ...patch };
+    }
+    this.state.investPlan = normalizeInvestPlan(plan);
+    this.notify();
+  }
+
   /** Add or correct a month's ISM Manufacturing PMI. */
   addPmiReading(month, value) {
     const plan = this.getInvestPlan();

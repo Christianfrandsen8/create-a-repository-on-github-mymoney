@@ -4419,3 +4419,13 @@ dl.esp-logic-example dd {
   text-align: center;
   margin: 4px 12px 20px;
 }
+
+.ip-import {
+  border: 2px solid #c28a3a;
+}
+
+.ip-import-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}

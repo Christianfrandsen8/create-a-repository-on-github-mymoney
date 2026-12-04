@@ -64,7 +64,7 @@ test('PMI phases follow level and direction', () => {
   assert.equal(pmiSignal([{ month: '2026-01', value: 50 }, { month: '2026-01', value: 52 }, { month: 'x', value: 1 }]).latest.value, 52);
 });
 
-test('monthly plan: restricted people first, ASK while there is room', () => {
+test('monthly plan pools household money where tax is lowest', () => {
   const rows = [
     { sleeve: 'tech', value: 1000 },
     { sleeve: 'crypto', value: 0 },
@@ -73,21 +73,45 @@ test('monthly plan: restricted people first, ASK while there is room', () => {
   const plan = monthlyPlan({
     rows,
     year: 2026,
+    marginal: { A: 42, B: 27 },
     people: [
       { owner: 'A', monthly: 1000, askDeposited: 174200 },
-      { owner: 'B', monthly: 1000, lumpSum: 3000, sleeves: ['tech'], askDeposited: 0 },
+      { owner: 'B', monthly: 1000, lumpSum: 3000, sleeves: ['tech'], askDeposited: 174200 - 1500 },
     ],
   });
-  const [a, b] = plan.people;
-  assert.equal(b.amount, 4000);
-  assert.deepEqual(b.buys.map((x) => x.sleeve), ['tech']);
-  assert.ok(b.buys[0].idea.broad);
-  assert.equal(b.toAsk, 4000);
-  // A fills crypto and commodities, which B cannot buy.
-  assert.deepEqual(a.buys.map((x) => x.sleeve).sort(), ['commodities', 'crypto']);
-  assert.equal(a.toAsk, 0);
-  assert.equal(a.toDepot, 1000);
   assert.equal(plan.total, 5000);
+  const get = (o, k) => plan.accounts.find((a) => a.owner === o && a.kind === k);
+  // B's ASK (17%) is filled first with tech, the only thing B buys.
+  assert.equal(get('B', 'ask').amount, 1500);
+  assert.deepEqual(get('B', 'ask').buys.map((x) => x.sleeve), ['tech']);
+  assert.ok(get('B', 'ask').buys[0].idea.broad);
+  // Crypto and commodities can only go to A; A's ASK is full, so A's normal account.
+  assert.deepEqual(get('A', 'depot').buys.map((x) => x.sleeve).sort(), ['commodities', 'crypto']);
+  // Remaining tech goes to B's normal account (27%) rather than A's (42%).
+  assert.ok(!get('A', 'depot').buys.some((x) => x.sleeve === 'tech'));
+  assert.ok(get('B', 'depot').amount > 0);
+  const placed = plan.accounts.reduce((t, a) => t + a.amount, 0);
+  assert.ok(Math.abs(placed - 5000) <= 2);
+  // A puts in 1,000 but A's accounts get more: B moves money to A.
+  const aIn = plan.accounts.filter((x) => x.owner === 'A').reduce((t, x) => t + x.amount, 0);
+  if (aIn > 1000) assert.equal(plan.transfers[0].from, 'B');
+});
+
+test('asset location: swap tech in the flexible ASK when the broad-only person has ASK room', () => {
+  const rows = planHoldings([h({ id: 'x', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000 })]);
+  const ideas = sellIdeas({
+    rows,
+    tax: [],
+    year: 2026,
+    month: 6,
+    alloc: allocation(rows),
+    people: [
+      { owner: 'Janne', sleeves: [], askDeposited: 174200 },
+      { owner: 'Christian', sleeves: ['tech'], askDeposited: 0 },
+    ],
+  });
+  assert.equal(ideas[0].kind, 'locate');
+  assert.equal(ideas[0].amount, 500);
 });
 
 test('tax owed: share income bands, ASK 17%, prepaid', () => {
@@ -142,4 +166,22 @@ test('snapshots keep one per day', () => {
   s = addSnapshot(s, { date: '2026-01-01', value: 8, cost: 8 });
   s = addSnapshot(s, { date: '2026-01-02', value: 11, cost: 9 });
   assert.deepEqual(s.map((x) => x.value), [8, 11]);
+});
+
+test('import links round-trip and drop bad rows', async () => {
+  const { encodePlanImport, parsePlanImport } = await import('../src/investmentPlan.js');
+  const enc = encodePlanImport({
+    platform: 'Saxo Bank',
+    owner: 'Janne',
+    holdings: [
+      { name: 'Ørsted test', accountType: 'Hovedkonto', assetType: 'Stocks', quantity: 2, avgCost: 10, currentPrice: 9 },
+      { name: '', quantity: 1, currentPrice: 1 },
+    ],
+    people: { Janne: { askCash: 5, unknown: 1 } },
+  });
+  const d = parsePlanImport(enc);
+  assert.equal(d.holdings.length, 1);
+  assert.equal(d.holdings[0].name, 'Ørsted test');
+  assert.deepEqual(d.people, { Janne: { askCash: 5 } });
+  assert.equal(parsePlanImport('not-json'), null);
 });

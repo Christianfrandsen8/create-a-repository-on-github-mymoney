@@ -29,12 +29,27 @@ import {
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { planSnapshot } from './investmentPlanView.js';
+import { parsePlanImport } from './investmentPlan.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
 
 const store = new PortfolioStore();
+
+// A one-tap import link (#plan-import=...) is kept until the user saves or dismisses it
+// on the Plan tab; the data is in the link only, never in the repo.
+const PLAN_IMPORT_KEY = 'mymoney_pending_plan_import';
+if (location.hash.startsWith('#plan-import=')) {
+  try {
+    sessionStorage.setItem(PLAN_IMPORT_KEY, location.hash.slice('#plan-import='.length));
+  } catch {
+    // Private mode without storage: the card is simply not shown.
+  }
+  history.replaceState(null, '', location.pathname + location.search);
+  store.getState().activeTab = 'investments';
+  store.getState().investmentsView = 'plan';
+}
 let deferredInstallPrompt = null;
 
 const HOLDING_SYMBOL_ALIASES = {
@@ -1300,6 +1315,21 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // One-tap import: Save or Dismiss on the Plan tab
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-import]');
+    if (!btn) return;
+    const raw = sessionStorage.getItem(PLAN_IMPORT_KEY);
+    sessionStorage.removeItem(PLAN_IMPORT_KEY);
+    const payload = raw ? parsePlanImport(raw) : null;
+    if (btn.dataset.planImport === 'save' && payload) {
+      store.applyPlanImport(payload);
+      showToast(`Saved ${payload.holdings.length} holdings`);
+    } else {
+      rerender();
+    }
   });
 
   // Investment plan forms: a person's settings, or a month's PMI

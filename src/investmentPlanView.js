@@ -15,6 +15,7 @@ import {
   planHoldings,
   planPeople,
   pmiAdvice,
+  parsePlanImport,
   pmiSignal,
   sellIdeas,
   taxOwed,
@@ -155,16 +156,20 @@ export function renderPlanView(container, state) {
   const alloc = allocation(rows);
   const sig = pmiSignal(settings.pmi);
   const advice = pmiAdvice(sig);
-  // The plan is for the whole household, so needs are measured on all holdings even when filtered.
-  const plan = monthlyPlan({ rows: allRows, people: planPeople(settings), pmi: sig, year });
-  const shownPlans = plan.people.filter((p) => people.some((x) => x.owner === p.owner));
-  const taxInput = people.map((p) => ({
-    ...p,
-    employeeSales: p.owner === (state.employeePlan?.settings?.owner || 'Janne') ? employeeSalesInYear(state.employeePlan, year) : 0,
-  }));
-  const tax = taxOwed({ rows: allRows, year, people: taxInput });
-  const buffer = bufferSuggestion({ rows: allRows, tax, askCash: Object.fromEntries(people.map((p) => [p.owner, p.askCash])) });
-  const ideas = sellIdeas({ rows, tax, year, month, pmi: sig, alloc });
+  // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
+  const everyone = planPeople(settings);
+  const plOwner = state.employeePlan?.settings?.owner || 'Janne';
+  const taxAll = taxOwed({
+    rows: allRows,
+    year,
+    people: everyone.map((p) => ({ ...p, employeeSales: p.owner === plOwner ? employeeSalesInYear(state.employeePlan, year) : 0 })),
+  });
+  const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
+  const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, marginal });
+  const shown = (o) => owner === 'ALL' || o === owner;
+  const tax = taxAll.filter((t) => shown(t.owner));
+  const buffer = bufferSuggestion({ rows: allRows, tax: taxAll, askCash: Object.fromEntries(everyone.map((p) => [p.owner, p.askCash])) }).filter((b) => shown(b.owner));
+  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone }).filter((i) => shown(i.holding.owner));
   const value = rows.reduce((t, r) => t + r.value, 0);
   const cost = rows.reduce((t, r) => t + r.cost, 0);
   const gain = value - cost;
@@ -240,16 +245,15 @@ export function renderPlanView(container, state) {
       </ul>
     </section>`;
 
-  const monthCards = shownPlans
-    .map((p) => {
-      const person = people.find((x) => x.owner === p.owner);
-      return `<article class="ip-person">
-        <header><strong>${esc(p.owner)}</strong><span>${money(p.amount)}</span></header>
-        <p class="ip-where">${p.toAsk > 0 ? `${money(p.toAsk)} into the aktiesparekonto (17%)` : ''}${p.toAsk > 0 && p.toDepot > 0 ? ' · ' : ''}${
-          p.toDepot > 0 ? `${money(p.toDepot)} into the normal account${p.askRoom <= 0 ? ' (the ASK is full)' : ''}` : ''
-        }</p>
+  const accountName = (acc) => `${acc.owner}'s ${acc.kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
+  const monthCards = plan.accounts
+    .filter((acc) => shown(acc.owner))
+    .map(
+      (acc) => `<article class="ip-person">
+        <header><strong>${esc(accountName(acc))}</strong><span>${money(acc.amount)}</span></header>
+        <p class="ip-where">Taxed at ${acc.rate}%${acc.kind === 'ask' ? ' each year' : ' (share income)'}</p>
         <ul class="ip-buys">
-          ${p.buys
+          ${acc.buys
             .map(
               (b) => `<li><span class="ip-swatch" style="background:${sleeveOf(b.sleeve).color}"></span><div><strong>${money(b.amount)} ${esc(sleeveOf(b.sleeve).label.toLowerCase())}</strong>${
                 b.idea ? `<span>e.g. ${esc(b.idea.name)}</span>` : ''
@@ -257,19 +261,26 @@ export function renderPlanView(container, state) {
             )
             .join('')}
         </ul>
-        ${p.lumpNow > 0 ? `<p class="ip-note">Includes ${money(p.lumpNow)} of the lump sum; ${money(p.lumpLeft)} left for the next ${plan.lumpMonths - 1} months (PMI: ${esc(advice.title.toLowerCase())}).</p>` : ''}
-        ${person && person.broadOnly ? '<p class="ip-note">Broad ETFs only.</p>' : ''}
-      </article>`;
-    })
+      </article>`
+    )
     .join('');
+  const lump = plan.contributions.filter((c) => c.lumpNow > 0);
+  const moneyIn = `<p class="ip-where">${plan.contributions.map((c) => `${esc(c.owner)} ${money(c.amount)}`).join(' · ')}${
+    plan.transfers.length ? `<br><strong>Move ${plan.transfers.map((t) => `${money(t.amount)} from ${esc(t.from)} to ${esc(t.to)}`).join(', ')}</strong>` : ''
+  }</p>${
+    lump.length
+      ? `<p class="ip-note">${lump.map((c) => `${money(c.lumpNow)} of ${esc(c.owner)}'s lump sum this month, ${money(c.lumpLeft)} over the next ${plan.lumpMonths - 1} months`).join('; ')} (PMI: ${esc(advice.title.toLowerCase())}).</p>`
+      : ''
+  }`;
 
   const thisMonth = `
     <section class="card">
       <h2 class="card-title">This month's buys</h2>
-      <p class="card-subtitle">${money(plan.total)} for the household. ASK first while there is room (cap ${money(thisTax.askCap)} in ${thisTax.year}${
+      <p class="card-subtitle">${money(plan.total)} for the household, placed where it is taxed least: ASK first (cap ${money(thisTax.askCap)} in ${thisTax.year}${
         nextTax.year > thisTax.year ? `, ${money(nextTax.askCap)} from ${nextTax.year}` : ''
-      }).</p>
-      <div class="ip-people">${monthCards || '<p class="esp-empty">Choose Everyone, Janne or Christian at the top.</p>'}</div>
+      }), then the normal account of whoever pays 27%.</p>
+      ${moneyIn}
+      <div class="ip-people">${monthCards || '<p class="esp-empty">Nothing for this person this month.</p>'}</div>
     </section>`;
 
   const taxCards = tax
@@ -296,7 +307,7 @@ export function renderPlanView(container, state) {
 
   const taxSection = `
     <section class="card">
-      <h2 class="card-title">Tax for ${year}</h2>
+      <h2 class="card-title">Tax for ${year}${tax.length > 1 ? `: ${money(tax.reduce((t, x) => t + x.total, 0))}` : ''}</h2>
       <p class="card-subtitle">Estimate of what falls due with the tax return in spring ${year + 1}.${
         nextTax.year > year ? ` From ${nextTax.year} the 27% limit is ${money(nextTax.threshold)}${nextTax.agreed ? ' (agreed in the finance deal)' : ''}.` : ''
       }</p>
@@ -376,8 +387,38 @@ export function renderPlanView(container, state) {
       ${settingsForms}
     </details>`;
 
-  container.innerHTML = `${hero}${cycle}${thisMonth}${strategy}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${hero}${cycle}${thisMonth}${strategy}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
+}
+
+/** A pending one-tap import: shows exactly what will be saved before anything is written. */
+function importCard(ccy) {
+  let raw = null;
+  try {
+    raw = sessionStorage.getItem('mymoney_pending_plan_import');
+  } catch {
+    raw = null;
+  }
+  if (!raw) return '';
+  const data = parsePlanImport(raw);
+  if (!data) return `<section class="card ip-import"><h2 class="card-title">The import link could not be read</h2><button type="button" class="btn btn-sm" data-plan-import="dismiss">Dismiss</button></section>`;
+  const money = (v) => esc(formatCurrency(v, ccy));
+  const total = data.holdings.reduce((t, h) => t + h.quantity * h.currentPrice, 0);
+  const settings = Object.entries(data.people)
+    .map(([who, p]) => `${esc(who)}: ${Object.entries(p).map(([k, v]) => `${esc(k)} ${esc(typeof v === 'number' ? whole(v) : v)}`).join(', ')}`)
+    .join('<br>');
+  return `<section class="card ip-import">
+    <h2 class="card-title">Save these holdings?</h2>
+    <p class="card-subtitle">Replaces ${esc(data.owner)}'s holdings at ${esc(data.platform)} with ${data.holdings.length} holdings worth ${money(total)}.</p>
+    <ul class="esp-activity">${data.holdings
+      .map((h) => `<li><div><strong>${esc(h.name)}</strong><span>${esc(h.accountType)} · ${esc(h.assetType)} · ${esc(whole(h.quantity))}</span></div><div class="esp-activity-right"><strong>${money(h.quantity * h.currentPrice)}</strong><span>cost ${money(h.quantity * h.avgCost)}</span></div></li>`)
+      .join('')}</ul>
+    ${settings ? `<p class="ip-note">Plan settings: ${settings}</p>` : ''}
+    <div class="ip-import-actions">
+      <button type="button" class="btn btn-primary" data-plan-import="save">Save</button>
+      <button type="button" class="btn" data-plan-import="dismiss">Dismiss</button>
+    </div>
+  </section>`;
 }
 
 /** Today's value and money put in, for the return chart. */
