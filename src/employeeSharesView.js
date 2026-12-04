@@ -356,8 +356,8 @@ const pctText = (v, digits = 1) =>
 /**
  * Scatter plot: one dot per calendar year of purchases replayed on Demant's real prices.
  * x = Demant's price change on that year's purchases, y = your yearly return after tax.
- * The dashed line is the same calculation for any return, the shaded area is where the
- * salary would have been better.
+ * The dashed line is the same calculation for any return; the horizontal line is the benchmark,
+ * and the shaded area is where the return falls short of it.
  */
 function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   const W = 600;
@@ -385,7 +385,7 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   };
   const xT = ticks(xMin, xMax);
   const yT = ticks(yMin, yMax);
-  const losing = years.filter((d) => d.yourReturnPct < 0);
+  const losing = years.filter((d) => d.yourReturnPct < bench);
   const extremes = new Set([
     ...losing.map((d) => d.year),
     years.length ? years[years.length - 1].year : null,
@@ -393,7 +393,7 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   ]);
   const dots = years
     .map((d) => {
-      const cls = d.yourReturnPct < 0 ? 'neg' : 'pos';
+      const cls = d.yourReturnPct < bench ? 'neg' : 'pos';
       const cx = x(d.shareReturnPct).toFixed(1);
       const cy = y(d.yourReturnPct).toFixed(1);
       const label = extremes.has(d.year)
@@ -405,12 +405,12 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
   const beX = be !== null && be > xMin && be < xMax ? x(be) : null;
   return `
     <div class="esp-scatter">
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter plot: each dot is a year of purchases; Demant's return on them against your return after tax. Break-even at ${be === null ? 'none' : pctText(be)}.">
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter plot: each dot is a year of purchases; Demant's return on them against your return on net cost. Benchmark ${pctText(bench, 0)}, reached at a Demant return of ${be === null ? 'none' : pctText(be)}.">
         ${beX !== null ? `<rect x="${pad.l}" y="${pad.t}" width="${(beX - pad.l).toFixed(1)}" height="${H - pad.t - pad.b}" class="esp-be-loss" />` : ''}
         ${xT.map((t) => `<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-sc-grid" /><text x="${x(t).toFixed(1)}" y="${H - pad.b + 22}" class="esp-sc-tick" text-anchor="middle">${pctText(t, 0)}</text>`).join('')}
         ${yT.map((t) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}" class="${t === 0 ? 'esp-sc-zero' : 'esp-sc-grid'}" /><text x="${pad.l - 8}" y="${(y(t) + 5).toFixed(1)}" class="esp-sc-tick" text-anchor="end">${pctText(t, 0)}</text>`).join('')}
         <line x1="${pad.l}" x2="${W - pad.r}" y1="${y(bench).toFixed(1)}" y2="${y(bench).toFixed(1)}" class="esp-sc-bench" />
-        <text x="${W - pad.r - 4}" y="${(y(bench) + 16).toFixed(1)}" class="esp-sc-benchlabel" text-anchor="end">Benchmark ${pctText(bench, 0)}</text>
+        <text x="${W - pad.r - 4}" y="${(y(bench) - 7).toFixed(1)}" class="esp-sc-benchlabel" text-anchor="end">Benchmark ${pctText(bench, 0)}</text>
         <polyline points="${curve.map(([r, v]) => `${x(r).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="esp-sc-curve" />
         ${beX !== null ? `<line x1="${beX.toFixed(1)}" x2="${beX.toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-be-mark" /><text x="${beX.toFixed(1)}" y="${pad.t - 7}" class="esp-sc-be" text-anchor="middle">Break-even ${pctText(be)}</text>` : ''}
         ${dots}
@@ -419,8 +419,8 @@ function breakEvenScatter(opts, be, years, bench = BENCHMARK_PCT) {
       </svg>
     </div>
     <div class="esp-legend">
-      <span><i class="esp-dot pos"></i>A year you'd have gained</span>
-      <span><i class="esp-dot neg"></i>A year the salary would have been better</span>
+      <span><i class="esp-dot pos"></i>A year above the benchmark</span>
+      <span><i class="esp-dot neg"></i>A year below the benchmark</span>
       <span><i class="esp-swatch esp-swatch-cost"></i>Any other Demant return</span>
       <span><i class="esp-swatch esp-swatch-bench"></i>Benchmark ${pctText(bench, 0)} a year</span>
     </div>`;
@@ -457,19 +457,19 @@ function breakEvenSetup(plan, uiState) {
     current,
     max,
     opts,
-    be: breakEvenShareReturn(opts),
-    benchBe: breakEvenShareReturn(opts, BENCHMARK_PCT),
+    be: breakEvenShareReturn(opts, BENCHMARK_PCT), // where the return on net cost reaches the benchmark
+    salaryBe: breakEvenShareReturn(opts), // where it is 0 %: the same as taking the salary
     years: historicalYears(uiState.daily, { ...opts, purchaseDay: Number(s.purchaseDay) || 8 }),
   };
 }
 
 /** The calculation step by step, worked through for the chosen contribution at an unchanged Demant price. */
 function breakEvenLogic(setup, ccy) {
-  const { opts, be, benchBe, contribution, years } = setup;
-  const belowBench = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
+  const { opts, be, salaryBe, contribution, years } = setup;
+  const salaryBetter = years.filter((d) => d.yourReturnPct < 0);
   const chosen = 0; // worked example: Demant's price unchanged
   const flat = returnVsShare({ ...opts, shareReturnPct: 0 });
-  const losing = years.filter((d) => d.yourReturnPct < 0);
+  const losing = years.filter((d) => d.yourReturnPct < BENCHMARK_PCT);
   const money = (v) => esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
   const res = returnVsShare({ ...opts, shareReturnPct: chosen });
@@ -489,7 +489,7 @@ function breakEvenLogic(setup, ccy) {
     ['5. Tax', `${esc(opts.lowPct)}% up to the yearly threshold, ${esc(opts.highPct)}% above it: ${taxLine}.`],
     ['6. Left for you', `${money(res.yearlySale)} − ${money(res.tax)} = <strong>${money(left)}</strong>.`],
     ['7. Return on net cost', `Profit: ${money(left)} − ${money(salaryYear)} = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))}</strong>.
-      Return: profit ÷ net cost = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>. This is the y-axis, worked out the same way as the return on your real Demant shares (value − sale tax − net cost, over net cost).`],
+      Return: profit ÷ net cost = <strong class="${diff >= 0 ? 'pos' : 'neg'}">${esc(pctText(res.annualReturnPct))}</strong>. This is the y-axis, worked out the same way as the return on your real Demant shares (value − sale tax − net cost, over net cost). Benchmark: ${esc(pctText(BENCHMARK_PCT, 0))}.`],
   ]
     .map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`)
     .join('');
@@ -499,10 +499,10 @@ function breakEvenLogic(setup, ccy) {
       <div class="table-wrap"><table class="esp-logic-example"><tbody>${rows}</tbody></table></div>
       <ol class="esp-logic-steps">
         <li><strong>One rule for every purchase:</strong> it is held exactly one year, then sold. The purchase on 8 January is sold on 8 January the next year, and the one on 8 December is sold on 8 December the next year, so December's purchase also gets a full year of Demant's return.</li>
-        <li><strong>Break-even</strong> is the Demant return where step 6 equals step 2: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the return on net cost is negative: taking the money as salary would have left you better off. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
-        <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))}:</strong> the horizontal line, a return on net cost the money could be expected to make elsewhere. To beat it, Demant needs <strong>${benchBe === null ? 'more than the plot shows' : esc(pctText(benchBe))} a year</strong> at ${whole(contribution)} a month.${years.length ? ` ${belowBench.length} of ${years.length} years were below it${belowBench.length ? ` (${belowBench.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
+        <li><strong>Benchmark ${esc(pctText(BENCHMARK_PCT, 0))}</strong> (the horizontal line): the return on net cost the money should at least make, as it could elsewhere.</li>
+        <li><strong>Break-even</strong> is the Demant return where the return on net cost reaches the benchmark: <strong>${be === null ? 'none' : esc(pctText(be))} a year</strong> at ${whole(contribution)} a month. Below it (the red area) the plan falls short of ${esc(pctText(BENCHMARK_PCT, 0))}. Against the salary alone (0 %) it would be ${salaryBe === null ? 'none' : esc(pctText(salaryBe))}. The more you contribute, the more of the sales lands above the threshold at ${esc(opts.highPct)}%, so the margin shrinks.</li>
         <li><strong>The dots</strong> are the same calculation on Demant's real prices. For each calendar year${years.length ? ` since ${years[0].year}` : ''}: the 12 purchases on the purchase day (the 8th, or the next trading day) at that day's opening price, each sold exactly a year later at that day's opening price. The dot's x is the average price change of those 12 purchases; its y is step 7.
-          ${years.length ? `The salary would have been better in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
+          ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}; the salary itself would have been better in ${salaryBetter.length}${salaryBetter.length ? ` (${salaryBetter.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
         <li><strong>The same numbers are used for every year:</strong> ${whole(contribution)} a month (set with the slider), ${esc(opts.salaryTaxPct)}% salary tax, ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share income tax and a threshold of ${whole(opts.threshold)}.</li>
         <li><strong>Not included:</strong> dividends and fees. What the money could have earned elsewhere (e.g. an index fund) is only the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark line.</li>
       </ol>
@@ -561,11 +561,11 @@ function renderBreakEvenCard(plan, uiState, ccy) {
               <div class="table-wrap"><table class="nordnet-table esp-be-table">
                 <thead><tr><th>Bought in</th><th class="num">Demant per year</th><th class="num">Return on net cost</th><th class="num">Gain for the year</th></tr></thead>
                 <tbody>${[...years].reverse().map((d) => {
-                  const sign = d.yourReturnPct < 0 ? 'neg' : 'pos';
-                  return `<tr${d.yourReturnPct < 0 ? ' class="esp-be-row"' : ''}><td>${d.year}<span class="esp-be-sold"> → sold ${d.soldIn}</span></td>
+                  const sign = d.yourReturnPct < BENCHMARK_PCT ? 'neg' : 'pos';
+                  return `<tr${d.yourReturnPct < BENCHMARK_PCT ? ' class="esp-be-row"' : ''}><td>${d.year}<span class="esp-be-sold"> → sold ${d.soldIn}</span></td>
                     <td class="num">${esc(pctText(d.shareReturnPct))}</td>
                     <td class="num ${sign}">${esc(pctText(d.yourReturnPct))}</td>
-                    <td class="num ${sign}">${d.gain >= 0 ? '+' : '−'}${whole(Math.abs(d.gain))}</td></tr>`;
+                    <td class="num ${d.gain >= 0 ? 'pos' : 'neg'}">${d.gain >= 0 ? '+' : '−'}${whole(Math.abs(d.gain))}</td></tr>`;
                 }).join('')}</tbody>
               </table></div>
             </details>`
