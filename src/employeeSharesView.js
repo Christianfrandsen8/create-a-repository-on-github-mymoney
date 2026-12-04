@@ -147,7 +147,6 @@ function monthlyLogicCard(plan, uiState, ccy) {
   const exact = (v) =>
     esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
   const day = Number(s.purchaseDay) || 8;
-  const weekendText = s.weekendRule === 'next' ? 'the next weekday (Monday)' : 'the 10th';
   const symbol = s.marketSymbol || 'DEMANT.CO';
   const marginal = Number(s.salaryMarginalTaxPct) || 0;
 
@@ -182,7 +181,7 @@ function monthlyLogicCard(plan, uiState, ccy) {
   const pendingCount = (plan.pending || []).length;
   const exampleRows = [
     ['Purchase day', `<strong>${esc(longDate(target))}</strong>${
-      moved ? ` (the ${ordinal(day)} is a weekend, so ${esc(weekendText)})` : ''
+      moved ? ` (the ${ordinal(day)} is a weekend, so the next trading day)` : ''
     }${overdue[0] ? ' <span class="esp-tag">due, not added yet</span>' : ''}`],
     ['Amount', salaryLine],
     ['Shares', `${amount > 0 ? whole(amount) : 'Amount'} ÷ opening price of ${esc(symbol)} that morning, to 5 decimals`],
@@ -193,8 +192,8 @@ function monthlyLogicCard(plan, uiState, ccy) {
     .join('');
 
   const steps = [
-    `<strong>When.</strong> A purchase happens on the <strong>${ordinal(day)}</strong> of every month. If that is a Saturday or Sunday,
-      it happens on <strong>${esc(weekendText)}</strong> instead. A month is <em>due</em> once its purchase day has passed and it is after
+    `<strong>When.</strong> A purchase happens on the <strong>${ordinal(day)}</strong> of every month. If the exchange is closed that day
+      (a weekend or a holiday), it happens on the <strong>next trading day</strong> instead: a Saturday or Sunday becomes the Monday. A month is <em>due</em> once its purchase day has passed and it is after
       the latest purchase. A month that already has a purchase, approved or waiting, is never added twice.`,
     cloud
       ? `<strong>Who checks.</strong> A scheduled job checks on the 8th–12th of each month at 09:23 UTC (10:23 Danish winter time,
@@ -206,8 +205,8 @@ function monthlyLogicCard(plan, uiState, ccy) {
         earlier. Amount = gross salary × contribution %, rounded to <strong>whole ${esc(ccy)}</strong>, as the plan pays it.
         With no salary for the month, the last approved purchase amount is repeated.`
       : `<strong>Amount.</strong> Gross salary × contribution % from Plan Settings. If no salary is set, the last purchase amount is repeated.`,
-    `<strong>Price and shares.</strong> The <strong>opening price</strong> on the purchase day from Yahoo Finance (${esc(symbol)}); if the
-      market was closed, the first trading day after. Shares = amount ÷ opening price, to 5 decimals. If there is no price yet,
+    `<strong>Price and shares.</strong> The <strong>opening price</strong> on the purchase day from Yahoo Finance (${esc(symbol)}).
+      The first day that has an opening price is the purchase day, which is how a holiday moves it to the next trading day. Shares = amount ÷ opening price, to 5 decimals. If there is no price yet,
       nothing is added and the next check tries again.`,
     cloud
       ? `<strong>Approval.</strong> The purchase is added as <strong>waiting for approval</strong>${
@@ -235,30 +234,33 @@ function monthlyLogicCard(plan, uiState, ccy) {
 
 function pendingBox(pending = [], ccy) {
   if (!pending.length) return '';
-  const rows = pending
-    .map(
-      (t) => `
-        <tr>
-          <td><input type="date" id="pendDate-${esc(t.id)}" value="${esc(t.date)}" aria-label="Date" /></td>
-          <td>${t.type === 'buy' ? 'Buy' : 'Sell'}</td>
-          <td class="num"><input type="number" step="any" min="0" id="pendShares-${esc(t.id)}" value="${esc(t.shares)}" aria-label="Shares" /></td>
-          <td class="num"><input type="number" step="any" min="0" id="pendAmount-${esc(t.id)}" value="${esc(t.amount)}" aria-label="Amount" /></td>
-          <td class="num">${esc(fmtPrice(t.price, t.currency || ccy))}</td>
-          <td class="num esp-pending-actions">
-            <button type="button" class="btn btn-sm btn-primary" data-esp-approve="${esc(t.id)}">Approve</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-esp-reject="${esc(t.id)}">Reject</button>
-          </td>
-        </tr>`
-    )
+  const cards = pending
+    .map((t) => {
+      const id = esc(t.id);
+      const what = t.type === 'buy' ? 'Purchase' : 'Sale';
+      return `
+        <div class="esp-pending-item">
+          <div class="esp-pending-head">
+            <strong>${what} · ${esc(longDate(t.date))}</strong>
+            <span>${esc(fmtPrice(t.price, t.currency || ccy))} a share</span>
+          </div>
+          <div class="esp-pending-fields">
+            <label>Date<input type="date" id="pendDate-${id}" value="${esc(t.date)}" /></label>
+            <label>Shares<input type="number" inputmode="decimal" step="any" min="0" id="pendShares-${id}" value="${esc(t.shares)}" /></label>
+            <label>Amount (${esc(t.currency || ccy)})<input type="number" inputmode="decimal" step="any" min="0" id="pendAmount-${id}" value="${esc(t.amount)}" /></label>
+          </div>
+          <div class="esp-pending-actions">
+            <button type="button" class="btn btn-primary esp-approve-btn" data-esp-approve="${id}">✓ Approve</button>
+            <button type="button" class="btn btn-ghost" data-esp-reject="${id}">Reject</button>
+          </div>
+        </div>`;
+    })
     .join('');
   return `
     <div class="esp-pending" role="region" aria-label="Trades to approve">
       <strong>${pending.length} new trade${pending.length > 1 ? 's' : ''} to approve</strong>
-      <p>Added automatically at the opening price. Check the shares and amount against EquatePlus, correct them if needed, then approve. They don't count until approved.</p>
-      <div class="table-wrap"><table class="nordnet-table">
-        <thead><tr><th>Date</th><th>Type</th><th class="num">Shares</th><th class="num">Amount</th><th class="num">Price</th><th class="num"></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>
+      <p>Added automatically at the opening price. Check the numbers against EquatePlus, correct them if needed, then tap Approve. It doesn't count until approved.</p>
+      ${cards}
     </div>`;
 }
 
@@ -330,7 +332,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       <div class="card-header">
         <div>
           <h1 class="card-title">Employee Shares · ${esc(s.companyName || 'EquatePlus')}</h1>
-          <p class="card-subtitle">Bought every month on day ${esc(s.purchaseDay)} at market open (${s.weekendRule === 'next' ? 'the next weekday' : 'the 10th'} if that is a weekend), paid from gross salary under § 7 P.</p>
+          <p class="card-subtitle">Bought every month on day ${esc(s.purchaseDay)} at market open (the next trading day if the exchange is closed), paid from gross salary under § 7 P.</p>
         </div>
         <button type="button" class="btn btn-secondary" data-esp-refresh ${busy}>${uiState.busy ? 'Updating…' : '↻ Update price &amp; purchases'}</button>
       </div>
@@ -626,13 +628,6 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
           <div class="form-field">
             <label for="espPurchaseDay">Purchase day of month</label>
             <input type="number" id="espPurchaseDay" min="1" max="28" step="1" value="${esc(s.purchaseDay)}" />
-          </div>
-          <div class="form-field">
-            <label for="espWeekendRule">If that day is a weekend</label>
-            <select id="espWeekendRule">
-              <option value="tenth" ${s.weekendRule !== 'next' ? 'selected' : ''}>Buy on the 10th</option>
-              <option value="next" ${s.weekendRule === 'next' ? 'selected' : ''}>Buy on the next weekday</option>
-            </select>
           </div>
           <div class="form-field">
             <label for="espCurrentPrice">Current share price</label>

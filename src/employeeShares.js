@@ -34,8 +34,6 @@ export function createDefaultEmployeePlan() {
       grossMonthlySalary: 0,
       contributionPct: 15,
       purchaseDay: 8,
-      // If the purchase day falls on a weekend: 'tenth' = buy on the 10th, 'next' = next weekday.
-      weekendRule: 'tenth',
       autoPurchases: true,
       broadPlan: false,
       currentPrice: 0,
@@ -146,20 +144,16 @@ export function getNetCost(amount, salaryMarginalTaxPct = 42) {
 }
 
 /**
- * Purchase date for a month: the purchase day (default the 8th). If that is a
- * Saturday or Sunday, the 10th ('tenth') or the next weekday ('next').
+ * Purchase date for a month: the purchase day (default the 8th), or the next trading day
+ * when that is a Saturday or Sunday (the Monday). A market holiday is handled when the
+ * opening price is looked up: the first day with a price is the purchase day.
  */
-export function getPurchaseDate(year, month, { purchaseDay = 8, weekendRule = 'tenth' } = {}) {
+export function getPurchaseDate(year, month, { purchaseDay = 8 } = {}) {
   const day = Math.min(28, Math.max(1, Math.round(num(purchaseDay)) || 8));
   const d = new Date(Date.UTC(year, month - 1, day));
   const dow = d.getUTCDay();
-  if (dow === 6 || dow === 0) {
-    if (weekendRule === 'next') {
-      d.setUTCDate(d.getUTCDate() + (dow === 6 ? 2 : 1));
-    } else {
-      d.setUTCDate(day + 2);
-    }
-  }
+  if (dow === 6) d.setUTCDate(day + 2);
+  if (dow === 0) d.setUTCDate(day + 1);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 

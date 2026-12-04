@@ -334,17 +334,16 @@ def parse_number(raw, *, decimal_dot_only=False):
         raise ValueError(f"not a number: {raw!r}") from None
 
 
-def purchase_date(year, month, purchase_day=8, weekend_rule="tenth"):
-    """The plan buys on day 8. On a Saturday or Sunday: the 10th ("tenth"), or the next weekday ("next").
+def purchase_date(year, month, purchase_day=8):
+    """The plan buys on day 8, or the next trading day when that is a Saturday or Sunday (the Monday).
 
+    A market holiday is handled by opening_price: the first day with a price is the purchase day.
     Same rule as getPurchaseDate in src/employeeShares.js.
     """
     day = min(28, max(1, int(purchase_day or 8)))
     d = dt.date(year, month, day)
     if d.weekday() >= 5:
-        if weekend_rule == "next":
-            return d + dt.timedelta(days=7 - d.weekday())
-        return d.replace(day=day + 2)
+        return d + dt.timedelta(days=7 - d.weekday())
     return d
 
 
@@ -437,7 +436,7 @@ def parse_spreadsheet(text, purchase_day=8, currency="DKK") -> list[Trade]:
 YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=1d&period1={start}&period2={end}"
 
 
-def due_purchase_dates(rows, today, purchase_day=8, weekend_rule="tenth"):
+def due_purchase_dates(rows, today, purchase_day=8):
     """Purchase dates that have passed in months after the latest purchase, with no purchase yet."""
     buy_months = {str(r["date"])[:7] for r in rows if r["type"] == "buy"}
     if not buy_months:
@@ -448,7 +447,7 @@ def due_purchase_dates(rows, today, purchase_day=8, weekend_rule="tenth"):
         month += 1
         if month > 12:
             year, month = year + 1, 1
-        date = purchase_date(year, month, purchase_day, weekend_rule)
+        date = purchase_date(year, month, purchase_day)
         if date > today:
             break
         if f"{year}-{month:02d}" not in buy_months:
@@ -516,7 +515,6 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
     plan = conn.plan() or {}
     settings = plan.get("settings") or {}
     purchase_day = int(settings.get("purchaseDay") or 8)
-    weekend_rule = settings.get("weekendRule") or "tenth"
     symbol = settings.get("marketSymbol") or "DEMANT.CO"
     rows = conn.list()
     approved_buys = [r for r in rows if r["type"] == "buy" and r.get("status", "approved") == "approved"]
@@ -527,7 +525,7 @@ def auto_purchases(conn, today=None, fetch=None, log=print):
     currency = last.get("currency") or "DKK"
 
     added = []
-    for date in due_purchase_dates(rows, today, purchase_day, weekend_rule):
+    for date in due_purchase_dates(rows, today, purchase_day):
         found = opening_price(symbol, date, fetch)
         if not found:
             log(f"{date}: no opening price yet, try again later.")
