@@ -1191,7 +1191,9 @@ function bindEvents() {
       employeeUi.chosenContribution = Number(e.target.value) || null;
       const label = document.getElementById('espChosenLabel');
       const ccy = store.getEmployeePlan().settings.currency || 'DKK';
-      if (label) label.innerHTML = contributionLabel(employeeUi.chosenContribution, Number(e.target.dataset.current), ccy);
+      const current = Number(e.target.dataset.current);
+      const shown = Math.abs(employeeUi.chosenContribution - current) < 50 ? current : employeeUi.chosenContribution;
+      if (label) label.innerHTML = contributionLabel(shown, current, ccy);
       const plot = document.getElementById('espBePlot');
       if (plot) plot.innerHTML = renderBreakEvenPlot(store.getEmployeePlan());
       return;
