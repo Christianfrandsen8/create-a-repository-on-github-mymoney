@@ -1,0 +1,504 @@
+// Views for the household structure: Overview, Household spending, Investments
+// (EquatePlus, Saxo Bank, Nordnet), Properties, Pension and Airbnb.
+// Mobile first: stacked lists and cards, no tables.
+
+import { computeHoldingMetrics, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
+import { renderEmployeeSharesView } from './employeeSharesView.js';
+import {
+  INVESTMENT_ACCOUNTS,
+  OWNERS,
+  SPENDING_CATEGORIES,
+  airbnbSummary,
+  householdOverview,
+  monthlyAmount,
+  normalizeHousehold,
+  pensionSummary,
+  propertySummary,
+  spendingSummary,
+} from './household.js';
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const whole = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
+const fmtDate = (iso) =>
+  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+/** Large number, small currency, so it fits a narrow KPI box. */
+function kpiMoney(v, ccy, { sign = false } = {}) {
+  const n = Number(v) || 0;
+  const prefix = sign ? (n > 0 ? '+' : n < 0 ? '−' : '') : n < 0 ? '−' : '';
+  return `${prefix}${esc(whole(Math.abs(n)))}<small>${esc(ccy)}</small>`;
+}
+
+const kpi = (label, value, sub = '', valueCls = '', boxCls = '') =>
+  `<div class="esp-kpi ${boxCls}"><span class="esp-kpi-label">${label}</span><strong class="esp-kpi-value ${valueCls}">${value}</strong>${
+    sub ? `<span class="esp-kpi-sub">${sub}</span>` : ''
+  }</div>`;
+
+const ownerOptions = (selected = 'Joint') =>
+  OWNERS.map((o) => `<option value="${o}" ${o === selected ? 'selected' : ''}>${o}</option>`).join('');
+
+/** Segmented picker for the accounts or properties inside a tab. */
+function picker(key, items, active) {
+  return `
+    <nav class="hh-picker" aria-label="Choose">
+      ${items
+        .map(
+          (it) => `<button type="button" class="hh-pick ${it.id === active ? 'active' : ''}" data-subview="${key}:${esc(it.id)}" aria-pressed="${it.id === active}">
+            <strong>${esc(it.label)}</strong><span>${esc(it.owner)}</span>
+          </button>`
+        )
+        .join('')}
+    </nav>`;
+}
+
+/** Holdings value per owner in the display currency. Account platforms decide the owner. */
+export function investmentsByOwner(state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const out = {};
+  for (const h of state.holdings || []) {
+    const account = INVESTMENT_ACCOUNTS.find((a) => a.platform === h.platform);
+    const owner = account ? account.owner : h.owner || 'Joint';
+    out[owner] = (out[owner] || 0) + computeHoldingMetrics(h, ccy).marketValue;
+  }
+  return out;
+}
+
+// ---------- Overview ----------
+
+export function renderHouseholdOverview(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v, o) => esc(formatCurrency(v, ccy, o));
+  const h = normalizeHousehold(state.household);
+  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state) });
+  const parts = [
+    { key: 'inv', label: 'Investments', value: o.investments, tab: 'investments' },
+    { key: 'prop', label: 'Property equity', value: o.propertyEquity, tab: 'properties' },
+    { key: 'pen', label: 'Pension', value: o.pension, tab: 'pension' },
+  ];
+  const positive = parts.reduce((t, p) => t + Math.max(0, p.value), 0) || 1;
+  const m = o.monthly;
+  const empty = !h.properties.some((p) => Number(p.value) > 0) && !h.pensions.length && !h.spending.length;
+
+  container.innerHTML = `
+    <section class="card">
+      <h1 class="card-title">Household</h1>
+      <p class="card-subtitle">Everything you own minus what you owe, for Janne, Christian and what you own together.</p>
+      <div class="esp-kpis">
+        ${kpi('Net worth', kpiMoney(o.netWorth, ccy), `Investments ${money(o.investments)} · property equity ${money(o.propertyEquity)} · pension ${money(o.pension)}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${o.people
+          .map((p) =>
+            kpi(
+              esc(p.owner),
+              kpiMoney(p.total, ccy),
+              [p.investments ? `investments ${money(p.investments)}` : '', p.propertyEquity ? `property ${money(p.propertyEquity)}` : '', p.pension ? `pension ${money(p.pension)}` : '']
+                .filter(Boolean)
+                .join(' · ') || 'Nothing added yet',
+              '',
+              p.owner === 'Joint' ? 'esp-kpi-wide' : ''
+            )
+          )
+          .join('')}
+      </div>
+      ${empty ? '<p class="esp-info">Add your properties, pensions and monthly spending in their tabs, and they show up here.</p>' : ''}
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">What it's made of</h2>
+      <div class="hh-stack" role="img" aria-label="${parts.map((p) => `${p.label} ${formatCurrency(p.value, ccy)}`).join(', ')}">
+        ${parts.map((p) => `<i class="hh-seg hh-seg-${p.key}" style="flex-grow:${Math.max(0, p.value).toFixed(0)}"></i>`).join('')}
+      </div>
+      <ul class="esp-stats">
+        ${parts
+          .map(
+            (p) => `<li><span><i class="esp-key hh-seg-${p.key}"></i><button type="button" class="hh-link" data-tab="${p.tab}">${p.label}</button></span><strong>${money(p.value)} <em>${esc(((Math.max(0, p.value) / positive) * 100).toFixed(0))}%</em></strong></li>`
+          )
+          .join('')}
+        <li><span>Property value</span><strong>${money(o.propertyValue)}</strong></li>
+        <li><span>Mortgages and loans</span><strong class="neg">−${money(o.propertyDebt)}</strong></li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Every month</h2>
+      <ul class="esp-stats">
+        <li><span><button type="button" class="hh-link" data-tab="spending">Household spending</button></span><strong class="neg">−${money(m.spending)}</strong></li>
+        <li><span><button type="button" class="hh-link" data-tab="properties">Home: loans and costs</button></span><strong class="neg">−${money(m.housingCost)}</strong></li>
+        <li><span><button type="button" class="hh-link" data-tab="properties">Rentals after loans and costs</button></span><strong class="${m.rentalCashFlow >= 0 ? 'pos' : 'neg'}">${money(m.rentalCashFlow, { showSign: true })}</strong></li>
+        <li><span><button type="button" class="hh-link" data-tab="airbnb">Airbnb, average of the last 12 months</button></span><strong class="pos">${money(m.airbnbAverage, { showSign: true })}</strong></li>
+        <li><span><button type="button" class="hh-link" data-tab="pension">Pension contributions</button></span><strong>${money(m.pensionContributions)}</strong></li>
+      </ul>
+    </section>`;
+}
+
+// ---------- Household spending ----------
+
+function spendingItemForm(item = {}) {
+  const cats = SPENDING_CATEGORIES.map((c) => `<option ${c === item.category ? 'selected' : ''}>${c}</option>`).join('');
+  return `
+    <form class="modal-form esp-form" data-hh-form="spending">
+      <input type="hidden" name="id" value="${esc(item.id || '')}" />
+      <div class="form-grid">
+        <div class="form-field"><label>What</label><input name="name" required value="${esc(item.name || '')}" placeholder="e.g. Groceries, Netflix" /></div>
+        <div class="form-field"><label>Category</label><select name="category">${cats}</select></div>
+        <div class="form-field"><label>Amount</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${esc(item.amount ?? '')}" /></div>
+        <div class="form-field"><label>How often</label><select name="frequency">
+          <option value="monthly" ${item.frequency !== 'yearly' && item.frequency !== 'quarterly' ? 'selected' : ''}>Every month</option>
+          <option value="quarterly" ${item.frequency === 'quarterly' ? 'selected' : ''}>Every quarter</option>
+          <option value="yearly" ${item.frequency === 'yearly' ? 'selected' : ''}>Once a year</option>
+        </select></div>
+        <div class="form-field"><label>Paid by</label><select name="owner">${ownerOptions(item.owner || 'Joint')}</select></div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-primary">${item.id ? 'Save' : 'Add expense'}</button></div>
+    </form>`;
+}
+
+export function renderSpendingView(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v) => esc(formatCurrency(v, ccy));
+  const h = normalizeHousehold(state.household);
+  const s = spendingSummary(h.spending);
+  const top = s.categories[0] ? s.categories[0].amount : 1;
+  const byCat = SPENDING_CATEGORIES.concat(Object.keys(s.categories.reduce((a, c) => ({ ...a, [c.category]: 1 }), {})))
+    .filter((c, i, arr) => arr.indexOf(c) === i)
+    .map((c) => ({ c, items: h.spending.filter((x) => (x.category || 'Other') === c) }))
+    .filter((g) => g.items.length);
+
+  container.innerHTML = `
+    <section class="card">
+      <h1 class="card-title">Household spending</h1>
+      <p class="card-subtitle">Fixed and regular expenses. Yearly and quarterly ones are counted per month.</p>
+      <div class="esp-kpis">
+        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('')}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">By category</h2>
+      ${
+        s.categories.length
+          ? `<ul class="hh-bars">${s.categories
+              .map(
+                (c) => `<li><span>${esc(c.category)}</span><i style="width:${((c.amount / top) * 100).toFixed(1)}%"></i><strong>${money(c.amount)}</strong></li>`
+              )
+              .join('')}</ul>`
+          : '<p class="esp-empty">No expenses yet. Add your first one below.</p>'
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Expenses</h2>
+      ${
+        byCat.length
+          ? byCat
+              .map(
+                (g) => `
+            <p class="esp-subhead">${esc(g.c)}</p>
+            <ul class="esp-activity">${g.items
+              .map(
+                (it) => `<li>
+                  <div><strong>${esc(it.name || it.category)}</strong><span>${esc(it.owner || 'Joint')} · ${it.frequency === 'yearly' ? `${money(it.amount)} a year` : it.frequency === 'quarterly' ? `${money(it.amount)} a quarter` : 'monthly'}</span></div>
+                  <div class="esp-activity-right"><strong>${money(monthlyAmount(it))}</strong><span>a month</span></div>
+                  <button type="button" class="icon-btn danger" data-hh-delete="spending:${esc(it.id)}" aria-label="Delete ${esc(it.name || '')}">×</button>
+                  <details class="hh-edit"><summary>Edit</summary>${spendingItemForm(it)}</details>
+                </li>`
+              )
+              .join('')}</ul>`
+              )
+              .join('')
+          : '<p class="esp-empty">Nothing here yet.</p>'
+      }
+      <details class="esp-details" ${h.spending.length ? '' : 'open'}>
+        <summary>Add an expense</summary>
+        ${spendingItemForm()}
+      </details>
+    </section>`;
+}
+
+// ---------- Investments ----------
+
+const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
+
+/** Holdings on platforms outside the three accounts, so they stay visible and editable. */
+const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
+
+function renderBrokerView(container, state, account) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v, o) => esc(formatCurrency(v, ccy, o));
+  const isOther = account.id === 'other';
+  const holdings = (state.holdings || [])
+    .filter((h) => (isOther ? !ACCOUNT_PLATFORMS.includes(h.platform) : h.platform === account.platform))
+    .map((h) => computeHoldingMetrics(h, ccy))
+    .sort((a, b) => b.marketValue - a.marketValue);
+  const value = holdings.reduce((t, h) => t + h.marketValue, 0);
+  const cost = holdings.reduce((t, h) => t + h.costBasis, 0);
+  const gain = value - cost;
+  const today = holdings.reduce((t, h) => t + h.dailyChange, 0);
+
+  container.innerHTML = `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div>
+          <h1 class="card-title">${esc(account.label)}</h1>
+          <p class="card-subtitle">${isOther ? 'Holdings on other platforms' : esc(account.owner)} · ${holdings.length} holding${holdings.length === 1 ? '' : 's'}</p>
+        </div>
+        ${isOther ? '' : `<button type="button" class="btn btn-primary btn-sm" data-add-holding="${esc(account.platform)}|${esc(account.owner)}">+ Add</button>`}
+      </div>
+      <div class="esp-kpis">
+        ${kpi('Value', kpiMoney(value, ccy), `Cost ${money(cost)}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Return', kpiMoney(gain, ccy, { sign: true }), cost > 0 ? esc(formatPercent((gain / cost) * 100)) : '', gain >= 0 ? 'pos' : 'neg')}
+        ${kpi('Today', kpiMoney(today, ccy, { sign: true }), '', today >= 0 ? 'pos' : 'neg')}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Holdings</h2>
+      ${
+        holdings.length
+          ? `<ul class="esp-activity hh-holdings">${holdings
+              .map(
+                (h) => `<li>
+                  <div><strong><i class="pill-dot" style="background:${getPlatformColor(h.platform)}"></i> ${esc(h.name)}</strong><span>${isOther ? `${esc(h.platform)} · ${esc(h.owner)} · ` : ''}${esc(h.ticker || h.assetType)} · ${esc(whole(h.quantity))} × ${esc(h.currentPrice.toLocaleString('en-US', { maximumFractionDigits: 2 }))} ${esc(h.nativeCurrency)}</span></div>
+                  <div class="esp-activity-right"><strong>${money(h.marketValue)}</strong><span class="${h.unrealizedGain >= 0 ? 'pos' : 'neg'}">${money(h.unrealizedGain, { showSign: true })} (${esc(formatPercent(h.returnPct))})</span></div>
+                  <span class="hh-row-actions">
+                    <button type="button" class="icon-btn" data-price-holding="${esc(h.id)}" aria-label="Update price of ${esc(h.name)}">Price</button>
+                    <button type="button" class="icon-btn" data-edit-holding="${esc(h.id)}" aria-label="Edit ${esc(h.name)}">Edit</button>
+                    <button type="button" class="icon-btn danger" data-delete-holding="${esc(h.id)}" aria-label="Delete ${esc(h.name)}">×</button>
+                  </span>
+                </li>`
+              )
+              .join('')}</ul>`
+          : `<p class="esp-empty">No holdings at ${esc(account.label)} yet. Tap <strong>+ Add</strong>${
+              account.id === 'nordnet' ? ', or import a Nordnet CSV file under Settings → CSV imports' : ''
+            }.</p>`
+      }
+    </section>`;
+}
+
+export function renderInvestmentsView(container, state, uiState) {
+  const hasOther = (state.holdings || []).some((h) => !ACCOUNT_PLATFORMS.includes(h.platform));
+  const accounts = hasOther ? [...INVESTMENT_ACCOUNTS, OTHER_ACCOUNT] : INVESTMENT_ACCOUNTS;
+  const active = accounts.find((a) => a.id === state.investmentsView) || INVESTMENT_ACCOUNTS[0];
+  container.innerHTML = `${picker('investments', accounts, active.id)}<div id="hhSubview" class="hh-subview"></div>`;
+  const sub = container.querySelector('#hhSubview');
+  if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
+  else renderBrokerView(sub, state, active);
+}
+
+// ---------- Properties ----------
+
+export function renderPropertiesView(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v, o) => esc(formatCurrency(v, ccy, o));
+  const h = normalizeHousehold(state.household);
+  const items = h.properties.map((p) => ({ id: p.id, label: p.name, owner: p.owner }));
+  const p = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
+  const s = propertySummary(p);
+  const rental = p.kind === 'rental';
+
+  container.innerHTML = `
+    ${picker('properties', items, p.id)}
+    <section class="card">
+      <h1 class="card-title">${esc(p.name)}</h1>
+      <p class="card-subtitle">${esc(p.owner)} · ${rental ? 'rental' : 'your home'}</p>
+      <div class="esp-kpis">
+        ${kpi('Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', `${money(s.interestMonthly)} interest a month`)}
+        ${
+          rental
+            ? kpi('Every month', kpiMoney(s.monthlyCashFlow, ccy, { sign: true }), `Rent ${money(s.rent)} − costs − loans`, s.monthlyCashFlow >= 0 ? 'pos' : 'neg')
+            : kpi('Every month', kpiMoney(-(s.costs + s.loanPayments), ccy, { sign: true }), 'Loans and costs', 'neg')
+        }
+        ${rental ? kpi('Gross yield', esc(s.grossYieldPct.toFixed(1)) + '<small>%</small>', 'Rent a year ÷ value', '', 'esp-kpi-wide') : ''}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Value and running costs</h2>
+      <form class="modal-form esp-form" data-hh-form="property">
+        <input type="hidden" name="id" value="${esc(p.id)}" />
+        <div class="form-grid">
+          <div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+          <div class="form-field"><label>Costs a month (owners' association, tax, insurance…)</label><input name="monthlyCosts" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyCosts || '')}" /></div>
+          ${rental ? `<div class="form-field"><label>Rent a month</label><input name="monthlyRent" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyRent || '')}" /></div>` : ''}
+          <div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Loans</h2>
+      ${
+        p.loans.length
+          ? `<ul class="esp-activity">${p.loans
+              .map(
+                (l) => `<li>
+                  <div><strong>${esc(l.lender || 'Loan')}</strong><span>${esc(Number(l.ratePct) || 0)}% interest · ${money(l.monthlyPayment)} a month</span></div>
+                  <div class="esp-activity-right"><strong>${money(l.balance)}</strong><span>left</span></div>
+                  <button type="button" class="icon-btn danger" data-hh-delete-loan="${esc(p.id)}:${esc(l.id)}" aria-label="Delete loan ${esc(l.lender || '')}">×</button>
+                </li>`
+              )
+              .join('')}</ul>`
+          : '<p class="esp-empty">No loans added.</p>'
+      }
+      <details class="esp-details" ${p.loans.length ? '' : 'open'}>
+        <summary>Add a loan</summary>
+        <form class="modal-form esp-form" data-hh-form="loan">
+          <input type="hidden" name="propertyId" value="${esc(p.id)}" />
+          <div class="form-grid">
+            <div class="form-field"><label>Lender and loan</label><input name="lender" required placeholder="e.g. Totalkredit F5" /></div>
+            <div class="form-field"><label>Balance left</label><input name="balance" type="number" min="0" step="any" inputmode="decimal" required /></div>
+            <div class="form-field"><label>Interest (%)</label><input name="ratePct" type="number" min="0" step="any" inputmode="decimal" /></div>
+            <div class="form-field"><label>Payment a month (after tax)</label><input name="monthlyPayment" type="number" min="0" step="any" inputmode="decimal" /></div>
+          </div>
+          <div class="modal-footer"><button type="submit" class="btn btn-primary">Add loan</button></div>
+        </form>
+      </details>
+    </section>`;
+}
+
+// ---------- Pension ----------
+
+function pensionForm(item = {}) {
+  return `
+    <form class="modal-form esp-form" data-hh-form="pensions">
+      <input type="hidden" name="id" value="${esc(item.id || '')}" />
+      <div class="form-grid">
+        <div class="form-field"><label>Name</label><input name="name" required value="${esc(item.name || '')}" placeholder="e.g. Ratepension, Aldersopsparing" /></div>
+        <div class="form-field"><label>Provider</label><input name="provider" value="${esc(item.provider || '')}" placeholder="e.g. PFA, Nordnet" /></div>
+        <div class="form-field"><label>Owner</label><select name="owner">${ownerOptions(item.owner || 'Janne')}</select></div>
+        <div class="form-field"><label>Balance</label><input name="balance" type="number" min="0" step="any" inputmode="decimal" required value="${esc(item.balance ?? '')}" /></div>
+        <div class="form-field"><label>Paid in a month</label><input name="monthlyContribution" type="number" min="0" step="any" inputmode="decimal" value="${esc(item.monthlyContribution ?? '')}" /></div>
+        <div class="form-field"><label>Balance as of</label><input name="asOf" type="date" value="${esc(item.asOf || todayIso())}" /></div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-primary">${item.id ? 'Save' : 'Add pension'}</button></div>
+    </form>`;
+}
+
+export function renderPensionView(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v) => esc(formatCurrency(v, ccy));
+  const h = normalizeHousehold(state.household);
+  const s = pensionSummary(h.pensions);
+
+  container.innerHTML = `
+    <section class="card">
+      <h1 class="card-title">Pension</h1>
+      <p class="card-subtitle">Balances from your pension providers. Update them when you get a statement.</p>
+      <div class="esp-kpis">
+        ${kpi('Total', kpiMoney(s.total, ccy), `${money(s.monthly)} paid in a month`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Janne', kpiMoney(s.byOwner.Janne || 0, ccy))}
+        ${kpi('Christian', kpiMoney(s.byOwner.Christian || 0, ccy))}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Pension accounts</h2>
+      ${
+        h.pensions.length
+          ? `<ul class="esp-activity">${[...h.pensions]
+              .sort((a, b) => String(a.owner).localeCompare(String(b.owner)))
+              .map(
+                (p) => `<li>
+                  <div><strong>${esc(p.name)}</strong><span>${esc(p.owner)}${p.provider ? ` · ${esc(p.provider)}` : ''}${p.asOf ? ` · ${esc(fmtDate(p.asOf))}` : ''}</span></div>
+                  <div class="esp-activity-right"><strong>${money(p.balance)}</strong><span>${money(p.monthlyContribution)} a month</span></div>
+                  <button type="button" class="icon-btn danger" data-hh-delete="pensions:${esc(p.id)}" aria-label="Delete ${esc(p.name)}">×</button>
+                  <details class="hh-edit"><summary>Edit</summary>${pensionForm(p)}</details>
+                </li>`
+              )
+              .join('')}</ul>`
+          : '<p class="esp-empty">No pension accounts yet.</p>'
+      }
+      <details class="esp-details" ${h.pensions.length ? '' : 'open'}>
+        <summary>Add a pension account</summary>
+        ${pensionForm()}
+      </details>
+    </section>`;
+}
+
+// ---------- Airbnb ----------
+
+function bookingForm(item = {}, properties = []) {
+  const props = properties
+    .map((p) => `<option value="${esc(p.id)}" ${p.id === (item.propertyId || 'home') ? 'selected' : ''}>${esc(p.name)}</option>`)
+    .join('');
+  return `
+    <form class="modal-form esp-form" data-hh-form="airbnb">
+      <input type="hidden" name="id" value="${esc(item.id || '')}" />
+      <div class="form-grid">
+        <div class="form-field"><label>Check-in</label><input name="checkIn" type="date" required value="${esc(item.checkIn || todayIso())}" /></div>
+        <div class="form-field"><label>Nights</label><input name="nights" type="number" min="1" step="1" inputmode="numeric" required value="${esc(item.nights ?? '')}" /></div>
+        <div class="form-field"><label>Payout to you (after Airbnb fees)</label><input name="payout" type="number" min="0" step="any" inputmode="decimal" required value="${esc(item.payout ?? '')}" /></div>
+        <div class="form-field"><label>Property</label><select name="propertyId">${props}</select></div>
+        <div class="form-field span-2"><label>Guest or note</label><input name="note" value="${esc(item.note || '')}" /></div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-primary">${item.id ? 'Save' : 'Add booking'}</button></div>
+    </form>`;
+}
+
+export function renderAirbnbView(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v) => esc(formatCurrency(v, ccy));
+  const h = normalizeHousehold(state.household);
+  const s = airbnbSummary(h.airbnb);
+  const top = Math.max(1, ...s.months.map((m) => m.income));
+  const propName = (id) => (h.properties.find((p) => p.id === id) || { name: '' }).name;
+  const monthLabel = (key) => new Date(`${key}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' });
+
+  container.innerHTML = `
+    <section class="card">
+      <h1 class="card-title">Airbnb</h1>
+      <p class="card-subtitle">Bookings and what Airbnb paid out to you.</p>
+      <div class="esp-kpis">
+        ${kpi(`Income ${s.year}`, kpiMoney(s.yearIncome, ccy), `${whole(s.yearNights)} nights · ${money(s.perNight)} a night`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('A month on average', kpiMoney(s.monthlyAverage, ccy), 'Last 12 months')}
+        ${kpi('Coming up', kpiMoney(s.upcomingIncome, ccy), `${s.upcomingCount} booking${s.upcomingCount === 1 ? '' : 's'}`)}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">The last 12 months</h2>
+      <div class="hh-months" role="img" aria-label="Airbnb payouts per month for the last 12 months">
+        ${s.months
+          .map(
+            (m) => `<div class="hh-month" title="${esc(m.key)}: ${esc(formatCurrency(m.income, ccy))}, ${m.nights} nights">
+              <i style="height:${((m.income / top) * 100).toFixed(1)}%"></i><span>${esc(monthLabel(m.key))}</span>
+            </div>`
+          )
+          .join('')}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">Bookings</h2>
+      ${
+        h.airbnb.length
+          ? `<ul class="esp-activity">${[...h.airbnb]
+              .sort((a, b) => String(b.checkIn).localeCompare(String(a.checkIn)))
+              .map(
+                (b) => `<li>
+                  <div><strong>${esc(fmtDate(b.checkIn))}</strong><span>${esc(b.nights)} night${Number(b.nights) === 1 ? '' : 's'} · ${esc(propName(b.propertyId))}${b.note ? ` · ${esc(b.note)}` : ''}</span></div>
+                  <div class="esp-activity-right"><strong>${money(b.payout)}</strong><span>${money((Number(b.payout) || 0) / Math.max(1, Number(b.nights) || 1))} a night</span></div>
+                  <button type="button" class="icon-btn danger" data-hh-delete="airbnb:${esc(b.id)}" aria-label="Delete booking ${esc(fmtDate(b.checkIn))}">×</button>
+                  <details class="hh-edit"><summary>Edit</summary>${bookingForm(b, h.properties)}</details>
+                </li>`
+              )
+              .join('')}</ul>`
+          : '<p class="esp-empty">No bookings yet.</p>'
+      }
+      <details class="esp-details" ${h.airbnb.length ? '' : 'open'}>
+        <summary>Add a booking</summary>
+        ${bookingForm({}, h.properties)}
+      </details>
+    </section>`;
+}

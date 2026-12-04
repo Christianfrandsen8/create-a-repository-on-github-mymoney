@@ -3823,3 +3823,189 @@ dl.esp-logic-example dd {
 .esp-swatch-realised {
   border-top: 2px dashed #7e9172;
 }
+
+/* ==========================================================================
+   Household structure: pickers, overview stack, spending bars, Airbnb months
+   ========================================================================== */
+
+.hh-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.hh-pick {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  border-radius: 16px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ink-primary);
+  min-width: 0;
+}
+
+.hh-pick strong {
+  font-size: 13.5px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.hh-pick span {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.hh-pick.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #faf6ef;
+}
+
+.hh-pick.active span {
+  color: #d9c7b2;
+}
+
+.hh-pick:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+.hh-subview {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.hh-stack {
+  display: flex;
+  height: 18px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  margin: 4px 0 10px;
+}
+
+.hh-seg {
+  display: block;
+  flex-basis: 0;
+}
+
+.hh-seg-inv {
+  background: var(--ink-primary);
+}
+
+.hh-seg-prop {
+  background: #c8a46e;
+}
+
+.hh-seg-pen {
+  background: #7e9172;
+}
+
+.hh-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #cdbda8;
+  text-underline-offset: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hh-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.hh-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.hh-bars li i {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: #c8a46e;
+}
+
+.hh-months {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  height: 160px;
+  align-items: end;
+}
+
+.hh-month {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hh-month i {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+  border-radius: 6px 6px 2px 2px;
+  background: #7e9172;
+}
+
+.hh-month span {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.esp-activity li > .hh-edit {
+  grid-column: 1 / -1;
+}
+
+.hh-edit > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  list-style: none;
+}
+
+.hh-edit > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hh-holdings li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.hh-row-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.esp-stats li strong em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-left: 4px;
+}

@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  airbnbSummary,
+  createDefaultHousehold,
+  householdOverview,
+  monthlyAmount,
+  normalizeHousehold,
+  pensionSummary,
+  propertySummary,
+  spendingSummary,
+} from '../src/household.js';
+
+const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
+
+test('the three properties always exist, stored values are kept', () => {
+  const h = normalizeHousehold({ properties: [{ id: 'home', value: 4000000 }], pensions: [{ id: 'p1' }] });
+  assert.deepEqual(h.properties.map((p) => p.id), ['home', 'sydhavnen', 'osterbro']);
+  assert.equal(h.properties[0].value, 4000000);
+  assert.equal(h.properties[0].owner, 'Joint');
+  assert.equal(h.properties[1].owner, 'Christian');
+  assert.deepEqual(h.properties[0].loans, []);
+  assert.equal(h.pensions.length, 1);
+  assert.deepEqual(normalizeHousehold(undefined), createDefaultHousehold());
+});
+
+test('property equity, loan to value and monthly cash flow', () => {
+  const rental = propertySummary({
+    kind: 'rental',
+    value: 3000000,
+    monthlyRent: 15000,
+    monthlyCosts: 3000,
+    loans: [
+      { balance: 1500000, ratePct: 4, monthlyPayment: 7000 },
+      { balance: 500000, ratePct: 5, monthlyPayment: 3000 },
+    ],
+  });
+  close(rental.debt, 2000000);
+  close(rental.equity, 1000000);
+  close(rental.loanToValuePct, (2 / 3) * 100);
+  close(rental.monthlyCashFlow, 15000 - 3000 - 10000);
+  close(rental.grossYieldPct, 6);
+  close(rental.interestMonthly, (1500000 * 0.04 + 500000 * 0.05) / 12);
+
+  const home = propertySummary({ kind: 'home', value: 1000, monthlyRent: 500, loans: [] });
+  close(home.rent, 0);
+});
+
+test('spending per month by category and owner', () => {
+  const items = [
+    { category: 'Food & groceries', amount: 6000, owner: 'Joint' },
+    { category: 'Insurance', amount: 12000, frequency: 'yearly', owner: 'Janne' },
+    { category: 'Transport', amount: 1500, frequency: 'quarterly', owner: 'Christian' },
+  ];
+  close(monthlyAmount(items[1]), 1000);
+  const s = spendingSummary(items);
+  close(s.monthly, 7500);
+  close(s.yearly, 90000);
+  assert.equal(s.categories[0].category, 'Food & groceries');
+  close(s.byOwner.Janne, 1000);
+});
+
+test('pension totals per owner', () => {
+  const s = pensionSummary([
+    { owner: 'Janne', balance: 300000, monthlyContribution: 4000 },
+    { owner: 'Christian', balance: 200000, monthlyContribution: 3000 },
+    { owner: 'Janne', balance: 50000 },
+  ]);
+  close(s.total, 550000);
+  close(s.byOwner.Janne, 350000);
+  close(s.monthly, 7000);
+});
+
+test('Airbnb income this year, per night, upcoming and the last 12 months', () => {
+  const today = new Date('2026-12-04T12:00:00');
+  const s = airbnbSummary(
+    [
+      { checkIn: '2026-07-10', nights: 4, payout: 6000 },
+      { checkIn: '2026-12-20', nights: 2, payout: 3000 },
+      { checkIn: '2025-08-01', nights: 3, payout: 4000 },
+    ],
+    { today }
+  );
+  close(s.yearIncome, 9000);
+  close(s.perNight, 1500);
+  close(s.upcomingIncome, 3000);
+  assert.equal(s.upcomingCount, 1);
+  assert.equal(s.months.length, 12);
+  assert.equal(s.months[11].key, '2026-12');
+  close(s.monthlyAverage, 9000 / 12);
+});
+
+test('household net worth per person', () => {
+  const household = normalizeHousehold({
+    properties: [
+      { id: 'home', value: 4000000, monthlyCosts: 2000, loans: [{ balance: 3000000, monthlyPayment: 12000 }] },
+      { id: 'sydhavnen', value: 2000000, monthlyRent: 10000, monthlyCosts: 1000, loans: [{ balance: 1500000, monthlyPayment: 6000 }] },
+    ],
+    pensions: [{ owner: 'Janne', balance: 300000, monthlyContribution: 4000 }],
+    spending: [{ amount: 10000 }],
+  });
+  const o = householdOverview({ household, investmentsByOwner: { Janne: 100000, Christian: 50000 } });
+  close(o.netWorth, 150000 + 1000000 + 500000 + 300000);
+  const janne = o.people.find((p) => p.owner === 'Janne');
+  const christian = o.people.find((p) => p.owner === 'Christian');
+  const joint = o.people.find((p) => p.owner === 'Joint');
+  close(janne.total, 400000);
+  close(christian.total, 50000 + 500000);
+  close(joint.total, 1000000);
+  close(o.monthly.housingCost, 14000);
+  close(o.monthly.rentalCashFlow, 3000);
+  close(o.monthly.spending, 10000);
+});

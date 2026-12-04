@@ -5,6 +5,7 @@ import {
   toISODate,
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
+import { createDefaultHousehold, normalizeHousehold } from './household.js';
 import {
   DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
@@ -57,6 +58,14 @@ function renameDemoMembers(state) {
   }
 }
 
+/** The app's tabs; older saves may point at tabs that no longer exist. */
+const HOUSEHOLD_TABS = ['overview', 'spending', 'investments', 'properties', 'pension', 'airbnb'];
+
+function tabFromSave(tab) {
+  if (tab === 'employee') return 'investments';
+  return HOUSEHOLD_TABS.includes(tab) ? tab : 'overview';
+}
+
 function normalizeState(parsed) {
   renameDemoMembers(parsed);
   return {
@@ -77,6 +86,8 @@ function normalizeState(parsed) {
       ? parsed.watchlist
       : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
     employeePlan: withDemoIfEmpty(parsed.employeePlan),
+    household: normalizeHousehold(parsed.household),
+    activeTab: tabFromSave(parsed.activeTab),
   };
 }
 
@@ -167,6 +178,63 @@ export class PortfolioStore {
 
   setActiveTab(tab) {
     this.state.activeTab = tab;
+    this.notify();
+  }
+
+  /** Which account (Investments) or property (Properties) is open. */
+  setSubView(key, id) {
+    if (key === 'investments') this.state.investmentsView = id;
+    if (key === 'properties') this.state.propertyView = id;
+    this.notify();
+  }
+
+  // ---- Household: spending, properties, pension, Airbnb ----
+
+  getHousehold() {
+    this.state.household = normalizeHousehold(this.state.household);
+    return this.state.household;
+  }
+
+  /** Add or update an item in 'spending', 'pensions' or 'airbnb'. */
+  upsertHouseholdItem(list, item) {
+    const h = this.getHousehold();
+    if (!Array.isArray(h[list])) return null;
+    const entry = { ...item, id: item.id || generateId(list.slice(0, 3)) };
+    const idx = h[list].findIndex((x) => x.id === entry.id);
+    if (idx >= 0) h[list][idx] = { ...h[list][idx], ...entry };
+    else h[list].push(entry);
+    this.notify();
+    return entry;
+  }
+
+  deleteHouseholdItem(list, id) {
+    const h = this.getHousehold();
+    if (!Array.isArray(h[list])) return;
+    h[list] = h[list].filter((x) => x.id !== id);
+    this.notify();
+  }
+
+  updateProperty(id, patch) {
+    const h = this.getHousehold();
+    const p = h.properties.find((x) => x.id === id);
+    if (!p) return;
+    Object.assign(p, patch);
+    this.notify();
+  }
+
+  addPropertyLoan(propertyId, loan) {
+    const h = this.getHousehold();
+    const p = h.properties.find((x) => x.id === propertyId);
+    if (!p) return;
+    p.loans = [...(p.loans || []), { ...loan, id: generateId('loan') }];
+    this.notify();
+  }
+
+  deletePropertyLoan(propertyId, loanId) {
+    const h = this.getHousehold();
+    const p = h.properties.find((x) => x.id === propertyId);
+    if (!p) return;
+    p.loans = (p.loans || []).filter((l) => l.id !== loanId);
     this.notify();
   }
 
@@ -618,7 +686,7 @@ export class PortfolioStore {
 
   clearAllData() {
     this.state = {
-      displayCurrency: this.state.displayCurrency || 'NOK',
+      displayCurrency: this.state.displayCurrency || 'DKK',
       timeframe: '1Y',
       activeTab: this.state.activeTab || 'overview',
       filters: { platform: 'ALL', owner: 'ALL', search: '' },
@@ -630,6 +698,7 @@ export class PortfolioStore {
       projection: { years: 10, annualReturnPct: 7.5 },
       watchlist: [],
       employeePlan: { ...createDefaultEmployeePlan(), demoCleared: true },
+      household: createDefaultHousehold(),
     };
     this.notify();
   }
@@ -658,6 +727,7 @@ export class PortfolioStore {
       ...payload,
       filters: { platform: 'ALL', owner: 'ALL', search: '' },
       employeePlan: normalizeEmployeePlan(payload.employeePlan),
+      household: normalizeHousehold(payload.household),
     };
     this.notify();
   }
