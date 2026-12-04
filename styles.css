@@ -3906,6 +3906,15 @@ dl.esp-logic-example dd {
   .esp-be-logic .esp-logic-example td { display: block; width: auto; }
   .esp-be-logic .esp-logic-example th { padding-bottom: 0; border-bottom: 0; }
 }
+/* When-to-sell card: two bars */
+.esp-st-bars { display: grid; gap: 12px; margin: 14px 0 6px; }
+.esp-st-row { display: grid; gap: 4px; }
+.esp-st-head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.esp-st-head strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.esp-st-track { height: 22px; border-radius: 6px; background: var(--bg-subtle); overflow: hidden; }
+.esp-st-bar { height: 100%; border-radius: 6px; background: #b5a595; }
+.esp-st-bar.win { background: var(--pos-text, #4f6b48); }
+.esp-st-verdict { margin: 10px 0 4px; font-size: 15px; }
 .esp-be-now { display: block; font-size: 11.5px; font-weight: 400; color: var(--ink-muted); }
 
 /* ==========================================================================

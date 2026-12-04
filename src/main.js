@@ -26,7 +26,7 @@ import {
   parsePlanHistory,
   pickOpeningPrice,
 } from './employeeShares.js';
-import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
+import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -1235,6 +1235,16 @@ function bindEvents() {
       if (label) label.innerHTML = contributionLabel(shown, current, ccy);
       const plot = document.getElementById('espBePlot');
       if (plot) plot.innerHTML = renderBreakEvenPlot(store.getEmployeePlan());
+      return;
+    }
+    if (e.target.id === 'espSellDemant' || e.target.id === 'espSellMarket') {
+      // Redraw only the bars and numbers, so the slider keeps its grip while it is dragged.
+      if (e.target.id === 'espSellDemant') employeeUi.sellDemantPct = Number(e.target.value) || 0;
+      else employeeUi.sellMarketPct = Number(e.target.value) || 0;
+      const label = document.getElementById(e.target.id + 'Label');
+      if (label) label.textContent = sellPctLabel(Number(e.target.value) || 0);
+      const body = document.getElementById('espSellBody');
+      if (body) body.innerHTML = renderSellTiming(store.getEmployeePlan());
       return;
     }
     if (e.target.id === 'espPlanShares') {
