@@ -1363,7 +1363,7 @@ function bindEvents() {
       store.addPmiReading(String(fd.get('month') || ''), value);
       showToast('PMI saved');
     } else if (kind === 'person') {
-      const patch = { broadOnly: fd.get('broadOnly') === 'on' };
+      const patch = { broadOnly: fd.get('broadOnly') === 'on', buys: fd.getAll('buys').map(String) };
       for (const k of ['monthly', 'lumpSum', 'askDeposited', 'askCash', 'realisedAsk', 'realisedDepot', 'depotEtfGainAtStart', 'prepaid']) patch[k] = n(k);
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');

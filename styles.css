@@ -4506,3 +4506,26 @@ dl.esp-logic-example dd {
   white-space: nowrap;
   font-size: 1.35rem;
 }
+
+.ip-buys-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  grid-column: 1 / -1;
+}
+
+.ip-buys-choice legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.ip-buys-choice label {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px !important;
+}

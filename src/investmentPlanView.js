@@ -313,16 +313,23 @@ export function renderPlanView(container, state) {
         <p class="ip-where">No new money and no extra tax: sell inside the ASK and buy there instead.</p>
         <ul class="ip-buys">
           ${plan.switches.sells.map((x) => `<li><span class="ip-swatch" style="background:${sleeveOf(x.from).color}"></span><div><strong>Sell ${money(x.amount)} ${esc(x.holding.name)}</strong></div></li>`).join('')}
-          ${['crypto', 'commodities']
+          ${['tech', 'crypto', 'commodities']
             .filter((k) => plan.switches.buys[k] >= 1)
             .map((k) => `<li><span class="ip-swatch" style="background:${sleeveOf(k).color}"></span><div><strong>Buy ${money(plan.switches.buys[k])} ${esc(sleeveOf(k).label.toLowerCase())}</strong><span>e.g. ${esc(ETF_IDEAS[k][0].name)}</span></div></li>`)
             .join('')}
         </ul>
-        <p class="ip-note">The first time this catches up the whole split; after that it is a small switch each month while the new money buys tech in the other ASK.</p>
+        <p class="ip-note">A one-off: it moves the holdings outside the plan into the plan.</p>
       </article>`
           : ''
       }
       <div class="ip-people">${monthCards || '<p class="esp-empty">Nothing for this person this month.</p>'}</div>
+      ${
+        plan.waiting.length
+          ? `<p class="ip-note">${esc(plan.waiting.map((id) => sleeveOf(id).label).join(' and '))} waits: only a normal account taxed at 42% could take it this month. It is bought again when there is ASK room${
+              nextTax.askCap > thisTax.askCap ? ` (the cap rises to ${money(nextTax.askCap)} on 1 January)` : ''
+            }.</p>`
+          : ''
+      }
     </section>`;
 
   const taxCards = tax
@@ -415,6 +422,9 @@ export function renderPlanView(container, state) {
           <label>Realised gain this year, normal account<input type="number" name="realisedDepot" step="1" inputmode="numeric" value="${esc(p.realisedDepot)}"></label>
           <label>ETF gain already taxed before this year<input type="number" name="depotEtfGainAtStart" step="1" inputmode="numeric" value="${esc(p.depotEtfGainAtStart)}"></label>
           <label>Share tax already paid<input type="number" name="prepaid" step="100" min="0" inputmode="numeric" value="${esc(p.prepaid)}"></label>
+          <fieldset class="ip-buys-choice"><legend>Buys</legend>${SLEEVES.map(
+            (x) => `<label class="ip-check"><input type="checkbox" name="buys" value="${x.id}" ${p.buys.includes(x.id) ? 'checked' : ''}> ${esc(x.label)}</label>`
+          ).join('')}</fieldset>
           <label class="ip-check"><input type="checkbox" name="broadOnly" ${p.broadOnly ? 'checked' : ''}> Broad ETFs only</label>
         </div>
         <button type="submit" class="btn btn-primary btn-sm">Save ${esc(p.owner)}</button>
