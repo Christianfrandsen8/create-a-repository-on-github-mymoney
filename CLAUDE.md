@@ -1,0 +1,87 @@
+# MyMoney
+
+Household investment overview for two people (Christian and Janne). A PWA with no build step:
+plain ES modules in `src/`, served as static files by GitHub Pages from `main`:
+https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
+
+## Working with the owner
+
+- Christian mostly works from an **iPhone**: give steps that work in Safari or the GitHub/Supabase
+  web pages, not ones that need a desktop, a terminal or pasting long text.
+- **Real data is only written after an explicit "go"**: show what will be saved first
+  (rows to insert, trades to change or delete), then wait.
+- Work on a branch; **merge to `main` only when asked** (PR via `gh api`, then merge).
+  Only `main` is deployed, and the scheduled workflow only runs from `main`.
+- Reply in the language the user writes in (Danish or English). Code, comments and docs are English.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `index.html`, `styles.css`, `sw.js`, `manifest.webmanifest` | The PWA shell. **Bump `CACHE_NAME` in `sw.js` on every change to app files**, or phones keep the old version. |
+| `src/main.js` | Wiring: tabs, forms, click handlers, sync, Employee Shares refresh |
+| `src/store.js` | `PortfolioStore`: app state (JSON, localStorage) |
+| `src/cloud.js`, `src/auth.js`, `src/config.js` | Supabase sync of the state, login, project URL and publishable key |
+| `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
+| `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
+| `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
+| `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
+| `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql` |
+| `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
+| `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
+
+## Database (Supabase project `btsvtxlwgrikkoonewcg`)
+
+- Access: email/password login; row-level security lets only emails in `household_members` in
+  (`public.is_household_member()`). The app only has the publishable key, never service_role.
+- `app_state`: one JSON document with the app state, synced last-write-wins. Demant trades are
+  **not** in it; they live in their own table.
+- `transactions`, `csv_imports`, `csv_profiles`, storage bucket `csv-imports`: CSV imports, rows plus original files.
+- `demant_transactions`: one row per Demant purchase or sale (date, type, shares, amount, currency,
+  status `pending`/`approved`). Always add through `add_demant_transaction(...)`, the one function
+  both the site and the script call; approve with `approve_demant_transaction(...)`. View
+  `demant_transactions_running` has price and running totals (approved rows only).
+- `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
+  `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
+
+## Demant employee shares: the monthly rules
+
+1. Purchase on the **8th**, or the **next trading day** when the exchange is closed: a weekend
+   becomes the Monday; a holiday moves to the first day that has an opening price (that day is stored).
+2. A month is due once its day has passed and it is after the latest purchase; a month with any
+   purchase (approved or pending) is never added twice.
+3. Amount = that month's salary from `demant_salaries` × contribution %, **rounded to whole kroner**
+   (60,585 × 15.068% = 9,128.95 → 9,129). No salary: repeat the last approved purchase amount.
+4. Estimated price = Yahoo Finance **opening price** (DEMANT.CO); shares = amount ÷ price, 5 decimals.
+   EquatePlus actually buys during the day, so estimates miss by ~0.5–1%; the owner corrects shares
+   from EquatePlus before approving. Kept as the opening price on purpose (simplest).
+5. New purchases arrive as **pending** and don't count until approved in the app (badge on the tab,
+   card with Approve/Reject). Entering the real purchase replaces the pending one.
+6. Net cost = amount × (1 − 42% salary tax), calculated, not stored.
+7. The GitHub job runs on the 8th–12th at 09:23 UTC (`python3 scripts/demant_transactions.py auto`,
+   secrets `SUPABASE_EMAIL`/`SUPABASE_PASSWORD`); the app runs the same check when the tab opens.
+
+The rules are also shown to the user at the bottom of the Employee Shares tab; keep the two in step.
+
+## Commands
+
+```sh
+npm test                 # JS tests (node --test)
+npm run test:py          # Python tests
+python3 scripts/demant_transactions.py list            # trades with running totals
+python3 scripts/demant_transactions.py salary list     # salary history
+python3 scripts/demant_transactions.py salary add 2027-01 68000 15.068
+python3 scripts/demant_transactions.py auto            # add due purchases as pending
+```
+
+The script connects with `SUPABASE_EMAIL`/`SUPABASE_PASSWORD`, or with a Supabase personal access
+token in `SUPABASE_ACCESS_TOKEN` (Management API, for schema changes).
+
+## Cloud sessions
+
+The cloud environment "mymoney" allows `api.supabase.com` (Management API, token saved as a network
+secret) and `query1.finance.yahoo.com` (share prices). The project's own host
+(`btsvtxlwgrikkoonewcg.supabase.co`) is not allowed there, so database work from a cloud session
+goes through the Management API. To check the app in a browser, use Playwright with request routing
+and a fake Supabase; serve it on `http://localhost` so it is a secure context (login needs `crypto.subtle`).
