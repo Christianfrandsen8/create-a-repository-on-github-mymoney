@@ -3804,3 +3804,22 @@ dl.esp-logic-example dd {
     height: 260px;
   }
 }
+
+/* Profit over time */
+.esp-chart-zero {
+  stroke: #cdbda8;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.esp-chart-realised {
+  fill: none;
+  stroke: #7e9172;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.esp-swatch-realised {
+  border-top: 2px dashed #7e9172;
+}
