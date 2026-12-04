@@ -463,7 +463,7 @@ function breakEvenSetup(plan, uiState) {
     salaryTaxPct: Number(s.salaryMarginalTaxPct) || 0,
     lowPct: Number(s.shareTaxLowPct) || 0,
     highPct: Number(s.shareTaxHighPct) || 0,
-    threshold: getShareTaxThreshold(new Date().getFullYear() + 1, s),
+    threshold: getShareTaxThreshold(new Date().getFullYear(), s), // today's tax scheme, used for every year
   };
   return {
     contribution,
@@ -511,7 +511,7 @@ function breakEvenLogic(setup, ccy) {
         <li><strong>Break-even ${be === null ? 'none' : esc(pctText(be))}:</strong> where the return reaches the ${esc(pctText(BENCHMARK_PCT, 0))} benchmark after tax. Below it (red) you do worse; the salary alone is matched at ${salaryBe === null ? 'no return' : esc(pctText(salaryBe))}. A bigger contribution shrinks the margin.</li>
         <li><strong>Each dot</strong> is a year: monthly investments throughout that year, each sold 1 year later, at Demant's real prices.
           ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
-        <li><strong>Assumptions:</strong> today's contribution and tax for every year (${esc(opts.lowPct)}% / ${esc(opts.highPct)}%, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings). Opening prices, no fees, no other share income. Demant pays no dividend.</li>
+        <li><strong>Today's tax scheme for every year:</strong> what you would get for a given Demant return under the current rules (${esc(opts.salaryTaxPct)}% salary tax, ${esc(opts.lowPct)}% / ${esc(opts.highPct)}% share tax, threshold ${whole(opts.threshold)}${married ? ', married' : ''}; change in Settings), and today's contribution. Opening prices, no fees, no other share income. Demant pays no dividend.</li>
       </ol>
     </div>`;
 }
