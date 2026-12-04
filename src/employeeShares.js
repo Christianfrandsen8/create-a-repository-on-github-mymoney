@@ -980,3 +980,84 @@ export function annualizedReturnPct(points, years, today = new Date()) {
   if (!(span > 0.5) || !(num(first.close) > 0)) return null;
   return ((num(last.close) / num(first.close)) ** (1 / span) - 1) * 100;
 }
+
+/** Yahoo daily chart payload -> [{ date, open }], oldest first (open, or close when open is missing). */
+export function normalizeDailyOpens(payload) {
+  const result = payload?.chart?.result?.[0];
+  if (!result) return [];
+  const ts = result.timestamp || [];
+  const quote = result.indicators?.quote?.[0] || {};
+  const points = [];
+  for (let i = 0; i < ts.length; i += 1) {
+    const open = num(quote.open?.[i]) || num(quote.close?.[i]);
+    if (open > 0) points.push({ date: new Date(ts[i] * 1000).toISOString().slice(0, 10), open });
+  }
+  return points;
+}
+
+/**
+ * The current schedule replayed on the share's real history, one result per calendar year:
+ * that year's 12 monthly purchases (purchase day, or the next trading day, at the opening
+ * price), each sold `holdYears` later on the same month's purchase day. The sales all fall
+ * in one calendar year, so they are taxed together with that year's threshold.
+ *   shareReturnPct: the share's yearly price change on that year's purchases (average of the 12
+ *                   purchases, from purchase to sale), so it lines up with returnVsShare's break-even
+ *   yourReturnPct:  your yearly return after all tax, against taking the money as salary
+ * Only years whose sales have all happened are included.
+ */
+export function historicalYears(daily, options) {
+  const { contribution, holdYears = 1, purchaseDay = 8 } = options;
+  const h = Math.max(1, Math.round(num(holdYears)) || 1);
+  if (!Array.isArray(daily) || daily.length < 300 || !(num(contribution) > 0)) return [];
+  const dates = daily.map((p) => p.date);
+  const lastDate = dates[dates.length - 1];
+  // First trading day on or after a date (binary search), or null when beyond the data.
+  const openOn = (iso) => {
+    let lo = 0;
+    let hi = dates.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (dates[mid] < iso) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo >= dates.length || dates[lo] > addDays(iso, 7)) return null;
+    return daily[lo];
+  };
+  const firstYear = Number(dates[0].slice(0, 4)) + 1;
+  const lastYear = Number(lastDate.slice(0, 4)) - h;
+  const c = num(contribution);
+  const netCost = 12 * getNetCost(c, options.salaryTaxPct);
+  const years = [];
+  for (let y = firstYear; y <= lastYear; y += 1) {
+    let saleValue = 0;
+    let complete = true;
+    for (let m = 1; m <= 12; m += 1) {
+      const buy = openOn(getPurchaseDate(y, m, { purchaseDay }));
+      const sale = openOn(getPurchaseDate(y + h, m, { purchaseDay }));
+      if (!buy || !sale) {
+        complete = false;
+        break;
+      }
+      saleValue += c * (sale.open / buy.open);
+    }
+    if (!complete) continue;
+    const tax = computeShareIncomeTax(saleValue, options);
+    const ratio = (saleValue - tax) / netCost;
+    years.push({
+      year: y,
+      soldIn: y + h,
+      shareReturnPct: ((saleValue / (12 * c)) ** (1 / h) - 1) * 100,
+      yourReturnPct: ratio > 0 ? (ratio ** (1 / h) - 1) * 100 : -100,
+      saleValue,
+      tax,
+      gain: saleValue - tax - netCost,
+    });
+  }
+  return years;
+}
+
+function addDays(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

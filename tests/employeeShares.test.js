@@ -355,3 +355,21 @@ test('annualized return over the last years of a price history', () => {
   close(esp.annualizedReturnPct(points, 5, new Date('2026-12-01T12:00:00Z')), 5.88, 0.05);
   assert.equal(esp.annualizedReturnPct(points, 10, new Date('2026-12-01T12:00:00Z')), null);
 });
+
+test('historical years replay the schedule on real daily prices', () => {
+  // A share that rises 10 % a year, priced every calendar day from 2019 to mid-2022.
+  const daily = [];
+  const start = Date.UTC(2019, 0, 1);
+  for (let d = 0; d < 365 * 3.5; d += 1) {
+    const date = new Date(start + d * 86400000).toISOString().slice(0, 10);
+    daily.push({ date, open: 100 * 1.1 ** (d / 365) });
+  }
+  const o = { contribution: 9794, salaryTaxPct: 42, lowPct: 27, highPct: 42, threshold: 79400 };
+  const years = esp.historicalYears(daily, { ...o, holdYears: 1 });
+  // The year the data starts in is skipped; 2020 is the only year whose purchases and sales are all in the data.
+  assert.deepEqual(years.map((y) => [y.year, y.soldIn]), [[2020, 2021]]);
+  close(years[0].shareReturnPct, 10, 0.1);
+  // On the same footing as the break-even calculation.
+  close(years[0].yourReturnPct, esp.returnVsShare({ ...o, shareReturnPct: years[0].shareReturnPct }).annualReturnPct, 1e-6);
+  assert.deepEqual(esp.historicalYears(daily.slice(0, 200), o), []);
+});
