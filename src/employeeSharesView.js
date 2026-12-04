@@ -632,7 +632,8 @@ export function renderSellTiming(employeePlan, uiState = employeeUi) {
       ${bar('Hold Demant 1 year', t.hold.end, t.hold.pct, holdWins)}
       ${bar('Sell immediately, invest in the market', t.now.end, t.now.pct, !holdWins)}
     </div>
-    <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>`;
+    <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>
+    <p class="esp-st-note">The market return is taxed after the Demant sales, on top of them, so it uses what is left of the threshold${t.now.gain > 0 ? ` (taxed ${esc(Math.round((t.now.gainTax / t.now.gain) * 100))}% here)` : ''}.</p>`;
 }
 
 function renderSellTimingCard(plan, uiState, ccy) {

@@ -3915,6 +3915,7 @@ dl.esp-logic-example dd {
 .esp-st-bar { height: 100%; border-radius: 6px; background: #b5a595; }
 .esp-st-bar.win { background: var(--pos-text, #4f6b48); }
 .esp-st-verdict { margin: 10px 0 4px; font-size: 15px; }
+.esp-st-note { margin: 4px 0 0; font-size: 13px; font-style: italic; color: var(--ink-muted); }
 .esp-be-now { display: block; font-size: 11.5px; font-weight: 400; color: var(--ink-muted); }
 
 /* ==========================================================================
