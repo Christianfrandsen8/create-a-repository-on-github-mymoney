@@ -26,7 +26,7 @@ import {
   parsePlanHistory,
   pickOpeningPrice,
 } from './employeeShares.js';
-import { employeeUi, renderSellQuote } from './employeeSharesView.js';
+import { employeeUi, renderBreakEvenPlot, renderSellQuote } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -1189,6 +1189,16 @@ function bindEvents() {
         newInput.focus();
         newInput.setSelectionRange(cursorPos, cursorPos);
       }
+      return;
+    }
+    if (e.target.id === 'espChosenReturn') {
+      // Redraw only the plot, so the slider keeps its grip while it is dragged.
+      employeeUi.chosenReturn = Number(e.target.value) || 0;
+      const v = employeeUi.chosenReturn;
+      const label = document.getElementById('espChosenLabel');
+      if (label) label.textContent = `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}% a year`;
+      const plot = document.getElementById('espBePlot');
+      if (plot) plot.innerHTML = renderBreakEvenPlot(store.getEmployeePlan());
       return;
     }
     if (e.target.id === 'espPlanShares') {

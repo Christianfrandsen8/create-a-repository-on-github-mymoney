@@ -34,6 +34,7 @@ export const employeeUi = {
   historyError: '',
   holdYears: 1, // break-even card: how long each purchase is held before it is sold
   daily: null, // daily opening prices since 2000, for the break-even scatter plot
+  chosenReturn: 0, // break-even card: the Demant return picked on the slider (% a year)
   dailyError: '',
 };
 
@@ -362,7 +363,7 @@ const pctText = (v, digits = 1) =>
  * The dashed line is the same calculation for any return, the shaded area is where the
  * salary would have been better.
  */
-function breakEvenScatter(opts, be, years) {
+function breakEvenScatter(opts, be, years, chosen = null) {
   const W = 600;
   const H = 380;
   const pad = { l: 56, r: 16, t: 30, b: 56 };
@@ -370,8 +371,9 @@ function breakEvenScatter(opts, be, years) {
   const ysData = years.map((y) => y.yourReturnPct);
   const lo = (v) => Math.floor(v / 10) * 10;
   const hi = (v) => Math.ceil(v / 10) * 10;
-  const xMin = lo(Math.min(-40, be ?? 0, ...xsData) - 2);
-  const xMax = hi(Math.max(30, ...xsData) + 2);
+  const pick = chosen === null ? [] : [chosen];
+  const xMin = lo(Math.min(-40, be ?? 0, ...xsData, ...pick) - 2);
+  const xMax = hi(Math.max(30, ...xsData, ...pick) + 2);
   const curve = [];
   for (let r = xMin; r <= xMax; r += 1) curve.push([r, returnVsShare({ ...opts, shareReturnPct: r }).annualReturnPct]);
   const yAll = [...ysData, ...curve.map((c) => c[1]), 0];
@@ -406,6 +408,18 @@ function breakEvenScatter(opts, be, years) {
     })
     .join('');
   const beX = be !== null && be > xMin && be < xMax ? x(be) : null;
+  let pickMark = '';
+  if (chosen !== null) {
+    const yours = returnVsShare({ ...opts, shareReturnPct: chosen }).annualReturnPct;
+    const px = x(chosen).toFixed(1);
+    const py = y(yours).toFixed(1);
+    const right = chosen < (xMin + xMax) / 2;
+    pickMark = `
+        <line x1="${px}" x2="${px}" y1="${py}" y2="${H - pad.b}" class="esp-sc-pickline" />
+        <line x1="${pad.l}" x2="${px}" y1="${py}" y2="${py}" class="esp-sc-pickline" />
+        <circle cx="${px}" cy="${py}" r="10" class="esp-sc-pick" />
+        <text x="${(Number(px) + (right ? 16 : -16)).toFixed(1)}" y="${(Number(py) - 12).toFixed(1)}" class="esp-sc-picklabel" text-anchor="${right ? 'start' : 'end'}">Demant ${pctText(chosen, 0)} → you ${pctText(yours)}</text>`;
+  }
   return `
     <div class="esp-scatter">
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter plot: each dot is a year of purchases; Demant's return on them against your return after tax. Break-even at ${be === null ? 'none' : pctText(be)}.">
@@ -415,6 +429,7 @@ function breakEvenScatter(opts, be, years) {
         <polyline points="${curve.map(([r, v]) => `${x(r).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="esp-sc-curve" />
         ${beX !== null ? `<line x1="${beX.toFixed(1)}" x2="${beX.toFixed(1)}" y1="${pad.t}" y2="${H - pad.b}" class="esp-be-mark" /><text x="${beX.toFixed(1)}" y="${pad.t - 7}" class="esp-sc-be" text-anchor="middle">Break-even ${pctText(be)}</text>` : ''}
         ${dots}
+        ${pickMark}
         <text x="${((pad.l + W - pad.r) / 2).toFixed(1)}" y="${H - 6}" class="esp-sc-axis" text-anchor="middle">Demant per year, on that year's purchases</text>
       </svg>
     </div>
@@ -422,30 +437,69 @@ function breakEvenScatter(opts, be, years) {
       <span><i class="esp-dot pos"></i>A year you'd have gained</span>
       <span><i class="esp-dot neg"></i>A year the salary would have been better</span>
       <span><i class="esp-swatch esp-swatch-cost"></i>Any other return</span>
+      ${chosen !== null ? '<span><i class="esp-ring"></i>Your chosen return</span>' : ''}
     </div>`;
 }
 
-/** How bad Demant can do before the plan gives less than taking the money as salary. */
-function renderBreakEvenCard(plan, uiState, ccy) {
+const CHOSEN_MIN = -50;
+const CHOSEN_MAX = 60;
+
+/** Everything the break-even card and its plot are worked out from; null without a salary. */
+function breakEvenSetup(plan, uiState) {
   const s = plan.settings;
   const contribution = currentContribution(plan, uiState);
-  const head = `<h2 class="card-title">How bad can Demant get?</h2>`;
-  if (!(contribution > 0)) {
-    return `<section class="card" id="espBreakEvenCard">${head}<p class="esp-empty">Add your salary to see this.</p></section>`;
-  }
+  if (!(contribution > 0)) return null;
   const holdYears = HOLD_CHOICES.includes(uiState.holdYears) ? uiState.holdYears : 1;
-  const year = new Date().getFullYear() + 1;
   const opts = {
     contribution,
     holdYears,
     salaryTaxPct: Number(s.salaryMarginalTaxPct) || 0,
     lowPct: Number(s.shareTaxLowPct) || 0,
     highPct: Number(s.shareTaxHighPct) || 0,
-    threshold: getShareTaxThreshold(year, s),
+    threshold: getShareTaxThreshold(new Date().getFullYear() + 1, s),
   };
-  const be = breakEvenShareReturn(opts);
+  const chosen = Math.min(CHOSEN_MAX, Math.max(CHOSEN_MIN, Number(uiState.chosenReturn) || 0));
+  return {
+    contribution,
+    holdYears,
+    opts,
+    chosen,
+    be: breakEvenShareReturn(opts),
+    years: historicalYears(uiState.daily, { ...opts, purchaseDay: Number(s.purchaseDay) || 8 }),
+  };
+}
+
+/** The chosen return's result and the scatter plot: redrawn on its own while the slider moves. */
+function breakEvenPlot(setup, ccy) {
+  const { opts, be, years, chosen, holdYears } = setup;
+  const res = returnVsShare({ ...opts, shareReturnPct: chosen });
+  const sign = res.annualReturnPct >= 0.005 ? 'pos' : res.annualReturnPct <= -0.005 ? 'neg' : '';
+  const total = res.gainPerPurchase * 12;
+  return `
+    <p class="esp-be-pick ${sign}">
+      If Demant returns <strong>${esc(pctText(chosen, 0))} a year</strong>, you get <strong>${esc(pctText(res.annualReturnPct))} a year</strong> after tax.
+      A year of purchases, held ${holdYears === 1 ? '1 year' : `${holdYears} years`}, leaves you
+      <strong>${esc(formatCurrency(Math.round(Math.abs(total)), ccy))} ${total >= 0 ? 'better' : 'worse'} off</strong> than taking the money as salary.
+    </p>
+    ${breakEvenScatter(opts, be, years, chosen)}`;
+}
+
+/** Called by main.js while the "Try a Demant return" slider moves. */
+export function renderBreakEvenPlot(employeePlan, uiState = employeeUi) {
+  const plan = normalizeEmployeePlan(employeePlan);
+  const setup = breakEvenSetup(plan, uiState);
+  return setup ? breakEvenPlot(setup, plan.settings.currency || 'DKK') : '';
+}
+
+/** How bad Demant can do before the plan gives less than taking the money as salary. */
+function renderBreakEvenCard(plan, uiState, ccy) {
+  const head = `<h2 class="card-title">How bad can Demant get?</h2>`;
+  const setup = breakEvenSetup(plan, uiState);
+  if (!setup) {
+    return `<section class="card" id="espBreakEvenCard">${head}<p class="esp-empty">Add your salary to see this.</p></section>`;
+  }
+  const { contribution, holdYears, opts, be, years, chosen } = setup;
   const flat = returnVsShare({ ...opts, shareReturnPct: 0 });
-  const years = historicalYears(uiState.daily, { ...opts, purchaseDay: Number(s.purchaseDay) || 8 });
   const losing = years.filter((d) => d.yourReturnPct < 0);
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
   const exact = (v) => esc(`${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`);
@@ -498,7 +552,12 @@ function renderBreakEvenCard(plan, uiState, ccy) {
               Each dot is a year of monthly purchases.</p>`
           : `<p class="esp-be-history">${uiState.dailyError ? `Couldn't load Demant's price history (${esc(uiState.dailyError)}).` : "Loading Demant's price history since 2000…"}</p>`
       }
-      ${breakEvenScatter(opts, be, years)}
+      <div class="esp-be-choose">
+        <label for="espChosenReturn">Try a Demant return</label>
+        <input type="range" id="espChosenReturn" min="${CHOSEN_MIN}" max="${CHOSEN_MAX}" step="1" value="${chosen}" />
+        <output id="espChosenLabel" for="espChosenReturn">${esc(pctText(chosen, 0))} a year</output>
+      </div>
+      <div id="espBePlot">${breakEvenPlot(setup, ccy)}</div>
       ${
         years.length
           ? `<details class="esp-details">

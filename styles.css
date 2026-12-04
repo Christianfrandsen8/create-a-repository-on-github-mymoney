@@ -3890,3 +3890,33 @@ dl.esp-logic-example dd {
   .esp-sc-tick, .esp-sc-label, .esp-sc-axis, .esp-sc-be { font-size: 24px; }
   .esp-sc-dot { r: 9px; }
 }
+
+/* Break-even card: chosen Demant return */
+.esp-be-choose {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 14px 0 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+.esp-be-choose input[type='range'] { width: 100%; accent-color: var(--nordnet-blue); }
+.esp-be-choose output { min-width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.esp-be-pick { margin: 8px 0 6px; font-size: 14px; line-height: 1.5; color: var(--ink-primary); }
+.esp-be-pick.pos strong:nth-of-type(n+2) { color: var(--pos-text); }
+.esp-be-pick.neg strong:nth-of-type(n+2) { color: var(--neg-text); }
+.esp-sc-pick { fill: none; stroke: var(--ink-primary); stroke-width: 3; }
+.esp-sc-pickline { stroke: var(--ink-primary); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.esp-sc-picklabel { font-size: 12.5px; font-weight: 700; fill: var(--ink-primary); font-family: var(--font-sans); paint-order: stroke; stroke: #faf6ef; stroke-width: 4px; }
+.esp-ring { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--ink-primary); box-sizing: border-box; }
+@media (max-width: 640px) {
+  .esp-be-choose { grid-template-columns: 1fr auto; }
+  .esp-be-choose input[type='range'] { grid-column: 1 / -1; grid-row: 2; }
+  .esp-sc-picklabel { font-size: 24px; }
+  .esp-sc-pick { r: 14px; }
+}
