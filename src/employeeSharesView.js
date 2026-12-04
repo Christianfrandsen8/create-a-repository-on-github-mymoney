@@ -616,7 +616,7 @@ export function renderSellTiming(employeePlan, uiState = employeeUi) {
   const ccy = plan.settings.currency || 'DKK';
   const data = sellTimingFor(plan, uiState);
   if (!data) return '';
-  const { contribution, t } = data;
+  const { t } = data;
   const whole = (v) => esc(formatCurrency(Math.round(v), ccy));
   const top = Math.max(t.hold.end, t.now.end, 1);
   const holdWins = t.hold.end > t.now.end;
@@ -632,14 +632,7 @@ export function renderSellTiming(employeePlan, uiState = employeeUi) {
       ${bar('Hold Demant 1 year', t.hold.end, t.hold.pct, holdWins)}
       ${bar('Sell immediately, invest in the market', t.now.end, t.now.pct, !holdWins)}
     </div>
-    <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong>
-      Holding wins when Demant returns more than <strong>${be === null ? '—' : esc(pctText(be))}</strong> while the market returns ${esc(pctText(Number(uiState.sellMarketPct) || 0))}.</p>
-    <ol class="esp-logic-steps">
-      <li><strong>Hold:</strong> 12 × ${whole(contribution)} = ${whole(t.now.sale)} becomes ${whole(t.hold.sale)} after a year; share tax ${whole(t.hold.tax)}; kept <strong>${whole(t.hold.end)}</strong>.</li>
-      <li><strong>Sell immediately:</strong> ${whole(t.now.sale)} − share tax ${whole(t.now.tax)} = ${whole(t.now.kept)}, invested for the year: gain ${whole(t.now.gain)} − tax ${whole(t.now.gainTax)} on it (share income on top of the Demant sales); kept <strong>${whole(t.now.end)}</strong>.</li>
-      <li><strong>Why:</strong> holding puts the whole ${whole(t.now.sale)} to work in Demant; selling first leaves ${whole(t.now.kept)} to invest. Both gains are taxed as share income, so Demant only needs about ${t.now.sale > 0 ? esc(Math.round((t.now.kept / t.now.sale) * 100)) : '—'}% of the market's return to keep up, but carries one company's risk.</li>
-      <li>Percentages are on your net cost of ${whole(t.yearCost)} a year, under today's tax scheme. No fees; check that the plan lets you sell immediately.</li>
-    </ol>`;
+    <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>`;
 }
 
 function renderSellTimingCard(plan, uiState, ccy) {
