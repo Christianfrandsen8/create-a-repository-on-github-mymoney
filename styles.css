@@ -4063,3 +4063,359 @@ dl.esp-logic-example dd {
   padding: 8px 14px;
   font-size: 13.5px;
 }
+
+/* ---------- Investments → Plan ---------- */
+
+.ip-cycle-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ip-pmi-now {
+  font-family: var(--font-display);
+  font-size: 3.4rem;
+  line-height: 0.9;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.ip-wave,
+.ip-pmi,
+.ip-return {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 10px 0 4px;
+  overflow: visible;
+}
+
+.ip-wave-line {
+  fill: none;
+  stroke: var(--nordnet-blue);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.ip-wave-axis {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 4;
+}
+
+.ip-wave-tick {
+  font-size: 10px;
+  fill: var(--ink-muted);
+}
+
+.ip-wave-mark {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-style: italic;
+  fill: var(--ink-secondary);
+}
+
+.ip-wave-phase {
+  font-size: 9.5px;
+  fill: var(--ink-muted);
+}
+
+.ip-wave-phase.is-now {
+  fill: var(--ink-primary);
+  font-weight: 700;
+}
+
+.ip-wave-dot {
+  fill: #c28a3a;
+  stroke: var(--bg-card);
+  stroke-width: 2;
+}
+
+.ip-wave-halo {
+  fill: #c28a3a;
+  opacity: 0.22;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ip-wave-halo {
+    animation: ip-pulse 2.4s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+
+@keyframes ip-pulse {
+  50% { transform: scale(1.5); opacity: 0.08; }
+}
+
+.ip-signal {
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--bg-subtle);
+  margin: 6px 0 4px;
+}
+
+.ip-signal strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.ip-signal p {
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.ip-signal-buy { background: var(--pos-bg); }
+.ip-signal-buy strong { color: var(--pos-text); }
+.ip-signal-sell { background: var(--neg-bg); }
+.ip-signal-sell strong { color: var(--neg-text); }
+
+.ip-phase-facts {
+  font-size: 0.8rem !important;
+  color: var(--ink-muted) !important;
+}
+
+.ip-pmi-bar.up { fill: #9aa889; }
+.ip-pmi-bar.down { fill: #d3b39a; }
+.ip-pmi-bar.buy { fill: var(--pos-text); }
+.ip-pmi-bar.sell { fill: var(--neg-text); }
+
+.ip-pmi-line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.ip-pmi-line.l45,
+.ip-pmi-line.l60 {
+  stroke-dasharray: 2 4;
+}
+
+.ip-return-value {
+  fill: none;
+  stroke: var(--nordnet-blue);
+  stroke-width: 2;
+}
+
+.ip-return-cost {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.ip-return-area {
+  fill: var(--nordnet-blue-soft);
+  opacity: 0.7;
+}
+
+.ip-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.ip-key {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--nordnet-blue);
+  margin-left: 6px;
+}
+
+.ip-key.cost {
+  border-top: 2px dashed var(--ink-muted);
+}
+
+.ip-stack {
+  position: relative;
+  display: flex;
+  height: 18px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  margin: 12px 0 8px;
+}
+
+.ip-stack span {
+  display: block;
+  height: 100%;
+}
+
+.ip-target {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--bg-card);
+}
+
+.ip-sleeves,
+.ip-buys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ip-sleeves li,
+.ip-buys li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ip-buys li {
+  grid-template-columns: 12px 1fr;
+  border-bottom: 0;
+  padding: 5px 0;
+}
+
+.ip-sleeves li:last-child {
+  border-bottom: 0;
+}
+
+.ip-sleeves li > div,
+.ip-buys li > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ip-sleeves span,
+.ip-buys span {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.ip-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.ip-people {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+@media (min-width: 720px) {
+  .ip-people { grid-template-columns: 1fr 1fr; }
+}
+
+.ip-person,
+.ip-tax {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--bg-card);
+  min-width: 0;
+}
+
+.ip-person header,
+.ip-tax header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ip-person header span,
+.ip-tax-total {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+
+.ip-where,
+.ip-note {
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  margin: 6px 0;
+  line-height: 1.4;
+}
+
+.ip-tax dl {
+  margin: 8px 0 0;
+}
+
+.ip-tax dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 0.86rem;
+}
+
+.ip-tax dt { color: var(--ink-secondary); }
+.ip-tax dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.ip-ideas li span { line-height: 1.4; }
+.ip-idea-harvest > div:first-child strong { color: var(--pos-text); }
+
+.ip-etfs h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  margin: 14px 0 4px;
+}
+
+.ip-etfs ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.88rem;
+}
+
+.ip-etfs small { color: var(--ink-muted); }
+
+.ip-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.ip-inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+  flex: 1 1 120px;
+}
+
+.esp-form h3 { margin: 16px 0 8px; font-size: 1rem; }
+
+.esp-form .form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.esp-form .form-grid label.ip-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.ip-disclaimer {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  text-align: center;
+  margin: 4px 12px 20px;
+}

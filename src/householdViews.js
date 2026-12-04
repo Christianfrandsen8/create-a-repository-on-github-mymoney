@@ -4,6 +4,7 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
+import { renderPlanView } from './investmentPlanView.js';
 import {
   INVESTMENT_ACCOUNTS,
   OWNERS,
@@ -243,6 +244,9 @@ export function renderSpendingView(container, state) {
 const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
+/** The household plan: strategy, monthly buys, tax and the PMI signal. */
+const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#c28a3a' };
+
 const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
 
 function renderBrokerView(container, state, account, owner = 'ALL') {
@@ -308,9 +312,10 @@ export function renderInvestmentsView(container, state, uiState) {
     (h) => !ACCOUNT_PLATFORMS.includes(h.platform) && (owner === 'ALL' || (h.owner || 'Joint') === owner)
   );
   const accounts = [
+    PLAN_TAB,
     ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner),
     ...(others.length ? [OTHER_ACCOUNT] : []),
-  ].map((a) => ({ ...a, color: a.platform ? getPlatformColor(a.platform) : '#a89888' }));
+  ].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
   if (!accounts.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Everyone, Janne or Christian at the top.</p></section>`;
     return;
@@ -318,7 +323,8 @@ export function renderInvestmentsView(container, state, uiState) {
   const active = accounts.find((a) => a.id === state.investmentsView) || accounts[0];
   container.innerHTML = `${picker('investments', accounts, active.id)}<div id="hhSubview" class="hh-subview"></div>`;
   const sub = container.querySelector('#hhSubview');
-  if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
+  if (active.id === 'plan') renderPlanView(sub, state);
+  else if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
   else renderBrokerView(sub, state, active, owner);
 }
 

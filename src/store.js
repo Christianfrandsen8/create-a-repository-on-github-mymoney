@@ -1,3 +1,4 @@
+import { addSnapshot, normalizeInvestPlan, normalizePmi } from './investmentPlan.js';
 import {
   DEFAULT_PLATFORMS,
   convertCurrency,
@@ -87,6 +88,7 @@ function normalizeState(parsed) {
       : ['NVDA', 'NOVO-B.CO', '^GSPC', 'VWCE.DE', 'BTC-USD'],
     employeePlan: withDemoIfEmpty(parsed.employeePlan),
     household: normalizeHousehold(parsed.household),
+    investPlan: normalizeInvestPlan(parsed.investPlan),
     activeTab: tabFromSave(parsed.activeTab),
   };
 }
@@ -186,6 +188,39 @@ export class PortfolioStore {
     if (key === 'investments') this.state.investmentsView = id;
     if (key === 'properties') this.state.propertyView = id;
     this.notify();
+  }
+
+  // ---- Investment plan ----
+
+  getInvestPlan() {
+    this.state.investPlan = normalizeInvestPlan(this.state.investPlan);
+    return this.state.investPlan;
+  }
+
+  /** Change one person's plan settings (monthly amount, lump sum, tax inputs). */
+  updatePlanPerson(owner, patch) {
+    const plan = this.getInvestPlan();
+    if (!plan.people[owner]) return;
+    plan.people[owner] = { ...plan.people[owner], ...patch };
+    this.state.investPlan = normalizeInvestPlan(plan);
+    this.notify();
+  }
+
+  /** Add or correct a month's ISM Manufacturing PMI. */
+  addPmiReading(month, value) {
+    const plan = this.getInvestPlan();
+    plan.pmi = normalizePmi([...plan.pmi, { month, value: Number(value) }]);
+    this.notify();
+  }
+
+  /** Today's value and cost for the return chart. Saved quietly (no re-render). */
+  recordPlanSnapshot(snapshot) {
+    const plan = this.getInvestPlan();
+    const last = plan.snapshots[plan.snapshots.length - 1];
+    if (last && last.date === snapshot.date && last.value === Math.round(snapshot.value) && last.cost === Math.round(snapshot.cost)) return false;
+    plan.snapshots = addSnapshot(plan.snapshots, snapshot);
+    this.save();
+    return true;
   }
 
   // ---- Household: spending, properties, pension, Airbnb ----
