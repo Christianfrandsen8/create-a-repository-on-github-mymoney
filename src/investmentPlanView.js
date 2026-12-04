@@ -3,6 +3,8 @@
 
 import { formatCurrency, formatPercent } from './calculations.js';
 import {
+  CYCLE_ASSETS,
+  CYCLE_MATRIX,
   ETF_IDEAS,
   PMI_PHASES,
   SLEEVES,
@@ -82,6 +84,21 @@ function cycleWave(sig) {
       ${dot}
       ${phaseLabels}
     </svg>`;
+}
+
+/** The book's matrix: which assets tend to rise or fall in each phase; this phase highlighted. */
+function cycleMatrix(sig) {
+  const now = sig ? sig.phase : 0;
+  const head = [1, 2, 3, 4].map((p) => `<th scope="col" class="${p === now ? 'is-now' : ''}">${esc(PMI_PHASES[p].label)}</th>`).join('');
+  const body = CYCLE_ASSETS.map(
+    (a) => `<tr class="${a.sleeve ? 'is-ours' : ''}"><th scope="row">${esc(a.label)}</th>${[1, 2, 3, 4]
+      .map((p) => {
+        const up = CYCLE_MATRIX[p][a.id] > 0;
+        return `<td class="${p === now ? 'is-now' : ''} ${up ? 'up' : 'down'}" aria-label="${up ? 'up' : 'down'}">${up ? '↑' : '↓'}</td>`;
+      })
+      .join('')}</tr>`
+  ).join('');
+  return `<table class="ip-matrix"><thead><tr><td></td>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
 /** The last 12 PMI readings with the 45 / 50 / 60 lines. */
@@ -208,6 +225,13 @@ export function renderPlanView(container, state) {
         <p>${esc(advice.text)}</p>
         ${sig ? `<p class="ip-phase-facts">Phase ${sig.phase}: growth ${esc(sig.phaseInfo.growth)} · rates ${esc(sig.phaseInfo.rates)} · inflation ${esc(sig.phaseInfo.inflation)}</p>` : ''}
       </div>
+      <h3 class="ip-sub">Assets through the cycle</h3>
+      ${cycleMatrix(sig)}
+      <p class="ip-note">${
+        sig
+          ? `New money this phase: ${SLEEVES.map((x) => `${Math.round(plan.targets[x.id] * 100)}% ${esc(x.label.toLowerCase())}`).join(' · ')}. The long-term target stays 50/25/25; the tilt only steers new money, nothing is sold for it.`
+          : ''
+      }</p>
       ${sig ? pmiBars(sig.readings) : ''}
       <details class="esp-details">
         <summary>Add a month</summary>

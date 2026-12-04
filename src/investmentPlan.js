@@ -149,11 +149,50 @@ export const DEFAULT_PMI = [
 
 /** The four phases of the business cycle as read from the PMI. */
 export const PMI_PHASES = {
-  1: { label: 'Recovery', growth: 'up', rates: 'down', inflation: 'down', text: 'PMI below 50 and rising: growth is returning, rates and inflation are falling.' },
+  1: { label: 'Early cycle', growth: 'up', rates: 'down', inflation: 'down', text: 'PMI below 50 and rising: growth is returning, rates and inflation are falling.' },
   2: { label: 'Expansion', growth: 'up, slowing', rates: 'flat', inflation: 'flat', text: 'PMI above 50 and rising: the economy grows, but the pace is slowing as the peak nears.' },
   3: { label: 'Slowdown', growth: 'down', rates: 'up', inflation: 'up', text: 'PMI above 50 and falling: growth slows while rates and inflation rise.' },
   4: { label: 'Recession', growth: 'down', rates: 'down', inflation: 'down', text: 'PMI below 50 and falling: the economy shrinks. The bottom is the buy point.' },
 };
+
+/**
+ * How asset classes tend to do in each phase (up = 1, down = -1), from the matrix
+ * "Investering gennem konjunkturcyklusser" in the book the owners use:
+ * early cycle (growth low but improving), expansion (high and rising),
+ * slowdown (high but falling), recession (low and falling).
+ */
+export const CYCLE_ASSETS = [
+  { id: 'stocks', label: 'Stocks (tech)', sleeve: 'tech' },
+  { id: 'crypto', label: 'Crypto', sleeve: 'crypto' },
+  { id: 'commodities', label: 'Commodities', sleeve: 'commodities' },
+  { id: 'bonds', label: 'Bonds' },
+  { id: 'cash', label: 'Cash' },
+  { id: 'property', label: 'Property' },
+];
+export const CYCLE_MATRIX = {
+  1: { stocks: 1, crypto: 1, commodities: -1, bonds: -1, cash: -1, property: 1 },
+  2: { stocks: 1, crypto: 1, commodities: 1, bonds: -1, cash: -1, property: 1 },
+  3: { stocks: -1, crypto: -1, commodities: 1, bonds: 1, cash: 1, property: -1 },
+  4: { stocks: -1, crypto: -1, commodities: -1, bonds: 1, cash: 1, property: -1 },
+};
+
+/**
+ * Split for NEW money in each phase: the long-term 50/25/25 tilted toward what the matrix favours.
+ * Early cycle: big tech and bitcoin. Expansion: everything works. Slowdown: gold and
+ * other commodities hold up. Recession: back to the base split, with lump sums spread out.
+ * Holdings are never sold to follow the tilt; it only steers new money.
+ */
+export const PHASE_TARGETS = {
+  1: { tech: 0.55, crypto: 0.3, commodities: 0.15 },
+  2: { tech: 0.5, crypto: 0.25, commodities: 0.25 },
+  3: { tech: 0.45, crypto: 0.15, commodities: 0.4 },
+  4: { tech: 0.5, crypto: 0.25, commodities: 0.25 },
+};
+
+export function targetsFor(sig) {
+  const base = Object.fromEntries(SLEEVES.map((s) => [s.id, s.target]));
+  return sig ? { ...base, ...PHASE_TARGETS[sig.phase] } : base;
+}
 
 /**
  * Business-cycle signal from the PMI. Below 45 has historically come before upturns (buy signal),
@@ -230,10 +269,11 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
   });
   const total = contributions.reduce((t, c) => t + c.amount, 0);
   const after = portfolioValue + total;
+  const targets = targetsFor(pmi);
   const need = {};
   for (const s of SLEEVES) {
     const have = rows.filter((r) => r.sleeve === s.id).reduce((t, r) => t + r.value, 0);
-    need[s.id] = Math.max(0, after * s.target - have);
+    need[s.id] = Math.max(0, after * targets[s.id] - have);
   }
 
   const cap = taxYear(year).askCap;
@@ -268,7 +308,7 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     for (const s of SLEEVES) placed += place(s.id, need[s.id] * scale);
   }
   const leftover = total - placed;
-  if (leftover > 0.5) for (const s of SLEEVES) place(s.id, leftover * s.target);
+  if (leftover > 0.5) for (const s of SLEEVES) place(s.id, leftover * targets[s.id]);
 
   const out = accounts
     .map((acc) => {
@@ -299,6 +339,7 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
   return {
     total: round(total),
     lumpMonths,
+    targets,
     contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
     accounts: out,
     transfers,

@@ -185,3 +185,15 @@ test('import links round-trip and drop bad rows', async () => {
   assert.deepEqual(d.people, { Janne: { askCash: 5 } });
   assert.equal(parsePlanImport('not-json'), null);
 });
+
+test('the cycle phase tilts the split for new money only', async () => {
+  const { targetsFor, PHASE_TARGETS } = await import('../src/investmentPlan.js');
+  for (const t of Object.values(PHASE_TARGETS)) assert.ok(Math.abs(t.tech + t.crypto + t.commodities - 1) < 1e-9);
+  assert.equal(targetsFor(null).tech, 0.5);
+  const rows = [{ sleeve: 'tech', value: 0 }, { sleeve: 'crypto', value: 0 }, { sleeve: 'commodities', value: 0 }];
+  const people = [{ owner: 'A', monthly: 1000, askDeposited: 0 }];
+  const series = (vals) => vals.map((value, i) => ({ month: `2026-0${i + 1}`, value }));
+  const late = monthlyPlan({ rows, people, year: 2026, pmi: pmiSignal(series([58, 57, 56, 54])) });
+  const byS = Object.fromEntries(late.accounts[0].buys.map((b) => [b.sleeve, b.amount]));
+  assert.deepEqual(byS, { tech: 450, crypto: 150, commodities: 400 });
+});

@@ -4429,3 +4429,59 @@ dl.esp-logic-example dd {
   gap: 10px;
   margin-top: 12px;
 }
+
+.ip-sub {
+  font-size: 0.95rem;
+  margin: 18px 0 6px;
+}
+
+.ip-matrix {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+  table-layout: fixed;
+}
+
+.ip-matrix th,
+.ip-matrix td {
+  padding: 6px 2px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.ip-matrix thead th {
+  font-weight: 600;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+.ip-matrix tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--ink-muted);
+  width: 30%;
+}
+
+.ip-matrix tr.is-ours th {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.ip-matrix td {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.ip-matrix td.up { color: var(--pos-text); }
+.ip-matrix td.down { color: var(--neg-text); opacity: 0.75; }
+
+.ip-matrix .is-now {
+  background: var(--warn-bg);
+}
+
+.ip-matrix thead th.is-now {
+  color: var(--ink-primary);
+  border-radius: 8px 8px 0 0;
+}
