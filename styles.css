@@ -4529,3 +4529,142 @@ dl.esp-logic-example dd {
   align-items: center;
   gap: 6px !important;
 }
+
+/* Plan: the month's to-do list */
+.ip-todo {
+  border: 2px solid var(--nordnet-blue);
+}
+
+.ip-todo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.ip-todo-count {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.ip-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 12px 0 4px;
+  padding: 0;
+}
+
+.ip-steps li {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ip-steps li:last-child {
+  border-bottom: 0;
+}
+
+.ip-steps li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ip-steps strong {
+  font-size: 0.98rem;
+  line-height: 1.35;
+}
+
+.ip-steps span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.ip-steps .ip-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.ip-tick {
+  counter-increment: step;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+  font: 600 0.85rem var(--font-sans);
+  cursor: pointer;
+  padding: 0;
+}
+
+.ip-tick::before {
+  content: counter(step);
+}
+
+.ip-tick:focus-visible {
+  outline: 2px solid var(--nordnet-blue);
+  outline-offset: 2px;
+}
+
+.ip-steps li.is-done .ip-tick {
+  background: var(--pos-text);
+  border-color: var(--pos-text);
+  color: #fff;
+}
+
+.ip-steps li.is-done .ip-tick::before {
+  content: '✓';
+}
+
+.ip-steps li.is-done strong {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+/* Plan: donut of the split */
+.ip-split {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+@media (max-width: 360px) {
+  .ip-split { grid-template-columns: 1fr; justify-items: center; }
+}
+
+.ip-donut {
+  width: 116px;
+  height: 116px;
+  overflow: visible;
+}
+
+.ip-donut-big {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  fill: var(--ink-primary);
+}
+
+.ip-donut-small {
+  font-size: 9px;
+  fill: var(--ink-muted);
+}
+
+.ip-split .ip-sleeves li {
+  padding: 7px 0;
+}

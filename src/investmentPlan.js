@@ -12,7 +12,7 @@ export const SLEEVES = [
   { id: 'crypto', label: 'Crypto', target: 0.25, color: '#c28a3a' },
   { id: 'commodities', label: 'Commodities', target: 0.25, color: '#7d8f5a' },
 ];
-export const OTHER_SLEEVE = { id: 'other', label: 'Outside the strategy', target: 0, color: '#b8aa9a' };
+export const OTHER_SLEEVE = { id: 'other', label: 'Other', target: 0, color: '#b8aa9a' };
 
 /**
  * Danish tax figures per year. threshold = 27% limit on share income (per person, not married);
@@ -619,6 +619,13 @@ export function normalizeInvestPlan(plan = {}) {
     },
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
+    // Ticked to-do steps per month: { '2026-12': ['move-Janne-Christian', ...] }; last 12 months kept.
+    done: Object.fromEntries(
+      Object.entries(p.done && typeof p.done === 'object' ? p.done : {})
+        .filter(([k, v]) => /^\d{4}-\d{2}$/.test(k) && Array.isArray(v))
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .slice(-12)
+    ),
   };
 }
 

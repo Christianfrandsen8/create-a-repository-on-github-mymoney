@@ -1327,6 +1327,14 @@ function bindEvents() {
     document.getElementById('scheduleCurrency').value = h.currency;
   });
 
+  // Plan tab: tick a step in the month's to-do list
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-step]');
+    if (!btn) return;
+    const [month, id] = btn.dataset.planStep.split('|');
+    store.togglePlanStep(month, id);
+  });
+
   // Plan tab: remove the example holdings that came with the app
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-remove-demo]')) return;

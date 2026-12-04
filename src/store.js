@@ -240,6 +240,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Tick or untick a step in the month's to-do list. */
+  togglePlanStep(month, id) {
+    const plan = this.getInvestPlan();
+    const list = new Set(plan.done[month] || []);
+    if (list.has(id)) list.delete(id);
+    else list.add(id);
+    plan.done = { ...plan.done, [month]: [...list] };
+    this.notify();
+  }
+
   /** Add or correct a month's ISM Manufacturing PMI. */
   addPmiReading(month, value) {
     const plan = this.getInvestPlan();
