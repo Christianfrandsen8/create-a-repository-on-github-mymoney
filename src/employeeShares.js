@@ -71,7 +71,58 @@ export function normalizeEmployeePlan(plan) {
     purchases: Array.isArray(plan.purchases) ? plan.purchases : [],
     sales: Array.isArray(plan.sales) ? plan.sales : [],
     holdingId: plan.holdingId || '',
+    isDemo: Boolean(plan.isDemo),
+    demoCleared: Boolean(plan.demoCleared),
   };
+}
+
+/** Made-up example prices, one per month from January 2025. */
+const DEMO_PRICES = [
+  238, 231, 244, 252, 249, 261, 270, 258, 247, 255, 266, 274,
+  262, 251, 243, 259, 271, 283, 290, 302, 296, 311, 318,
+];
+
+/**
+ * Example plan with invented figures, shown until the user imports their own
+ * history or chooses to start empty. None of these numbers belong to anyone.
+ */
+export function createDemoEmployeePlan() {
+  const plan = createDefaultEmployeePlan();
+  plan.isDemo = true;
+  plan.settings = {
+    ...plan.settings,
+    grossMonthlySalary: 52000,
+    contributionPct: 10,
+    currentPrice: 0,
+  };
+  plan.purchases = DEMO_PRICES.map((price, i) => {
+    const year = 2025 + Math.floor(i / 12);
+    const month = (i % 12) + 1;
+    const grossSalary = year === 2026 && month >= 4 ? 52000 : 48000;
+    const amount = grossSalary * 0.1;
+    return {
+      id: `demo-esp-${i + 1}`,
+      date: getPurchaseDate(year, month, plan.settings),
+      grossSalary,
+      amount,
+      price,
+      shares: Math.round((amount / price) * 100000) / 100000,
+      source: 'import',
+    };
+  });
+  plan.sales = [{ id: 'demo-ess-1', date: '2026-06-15', shares: 150, price: 268 }];
+  return plan;
+}
+
+/** Use the example plan when nothing has been set up yet. */
+export function withDemoIfEmpty(plan) {
+  const normalized = normalizeEmployeePlan(plan);
+  const empty =
+    !normalized.purchases.length &&
+    !normalized.sales.length &&
+    !(Number(normalized.settings.grossMonthlySalary) > 0);
+  if (empty && !normalized.demoCleared) return createDemoEmployeePlan();
+  return normalized;
 }
 
 const num = (v) => {

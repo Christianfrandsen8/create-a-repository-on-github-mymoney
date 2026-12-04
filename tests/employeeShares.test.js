@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   computeEmployeePlanSummary,
+  createDemoEmployeePlan,
   computeShareIncomeTax,
   createDefaultEmployeePlan,
   getDuePurchases,
@@ -17,6 +18,7 @@ import {
   parseMonthCell,
   parsePlanHistory,
   pickOpeningPrice,
+  withDemoIfEmpty,
 } from '../src/employeeShares.js';
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
@@ -202,4 +204,19 @@ test('a price that reads as thousands falls back to contribution / shares', () =
     {}
   );
   close(purchases[0].price, 4000 / 12.5);
+});
+
+test('an empty plan shows example figures until cleared or set up', () => {
+  const demo = withDemoIfEmpty(undefined);
+  assert.equal(demo.isDemo, true);
+  assert.equal(demo.purchases.length, 23);
+  const s = computeEmployeePlanSummary(demo, { today: new Date('2026-12-01T12:00:00') });
+  assert.ok(s.sharesHeld > 0);
+  assert.ok(s.totalProfit > 0);
+
+  assert.equal(withDemoIfEmpty({ demoCleared: true }).isDemo, false);
+  assert.equal(withDemoIfEmpty({ settings: { grossMonthlySalary: 40000 } }).isDemo, false);
+  const real = { purchases: [{ date: '2026-01-08', amount: 1000, shares: 5 }] };
+  assert.equal(withDemoIfEmpty(real).isDemo, false);
+  assert.equal(createDemoEmployeePlan().sales.length, 1);
 });
