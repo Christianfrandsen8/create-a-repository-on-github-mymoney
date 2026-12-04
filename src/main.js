@@ -29,7 +29,7 @@ import {
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { planSnapshot } from './investmentPlanView.js';
-import { parsePlanImport } from './investmentPlan.js';
+import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -1337,6 +1337,21 @@ function bindEvents() {
     document.getElementById('scheduleCurrency').value = h.currency;
   });
 
+  // Plan tab: tick a step in the month's to-do list
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-step]');
+    if (!btn) return;
+    const [month, id] = btn.dataset.planStep.split('|');
+    store.togglePlanStep(month, id);
+  });
+
+  // Plan tab: remove the example holdings that came with the app
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-remove-demo]')) return;
+    store.removeHoldings(DEMO_HOLDING_IDS);
+    showToast('Example holdings removed');
+  });
+
   // One-tap import: Save or Dismiss on the Plan tab
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-plan-import]');
@@ -1366,7 +1381,7 @@ function bindEvents() {
       store.addPmiReading(String(fd.get('month') || ''), value);
       showToast('PMI saved');
     } else if (kind === 'person') {
-      const patch = { broadOnly: fd.get('broadOnly') === 'on' };
+      const patch = { broadOnly: fd.get('broadOnly') === 'on', buys: fd.getAll('buys').map(String) };
       for (const k of ['monthly', 'lumpSum', 'askDeposited', 'askCash', 'realisedAsk', 'realisedDepot', 'depotEtfGainAtStart', 'prepaid']) patch[k] = n(k);
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');

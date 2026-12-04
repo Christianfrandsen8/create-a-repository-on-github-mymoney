@@ -64,7 +64,7 @@ test('PMI phases follow level and direction', () => {
   assert.equal(pmiSignal([{ month: '2026-01', value: 50 }, { month: '2026-01', value: 52 }, { month: 'x', value: 1 }]).latest.value, 52);
 });
 
-test('monthly plan pools household money where tax is lowest', () => {
+test('monthly plan pools household money and keeps it out of 42% accounts', () => {
   const rows = [
     { sleeve: 'tech', value: 1000 },
     { sleeve: 'crypto', value: 0 },
@@ -76,42 +76,47 @@ test('monthly plan pools household money where tax is lowest', () => {
     marginal: { A: 42, B: 27 },
     people: [
       { owner: 'A', monthly: 1000, askDeposited: 174200 },
-      { owner: 'B', monthly: 1000, lumpSum: 3000, sleeves: ['tech'], askDeposited: 174200 - 1500 },
+      { owner: 'B', monthly: 1000, lumpSum: 3000, sleeves: ['tech'], broadOnly: true, askDeposited: 174200 - 1500 },
     ],
   });
   assert.equal(plan.total, 5000);
   const get = (o, k) => plan.accounts.find((a) => a.owner === o && a.kind === k);
-  // B's ASK (17%) is filled first with tech, the only thing B buys.
+  // B's ASK (17%) first, then B's normal account (27%); A's normal account (42%) is not used.
   assert.equal(get('B', 'ask').amount, 1500);
-  assert.deepEqual(get('B', 'ask').buys.map((x) => x.sleeve), ['tech']);
   assert.ok(get('B', 'ask').buys[0].idea.broad);
-  // Crypto and commodities can only go to A; A's ASK is full, so A's normal account.
-  assert.deepEqual(get('A', 'depot').buys.map((x) => x.sleeve).sort(), ['commodities', 'crypto']);
-  // Remaining tech goes to B's normal account (27%) rather than A's (42%).
-  assert.ok(!get('A', 'depot').buys.some((x) => x.sleeve === 'tech'));
-  assert.ok(get('B', 'depot').amount > 0);
-  const placed = plan.accounts.reduce((t, a) => t + a.amount, 0);
-  assert.ok(Math.abs(placed - 5000) <= 2);
-  // A puts in 1,000 but A's accounts get more: B moves money to A.
-  const aIn = plan.accounts.filter((x) => x.owner === 'A').reduce((t, x) => t + x.amount, 0);
-  if (aIn > 1000) assert.equal(plan.transfers[0].from, 'B');
+  assert.equal(get('B', 'depot').amount, 3500);
+  assert.equal(get('A', 'depot'), undefined);
+  // Crypto and commodities only fit A's 42% account, so they wait for ASK room.
+  assert.deepEqual(plan.waiting, ['crypto', 'commodities']);
+  assert.deepEqual(plan.transfers, [{ from: 'A', to: 'B', amount: 1000 }]);
 });
 
-test('asset location: swap tech in the flexible ASK when the broad-only person has ASK room', () => {
-  const rows = planHoldings([h({ id: 'x', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000 })]);
-  const ideas = sellIdeas({
-    rows,
-    tax: [],
-    year: 2026,
-    month: 6,
-    alloc: allocation(rows),
-    people: [
-      { owner: 'Janne', sleeves: [], askDeposited: 174200 },
-      { owner: 'Christian', sleeves: ['tech'], askDeposited: 0 },
-    ],
-  });
-  assert.equal(ideas[0].kind, 'locate');
-  assert.equal(ideas[0].amount, 500);
+test('ASK switches: only holdings outside the plan, into parts only that person can hold first', () => {
+  const rows = planHoldings([
+    h({ id: 'x', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000 }),
+    h({ id: 'y', name: 'Shipping Co', accountType: 'Aktiesparekonto', avgCost: 300, currentPrice: 300 }),
+  ]);
+  const people = [
+    { owner: 'Janne', sleeves: [], askDeposited: 174200, monthly: 100 },
+    { owner: 'Christian', sleeves: ['tech', 'commodities'], askDeposited: 0, monthly: 100 },
+  ];
+  const ideas = sellIdeas({ rows, tax: [], year: 2026, month: 6, alloc: allocation(rows), people });
+  // Tech is never switched between ASKs; Shipping goes to crypto, which only Janne can hold.
+  assert.deepEqual(ideas.map((i) => [i.holding.name, i.amount]), [['Shipping Co', 300]]);
+  const plan = monthlyPlan({ rows, people, year: 2026, marginal: { Janne: 42, Christian: 27 } });
+  assert.equal(plan.switches.buys.crypto, 300);
+  // New money: Christian's ASK buys commodities; nothing goes to Janne's 42% account.
+  assert.deepEqual(plan.accounts.map((a) => [a.owner, a.kind]), [['Christian', 'ask']]);
+  assert.ok(plan.accounts[0].buys.find((b) => b.sleeve === 'commodities').amount > 150);
+  assert.deepEqual(plan.waiting, ['crypto']);
+});
+
+test('demo holdings and demo employee plans are left out; the old lump sum default is dropped', async () => {
+  const { normalizeInvestPlan } = await import('../src/investmentPlan.js');
+  assert.equal(planHoldings([h({ id: 'hold-nordnet-global', name: 'x', avgCost: 1, currentPrice: 1 })]).length, 0);
+  assert.equal(employeeSalesInYear({ isDemo: true, sales: [{ date: '2026-01-01', shares: 1, price: 1 }] }, 2026), 0);
+  assert.equal(normalizeInvestPlan({ people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 0);
+  assert.equal(normalizeInvestPlan({ version: 2, people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 100000);
 });
 
 test('tax owed: share income bands, ASK 17%, prepaid', () => {
