@@ -3825,15 +3825,6 @@ dl.esp-logic-example dd {
 }
 
 /* How bad can Demant get? (break-even card) */
-.esp-be-hold {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 12px 0 4px;
-  font-size: 13px;
-  color: var(--ink-secondary);
-}
 .esp-be-headline {
   margin: 14px 0 4px;
   font-family: var(--font-display);
@@ -3919,4 +3910,16 @@ dl.esp-logic-example dd {
   .esp-be-choose input[type='range'] { grid-column: 1 / -1; grid-row: 2; }
   .esp-sc-picklabel { font-size: 24px; }
   .esp-sc-pick { r: 14px; }
+}
+
+/* Break-even card: the calculation under the plot */
+.esp-be-logic { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.esp-be-logic-title { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--ink-primary); }
+.esp-be-logic .esp-logic-example th { width: 11rem; }
+.esp-be-logic strong.pos { color: var(--pos-text); }
+.esp-be-logic strong.neg { color: var(--neg-text); }
+@media (max-width: 640px) {
+  .esp-be-logic .esp-logic-example th,
+  .esp-be-logic .esp-logic-example td { display: block; width: auto; }
+  .esp-be-logic .esp-logic-example th { padding-bottom: 0; border-bottom: 0; }
 }
