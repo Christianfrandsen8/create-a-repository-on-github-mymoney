@@ -2978,3 +2978,71 @@ h1.card-title {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* Employee shares: trades waiting for approval */
+.esp-pending {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--warn-text);
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+}
+
+.esp-pending p {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+
+.esp-pending input {
+  width: 100%;
+  min-width: 90px;
+  padding: 5px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background: #ffffff;
+}
+
+.esp-pending-actions {
+  white-space: nowrap;
+}
+
+.nav-tab .nav-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--warn-text);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Salary history (Employee Shares, database mode) */
+#espSalaryCard .table-wrap { margin-bottom: 1rem; }
+.esp-salary-current td { font-weight: 600; }
+.esp-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--nordnet-blue-soft);
+  color: var(--nordnet-blue);
+  vertical-align: middle;
+}
+
+/* How the monthly purchase is added (bottom of Employee Shares) */
+.esp-logic-example { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 18px; }
+.esp-logic-example th,
+.esp-logic-example td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.esp-logic-example th { width: 9.5rem; color: var(--ink-secondary); font-weight: 600; white-space: nowrap; }
+.esp-logic-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--ink-primary); }
+.esp-logic-steps li::marker { color: var(--ink-muted); font-weight: 600; }
+@media (max-width: 640px) {
+  .esp-logic-example th { width: auto; white-space: normal; }
+}

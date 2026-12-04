@@ -6,6 +6,7 @@ import {
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
 import {
+  DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
   EMPLOYEE_PLAN_PLATFORM,
   computeEmployeePlanSummary,
@@ -459,6 +460,38 @@ export class PortfolioStore {
     this.syncEmployeePlanHolding();
     this.notify();
     return entries;
+  }
+
+  /**
+   * Database mode: purchases and sales come from the demant_transactions table.
+   * Automatic estimates newer than the last stored purchase are kept until the
+   * real trade is stored.
+   */
+  setEmployeeTransactions({ purchases = [], sales = [], pending = [] }) {
+    const plan = this.getEmployeePlan();
+    const lastStored = purchases.reduce((max, p) => (String(p.date) > max ? String(p.date) : max), '');
+    const estimates = plan.isDemo
+      ? []
+      : plan.purchases.filter((p) => p.source === 'auto' && String(p.date) > lastStored);
+    if (purchases.length || sales.length) {
+      // Real trades from the database replace the example figures, salary included:
+      // the real salary and contribution % are set in Plan Settings.
+      if (plan.isDemo) {
+        const example =
+          Number(plan.settings.grossMonthlySalary) === DEMO_SALARY_SETTINGS.grossMonthlySalary &&
+          Number(plan.settings.contributionPct) === DEMO_SALARY_SETTINGS.contributionPct;
+        if (example) plan.settings = { ...plan.settings, grossMonthlySalary: 0, contributionPct: 0 };
+      }
+      plan.isDemo = false;
+      plan.demoCleared = true;
+    } else if (plan.isDemo) {
+      return;
+    }
+    plan.purchases = [...purchases, ...estimates];
+    plan.sales = sales;
+    plan.pending = pending;
+    this.syncEmployeePlanHolding();
+    this.notify();
   }
 
   /** Drop the example figures and start with an empty plan. */

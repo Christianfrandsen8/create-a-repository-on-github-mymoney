@@ -21,6 +21,7 @@ import { updateMarketBrowserDom } from './marketsView.js';
 import { PortfolioStore } from './store.js';
 import { getDuePurchases, parsePlanHistory, pickOpeningPrice } from './employeeShares.js';
 import { employeeUi } from './employeeSharesView.js';
+import * as demant from './demantTransactions.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -584,6 +585,77 @@ function downloadFile(filename, content, mimeType) {
 
 // ---- Employee shares: live price and automatic monthly purchases ----
 
+// Signed-in Supabase client when the database is used; Demant trades then live in the
+// demant_transactions table and are added through its add_demant_transaction function.
+let demantDb = null;
+
+async function reloadDemantTrades({ migrate = false } = {}) {
+  if (!demantDb) return;
+  try {
+    let rows = await demant.fetchTrades(demantDb);
+    if (migrate && !rows.length && !store.getEmployeePlan().isDemo) {
+      // First run with the table: move trades saved in the old app data into it.
+      const plan = store.getEmployeePlan();
+      const ccy = plan.settings.currency || 'DKK';
+      const trades = [
+        ...plan.purchases.filter((p) => p.source !== 'auto').map((p) => demant.purchaseToTrade(p, ccy)),
+        ...plan.sales.map((x) => demant.saleToTrade(x, ccy)),
+      ].filter((t) => t.shares > 0);
+      if (trades.length) {
+        await demant.addTrades(demantDb, trades);
+        rows = await demant.fetchTrades(demantDb);
+        showToast(`Moved ${trades.length} Demant trades into the database`);
+      }
+    }
+    store.setEmployeeTransactions(demant.rowsToPlan(rows));
+    updatePendingBadge();
+  } catch (err) {
+    showToast(`Could not load Demant trades: ${err.message}`);
+  }
+  await reloadSalaries();
+}
+
+/**
+ * Salary history from the database. The salary that applies now is also copied into the
+ * plan settings, which the contribution cap and the summary figures read.
+ */
+async function reloadSalaries() {
+  if (!demantDb) return;
+  try {
+    employeeUi.salaries = await demant.fetchSalaries(demantDb);
+  } catch (err) {
+    employeeUi.salaries = null;
+    showToast(`Could not load the salary history: ${err.message}`);
+    return;
+  }
+  const now = demant.salaryFor(employeeUi.salaries, new Date().toISOString().slice(0, 10));
+  const { settings } = store.getEmployeePlan();
+  if (now && (settings.grossMonthlySalary !== now.grossSalary || settings.contributionPct !== now.contributionPct)) {
+    store.updateEmployeePlanSettings({ grossMonthlySalary: now.grossSalary, contributionPct: now.contributionPct });
+  } else {
+    rerender();
+  }
+}
+
+/** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
+function updatePendingBadge() {
+  const count = (store.getEmployeePlan().pending || []).length;
+  document.querySelectorAll('[data-tab="employee"]').forEach((tab) => {
+    let badge = tab.querySelector('.nav-badge');
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'nav-badge';
+      tab.appendChild(badge);
+    }
+    badge.textContent = String(count);
+    badge.title = `${count} Demant trade${count > 1 ? 's' : ''} to approve`;
+  });
+}
+
 const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 let employeeLastRefresh = 0;
 
@@ -623,7 +695,20 @@ async function refreshEmployeePlan({ force = false } = {}) {
   }
 
   if (plan.settings.autoPurchases && !plan.isDemo) {
-    const due = getDuePurchases(store.getEmployeePlan(), new Date());
+    const current = store.getEmployeePlan();
+    // Months already waiting for approval aren't due again.
+    const due = getDuePurchases({ ...current, purchases: [...current.purchases, ...(current.pending || [])] }, new Date());
+    // That month's salary x contribution % (salary history in database mode, else Plan Settings);
+    // with no salary, repeat the last purchase amount.
+    const lastAmount = [...current.purchases].sort((a, b) => String(a.date).localeCompare(String(b.date))).pop()?.amount || 0;
+    for (const item of due) {
+      const salary = employeeUi.salaries && demant.salaryFor(employeeUi.salaries, item.date);
+      if (employeeUi.salaries) {
+        item.amount = salary ? demant.salaryContribution(salary) : 0;
+        item.grossSalary = salary ? salary.grossSalary : 0;
+      }
+      if (!(item.amount > 0)) item.amount = lastAmount;
+    }
     const added = [];
     for (const item of due) {
       try {
@@ -645,7 +730,21 @@ async function refreshEmployeePlan({ force = false } = {}) {
         notes.push(`Could not fetch the opening price for ${item.date}.`);
       }
     }
-    if (added.length) {
+    if (added.length && demantDb) {
+      // Database mode: store them as pending; they count once approved.
+      const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+      let created = 0;
+      for (const a of added) {
+        try {
+          const result = await demant.addTrade(demantDb, { ...demant.purchaseToTrade(a, ccy), status: 'pending' });
+          if (result && result.created) created += 1;
+        } catch (err) {
+          notes.push(`Could not add the ${a.date} purchase: ${err.message}`);
+        }
+      }
+      await reloadDemantTrades();
+      if (created) notes.unshift(`Added ${created} purchase${created > 1 ? 's' : ''} at the opening price. Approve ${created > 1 ? 'them' : 'it'} below.`);
+    } else if (added.length) {
       store.addEmployeePurchases(added);
       notes.unshift(
         `Added ${added.length} purchase${added.length > 1 ? 's' : ''} at the opening price: ${added
@@ -681,7 +780,7 @@ function bindEvents() {
   // Global delegated click handler
   document.addEventListener('click', (e) => {
     const target = e.target.closest(
-      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty]'
+      '[data-tab], [data-goto-tab], [data-nav], [data-filter-owner], [data-filter-platform], [data-timeframe], [data-open-holding-modal], [data-open-schedule-modal], [data-edit-holding], [data-delete-holding], [data-price-holding], [data-edit-schedule], [data-delete-schedule], [data-toggle-schedule], [data-exec-schedule], [data-undo-exec], [data-close-modal], [data-inspect-symbol], [data-select-symbol], [data-market-category], [data-market-timeframe], [data-market-subtab], [data-market-toggle], [data-toggle-watchlist], [data-market-refresh], [data-market-back], [data-market-buy], [data-market-sell], [data-market-schedule], [data-market-clear-search], [data-market-quick], [data-delete-esp], [data-delete-ess], [data-esp-refresh], [data-esp-start-empty], [data-esp-approve], [data-esp-reject], [data-delete-salary]'
     );
     if (!target) return;
 
@@ -910,6 +1009,48 @@ function bindEvents() {
       showToast('Reverted monthly execution check');
       return;
     }
+    if (target.dataset.deleteSalary) {
+      if (!demantDb || !window.confirm('Delete this salary change? Months after it then use the salary before it.')) return;
+      target.disabled = true;
+      demant
+        .deleteSalary(demantDb, target.dataset.deleteSalary)
+        .then(() => reloadSalaries())
+        .then(() => showToast('Salary change deleted'))
+        .catch((err) => {
+          target.disabled = false;
+          showToast(err.message);
+        });
+      return;
+    }
+    if (target.dataset.espApprove || target.dataset.espReject) {
+      if (!demantDb) return;
+      const id = target.dataset.espApprove || target.dataset.espReject;
+      const field = (name) => document.getElementById(`pend${name}-${id}`)?.value ?? '';
+      target.disabled = true;
+      const work = target.dataset.espApprove
+        ? demant
+            .approveTrade(demantDb, id, {
+              date: field('Date'),
+              shares: Number(field('Shares')),
+              amount: Number(field('Amount')),
+            })
+            .then(() => 'Trade approved')
+        : (window.confirm('Reject this trade? It will be deleted.')
+            ? demant.deleteTrade(demantDb, id).then(() => 'Trade rejected')
+            : Promise.resolve(null));
+      work
+        .then(async (message) => {
+          if (!message) return;
+          await reloadDemantTrades();
+          showToast(message);
+        })
+        .catch((err) => showToast(err.message))
+        .finally(() => {
+          target.disabled = false;
+        });
+      return;
+    }
+
     if (target.dataset.espStartEmpty !== undefined) {
       store.startEmptyEmployeePlan();
       showToast('Example figures removed');
@@ -921,15 +1062,20 @@ function bindEvents() {
       return;
     }
 
-    if (target.dataset.deleteEss) {
-      store.deleteEmployeeSale(target.dataset.deleteEss);
-      showToast('Sale removed');
-      return;
-    }
-
-    if (target.dataset.deleteEsp) {
-      store.deleteEmployeePurchase(target.dataset.deleteEsp);
-      showToast('Purchase removed');
+    if (target.dataset.deleteEss || target.dataset.deleteEsp) {
+      const id = target.dataset.deleteEss || target.dataset.deleteEsp;
+      const label = target.dataset.deleteEss ? 'Sale' : 'Purchase';
+      if (demantDb && demant.isStoredId(id)) {
+        demant
+          .deleteTrade(demantDb, id)
+          .then(() => reloadDemantTrades())
+          .then(() => showToast(`${label} removed`))
+          .catch((err) => showToast(`Could not remove it: ${err.message}`));
+      } else {
+        if (target.dataset.deleteEss) store.deleteEmployeeSale(id);
+        else store.deleteEmployeePurchase(id);
+        showToast(`${label} removed`);
+      }
       return;
     }
 
@@ -1017,10 +1163,34 @@ function bindEvents() {
   // Employee share plan forms (rendered inside the Employee Shares tab)
   document.addEventListener('submit', async (e) => {
     const form = e.target;
-    if (!form || !['espSettingsForm', 'espPurchaseForm', 'essSaleForm', 'espImportForm'].includes(form.id)) return;
+    if (!form || !['espSettingsForm', 'espPurchaseForm', 'essSaleForm', 'espImportForm', 'espSalaryForm'].includes(form.id)) return;
     e.preventDefault();
     const val = (id) => document.getElementById(id)?.value ?? '';
     const checked = (id) => Boolean(document.getElementById(id)?.checked);
+
+    if (form.id === 'espSalaryForm') {
+      if (!demantDb) return;
+      const entry = {
+        validFrom: val('espSalaryFrom'),
+        grossSalary: Number(val('espSalaryGross')),
+        contributionPct: Number(val('espSalaryPct')),
+        currency: store.getEmployeePlan().settings.currency || 'DKK',
+      };
+      const button = form.querySelector('button[type="submit"]');
+      if (button) button.disabled = true;
+      try {
+        await demant.saveSalary(demantDb, entry);
+        await reloadSalaries();
+        showToast(
+          `Salary from ${entry.validFrom} saved: ${formatCurrency(demant.salaryContribution(entry), entry.currency)} a month into shares`
+        );
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        if (button) button.disabled = false;
+      }
+      return;
+    }
 
     if (form.id === 'espSettingsForm') {
       store.updateEmployeePlanSettings({
@@ -1029,8 +1199,10 @@ function bindEvents() {
         marketSymbol: val('espMarketSymbol').trim().toUpperCase(),
         owner: val('espOwner'),
         currency: val('espCurrency') || 'DKK',
-        grossMonthlySalary: Number(val('espSalary')) || 0,
-        contributionPct: Number(val('espPct')) || 0,
+        // In database mode the salary comes from the salary history instead.
+        ...(document.getElementById('espSalary')
+          ? { grossMonthlySalary: Number(val('espSalary')) || 0, contributionPct: Number(val('espPct')) || 0 }
+          : {}),
         purchaseDay: Number(val('espPurchaseDay')) || 8,
         weekendRule: val('espWeekendRule') || 'tenth',
         currentPrice: Number(val('espCurrentPrice')) || 0,
@@ -1053,6 +1225,21 @@ function bindEvents() {
         showToast('Enter the number of shares or the price per share');
         return;
       }
+      if (demantDb) {
+        const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+        const trade = demant.purchaseToTrade(
+          { date: val('espDate') || new Date().toISOString().slice(0, 10), amount: val('espAmount'), shares, price },
+          ccy
+        );
+        try {
+          const result = await demant.addTrade(demantDb, trade);
+          await reloadDemantTrades();
+          showToast(result.created ? 'Purchase saved' : 'That purchase was already saved');
+        } catch (err) {
+          showToast(err.message);
+        }
+        return;
+      }
       store.addEmployeePurchase({
         date: val('espDate'),
         amount: Number(val('espAmount')) || 0,
@@ -1070,6 +1257,18 @@ function bindEvents() {
       const price = Number(val('essPrice'));
       if (!(shares > 0) || !(price > 0)) {
         showToast('Enter shares sold and the sell price');
+        return;
+      }
+      if (demantDb) {
+        const ccy = store.getEmployeePlan().settings.currency || 'DKK';
+        const trade = demant.saleToTrade({ date: val('essDate') || new Date().toISOString().slice(0, 10), shares, price }, ccy);
+        try {
+          const result = await demant.addTrade(demantDb, trade);
+          await reloadDemantTrades();
+          showToast(result.created ? 'Sale saved' : 'That sale was already saved');
+        } catch (err) {
+          showToast(err.message);
+        }
         return;
       }
       store.addEmployeeSale({ date: val('essDate'), shares, price });
@@ -1090,6 +1289,33 @@ function bindEvents() {
       const replace = checked('espImportReplace');
       if (replace && (plan.purchases.length || plan.sales.length)) {
         if (!window.confirm('Replace your existing purchases and sales with the imported rows?')) return;
+      }
+      if (demantDb) {
+        const ccy = plan.settings.currency || 'DKK';
+        const trades = [
+          ...parsed.purchases.map((p) => demant.purchaseToTrade(p, ccy)),
+          ...parsed.sales.map((x) => demant.saleToTrade(x, ccy)),
+        ];
+        try {
+          if (replace) await demant.deleteAllTrades(demantDb);
+          const { created, existing } = await demant.addTrades(demantDb, trades);
+          // Salary changes in the sheet go into the salary history; months already there are kept.
+          let salaries = 0;
+          for (const change of demant.salaryChanges(parsed.purchases, ccy)) {
+            if (demant.salaryFor(employeeUi.salaries || [], change.validFrom)?.validFrom === change.validFrom) continue;
+            await demant.saveSalary(demantDb, change, { replace: false });
+            salaries += 1;
+          }
+          showToast(
+            `Saved ${created} trades${existing ? ` (${existing} were already saved)` : ''}` +
+              (salaries ? ` and ${salaries} salary change${salaries > 1 ? 's' : ''}` : '')
+          );
+        } catch (err) {
+          showToast(`Import stopped: ${err.message}`);
+        }
+        await reloadDemantTrades();
+        refreshEmployeePlan({ force: true });
+        return;
       }
       const result = store.importEmployeeHistory(parsed, { replace });
       showToast(`Imported ${result.purchases} purchases and ${result.sales} sales`);
@@ -1291,6 +1517,13 @@ if (cloud) {
       if (status === 'updated') showToast('Loaded changes from the other device');
       if (status === 'error') showToast(`Could not save to the database: ${detail}`);
     },
+  });
+  demantDb = await cloud.getClient();
+  await reloadDemantTrades({ migrate: true });
+  const waiting = (store.getEmployeePlan().pending || []).length;
+  if (waiting) showToast(`${waiting} new Demant trade${waiting > 1 ? 's' : ''} to approve in Employee Shares`);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reloadDemantTrades();
   });
 }
 if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();

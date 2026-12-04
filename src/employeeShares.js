@@ -71,6 +71,8 @@ export function normalizeEmployeePlan(plan) {
     purchases: Array.isArray(plan.purchases) ? plan.purchases : [],
     sales: Array.isArray(plan.sales) ? plan.sales : [],
     holdingId: plan.holdingId || '',
+    // Database mode: trades added automatically that wait for approval in the app.
+    pending: Array.isArray(plan.pending) ? plan.pending : [],
     isDemo: Boolean(plan.isDemo),
     demoCleared: Boolean(plan.demoCleared),
   };
@@ -86,13 +88,15 @@ const DEMO_PRICES = [
  * Example plan with invented figures, shown until the user imports their own
  * history or chooses to start empty. None of these numbers belong to anyone.
  */
+/** Salary settings used only by the example plan. */
+export const DEMO_SALARY_SETTINGS = { grossMonthlySalary: 52000, contributionPct: 10 };
+
 export function createDemoEmployeePlan() {
   const plan = createDefaultEmployeePlan();
   plan.isDemo = true;
   plan.settings = {
     ...plan.settings,
-    grossMonthlySalary: 52000,
-    contributionPct: 10,
+    ...DEMO_SALARY_SETTINGS,
     currentPrice: 0,
   };
   plan.purchases = DEMO_PRICES.map((price, i) => {
