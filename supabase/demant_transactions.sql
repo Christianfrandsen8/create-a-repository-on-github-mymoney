@@ -5,13 +5,13 @@
 --
 -- Spreadsheet column      -> here
 --   Date                  -> date
---   Gross salary          -> gross_salary (buy rows)
 --   Contribution          -> amount on a buy row
 --   Shares bought         -> shares on a buy row
 --   Shares sold           -> shares on a sell row
 --   Value sold            -> amount on a sell row
 -- Calculated, not stored: Year (from date), buy/sell price (amount / shares),
 -- net cost (contribution x (1 - salary tax %), set in the app's plan settings).
+-- Gross salary is not kept: the salary and contribution % live in the app's plan settings.
 
 create table if not exists public.demant_transactions (
   id           uuid primary key default gen_random_uuid(),
@@ -20,13 +20,15 @@ create table if not exists public.demant_transactions (
   shares       numeric(18, 5) not null check (shares > 0),    -- fractional monthly buys
   amount       numeric(14, 2) not null check (amount >= 0),   -- buy: contribution, sell: value sold
   currency     text not null default 'DKK' check (currency ~ '^[A-Z]{3}$'),
-  gross_salary numeric(14, 2) check (gross_salary >= 0),      -- the month's gross salary (buys only)
   created_at   timestamptz not null default now(),
 
-  constraint demant_salary_only_on_buys check (type = 'buy' or gross_salary is null),
   -- The same trade can't be stored twice (e.g. importing the spreadsheet again).
   constraint demant_transactions_no_duplicates unique (date, type, shares, amount)
 );
+
+-- Earlier versions of this script had a gross_salary column; remove it if present.
+drop view if exists public.demant_transactions_running;
+alter table public.demant_transactions drop column if exists gross_salary;
 
 create index if not exists demant_transactions_date_idx on public.demant_transactions (date);
 
@@ -50,7 +52,6 @@ select
   t.shares,
   t.amount,
   t.currency,
-  t.gross_salary,
   round(t.amount / t.shares, 4) as price,
   sum(case when t.type = 'buy' then t.shares else -t.shares end) over w as shares_held,
   sum(case when t.type = 'buy' then t.amount else 0 end) over w as total_contributed,
