@@ -641,7 +641,7 @@ export function renderSellTiming(employeePlan, uiState = employeeUi) {
     </div>
     <p class="esp-st-verdict"><strong>${holdWins ? 'Holding' : 'Selling immediately'} wins by ${whole(diff)}.</strong> Holding wins above Demant ${be === null ? '—' : esc(pctText(be))}.</p>
     <p class="esp-st-note">The market return is taxed after the Demant sales, on top of them, so it uses what is left of the threshold.</p>
-    <p class="esp-st-note">Postponing the tax and using the low tax rate favour Demant, all else equal.</p>`;
+    <p class="esp-st-note">Postponing the tax favours holding Demant, all else equal. The low tax rate is used either way.</p>`;
 }
 
 function renderSellTimingCard(plan, uiState, ccy) {
