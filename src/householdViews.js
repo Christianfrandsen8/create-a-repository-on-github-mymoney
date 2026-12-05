@@ -4,6 +4,19 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
+import {
+  dayChangeLabel,
+  periodPnl,
+  periodStart,
+  pnlBreakdown,
+  profitAfterTaxSeries,
+  profitHistory,
+  rebaseSeries,
+  shareIncomeTax,
+  shareIncomeUsed,
+} from './positions.js';
+import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
+import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import {
@@ -269,6 +282,12 @@ const ACCOUNT_TYPE_NOTE = {
 const price2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const timeOf = (ms) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
 
+/** The day's change: 'Today', or 'Last trading day' with its date when markets haven't traded today. */
+function dayKpi(change, quoteTime, ccy, dkk) {
+  const { label, day } = dayChangeLabel(quoteTime);
+  return kpi(label, kpiMoney(dkk(change), ccy, { sign: true }), esc(day), change >= 0 ? 'pos' : 'neg');
+}
+
 /** Accounts worth showing: holdings, sold positions or cash left. An emptied old account is left out. */
 const hasContent = (a) => a.positions.length || a.closed.length || Math.abs(a.cash) >= 0.5;
 
@@ -322,7 +341,7 @@ function tradeAccountCard(a, money, ccy) {
       <div class="esp-kpis">
         ${kpi('Value', kpiMoney(dkk(a.total), ccy), `Holdings ${money(dkk(a.value))} · cash ${money(dkk(a.cash))}`, 'esp-kpi-big', 'esp-kpi-dark')}
         ${kpi('Unrealised', kpiMoney(dkk(a.gain), ccy, { sign: true }), a.cost > 0 ? esc(formatPercent((a.gain / a.cost) * 100)) : '', a.gain >= 0 ? 'pos' : 'neg')}
-        ${kpi('Today', kpiMoney(dkk(a.today), ccy, { sign: true }), '', a.today >= 0 ? 'pos' : 'neg')}
+        ${dayKpi(a.today, a.quoteTime, ccy, dkk)}
         ${kpi('Realised', kpiMoney(dkk(a.realised), ccy, { sign: true }), 'sold positions', a.realised >= 0 ? 'pos' : 'neg')}
         ${kpi('Costs paid', kpiMoney(dkk(a.fees), ccy), `commission ${money(dkk(commission))} · currency ${money(dkk(a.fxCost))}`)}
         ${kpi('Dividends & interest', kpiMoney(dkk(income), ccy), `deposited ${money(dkk(a.deposits))}`)}
@@ -341,12 +360,297 @@ function tradeAccountCard(a, money, ccy) {
     </section>`;
 }
 
+// ---------- Chart: accumulated profit after tax, from the trades ----------
+
+/** The accounts' profit and realised profit today, at live prices. */
+const liveProfit = (a) => ({
+  type: a.type,
+  owner: a.owner,
+  profit: a.total - a.deposits - a.transfersIn,
+  realised: a.realised + a.dividends + a.interest + a.otherIncome,
+});
+
+/**
+ * Daily profit after tax for the shown accounts: history from the daily closes, today from the
+ * live prices. Aktiesparekonto 17%; other accounts share income 27% / 42% above the year's limit.
+ */
+function accountRows(accounts) {
+  const ids = new Set(accounts.map((a) => a.id));
+  return tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
+}
+
+function profitAfterTax(state, accounts, history) {
+  return profitAfterTaxSeries(history, taxOptionsFor(state), { date: todayIso(), accounts: accounts.map(liveProfit) });
+}
+
+/** The Yahoo period buttons, each with the profit after tax over that period. */
+function periodStrip(full, ccy) {
+  return `<div class="inst-timeframe-strip tb-periods" role="group" aria-label="Period">
+    ${INSTRUMENT_TIMEFRAMES.map((tf) => {
+      const s = rebaseSeries(full, periodStart(tf.id));
+      const change = s.length ? s[s.length - 1].profit : null;
+      const cls = change === null ? '' : change >= 0 ? 'pos' : 'neg';
+      const v = change === null ? 0 : Math.round(convertCurrency(change, 'DKK', ccy));
+      const text = change === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v) >= 10000 ? `${whole(Math.abs(v) / 1000)}k` : whole(Math.abs(v))}`;
+      return `<button type="button" class="inst-tf-btn ${tradeBook.period === tf.id ? 'active' : ''}" data-tb-period="${tf.id}" aria-pressed="${tradeBook.period === tf.id}">
+        <span class="inst-tf-label">${tf.label}</span><span class="inst-tf-ret num ${cls}">${esc(text)}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
+
+/** Line chart: total profit after tax (solid, with area) and realised after tax (dashed steps). */
+function tradeProfitChart(full, ccy) {
+  const series = rebaseSeries(full, periodStart(tradeBook.period));
+  if (series.length < 2) return `${periodStrip(full, ccy)}<p class="esp-empty">Not enough prices for this period yet.</p>`;
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const pts = series.map((p) => ({ date: p.date, profit: dkk(p.profit), realised: dkk(p.realised) }));
+  const W = 600;
+  const H = 220;
+  const t0 = Date.parse(pts[0].date);
+  const span = Math.max(1, Date.parse(pts[pts.length - 1].date) - t0);
+  const all = pts.flatMap((p) => [p.profit, p.realised]);
+  const top = Math.max(0, ...all);
+  const bottom = Math.min(0, ...all);
+  const pad = (top - bottom) * 0.08 || 1;
+  const maxY = top + (top - bottom) * 0.3 + pad; // room for the legend at the top right
+  const minY = bottom - (bottom < 0 ? pad : 0);
+  const x = (d) => ((Date.parse(d) - t0) / span) * W;
+  const y = (v) => H - ((v - minY) / (maxY - minY)) * H;
+  const line = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.profit).toFixed(1)}`).join(' ');
+  let steps = '';
+  pts.forEach((p, i) => {
+    const px = x(p.date).toFixed(1);
+    if (i > 0) steps += ` ${px},${y(pts[i - 1].realised).toFixed(1)}`;
+    steps += ` ${px},${y(p.realised).toFixed(1)}`;
+  });
+  const zero = y(0).toFixed(1);
+  const last = pts[pts.length - 1];
+  const compact = (v) => esc(formatCurrency(v, ccy, { compact: true }));
+  const data = esc(JSON.stringify(pts.map((p) => [p.date, Math.round(p.profit), Math.round(p.realised)])));
+  const legend = `<div class="esp-legend tb-chart-legend">
+      <span><i class="esp-swatch esp-swatch-value"></i>Total ${esc(formatCurrency(Math.round(last.profit), ccy, { showSign: true }))}</span>
+      <span><i class="esp-swatch esp-swatch-realised"></i>Realised ${esc(formatCurrency(Math.round(last.realised), ccy, { showSign: true }))}</span>
+    </div>`;
+  return `
+    ${periodStrip(full, ccy)}
+    <div class="esp-chart tb-chart" data-hover-chart="${data}" data-ccy="${esc(ccy)}" data-t0="${t0}" data-span="${span}">
+      <span class="esp-chart-max" style="top:${Math.max(0, (y(top) / H) * 200 - 16).toFixed(0)}px">${compact(top)}</span>
+      ${bottom < 0 ? `<span class="esp-chart-min">${compact(bottom)}</span>` : ''}
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+        aria-label="Profit after tax from ${esc(fmtDate(pts[0].date))} to today, now ${esc(formatCurrency(last.profit, ccy))}; realised after tax ${esc(formatCurrency(last.realised, ccy))}">
+        <defs>
+          <linearGradient id="tbArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7e9172" stop-opacity="0.25" />
+            <stop offset="100%" stop-color="#7e9172" stop-opacity="0.03" />
+          </linearGradient>
+        </defs>
+        <line x1="0" x2="${W}" y1="${zero}" y2="${zero}" class="esp-chart-zero" />
+        <polygon points="0,${zero} ${line} ${W},${zero}" fill="url(#tbArea)" />
+        <polyline points="${steps.trim()}" class="esp-chart-realised" />
+        <polyline points="${line}" class="esp-chart-value" />
+        <line class="tb-cross hidden" x1="0" x2="0" y1="0" y2="${H}" />
+      </svg>
+      <div class="tb-tip hidden" aria-live="polite"></div>
+      ${legend}
+      <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
+    </div>
+    <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed that day: aktiesparekonto 17%; normal account as share income, 27% on what is left of the year's limit after other share income (see the table below), 42% above. A loss counts at the rate it saves.</p>`;
+}
+
+// ---------- Chart: gross profit -> fees -> tax -> net profit (waterfall) ----------
+
+/**
+ * Share income realised outside the trade accounts, for the 27% limit: Demant sales (the
+ * employee's, from the Employee Shares tab) and the rows of the share_income table.
+ */
+function otherShareIncome(state) {
+  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
+  const demant = (state.employeePlan?.sales || []).map((x) => ({
+    owner: employee,
+    date: x.date,
+    source: 'Demant sale',
+    amount: Number(x.amount) || (Number(x.shares) || 0) * (Number(x.price) || 0),
+    auto: true,
+  }));
+  return [...demant, ...tradeBook.shareIncome.map((r) => ({ ...r, auto: false }))].sort((a, b) =>
+    String(a.date).localeCompare(String(b.date))
+  );
+}
+
+/** (owner, date) -> tax options: that year's 27% limit, less what the owner had used by then. */
+function taxOptionsFor(state) {
+  const used = shareIncomeUsed(otherShareIncome(state));
+  return (owner, date) => ({
+    threshold: taxYear(Number(String(date).slice(0, 4)) || new Date().getFullYear()).threshold,
+    used: used(owner, date),
+    askPct: ASK_TAX,
+    lowPct: SHARE_TAX_LOW,
+    highPct: SHARE_TAX_HIGH,
+  });
+}
+
+/**
+ * Waterfall: the gross profit, what fees and tax take off (or give back), and the net profit.
+ * Totals are dark bars from zero; changes float between the running totals.
+ */
+function pnlWaterfall(b, ccy) {
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const steps = [
+    { label: 'Gross P&L', kind: 'total', from: 0, to: dkk(b.gross) },
+    { label: 'Fees', kind: 'change', from: dkk(b.gross), to: dkk(b.gross - b.fees) },
+    { label: 'Tax', kind: 'change', from: dkk(b.profit), to: dkk(b.net) },
+    { label: 'Net P&L', kind: 'total', from: 0, to: dkk(b.net) },
+  ];
+  const W = 340;
+  const H = 210;
+  const top = 26; // room for value labels
+  const bottom = 26; // room for category labels
+  const vals = steps.flatMap((st) => [st.from, st.to]);
+  const max = Math.max(0, ...vals);
+  const min = Math.min(0, ...vals);
+  const span = max - min || 1;
+  const y = (v) => top + ((max - v) / span) * (H - top - bottom);
+  const slot = W / steps.length;
+  const bw = Math.min(56, slot * 0.56);
+  const short = (v) => formatCurrency(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: true });
+  const bars = steps
+    .map((st, i) => {
+      const x = i * slot + (slot - bw) / 2;
+      const y1 = Math.min(y(st.from), y(st.to));
+      const h = Math.max(2, Math.abs(y(st.from) - y(st.to)));
+      const delta = st.to - st.from;
+      const cls = st.kind === 'total' ? 'tb-wf-total' : delta < 0 ? 'tb-wf-down' : 'tb-wf-up';
+      const value = st.kind === 'total' ? st.to : delta;
+      const up = st.kind === 'total' ? st.to >= 0 : delta >= 0;
+      const labelY = up ? y1 - 7 : y1 + h + 15;
+      // Connector from this bar's end to the next bar.
+      const next = steps[i + 1];
+      const link = next ? `<line class="tb-wf-link" x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${y(st.to).toFixed(1)}" y2="${y(st.to).toFixed(1)}" />` : '';
+      return `
+        <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(st.label)} ${esc(formatCurrency(value, ccy, { showSign: true }))}</title></rect>
+        ${link}
+        <text class="tb-wf-value" x="${(x + bw / 2).toFixed(1)}" y="${labelY.toFixed(1)}">${esc(short(value))}</text>
+        <text class="tb-wf-label" x="${(x + bw / 2).toFixed(1)}" y="${H - 6}">${esc(st.label)}</text>`;
+    })
+    .join('');
+  return `
+    <svg class="tb-wf" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="Gross profit ${esc(formatCurrency(dkk(b.gross), ccy))}, fees ${esc(formatCurrency(-dkk(b.fees), ccy))}, tax ${esc(formatCurrency(-dkk(b.tax), ccy))}, net profit ${esc(formatCurrency(dkk(b.net), ccy))}">
+      <line class="esp-chart-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" />
+      ${bars}
+    </svg>`;
+}
+
+/** The breakdown card: waterfall for all shown accounts, then the figures per account. */
+function pnlCard(state, accounts, history, ccy) {
+  const tax = taxOptionsFor(state);
+  const b = periodPnl({
+    history,
+    live: pnlBreakdown(accounts, tax, todayIso()).accounts,
+    rows: accountRows(accounts),
+    start: periodStart(tradeBook.period),
+    taxOptions: tax,
+    today: todayIso(),
+  });
+  const period = INSTRUMENT_TIMEFRAMES.find((tf) => tf.id === tradeBook.period);
+  const periodText = !period || period.id === 'MAX' ? 'since the first trade' : `${period.label}, use the buttons above`;
+  const money = (v, o) => esc(formatCurrency(convertCurrency(v, 'DKK', ccy), ccy, o));
+  const rows = b.accounts
+    .filter((a) => Math.abs(a.gross) >= 0.5 || Math.abs(a.fees) >= 0.5)
+    .map(
+      (a) => `<li>
+        <div><strong>${esc(a.name)}</strong><span>gross ${money(a.gross, { showSign: true })} · fees ${money(-a.fees, { showSign: true })} · tax ${money(-a.tax, { showSign: true })}</span></div>
+        <div class="esp-activity-right"><strong class="${a.net >= 0 ? 'pos' : 'neg'}">${money(a.net, { showSign: true })}</strong><span>net</span></div>
+      </li>`
+    )
+    .join('');
+  return `
+    <section class="card">
+      <h2 class="card-title">Where the profit went</h2>
+      <p class="card-subtitle">Gross profit, fees, tax and what is left · ${esc(periodText)} · as if all sold today</p>
+      ${pnlWaterfall(b, ccy)}
+      <p class="tb-note">Fees: commission ${money(Math.round(b.commission))} · currency paid ${money(Math.round(b.fxPaid))} · ${tradeBook.period === 'MAX' ? 'currency fee if sold' : 'change in currency fee if sold'} ${money(Math.round(b.fxExit))}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
+      ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
+    </section>`;
+}
+
+// ---------- Table: the 27% limit on share income ----------
+
+/**
+ * Per person, this year: the limit, what other share income (Demant sales, rows of the
+ * share_income table) has used, what the normal accounts would add if sold today, and what is left.
+ */
+function shareLimitCard(state, accounts, ccy) {
+  const year = new Date().getFullYear();
+  const threshold = taxYear(year).threshold;
+  const money = (v, o) => esc(formatCurrency(convertCurrency(Math.round(v), 'DKK', ccy), ccy, o));
+  const entries = otherShareIncome(state).filter((e) => String(e.date).startsWith(String(year)));
+  const depots = accounts.filter((a) => a.type !== 'ask' && a.type !== 'employee_shares' && Math.abs(a.total) >= 0.5);
+  const owners = [...new Set([...entries.map((e) => e.owner), ...depots.map((a) => a.owner)])].filter((o) => o !== 'Joint');
+  const tax = { threshold, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
+  const people = owners
+    .map((owner) => {
+      const mine = entries.filter((e) => e.owner === owner);
+      const used = mine.reduce((t, e) => t + e.amount, 0);
+      const accs = depots.filter((a) => a.owner === owner);
+      const ifSold = accs.reduce((t, a) => t + (a.total - a.deposits - a.transfersIn), 0);
+      const total = used + ifSold;
+      const left = Math.max(0, threshold - Math.max(0, total));
+      const rows = [
+        ...mine.map(
+          (e) => `<tr><td>${esc(e.source)}<span>${esc(fmtDate(e.date))}${e.auto ? ' · from Employee Shares' : e.note ? ` · ${esc(e.note)}` : ''}</span></td><td class="num">${money(e.amount)}${
+            e.auto ? '' : ` <button type="button" class="icon-btn danger" data-share-income-delete="${esc(e.id)}" aria-label="Delete ${esc(e.source)}">×</button>`
+          }</td></tr>`
+        ),
+        ...accs.map(
+          (a) => `<tr><td>${esc(a.platform)} · ${esc(a.name)}<span>if all sold today</span></td><td class="num">${money(a.total - a.deposits - a.transfersIn, { showSign: true })}</td></tr>`
+        ),
+      ].join('');
+      return `
+        <h3 class="tb-limit-owner">${esc(owner)}</h3>
+        <table class="tb-limit">
+          <tbody>
+            <tr class="tb-limit-head"><td>Limit at 27%</td><td class="num">${money(threshold)}</td></tr>
+            ${rows || '<tr><td colspan="2" class="tb-limit-empty">No share income yet this year</td></tr>'}
+          </tbody>
+          <tfoot>
+            <tr><td>Share income ${year}</td><td class="num">${money(total)}</td></tr>
+            <tr><td>Left at 27%</td><td class="num"><strong>${money(left)}</strong></td></tr>
+            <tr><td>Tax on it</td><td class="num">${money(shareIncomeTax(total, tax))}</td></tr>
+          </tfoot>
+        </table>
+        <p class="tb-note">${left > 0 ? `The next ${money(left)} of share income is taxed at 27%, after that 42%.` : 'Any more share income this year is taxed at 42%, and a loss saves 42%.'}</p>`;
+    })
+    .join('');
+  const form = tradeBook.shareIncomeReady
+    ? `<details class="esp-details">
+        <summary>Add other share income</summary>
+        <form class="tb-limit-form" data-share-income-form>
+          <div class="form-field"><label>Person</label><select name="owner"><option>Janne</option><option>Christian</option></select></div>
+          <div class="form-field"><label>Date</label><input name="date" type="date" required value="${esc(todayIso())}" /></div>
+          <div class="form-field"><label>What</label><input name="source" required placeholder="e.g. Sale at Nordnet, dividend" /></div>
+          <div class="form-field"><label>Amount (DKK, loss as minus)</label><input name="amount" type="number" step="0.01" required inputmode="decimal" /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Add</button>
+        </form>
+      </details>`
+    : '<p class="tb-note">Other share income can be added here once the share_income table exists in the database.</p>';
+  return `
+    <section class="card">
+      <h2 class="card-title">27% limit ${year}</h2>
+      <p class="card-subtitle">Share income per person: ${money(threshold)} is taxed at 27%, the rest at 42%</p>
+      ${people || '<p class="esp-empty">No share income this year.</p>'}
+      ${form}
+    </section>`;
+}
+
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const shown = accounts.filter(hasContent);
+  const history = profitHistory(accountRows(shown), tradeBook.history);
   const total = shown.reduce((t, a) => t + a.total, 0);
   const gain = shown.reduce((t, a) => t + a.gain, 0);
   const cost = shown.reduce((t, a) => t + a.cost, 0);
@@ -370,10 +674,17 @@ function renderTradeAccounts(container, state, account, accounts) {
       <div class="esp-kpis">
         ${kpi('Value', kpiMoney(dkk(total), ccy), 'holdings and cash', 'esp-kpi-big', 'esp-kpi-dark')}
         ${kpi('Unrealised', kpiMoney(dkk(gain), ccy, { sign: true }), cost > 0 ? esc(formatPercent((gain / cost) * 100)) : '', gain >= 0 ? 'pos' : 'neg')}
-        ${kpi('Today', kpiMoney(dkk(today), ccy, { sign: true }), '', today >= 0 ? 'pos' : 'neg')}
+        ${dayKpi(today, Math.max(0, ...shown.map((a) => a.quoteTime || 0)), ccy, dkk)}
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
     </section>
+    <section class="card">
+      <h2 class="card-title">Profit after tax</h2>
+      <p class="card-subtitle">Accumulated profit, total and realised</p>
+      ${tradeProfitChart(profitAfterTax(state, shown, history), ccy)}
+    </section>
+    ${pnlCard(state, shown, history, ccy)}
+    ${shareLimitCard(state, shown, ccy)}
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }
 
