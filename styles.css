@@ -4836,3 +4836,50 @@ dl.esp-logic-example dd {
   gap: 10px;
   padding-bottom: 12px;
 }
+
+/* Tax tab: horizontal share-income waterfall */
+.tx-wf-label {
+  font-size: 12px;
+  fill: var(--ink-secondary);
+}
+
+.tx-wf-value {
+  font-size: 12px;
+  fill: var(--ink-primary);
+  text-anchor: end;
+}
+
+.tx-wf-strong {
+  font-weight: 600;
+  fill: var(--ink-primary);
+}
+
+.tx-estimated {
+  background: #f6e7c8;
+  color: #7a5a1e;
+}
+
+.tx-years {
+  margin: 4px 0 2px;
+}
+
+.tx-table .tx-source td {
+  font-weight: 600;
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.tx-table .tx-sub td {
+  padding: 3px 0 3px 12px;
+  border-bottom: 0;
+  color: var(--ink-secondary);
+}
+
+.tx-table .tx-sub td.num {
+  padding-left: 0;
+}
+
+.tx-table .tx-sub:last-child td,
+.tx-table tbody tr.tx-sub + tr.tx-source td {
+  border-bottom: 0;
+}

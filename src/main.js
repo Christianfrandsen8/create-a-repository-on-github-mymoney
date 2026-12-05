@@ -930,6 +930,7 @@ function bindEvents() {
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
+      if (target.dataset.tab === 'tax') refreshTradeQuotes();
       if (target.dataset.tab === 'markets') {
         refreshCuratedMarketList();
         if (!marketState.detail && !marketState.loading) {

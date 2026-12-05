@@ -24,6 +24,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/cloud.js`, `src/auth.js`, `src/config.js` | Supabase sync of the state, login, project URL and publishable key |
 | `src/household.js`, `src/householdViews.js` | Tabs Overview (net worth), Household spending, Investments (EquatePlus / Saxo Bank / Nordnet picker), Properties (Home / Rental Sydhavnen / Rental Østerbro), Pension, Airbnb. Data in `state.household` |
 | `src/investmentPlan.js`, `src/investmentPlanView.js` | Investments → Plan: 50/25/25 strategy (tech/crypto/commodities), monthly buys, tax owed (share income 27/42%, ASK 17%), tax buffer, sell ideas, ISM PMI business-cycle signal. Settings in `state.investPlan`; update `TAX_YEARS` and `DEFAULT_PMI` when new figures come out |
+| `src/taxView.js` | Tax tab. "Taxation of shares": per person and tax year, share income built up from Demant sales, normal accounts (shares when sold, ETFs on lager, dividends) and `share_income`, then 27/42% tax; current year marked Estimated |
 | `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |

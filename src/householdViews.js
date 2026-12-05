@@ -464,7 +464,7 @@ function tradeProfitChart(full, ccy) {
  * Share income realised outside the trade accounts, for the 27% limit: Demant sales (the
  * employee's, from the Employee Shares tab) and the rows of the share_income table.
  */
-function otherShareIncome(state) {
+export function otherShareIncome(state) {
   const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
   const demant = (state.employeePlan?.sales || []).map((x) => ({
     owner: employee,

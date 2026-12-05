@@ -9,6 +9,7 @@ import {
   renderSpendingView,
 } from './householdViews.js';
 import { getPlatformColor } from './calculations.js';
+import { renderTaxView } from './taxView.js';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -90,6 +91,8 @@ export function renderApp(store) {
     renderPensionView(mainEl, state);
   } else if (state.activeTab === 'airbnb') {
     renderAirbnbView(mainEl, state);
+  } else if (state.activeTab === 'tax') {
+    renderTaxView(mainEl, state);
   } else {
     renderHouseholdOverview(mainEl, state);
   }
