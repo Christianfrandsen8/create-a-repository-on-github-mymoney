@@ -63,7 +63,7 @@ function personYear(owner, year, entries, depots) {
  * Waterfall left to right, as the profit waterfall in the Saxo view: sources float from the
  * running total, totals are dark bars from zero. Labels wrap at the space onto two lines.
  */
-function waterfall(steps, ccy) {
+export function waterfall(steps, ccy) {
   const W = 340;
   const H = 230;
   const top = 24; // room for value labels
