@@ -4880,3 +4880,19 @@ dl.esp-logic-example dd {
 .tx-table tbody tr.tx-sub + tr.tx-source td {
   border-bottom: 0;
 }
+
+.tx-table thead td {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding: 2px 0 4px;
+}
+
+.tx-table td.num + td.num {
+  padding-left: 12px;
+}
+
+.tx-table td.tx-limit-line {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding-top: 2px;
+}
