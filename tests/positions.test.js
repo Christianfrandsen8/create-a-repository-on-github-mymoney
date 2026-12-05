@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPositions,
+  dayChangeLabel,
   mergeHoldings,
   parseQuote,
   quoteSymbols,
@@ -141,4 +142,22 @@ test('employee-share accounts are not turned into holdings', () => {
   const holdings = [{ id: 'd', platform: 'EquatePlus', owner: 'Joint', name: 'Demant', quantity: 30 }];
   assert.deepEqual(mergeHoldings(holdings, valued), holdings);
   assert.equal(valued[0].total, valued[0].value); // its cash isn't counted
+});
+
+test('dayChangeLabel: Today, or Last trading day with its date', () => {
+  const now = new Date(2026, 11, 5, 9, 14); // Saturday
+  assert.deepEqual(dayChangeLabel(new Date(2026, 11, 5, 8, 0).getTime(), now), { label: 'Today', day: '' });
+  const friday = dayChangeLabel(new Date(2026, 11, 4, 22, 0).getTime(), now);
+  assert.equal(friday.label, 'Last trading day');
+  assert.match(friday.day, /Fri.*4.*Dec/);
+  assert.equal(dayChangeLabel(0, now).label, 'Today');
+});
+
+test('valuePositions keeps the newest quote time', () => {
+  const quotes = {
+    NVDA: { price: 140, previousClose: 130, currency: 'USD', time: 2000 },
+    'ORSTED.CO': { price: 150, previousClose: 149, currency: 'DKK', time: 1000 },
+    'USDDKK=X': { price: 7, previousClose: 7, currency: 'DKK', time: 3000 },
+  };
+  assert.equal(valuePositions(buildPositions(rows), quotes)[0].quoteTime, 2000);
 });

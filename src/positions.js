@@ -261,6 +261,7 @@ export function valuePositions(accounts, quotes = {}) {
     let cost = 0;
     let today = 0;
     let missing = 0;
+    let quoteTime = 0;
     const positions = acc.positions.map((p) => {
       const q = p.yahoo ? quotes[p.yahoo] : null;
       const ccy = (q && q.currency) || p.priceCurrency || 'DKK';
@@ -272,6 +273,7 @@ export function valuePositions(accounts, quotes = {}) {
         price = q.price;
         marketValue = p.quantity * q.price * fx.rate;
         if (q.previousClose) dayChange = marketValue - p.quantity * q.previousClose * fx.previous;
+        if (q.time > quoteTime) quoteTime = q.time;
       } else {
         missing += 1;
       }
@@ -300,6 +302,7 @@ export function valuePositions(accounts, quotes = {}) {
       gain: value - cost,
       today,
       missing,
+      quoteTime, // newest trade time among the live prices (ms), 0 when none
       total: value + (cashCounts ? acc.cash : 0),
     };
   });
@@ -346,4 +349,15 @@ export function mergeHoldings(holdings = [], valued = []) {
   const covered = coveredAccounts(valued);
   const kept = holdings.filter((h) => !covered.has(`${h.platform}|${h.owner || 'Joint'}`));
   return [...kept, ...positionsToHoldings(valued)];
+}
+
+/**
+ * Label for the day's change: 'Today' when the newest live price is from today, else
+ * 'Last trading day' with that day (weekends, holidays, before the markets open).
+ */
+export function dayChangeLabel(quoteTime, now = new Date()) {
+  if (!quoteTime) return { label: 'Today', day: '' };
+  const d = new Date(quoteTime);
+  if (d.toDateString() === now.toDateString()) return { label: 'Today', day: '' };
+  return { label: 'Last trading day', day: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) };
 }
