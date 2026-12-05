@@ -60,47 +60,50 @@ function personYear(owner, year, entries, depots) {
 }
 
 /**
- * Horizontal waterfall, one row per step, so long source names fit a phone:
- * sources float from the running total, totals are dark bars from zero.
+ * Waterfall left to right, as the profit waterfall in the Saxo view: sources float from the
+ * running total, totals are dark bars from zero. Labels wrap at the space onto two lines.
  */
 function waterfall(steps, ccy) {
   const W = 340;
-  const row = 30;
-  const labelW = 104;
-  const valueW = 74;
-  const x0 = labelW + 4;
-  const x1 = W - valueW - 6;
-  const H = steps.length * row + 4;
+  const H = 230;
+  const top = 24; // room for value labels
+  const bottom = 34; // two lines of labels
   const vals = steps.flatMap((s) => [s.from, s.to]);
   const max = Math.max(0, ...vals);
   const min = Math.min(0, ...vals);
   const span = max - min || 1;
-  const x = (v) => x0 + ((v - min) / span) * (x1 - x0);
-  const bh = 18;
-  const short = (v, sign) => formatCurrency(Math.round(v), ccy, { compact: Math.abs(v) >= 100000, showSign: sign });
+  const y = (v) => top + ((max - v) / span) * (H - top - bottom);
+  const slot = W / steps.length;
+  const bw = Math.min(44, slot * 0.62);
+  const short = (v, sign) => formatCurrency(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: sign });
   const body = steps
     .map((s, i) => {
-      const yTop = i * row + (row - bh) / 2;
-      const left = Math.min(x(s.from), x(s.to));
-      const w = Math.max(2, Math.abs(x(s.to) - x(s.from)));
+      const x = i * slot + (slot - bw) / 2;
+      const cx = (x + bw / 2).toFixed(1);
+      const y1 = Math.min(y(s.from), y(s.to));
+      const h = Math.max(2, Math.abs(y(s.from) - y(s.to)));
       const delta = s.to - s.from;
       const cls = s.kind === 'total' ? 'tb-wf-total' : delta < 0 ? 'tb-wf-down' : 'tb-wf-up';
       const value = s.kind === 'total' ? s.to : delta;
+      const up = s.kind === 'total' ? s.to >= 0 : delta >= 0;
+      const labelY = up ? y1 - 6 : y1 + h + 14;
       const next = steps[i + 1];
       const link = next
-        ? `<line class="tb-wf-link" x1="${x(s.to).toFixed(1)}" x2="${x(s.to).toFixed(1)}" y1="${(yTop + bh).toFixed(1)}" y2="${((i + 1) * row + (row - bh) / 2).toFixed(1)}" />`
+        ? `<line class="tb-wf-link" x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${y(s.to).toFixed(1)}" y2="${y(s.to).toFixed(1)}" />`
         : '';
+      const words = s.label.split(' ');
+      const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : words;
+      const label = lines.map((l, j) => `<tspan x="${cx}" dy="${j ? 13 : 0}">${esc(l)}</tspan>`).join('');
       return `
-        <text class="tx-wf-label${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="0" y="${(yTop + bh / 2 + 4).toFixed(1)}">${esc(s.label)}</text>
-        <rect class="${cls}" x="${left.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${bh}" rx="4"><title>${esc(s.label)} ${esc(formatCurrency(value, ccy, { showSign: s.kind !== 'total' }))}</title></rect>
+        <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(s.label)} ${esc(formatCurrency(value, ccy, { showSign: s.kind !== 'total' }))}</title></rect>
         ${link}
-        <text class="tx-wf-value${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="${W}" y="${(yTop + bh / 2 + 4).toFixed(1)}">${esc(short(value, s.kind !== 'total'))}</text>`;
+        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(short(value, s.kind !== 'total'))}</text>
+        <text class="tb-wf-label tx-wf-label${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="${cx}" y="${H - bottom + 16}">${label}</text>`;
     })
     .join('');
-  const zero = x(0).toFixed(1);
   return `
-    <svg class="tb-wf tx-wf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(steps.map((s) => `${s.label} ${formatCurrency(s.kind === 'total' ? s.to : s.to - s.from, ccy)}`).join(', '))}">
-      <line class="esp-chart-zero" x1="${zero}" x2="${zero}" y1="0" y2="${H}" />
+    <svg class="tb-wf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(steps.map((s) => `${s.label} ${formatCurrency(s.kind === 'total' ? s.to : s.to - s.from, ccy)}`).join(', '))}">
+      <line class="esp-chart-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" />
       ${body}
     </svg>`;
 }

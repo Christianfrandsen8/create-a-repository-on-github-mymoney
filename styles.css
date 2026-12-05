@@ -4837,16 +4837,13 @@ dl.esp-logic-example dd {
   padding-bottom: 12px;
 }
 
-/* Tax tab: horizontal share-income waterfall */
+/* Tax tab: share-income waterfall */
 .tx-wf-label {
-  font-size: 12px;
-  fill: var(--ink-secondary);
+  font-size: 11px;
 }
 
 .tx-wf-value {
-  font-size: 12px;
-  fill: var(--ink-primary);
-  text-anchor: end;
+  font-size: 11px;
 }
 
 .tx-wf-strong {
