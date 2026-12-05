@@ -811,3 +811,32 @@ export function shareTaxSteps(total, threshold, { lowPct = 27, highPct = 42 } = 
   const high = total > threshold ? ((total - threshold) * highPct) / 100 : 0;
   return { low, high, tax: low + high, net: total - low - high };
 }
+
+/** An account's profit on `date` at that day's closes, no exit fee: value + cash − what was put in. */
+function profitOn(acc, history, date) {
+  let value = 0;
+  for (const p of acc.positions) {
+    const series = p.yahoo ? history[p.yahoo] : null;
+    const close = closeAt(series, date);
+    const fx = fxAt((series && series.currency) || p.priceCurrency || 'DKK', history, date);
+    value += close && fx ? p.quantity * close * fx : p.cost;
+  }
+  return value + acc.cash - acc.deposits - acc.transfersIn;
+}
+
+/**
+ * Gain of each aktiesparekonto (type 'ask') in a tax year: everything is taxed on its change in
+ * value (lager), so the gain is the profit at the end of the year less the profit at its start.
+ * A year not over yet counts up to `today`. Returns [{ id, name, platform, owner, gain }].
+ */
+export function askYearGain(rows = [], year, { history = {}, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const startDate = `${year - 1}-12-31`;
+  const endDate = `${year}-12-31` < today ? `${year}-12-31` : today;
+  const own = rows.filter((r) => r.account_type === 'ask' && r.trade_date);
+  const start = new Map(buildPositions(own.filter((r) => r.trade_date <= startDate)).map((a) => [a.id, a]));
+  return buildPositions(own.filter((r) => r.trade_date <= endDate)).map((acc) => {
+    const before = start.get(acc.id);
+    const gain = profitOn(acc, history, endDate) - (before ? profitOn(before, history, startDate) : 0);
+    return { id: acc.id, name: acc.name, platform: acc.platform, owner: acc.owner, gain };
+  });
+}

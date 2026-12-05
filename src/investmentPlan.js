@@ -5,7 +5,6 @@
 
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { computeHoldingMetrics } from './calculations.js';
-import { computeShareIncomeTax } from './employeeShares.js';
 
 export const SLEEVES = [
   { id: 'tech', label: 'Tech', target: 0.5, color: '#3f5e78' },
@@ -414,54 +413,6 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
 }
 
 // ---------- Tax ----------
-
-/** Value of Demant shares sold in a year (the full sale value is share income). */
-export function employeeSalesInYear(plan, year) {
-  if (!plan || plan.isDemo) return 0;
-  return (plan.sales || [])
-    .filter((s) => String(s.date || '').startsWith(String(year)))
-    .reduce((t, s) => t + num(s.shares) * num(s.price), 0);
-}
-
-/**
- * Tax owed for the year per person, paid with the tax return in spring.
- * - Share income: employee shares sold + realised gains outside the ASK + this year's change on ETFs
- *   outside the ASK (rows; value at 1 Jan given per person, 0 if nothing was held).
- * - ASK: 17% of the year's gain (value − value at 1 Jan − deposits ≈ gain on holdings + realised).
- * input per person: { employeeSales, realisedDepot, realisedAsk, depotEtfGainAtStart, prepaid }
- */
-export function taxOwed({ rows, year, people }) {
-  const { threshold } = taxYear(year);
-  return people.map((p) => {
-    const mine = rows.filter((r) => r.owner === p.owner);
-    // ETFs outside the ASK are taxed on the year's change. With nothing held at 1 January
-    // that is value − cost; startValueDepotEtfGain is the gain already taxed in earlier years.
-    const depotEtfGain = mine.filter((r) => r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.gain, 0) - num(p.depotEtfGainAtStart);
-    const shareIncome = num(p.employeeSales) + num(p.realisedDepot) + depotEtfGain;
-    const shareTax = computeShareIncomeTax(shareIncome, { lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH, threshold });
-    const askGain = mine.filter((r) => r.kind === 'ask').reduce((t, r) => t + r.gain, 0) + num(p.realisedAsk);
-    const askTax = Math.max(0, askGain) * (ASK_TAX / 100);
-    const marginal = shareIncome > threshold ? SHARE_TAX_HIGH : SHARE_TAX_LOW;
-    const lowRoomLeft = Math.max(0, threshold - shareIncome);
-    const prepaid = num(p.prepaid);
-    return {
-      owner: p.owner,
-      threshold,
-      shareIncome: round(shareIncome),
-      employeeSales: round(p.employeeSales),
-      realisedDepot: round(p.realisedDepot),
-      depotEtfGain: round(depotEtfGain),
-      shareTax: round(shareTax),
-      askGain: round(askGain),
-      askTax: round(askTax),
-      marginal,
-      lowRoomLeft: round(lowRoomLeft),
-      prepaid: round(prepaid),
-      personalOwed: round(Math.max(0, shareTax - prepaid)),
-      total: round(Math.max(0, shareTax - prepaid) + askTax),
-    };
-  });
-}
 
 /**
  * Tax buffer: an ETF outside the ASK to sell from when the tax falls due. An ETF on lager

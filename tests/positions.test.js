@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildPositions,
   closeAt,
+  askYearGain,
   depotShareIncome,
   shareTaxSteps,
   historySymbols,
@@ -401,4 +402,19 @@ test('shareTaxSteps: 27% within the limit, 42% above, a loss at 27%', () => {
   close(s.net, 100000 - s.tax);
   assert.deepEqual(shareTaxSteps(50000, 79400), { low: 13500, high: 0, tax: 13500, net: 36500 });
   close(shareTaxSteps(-1000, 79400).low, -270);
+});
+
+test('askYearGain: the change in value over the year, sold or not', () => {
+  const a = { owner: 'Janne', platform: 'Saxo Bank', account: 'Aktiesparekonto', account_type: 'ask', account_id: 'k1', currency: 'DKK', fees: null, fx_cost: null };
+  const r = (x) => ({ ...a, ...x });
+  const trades = [
+    r({ trade_date: '2025-03-01', type: 'deposit', amount: 20000 }),
+    r({ trade_date: '2025-03-02', type: 'buy', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 10, price: 500, amount: -5000, asset_type: 'Stock' }),
+    r({ trade_date: '2026-02-01', type: 'deposit', amount: 5000 }),
+    r({ trade_date: '2026-02-01', type: 'sell', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 5, price: 600, amount: 3000, asset_type: 'Stock' }),
+  ];
+  const hist = { 'NOVO_B.CO': { currency: 'DKK', points: [['2025-12-31', 550], ['2026-06-30', 700]] } };
+  // 2025: 5,000 → 5,500. 2026 so far: from 5,500 to 3,000 sold + 5 × 700 = +1,000; the deposit is no gain.
+  close(askYearGain(trades, 2025, { history: hist, today: '2026-06-30' })[0].gain, 500);
+  close(askYearGain(trades, 2026, { history: hist, today: '2026-06-30' })[0].gain, 1000);
 });

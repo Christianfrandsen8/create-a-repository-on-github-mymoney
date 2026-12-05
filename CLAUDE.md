@@ -23,8 +23,8 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/store.js` | `PortfolioStore`: app state (JSON, localStorage) |
 | `src/cloud.js`, `src/auth.js`, `src/config.js` | Supabase sync of the state, login, project URL and publishable key |
 | `src/household.js`, `src/householdViews.js` | Tabs Overview (net worth), Household spending, Investments (EquatePlus / Saxo Bank / Nordnet picker), Properties (Home / Rental Sydhavnen / Rental Østerbro), Pension, Airbnb. Data in `state.household` |
-| `src/investmentPlan.js`, `src/investmentPlanView.js` | Investments → Plan: 50/25/25 strategy (tech/crypto/commodities), monthly buys, tax owed (share income 27/42%, ASK 17%), tax buffer, sell ideas, ISM PMI business-cycle signal. Settings in `state.investPlan`; update `TAX_YEARS` and `DEFAULT_PMI` when new figures come out |
-| `src/taxView.js` | Tax tab. "Taxation of shares": per person and tax year, share income built up from Demant sales, normal accounts (shares when sold, ETFs on lager, dividends) and `share_income`, then 27/42% tax; current year marked Estimated |
+| `src/investmentPlan.js`, `src/investmentPlanView.js` | Investments → Plan: 50/25/25 strategy (tech/crypto/commodities), monthly buys, sell ideas, ISM PMI business-cycle signal (tax figures come from `src/taxes.js`; no tax cards here). Settings in `state.investPlan`; update `TAX_YEARS` and `DEFAULT_PMI` when new figures come out |
+| `src/taxes.js`, `src/taxView.js` | All tax, worked out once (`taxes.js`) and shown only in the Tax tab: "Taxation of shares" (per person and tax year, share income built up from Demant sales, normal accounts — shares when sold, ETFs on lager, dividends — and `share_income`, then 27/42%; the one chart; form to add other share income), Aktiesparekonto (17% of the year's gain), Tax buffer (current year). Current year marked Estimated. Keep tax out of the other tabs |
 | `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
@@ -55,7 +55,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   `demant_transactions_running` has price and running totals (approved rows only).
 - `share_income` (`supabase/share_income.sql`): other share income per person (Christian/Janne) and date,
   for the 27% limit. Demant sales (Janne) are added by the app itself from Employee Shares; depot
-  accounts are taxed on top of what is used that year (Investments → Saxo Bank, card "27% limit").
+  accounts are taxed on top of what is used that year (Tax tab, "Taxation of shares").
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
   `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
 
