@@ -5,6 +5,7 @@ import {
   closeAt,
   historySymbols,
   parseHistory,
+  pnlBreakdown,
   profitAfterTaxSeries,
   profitHistory,
   taxOnProfit,
@@ -260,4 +261,24 @@ test('taxOnProfit and profitAfterTaxSeries', () => {
   close(series[1].profit, 2000 * 0.83 - 1000 * 0.73);
   close(series[1].realised, 500 * 0.83 + 100 * 0.73);
   close(series[2].profit, 3000 * 0.83 + 1000 * 0.73);
+});
+
+test('pnlBreakdown: gross − fees − tax = net, currency fee if sold counted with the fees', () => {
+  const quotes = {
+    NVDA: { price: 140, previousClose: 130, currency: 'USD' },
+    'ORSTED.CO': { price: 170, previousClose: 170, currency: 'DKK' },
+    'USDDKK=X': { price: 7, previousClose: 7, currency: 'DKK' },
+  };
+  const valued = valuePositions(buildPositions(rows), quotes);
+  const [acc] = valued;
+  close(acc.fxExitFee, 15 * 140 * 7 * 0.0025);
+  const b = pnlBreakdown(valued, { threshold: 79400 });
+  const profit = acc.total - acc.deposits - acc.transfersIn;
+  close(b.profit, profit);
+  close(b.commission, 105 - 55);
+  close(b.fxPaid, 55);
+  close(b.fees, 105 + acc.fxExitFee);
+  close(b.gross, profit + b.fees);
+  close(b.tax, profit * 0.17); // aktiesparekonto
+  close(b.gross - b.fees - b.tax, b.net);
 });

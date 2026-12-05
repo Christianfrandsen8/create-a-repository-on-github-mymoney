@@ -4,7 +4,7 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
-import { dayChangeLabel, profitAfterTaxSeries, profitHistory } from './positions.js';
+import { dayChangeLabel, pnlBreakdown, profitAfterTaxSeries, profitHistory } from './positions.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
@@ -366,8 +366,7 @@ function profitAfterTax(accounts) {
   const ids = new Set(accounts.map((a) => a.id));
   const rows = tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
   const history = profitHistory(rows, tradeBook.history);
-  const tax = { threshold: taxYear(new Date().getFullYear()).threshold, askPct: ASK_TAX, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
-  return profitAfterTaxSeries(history, tax, { date: todayIso(), accounts: accounts.map(liveProfit) });
+  return profitAfterTaxSeries(history, taxOptionsNow(), { date: todayIso(), accounts: accounts.map(liveProfit) });
 }
 
 /** Line chart: total profit after tax (solid, with area) and realised after tax (dashed steps). */
@@ -426,6 +425,90 @@ function tradeProfitChart(series, ccy) {
     <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed today: aktiesparekonto 17%, normal account 27% (42% above ${esc(whole(taxYear(new Date().getFullYear()).threshold))} kr). A loss counts at 27%, as it can be set off later.</p>`;
 }
 
+// ---------- Chart: gross profit -> fees -> tax -> net profit (waterfall) ----------
+
+const taxOptionsNow = () => ({
+  threshold: taxYear(new Date().getFullYear()).threshold,
+  askPct: ASK_TAX,
+  lowPct: SHARE_TAX_LOW,
+  highPct: SHARE_TAX_HIGH,
+});
+
+/**
+ * Waterfall: the gross profit, what fees and tax take off (or give back), and the net profit.
+ * Totals are dark bars from zero; changes float between the running totals.
+ */
+function pnlWaterfall(b, ccy) {
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const steps = [
+    { label: 'Gross P&L', kind: 'total', from: 0, to: dkk(b.gross) },
+    { label: 'Fees', kind: 'change', from: dkk(b.gross), to: dkk(b.gross - b.fees) },
+    { label: 'Tax', kind: 'change', from: dkk(b.profit), to: dkk(b.net) },
+    { label: 'Net P&L', kind: 'total', from: 0, to: dkk(b.net) },
+  ];
+  const W = 340;
+  const H = 210;
+  const top = 26; // room for value labels
+  const bottom = 26; // room for category labels
+  const vals = steps.flatMap((st) => [st.from, st.to]);
+  const max = Math.max(0, ...vals);
+  const min = Math.min(0, ...vals);
+  const span = max - min || 1;
+  const y = (v) => top + ((max - v) / span) * (H - top - bottom);
+  const slot = W / steps.length;
+  const bw = Math.min(56, slot * 0.56);
+  const short = (v) => formatCurrency(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: true });
+  const bars = steps
+    .map((st, i) => {
+      const x = i * slot + (slot - bw) / 2;
+      const y1 = Math.min(y(st.from), y(st.to));
+      const h = Math.max(2, Math.abs(y(st.from) - y(st.to)));
+      const delta = st.to - st.from;
+      const cls = st.kind === 'total' ? 'tb-wf-total' : delta < 0 ? 'tb-wf-down' : 'tb-wf-up';
+      const value = st.kind === 'total' ? st.to : delta;
+      const up = st.kind === 'total' ? st.to >= 0 : delta >= 0;
+      const labelY = up ? y1 - 7 : y1 + h + 15;
+      // Connector from this bar's end to the next bar.
+      const next = steps[i + 1];
+      const link = next ? `<line class="tb-wf-link" x1="${(x + bw).toFixed(1)}" x2="${((i + 1) * slot + (slot - bw) / 2).toFixed(1)}" y1="${y(st.to).toFixed(1)}" y2="${y(st.to).toFixed(1)}" />` : '';
+      return `
+        <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(st.label)} ${esc(formatCurrency(value, ccy, { showSign: true }))}</title></rect>
+        ${link}
+        <text class="tb-wf-value" x="${(x + bw / 2).toFixed(1)}" y="${labelY.toFixed(1)}">${esc(short(value))}</text>
+        <text class="tb-wf-label" x="${(x + bw / 2).toFixed(1)}" y="${H - 6}">${esc(st.label)}</text>`;
+    })
+    .join('');
+  return `
+    <svg class="tb-wf" viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="Gross profit ${esc(formatCurrency(dkk(b.gross), ccy))}, fees ${esc(formatCurrency(-dkk(b.fees), ccy))}, tax ${esc(formatCurrency(-dkk(b.tax), ccy))}, net profit ${esc(formatCurrency(dkk(b.net), ccy))}">
+      <line class="esp-chart-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" />
+      ${bars}
+    </svg>`;
+}
+
+/** The breakdown card: waterfall for all shown accounts, then the figures per account. */
+function pnlCard(accounts, ccy) {
+  const b = pnlBreakdown(accounts, taxOptionsNow());
+  const money = (v, o) => esc(formatCurrency(convertCurrency(v, 'DKK', ccy), ccy, o));
+  const rows = b.accounts
+    .filter((a) => Math.abs(a.gross) >= 0.5 || Math.abs(a.fees) >= 0.5)
+    .map(
+      (a) => `<li>
+        <div><strong>${esc(a.name)}</strong><span>gross ${money(a.gross, { showSign: true })} · fees ${money(-a.fees, { showSign: true })} · tax ${money(-a.tax, { showSign: true })}</span></div>
+        <div class="esp-activity-right"><strong class="${a.net >= 0 ? 'pos' : 'neg'}">${money(a.net, { showSign: true })}</strong><span>net</span></div>
+      </li>`
+    )
+    .join('');
+  return `
+    <section class="card">
+      <h2 class="card-title">Where the profit went</h2>
+      <p class="card-subtitle">Gross profit, fees, tax and what is left · as if all sold today</p>
+      ${pnlWaterfall(b, ccy)}
+      <p class="tb-note">Fees: commission ${money(b.commission)} · currency paid ${money(b.fxPaid)} · currency fee if sold ${money(b.fxExit)}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
+      ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
+    </section>`;
+}
+
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
@@ -464,6 +547,7 @@ function renderTradeAccounts(container, state, account, accounts) {
       <p class="card-subtitle">Accumulated since the first trade · ${esc(shown.map((a) => a.name).join(' + '))}</p>
       ${tradeProfitChart(profitAfterTax(shown), ccy)}
     </section>
+    ${pnlCard(shown, ccy)}
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }
 

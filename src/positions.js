@@ -336,10 +336,12 @@ export function valuePositions(accounts, quotes = {}) {
     let today = 0;
     let missing = 0;
     let quoteTime = 0;
+    let fxExitFee = 0;
+    const fee = PLATFORM_FX_FEE[acc.platform] || 0;
     const positions = acc.positions.map((p) => {
       const q = p.yahoo ? quotes[p.yahoo] : null;
       const ccy = (q && q.currency) || p.priceCurrency || 'DKK';
-      const fx = fxToDkk(ccy, quotes, PLATFORM_FX_FEE[acc.platform] || 0);
+      const fx = fxToDkk(ccy, quotes, fee);
       let price = null;
       let marketValue = p.cost;
       let dayChange = 0;
@@ -348,6 +350,8 @@ export function valuePositions(accounts, quotes = {}) {
         marketValue = p.quantity * q.price * fx.rate;
         if (q.previousClose) dayChange = marketValue - p.quantity * q.previousClose * fx.previous;
         if (q.time > quoteTime) quoteTime = q.time;
+        // The currency fee taken off the value: what selling and converting to DKK would cost.
+        if (ccy !== 'DKK' && fee > 0) fxExitFee += (marketValue * fee) / (1 - fee);
       } else {
         missing += 1;
       }
@@ -377,6 +381,7 @@ export function valuePositions(accounts, quotes = {}) {
       today,
       missing,
       quoteTime, // newest trade time among the live prices (ms), 0 when none
+      fxExitFee, // currency fee already taken off the value of foreign holdings
       total: value + (cashCounts ? acc.cash : 0),
     };
   });
@@ -589,4 +594,48 @@ export function profitAfterTaxSeries(accounts, taxOptions = {}, live = null) {
     byDate.set(live.date, row);
   }
   return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Where the profit went, from the valued accounts (live prices):
+ *   gross   profit before any costs
+ *   fees    commission + currency conversion paid on trades + currency fee if sold now
+ *   tax     taxOnProfit on the profit after fees (negative for a loss: a tax value)
+ *   net     gross − fees − tax
+ * Profit after fees = value + cash − what was put in, as in the profit chart.
+ */
+export function pnlBreakdown(valued, taxOptions = {}) {
+  const accounts = valued
+    .filter((a) => a.type !== 'employee_shares')
+    .map((a) => {
+      const profit = a.total - a.deposits - a.transfersIn;
+      const commission = a.fees - a.fxCost;
+      const fees = a.fees + (a.fxExitFee || 0);
+      const tax = taxOnProfit(a.type, profit, taxOptions);
+      return {
+        id: a.id,
+        name: a.name,
+        type: a.type,
+        gross: profit + fees,
+        commission,
+        fxPaid: a.fxCost,
+        fxExit: a.fxExitFee || 0,
+        fees,
+        profit,
+        tax,
+        net: profit - tax,
+      };
+    });
+  const sum = (k) => accounts.reduce((t, a) => t + a[k], 0);
+  return {
+    accounts,
+    gross: sum('gross'),
+    commission: sum('commission'),
+    fxPaid: sum('fxPaid'),
+    fxExit: sum('fxExit'),
+    fees: sum('fees'),
+    profit: sum('profit'),
+    tax: sum('tax'),
+    net: sum('net'),
+  };
 }

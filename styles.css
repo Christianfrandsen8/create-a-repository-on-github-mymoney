@@ -4715,3 +4715,42 @@ dl.esp-logic-example dd {
   line-height: 1.45;
   color: var(--ink-muted);
 }
+
+/* Saxo Bank (trades view): profit waterfall */
+.tb-wf {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+
+.tb-wf-total {
+  fill: var(--ink-primary);
+}
+
+.tb-wf-down {
+  fill: var(--neg-text);
+}
+
+.tb-wf-up {
+  fill: #6a8fa6; /* gives back: slate blue, told apart from the red costs also by colour-blind readers */
+}
+
+.tb-wf-link {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.tb-wf-value {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink-primary);
+  text-anchor: middle;
+}
+
+.tb-wf-label {
+  font-size: 11.5px;
+  fill: var(--ink-secondary);
+  text-anchor: middle;
+}
