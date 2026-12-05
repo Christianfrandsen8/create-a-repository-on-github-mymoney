@@ -17,6 +17,8 @@ function esc(str) {
 }
 
 const PEOPLE = ['Janne', 'Christian'];
+/** An amount without the currency, which the card names once in its subtitle. */
+const plain = (v, ccy, o) => formatCurrency(v, ccy, o).replace(/ [A-Z]{3}$/, '');
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const fmtDate = (iso) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
@@ -77,7 +79,7 @@ export function waterfall(steps, ccy, { mark = null } = {}) {
   const y = (v) => top + ((max - v) / span) * (H - top - bottom);
   const slot = W / steps.length;
   const bw = Math.min(44, slot * 0.62);
-  const short = (v, sign) => formatCurrency(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: sign });
+  const short = (v, sign) => plain(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: sign });
   const body = steps
     .map((s, i) => {
       const x = i * slot + (slot - bw) / 2;
@@ -99,7 +101,7 @@ export function waterfall(steps, ccy, { mark = null } = {}) {
       return `
         <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(s.label)} ${esc(formatCurrency(value, ccy, { showSign: s.kind !== 'total' }))}</title></rect>
         ${link}
-        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(s.kind === 'total' ? formatCurrency(Math.round(value), ccy) : short(value, true))}</text>
+        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(s.kind === 'total' ? plain(Math.round(value), ccy) : short(value, true))}</text>
         <text class="tb-wf-label tx-wf-label${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="${cx}" y="${H - bottom + 16}">${label}</text>`;
     })
     .join('');
@@ -135,7 +137,7 @@ function rateLabel(amount, tax) {
  */
 function personBlock(p, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
-  const money = (v, o) => esc(formatCurrency(Math.round(dkk(v)), ccy, o));
+  const money = (v, o) => esc(plain(Math.round(dkk(v)), ccy, o));
   const opts = { threshold: p.threshold, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
   let run = 0;
   for (const s of p.sources) {
@@ -207,7 +209,7 @@ function sharesCard(state, year, ccy) {
       <div class="esp-hero-head">
         <div>
           <h1 class="card-title">Taxation of shares</h1>
-          <p class="card-subtitle">Tax on share income per person, built up source by source</p>
+          <p class="card-subtitle">Tax on share income per person, built up source by source · ${esc(ccy)}</p>
         </div>
         ${estimated ? '<span class="status-badge tx-estimated">Estimated</span>' : '<span class="status-badge executed">Final</span>'}
       </div>
