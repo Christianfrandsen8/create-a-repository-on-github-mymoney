@@ -4,7 +4,7 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
-import { dayChangeLabel, periodStart, pnlBreakdown, profitAfterTaxSeries, profitHistory, rebaseSeries } from './positions.js';
+import { dayChangeLabel, periodPnl, periodStart, pnlBreakdown, profitAfterTaxSeries, profitHistory, rebaseSeries } from './positions.js';
 import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
@@ -363,10 +363,12 @@ const liveProfit = (a) => ({
  * Daily profit after tax for the shown accounts: history from the daily closes, today from the
  * live prices. Aktiesparekonto 17%; other accounts share income 27% / 42% above the year's limit.
  */
-function profitAfterTax(accounts) {
+function accountRows(accounts) {
   const ids = new Set(accounts.map((a) => a.id));
-  const rows = tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
-  const history = profitHistory(rows, tradeBook.history);
+  return tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
+}
+
+function profitAfterTax(accounts, history) {
   return profitAfterTaxSeries(history, taxOptionsNow(), { date: todayIso(), accounts: accounts.map(liveProfit) });
 }
 
@@ -507,8 +509,17 @@ function pnlWaterfall(b, ccy) {
 }
 
 /** The breakdown card: waterfall for all shown accounts, then the figures per account. */
-function pnlCard(accounts, ccy) {
-  const b = pnlBreakdown(accounts, taxOptionsNow());
+function pnlCard(accounts, history, ccy) {
+  const tax = taxOptionsNow();
+  const b = periodPnl({
+    history,
+    live: pnlBreakdown(accounts, tax).accounts,
+    rows: accountRows(accounts),
+    start: periodStart(tradeBook.period),
+    taxOptions: tax,
+  });
+  const period = INSTRUMENT_TIMEFRAMES.find((tf) => tf.id === tradeBook.period);
+  const periodText = !period || period.id === 'MAX' ? 'since the first trade' : `${period.label}, use the buttons above`;
   const money = (v, o) => esc(formatCurrency(convertCurrency(v, 'DKK', ccy), ccy, o));
   const rows = b.accounts
     .filter((a) => Math.abs(a.gross) >= 0.5 || Math.abs(a.fees) >= 0.5)
@@ -522,9 +533,9 @@ function pnlCard(accounts, ccy) {
   return `
     <section class="card">
       <h2 class="card-title">Where the profit went</h2>
-      <p class="card-subtitle">Gross profit, fees, tax and what is left · as if all sold today</p>
+      <p class="card-subtitle">Gross profit, fees, tax and what is left · ${esc(periodText)} · as if all sold today</p>
       ${pnlWaterfall(b, ccy)}
-      <p class="tb-note">Fees: commission ${money(b.commission)} · currency paid ${money(b.fxPaid)} · currency fee if sold ${money(b.fxExit)}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
+      <p class="tb-note">Fees: commission ${money(Math.round(b.commission))} · currency paid ${money(Math.round(b.fxPaid))} · ${tradeBook.period === 'MAX' ? 'currency fee if sold' : 'change in currency fee if sold'} ${money(Math.round(b.fxExit))}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
       ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
     </section>`;
 }
@@ -535,6 +546,7 @@ function renderTradeAccounts(container, state, account, accounts) {
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const shown = accounts.filter(hasContent);
+  const history = profitHistory(accountRows(shown), tradeBook.history);
   const total = shown.reduce((t, a) => t + a.total, 0);
   const gain = shown.reduce((t, a) => t + a.gain, 0);
   const cost = shown.reduce((t, a) => t + a.cost, 0);
@@ -565,9 +577,9 @@ function renderTradeAccounts(container, state, account, accounts) {
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
       <p class="card-subtitle">Accumulated profit, total and realised</p>
-      ${tradeProfitChart(profitAfterTax(shown), ccy)}
+      ${tradeProfitChart(profitAfterTax(shown, history), ccy)}
     </section>
-    ${pnlCard(shown, ccy)}
+    ${pnlCard(shown, history, ccy)}
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }
 

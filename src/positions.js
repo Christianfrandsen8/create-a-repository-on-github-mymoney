@@ -519,15 +519,25 @@ function fxAt(ccy, history, date) {
 function accountOnDay(acc, history, date) {
   const fee = PLATFORM_FX_FEE[acc.platform] || 0;
   let value = 0;
+  let fxExit = 0;
   for (const p of acc.positions) {
     const series = p.yahoo ? history[p.yahoo] : null;
     const close = closeAt(series, date);
-    const fx = fxAt((series && series.currency) || p.priceCurrency || 'DKK', history, date);
-    value += close && fx ? p.quantity * close * fx * (fx === 1 ? 1 : 1 - fee) : p.cost;
+    const ccy = (series && series.currency) || p.priceCurrency || 'DKK';
+    const fx = fxAt(ccy, history, date);
+    if (close && fx) {
+      const market = p.quantity * close * fx;
+      const foreign = ccy !== 'DKK' && fee > 0;
+      value += foreign ? market * (1 - fee) : market;
+      if (foreign) fxExit += market * fee;
+    } else {
+      value += p.cost;
+    }
   }
   return {
     profit: value + acc.cash - acc.deposits - acc.transfersIn,
     realised: acc.realised + acc.dividends + acc.interest + acc.otherIncome,
+    fxExit, // currency fee if the foreign holdings were sold that day
   };
 }
 
@@ -671,4 +681,48 @@ export function rebaseSeries(series, start) {
   while (i + 1 < series.length && series[i + 1].date <= start) i += 1;
   const base = series[i];
   return series.slice(i).map((p) => ({ ...p, profit: p.profit - base.profit, realised: p.realised - base.realised }));
+}
+
+/**
+ * The breakdown (gross, fees, tax, net) for the period after `start` (YYYY-MAY-DD, null = all):
+ * the change between the last day on or before `start` and today (live).
+ *   history  profitHistory(...) accounts (daily, before tax)
+ *   live     pnlBreakdown(...).accounts (today, live prices)
+ *   rows     all_transactions rows, for the fees paid in the period
+ * Tax is the change in tax-if-sold, so net matches the profit chart for the same period.
+ */
+export function periodPnl({ history = [], live = [], rows = [], start = null, taxOptions = {} }) {
+  const accounts = live.map((a) => {
+    const points = history.find((h) => h.id === a.id)?.points || [];
+    let base = null;
+    if (start && points.length && points[0].date <= start) {
+      for (const p of points) if (p.date <= start) base = p;
+    }
+    const b = base || { date: null, profit: 0, fxExit: 0 };
+    let commission = 0;
+    let fxPaid = 0;
+    for (const r of rows) {
+      const id = r.account_id || `${r.owner}|${r.platform}|${r.account}`;
+      if (id !== a.id || (b.date && !(r.trade_date > b.date))) continue;
+      commission += num(r.fees) - num(r.fx_cost);
+      fxPaid += num(r.fx_cost);
+    }
+    const profit = a.profit - b.profit;
+    const fxExit = a.fxExit - (b.fxExit || 0);
+    const fees = commission + fxPaid + fxExit;
+    const tax = taxOnProfit(a.type, a.profit, taxOptions) - taxOnProfit(a.type, b.profit, taxOptions);
+    return { id: a.id, name: a.name, type: a.type, gross: profit + fees, commission, fxPaid, fxExit, fees, profit, tax, net: profit - tax };
+  });
+  const sum = (k) => accounts.reduce((t, a) => t + a[k], 0);
+  return {
+    accounts,
+    gross: sum('gross'),
+    commission: sum('commission'),
+    fxPaid: sum('fxPaid'),
+    fxExit: sum('fxExit'),
+    fees: sum('fees'),
+    profit: sum('profit'),
+    tax: sum('tax'),
+    net: sum('net'),
+  };
 }

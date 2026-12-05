@@ -5,6 +5,7 @@ import {
   closeAt,
   historySymbols,
   parseHistory,
+  periodPnl,
   periodStart,
   rebaseSeries,
   pnlBreakdown,
@@ -300,4 +301,29 @@ test('periodStart and rebaseSeries: change since the start of a Yahoo period', (
   assert.deepEqual(rebaseSeries(series, '2025-12-31'), series); // before the first trade: from zero
   const m = rebaseSeries(series, '2026-11-05');
   assert.deepEqual(m.map((p) => [p.date, p.profit, p.realised]), [['2026-11-03', 0, 0], ['2026-11-06', 200, 50], ['2026-12-05', 150, 80]]);
+});
+
+test('periodPnl: whole period equals pnlBreakdown; a period counts only its change and its fees', () => {
+  const hist = {
+    NVDA: { currency: 'USD', points: [['2026-01-05', 100], ['2026-02-05', 120], ['2026-03-05', 150], ['2026-07-01', 160]] },
+    'USDDKK=X': { currency: 'DKK', points: [['2026-01-01', 7]] },
+    'ORSTED.CO': { currency: 'DKK', points: [['2026-04-01', 170]] },
+    'TRYG.CO': { currency: 'DKK', points: [['2026-04-01', 150]] },
+  };
+  const quotes = { NVDA: { price: 160, currency: 'USD' }, 'ORSTED.CO': { price: 170, currency: 'DKK' }, 'USDDKK=X': { price: 7, currency: 'DKK' } };
+  const valued = valuePositions(buildPositions(rows), quotes);
+  const tax = { threshold: 79400 };
+  const live = pnlBreakdown(valued, tax);
+  const history = profitHistory(rows, hist);
+  const all = periodPnl({ history, live: live.accounts, rows, start: null, taxOptions: tax });
+  for (const k of ['gross', 'fees', 'tax', 'net', 'profit']) close(all[k], live[k]);
+  // From 30 June: nothing traded since, prices unchanged -> nothing happened.
+  const quiet = periodPnl({ history, live: live.accounts, rows, start: '2026-07-01', taxOptions: tax });
+  close(quiet.profit, 0);
+  close(quiet.fees, 0);
+  close(quiet.net, 0);
+  // From 1 March: the sale on 5 March and later trades' fees count.
+  const spring = periodPnl({ history, live: live.accounts, rows, start: '2026-03-01', taxOptions: tax });
+  close(spring.commission + spring.fxPaid, 25 + 10 + 10);
+  close(spring.gross - spring.fees - spring.tax, spring.net);
 });
