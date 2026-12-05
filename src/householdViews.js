@@ -272,8 +272,8 @@ const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#
 const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
 
 const ACCOUNT_TYPE_NOTE = {
-  ask: 'Aktiesparekonto · 17% a year on the gain',
-  depot: 'Normal account · share income 27/42% when sold',
+  ask: 'Aktiesparekonto · 17%',
+  depot: 'Normal account · 27/42%',
   pension: 'Pension',
   employee_shares: 'Employee shares',
   other: 'Other account',
@@ -455,7 +455,7 @@ function tradeProfitChart(full, ccy) {
       ${legend}
       <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
     </div>
-    <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed that day: aktiesparekonto 17%; normal account as share income, 27% on what is left of the year's limit after other share income (see the table below), 42% above. A loss counts at the rate it saves.</p>`;
+    <p class="tb-note">After costs and tax as if sold that day: aktiesparekonto 17%, normal account 27/42% (see the 27% limit).</p>`;
 }
 
 // ---------- Chart: gross profit -> fees -> tax -> net profit (waterfall) ----------
@@ -553,8 +553,6 @@ function pnlCard(state, accounts, history, ccy) {
     taxOptions: tax,
     today: todayIso(),
   });
-  const period = INSTRUMENT_TIMEFRAMES.find((tf) => tf.id === tradeBook.period);
-  const periodText = !period || period.id === 'MAX' ? 'since the first trade' : `${period.label}, use the buttons above`;
   const money = (v, o) => esc(formatCurrency(convertCurrency(v, 'DKK', ccy), ccy, o));
   const rows = b.accounts
     .filter((a) => Math.abs(a.gross) >= 0.5 || Math.abs(a.fees) >= 0.5)
@@ -568,9 +566,9 @@ function pnlCard(state, accounts, history, ccy) {
   return `
     <section class="card">
       <h2 class="card-title">Where the profit went</h2>
-      <p class="card-subtitle">Gross profit, fees, tax and what is left · ${esc(periodText)} · as if all sold today</p>
+      <p class="card-subtitle">Gross P&amp;L, fees, tax and net P&amp;L for the chosen period</p>
       ${pnlWaterfall(b, ccy)}
-      <p class="tb-note">Fees: commission ${money(Math.round(b.commission))} · currency paid ${money(Math.round(b.fxPaid))} · ${tradeBook.period === 'MAX' ? 'currency fee if sold' : 'change in currency fee if sold'} ${money(Math.round(b.fxExit))}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
+      <p class="tb-note">Fees: commission, currency paid and the 0.25% currency fee if sold. Tax as in the chart above.</p>
       ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
     </section>`;
 }
@@ -599,7 +597,7 @@ function shareLimitCard(state, accounts, ccy) {
       const left = Math.max(0, threshold - Math.max(0, total));
       const rows = [
         ...mine.map(
-          (e) => `<tr><td>${esc(e.source)}<span>${esc(fmtDate(e.date))}${e.auto ? ' · from Employee Shares' : e.note ? ` · ${esc(e.note)}` : ''}</span></td><td class="num">${money(e.amount)}${
+          (e) => `<tr><td>${esc(e.source)}<span>${esc(fmtDate(e.date))}${e.auto ? ' · Employee Shares' : e.note ? ` · ${esc(e.note)}` : ''}</span></td><td class="num">${money(e.amount)}${
             e.auto ? '' : ` <button type="button" class="icon-btn danger" data-share-income-delete="${esc(e.id)}" aria-label="Delete ${esc(e.source)}">×</button>`
           }</td></tr>`
         ),
@@ -620,7 +618,7 @@ function shareLimitCard(state, accounts, ccy) {
             <tr><td>Tax on it</td><td class="num">${money(shareIncomeTax(total, tax))}</td></tr>
           </tfoot>
         </table>
-        <p class="tb-note">${left > 0 ? `The next ${money(left)} of share income is taxed at 27%, after that 42%.` : 'Any more share income this year is taxed at 42%, and a loss saves 42%.'}</p>`;
+`;
     })
     .join('');
   const form = tradeBook.shareIncomeReady
@@ -634,11 +632,11 @@ function shareLimitCard(state, accounts, ccy) {
           <button type="submit" class="btn btn-primary btn-sm">Add</button>
         </form>
       </details>`
-    : '<p class="tb-note">Other share income can be added here once the share_income table exists in the database.</p>';
+    : '';
   return `
     <section class="card">
       <h2 class="card-title">27% limit ${year}</h2>
-      <p class="card-subtitle">Share income per person: ${money(threshold)} is taxed at 27%, the rest at 42%</p>
+      <p class="card-subtitle">Share income per person: 27% up to the limit, 42% above</p>
       ${people || '<p class="esp-empty">No share income this year.</p>'}
       ${form}
     </section>`;
@@ -667,7 +665,7 @@ function renderTradeAccounts(container, state, account, accounts) {
       <div class="esp-hero-head">
         <div>
           <h1 class="card-title">${esc(account.label)}</h1>
-          <p class="card-subtitle">${esc(account.owner)} · from the imported trades · ${status}</p>
+          <p class="card-subtitle">${esc(account.owner)} · ${status}</p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
       </div>
