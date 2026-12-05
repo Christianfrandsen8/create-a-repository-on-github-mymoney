@@ -19,6 +19,7 @@ import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
+import { renderCombinedView } from './combinedView.js';
 import {
   INVESTMENT_ACCOUNTS,
   OWNERS,
@@ -77,9 +78,9 @@ function picker(key, items, active) {
     </nav>`;
 }
 
-/** The Everyone / Joint / Janne / Christian filter from the story circles. */
+/** The Both / Janne / Christian filter from the story circles (Both shows joint items too). */
 const ownerFilter = (state) => (state.filters && state.filters.owner) || 'ALL';
-const ownerName = (owner) => (owner === 'ALL' ? 'everyone' : owner);
+const ownerName = (owner) => (owner === 'ALL' ? 'both of you' : owner);
 
 /** Holdings value per owner in the display currency. Account platforms decide the owner. */
 export function investmentsByOwner(state) {
@@ -268,8 +269,9 @@ const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
 /** The household plan: strategy, monthly buys, tax and the PMI signal. */
 const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#c28a3a' };
+/** Everything across the three platforms. */
+const COMBINED_TAB = { id: 'combined', label: 'Combined', owner: '', platform: '', color: '#3f5e78' };
 
-const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
 
 const ACCOUNT_TYPE_NOTE = {
   ask: 'Aktiesparekonto · 17%',
@@ -757,22 +759,16 @@ function renderBrokerView(container, state, account, owner = 'ALL') {
 
 export function renderInvestmentsView(container, state, uiState) {
   const owner = ownerFilter(state);
-  const others = (state.holdings || []).filter(
-    (h) => !ACCOUNT_PLATFORMS.includes(h.platform) && (owner === 'ALL' || (h.owner || 'Joint') === owner)
-  );
-  const accounts = [
-    PLAN_TAB,
-    ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner),
-    ...(others.length ? [OTHER_ACCOUNT] : []),
-  ].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
+  const accounts = [PLAN_TAB, COMBINED_TAB, ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner)].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
   if (!accounts.length) {
-    container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Everyone, Janne or Christian at the top.</p></section>`;
+    container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
   }
   const active = accounts.find((a) => a.id === state.investmentsView) || accounts[0];
   container.innerHTML = `${picker('investments', accounts, active.id)}<div id="hhSubview" class="hh-subview"></div>`;
   const sub = container.querySelector('#hhSubview');
-  if (active.id === 'plan') renderPlanView(sub, state);
+  if (active.id === 'combined') renderCombinedView(sub, state);
+  else if (active.id === 'plan') renderPlanView(sub, state);
   else if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
   else renderBrokerView(sub, state, active, owner);
 }
@@ -785,7 +781,7 @@ export function renderPropertiesView(container, state) {
   const owner = ownerFilter(state);
   const h = filterHousehold(normalizeHousehold(state.household), owner);
   if (!h.properties.length) {
-    container.innerHTML = `<section class="card"><h1 class="card-title">Properties</h1><p class="esp-empty">No properties for ${esc(ownerName(owner))}. Choose Everyone, Joint or Christian at the top.</p></section>`;
+    container.innerHTML = `<section class="card"><h1 class="card-title">Properties</h1><p class="esp-empty">No properties for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
   }
   const items = h.properties.map((p) => ({ id: p.id, label: p.name }));

@@ -28,7 +28,8 @@ import {
 } from './employeeShares.js';
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
-import { planSnapshot } from './investmentPlanView.js';
+import { planSnapshot, planStepTrade } from './investmentPlanView.js';
+import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -693,6 +694,129 @@ function updatePendingBadge() {
     }
     badge.textContent = String(count);
     badge.title = `${count} Demant trade${count > 1 ? 's' : ''} to approve`;
+  });
+}
+
+// ---- Register a trade from the Plan's to-do list ----
+
+const escAttr = (v) =>
+  String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/** Symbol already used for this ISIN in the trades, so live prices work for a new buy too. */
+function knownSymbol(isin) {
+  if (!isin) return '';
+  const row = (tradeBook.rows || []).find((r) => r.isin === isin && r.symbol);
+  return row ? row.symbol : '';
+}
+
+async function openTradeModal(month, stepId, trade) {
+  document.getElementById('tradeModal')?.remove();
+  const today = new Date().toISOString().slice(0, 10);
+  const wrap = document.createElement('div');
+  wrap.id = 'tradeModal';
+  wrap.className = 'modal-backdrop';
+  wrap.setAttribute('role', 'dialog');
+  wrap.setAttribute('aria-modal', 'true');
+  wrap.setAttribute('aria-labelledby', 'tradeModalTitle');
+  const amountHint = trade.amount ? `Plan: about ${Math.round(trade.amount).toLocaleString('da-DK')}` : '';
+  wrap.innerHTML = `
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="tradeModalTitle">Register the ${trade.type === 'sell' ? 'sale' : 'purchase'}</h2>
+          <p class="modal-subtitle">${escAttr(trade.title)}. Enter the numbers from the trade confirmation.</p>
+        </div>
+        <button type="button" class="icon-close" data-trade-close aria-label="Close">&times;</button>
+      </div>
+      <form id="tradeForm" class="modal-form" novalidate>
+        <div class="form-grid">
+          <div class="form-field span-2"><label for="tfAccount">Account</label><select id="tfAccount" name="account" disabled><option>Loading accounts…</option></select></div>
+          <div class="form-field"><label for="tfType">Trade</label><select id="tfType" name="type"><option value="buy" ${trade.type === 'buy' ? 'selected' : ''}>Buy</option><option value="sell" ${trade.type === 'sell' ? 'selected' : ''}>Sell</option></select></div>
+          <div class="form-field"><label for="tfDate">Date</label><input id="tfDate" name="date" type="date" value="${today}" required></div>
+          <div class="form-field span-2"><label for="tfName">Name</label><input id="tfName" name="name" type="text" value="${escAttr(trade.name)}" placeholder="e.g. iShares Copper Miners UCITS ETF"></div>
+          <div class="form-field"><label for="tfIsin">ISIN</label><input id="tfIsin" name="isin" type="text" value="${escAttr(trade.isin)}" autocapitalize="characters" placeholder="IE00…"></div>
+          <div class="form-field"><label for="tfQty">Number of shares</label><input id="tfQty" name="quantity" type="text" inputmode="decimal" value="${trade.quantity ? escAttr(trade.quantity) : ''}" required></div>
+          <div class="form-field"><label for="tfPrice">Price per share</label><input id="tfPrice" name="price" type="text" inputmode="decimal" placeholder="optional"></div>
+          <div class="form-field"><label for="tfCcy">Currency of the price</label><input id="tfCcy" name="priceCurrency" type="text" maxlength="3" autocapitalize="characters" placeholder="e.g. EUR"></div>
+          <div class="form-field"><label for="tfAmount">Total in DKK, costs included</label><input id="tfAmount" name="amount" type="text" inputmode="decimal" placeholder="${escAttr(amountHint)}" required></div>
+          <div class="form-field"><label for="tfFees">Costs in DKK</label><input id="tfFees" name="fees" type="text" inputmode="decimal" placeholder="0"></div>
+          <div class="form-field span-2"><label for="tfSymbol">Ticker for live prices (optional)</label><input id="tfSymbol" name="symbol" type="text" value="${escAttr(trade.symbol || knownSymbol(trade.isin))}" placeholder="e.g. SXRV:xetr or NVDA"></div>
+        </div>
+        <p class="tf-error" role="alert" hidden></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-trade-skip>Just tick it</button>
+          <button type="submit" class="btn btn-primary" disabled>Save trade</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.appendChild(wrap);
+  const form = wrap.querySelector('#tradeForm');
+  const select = form.querySelector('#tfAccount');
+  const submit = form.querySelector('button[type=submit]');
+  const errorEl = form.querySelector('.tf-error');
+  const close = () => wrap.remove();
+  const showError = (msg) => {
+    errorEl.textContent = msg;
+    errorEl.hidden = !msg;
+  };
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap || e.target.closest('[data-trade-close]')) close();
+    if (e.target.closest('[data-trade-skip]')) {
+      store.togglePlanStep(month, stepId);
+      close();
+    }
+  });
+
+  let accounts = [];
+  if (!demantDb) {
+    select.innerHTML = '<option>Sign in to the shared cloud to save trades</option>';
+    showError('Trades are saved in the shared database. Sign in with the cloud, or use "Just tick it".');
+    return;
+  }
+  try {
+    accounts = await loadAccounts(demantDb);
+  } catch (err) {
+    showError(`Could not load the accounts: ${err.message}`);
+    return;
+  }
+  const choices = accountChoices(accounts, trade.owner, trade.kind);
+  const wanted = trade.kind === 'ask' ? 'ask' : 'depot';
+  const fresh = newAccountFor(trade.owner, trade.kind);
+  const needNew = !choices.some((a) => a.account_type === wanted);
+  select.innerHTML = [
+    ...choices.map((a) => `<option value="${escAttr(a.id)}">${escAttr(`${a.owner} · ${a.platform} · ${a.name}`)}</option>`),
+    ...(needNew && fresh.platform ? [`<option value="new" ${choices.length ? '' : 'selected'}>${escAttr(`New: ${fresh.owner} · ${fresh.platform} · ${fresh.name}`)}</option>`] : []),
+  ].join('');
+  if (needNew && fresh.platform) select.value = 'new';
+  select.disabled = false;
+  submit.disabled = false;
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const { errors, values } = checkTradeForm(Object.fromEntries(fd.entries()));
+    if (errors.length) return showError(errors.join(' '));
+    showError('');
+    submit.disabled = true;
+    submit.textContent = 'Saving…';
+    try {
+      let account = accounts.find((a) => a.id === select.value);
+      if (select.value === 'new') account = await createAccount(demantDb, fresh);
+      if (!account) throw new Error('Choose an account.');
+      await saveTrade(demantDb, buildTradeRow(values, account));
+      store.togglePlanStep(month, stepId);
+      close();
+      showToast(`${values.type === 'sell' ? 'Sale' : 'Purchase'} saved`);
+      await reloadTradeBook();
+    } catch (err) {
+      showError(`Could not save: ${err.message}`);
+      submit.disabled = false;
+      submit.textContent = 'Save trade';
+    }
   });
 }
 
@@ -1470,12 +1594,14 @@ function bindEvents() {
     refreshTradeQuotes({ force: true });
   });
 
-  // Plan tab: tick a step in the month's to-do list
+  // Plan tab: tick a step in the month's to-do list. A buy or sell opens the trade form first.
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-plan-step]');
     if (!btn) return;
     const [month, id] = btn.dataset.planStep.split('|');
-    store.togglePlanStep(month, id);
+    const trade = btn.dataset.planTrade ? planStepTrade(id) : null;
+    if (trade) openTradeModal(month, id, trade);
+    else store.togglePlanStep(month, id);
   });
 
   // Plan tab: remove the example holdings that came with the app

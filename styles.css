@@ -4964,3 +4964,74 @@ dl.esp-logic-example dd {
   gap: 10px;
   padding-bottom: 12px;
 }
+
+/* Investments → Combined */
+.cb-platforms {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+
+.cb-platforms li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.cb-platforms li:last-child {
+  border-bottom: 0;
+}
+
+.cb-row,
+.cb-sub {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.cb-row span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cb-row b {
+  white-space: nowrap;
+}
+
+.cb-sub {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+
+.cb-sub span:last-child {
+  white-space: nowrap;
+}
+
+.cb-donut {
+  width: 116px;
+  height: 116px;
+}
+
+.cb-donut-big {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  fill: var(--ink-primary);
+}
+
+.cb-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  margin: 14px 0 2px;
+}
+
+/* Trade form from the Plan's to-do list */
+.tf-error {
+  color: var(--neg-text);
+  font-size: 0.85rem;
+  margin: 8px 0 0;
+}

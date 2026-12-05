@@ -168,6 +168,9 @@ export function planHoldings(holdings = [], ccy = 'DKK') {
       return {
         id: h.id,
         name: h.name,
+        ticker: h.ticker || '',
+        isin: h.isin || (String(h.notes || '').match(/ISIN\s+([A-Z]{2}[A-Z0-9]{9}\d)/) || [])[1] || '',
+        quantity: Number(h.quantity) || 0,
         platform: h.platform,
         owner: holdingOwner(h),
         sleeve: classifySleeve(h),
