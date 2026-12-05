@@ -40,10 +40,21 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `app_state`: one JSON document with the app state, synced last-write-wins. Demant trades are
   **not** in it; they live in their own table.
 - `transactions`, `csv_imports`, `csv_profiles`, storage bucket `csv-imports`: CSV imports, rows plus original files.
+- `accounts` (`supabase/accounts.sql`): one row per account, owner `Christian`/`Janne`/`Joint`, type
+  `ask`/`depot`/`pension`/`employee_shares`/`other`. Each `transactions` row points at one (`account_id`).
+  Now: Janne – Saxo Bank – Aktiesparekonto (Saxo id 647159ASK), Hovedkonto (940306INET),
+  Konto 1043401INET (old, unused: left as is); Joint – EquatePlus – Demant. Christian has no investment accounts yet.
+- View `all_transactions`: `transactions` + approved Demant trades in one list. One sign rule:
+  `amount` = cash in (+) / out (−) of the account in DKK, costs included (buy −, sell +, deposit +,
+  withdrawal −, dividend +, interest +, fee −); `quantity` always positive; `fees` positive.
+- Saxo exports: use the export **with "Konto ID"**, so each row goes to its account.
 - `demant_transactions`: one row per Demant purchase or sale (date, type, shares, amount, currency,
   status `pending`/`approved`). Always add through `add_demant_transaction(...)`, the one function
   both the site and the script call; approve with `approve_demant_transaction(...)`. View
   `demant_transactions_running` has price and running totals (approved rows only).
+- `share_income` (`supabase/share_income.sql`): other share income per person (Christian/Janne) and date,
+  for the 27% limit. Demant sales (Janne) are added by the app itself from Employee Shares; depot
+  accounts are taxed on top of what is used that year (Investments → Saxo Bank, card "27% limit").
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
   `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
 

@@ -4796,3 +4796,171 @@ dl.esp-logic-example dd {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+
+/* Saxo Bank (trades view): profit-after-tax chart */
+.esp-chart-min {
+  position: absolute;
+  left: 0;
+  bottom: 22px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.tb-chart {
+  touch-action: pan-y;
+}
+
+.tb-cross {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tb-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px -10px rgba(59, 47, 41, 0.45);
+}
+
+.tb-tip span {
+  display: block;
+  color: var(--ink-secondary);
+}
+
+.tb-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+/* Saxo Bank (trades view): profit waterfall */
+.tb-wf {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+
+.tb-wf-total {
+  fill: var(--ink-primary);
+}
+
+.tb-wf-down {
+  fill: var(--neg-text);
+}
+
+.tb-wf-up {
+  fill: #6a8fa6; /* gives back: slate blue, told apart from the red costs also by colour-blind readers */
+}
+
+.tb-wf-link {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.tb-wf-value {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--ink-primary);
+  text-anchor: middle;
+}
+
+.tb-wf-label {
+  font-size: 11.5px;
+  fill: var(--ink-secondary);
+  text-anchor: middle;
+}
+
+.tb-periods {
+  margin-bottom: 10px;
+  /* Nine periods don't fit one phone-wide row: two rows (5 + 4), nothing hidden off the edge. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  row-gap: 6px;
+  overflow-x: visible;
+}
+
+@media (min-width: 640px) {
+  .tb-periods {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+}
+
+.tb-chart-legend {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  background: rgba(250, 246, 239, 0.85);
+  border-radius: 8px;
+  padding: 2px 4px;
+}
+
+/* 27% limit table */
+.tb-limit-owner {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.tb-limit {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.tb-limit td {
+  padding: 7px 0;
+  border-bottom: 1px solid #ece3d6;
+  vertical-align: top;
+}
+
+.tb-limit td span {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.tb-limit td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tb-limit-head td {
+  color: var(--ink-secondary);
+}
+
+.tb-limit tfoot td {
+  border-bottom: 0;
+  padding: 5px 0;
+}
+
+.tb-limit tfoot tr:first-child td {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 8px;
+}
+
+.tb-limit-empty {
+  color: var(--ink-muted);
+}
+
+.tb-limit-form {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}
