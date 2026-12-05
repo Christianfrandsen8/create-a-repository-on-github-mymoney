@@ -215,3 +215,24 @@ test('commodities split into copper and lithium; broad-only buyers get one broad
   assert.equal(splitBuy('tech', 100)[0].amount, 100);
   assert.equal(classifySleeve({ name: 'iShares Lithium & Battery Producers' }), 'commodities');
 });
+
+test('Christian buys any ETF; equal-rate ASKs share by contribution; normal accounts get single shares', async () => {
+  const { normalizeInvestPlan, splitBuy } = await import('../src/investmentPlan.js');
+  const c = normalizeInvestPlan({ version: 2, people: { Christian: { broadOnly: true, buys: ['tech'] } } }).people.Christian;
+  assert.equal(c.broadOnly, false);
+  assert.deepEqual(c.buys, ['tech', 'crypto', 'commodities']);
+  const rows = [{ sleeve: 'tech', value: 0 }];
+  const plan = monthlyPlan({ rows, year: 2027, people: [{ owner: 'A', monthly: 3000, askDeposited: 0 }, { owner: 'B', monthly: 1000, askDeposited: 0 }] });
+  const amt = (o) => plan.accounts.find((a) => a.owner === o).amount;
+  assert.equal(amt('A'), 3000);
+  assert.equal(amt('B'), 1000);
+  assert.deepEqual(plan.transfers, []);
+  assert.match(splitBuy('tech', 100, false, 'depot')[0].idea.name, /single shares/);
+});
+
+test('ETFs in a normal account beyond the tax buffer are suggested moved to the ASK', () => {
+  const rows = planHoldings([h({ id: 'e', name: 'World Index ETF', assetType: 'ETF', avgCost: 100, currentPrice: 100, quantity: 50 })]);
+  const ideas = sellIdeas({ rows, tax: [{ owner: 'Janne', personalOwed: 1000, marginal: 42 }], year: 2026, month: 12, alloc: allocation(rows), people: [{ owner: 'Janne', askDeposited: 174200 }] });
+  const move = ideas.find((i) => i.kind === 'move');
+  assert.equal(move.amount, 4000);
+});

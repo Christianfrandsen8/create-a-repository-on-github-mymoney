@@ -58,8 +58,19 @@ export const SLEEVE_MIX = {
   ],
 };
 
-/** The ETFs to buy for an amount in a part: [{ idea, amount }]. */
-export function splitBuy(sleeve, amount, broadOnly = false) {
+/**
+ * Principle: ETFs in the ASK (taxed on lager there anyway), single shares in normal accounts,
+ * where shares are only taxed when sold. Examples per part for a normal account.
+ */
+export const STOCK_IDEAS = {
+  tech: { name: 'single shares, e.g. Microsoft, NVIDIA, Alphabet, Apple, Amazon, Meta', isin: '' },
+  crypto: { name: 'single shares, e.g. Coinbase', isin: '' },
+  commodities: { name: 'single shares, e.g. Freeport-McMoRan (copper), Albemarle (lithium)', isin: '' },
+};
+
+/** The ETFs to buy for an amount in a part: [{ idea, amount }]. In a normal account: single shares. */
+export function splitBuy(sleeve, amount, broadOnly = false, kind = 'ask') {
+  if (kind === 'depot') return [{ idea: STOCK_IDEAS[sleeve] || null, amount: round(amount) }];
   const ideas = ETF_IDEAS[sleeve] || [];
   if (broadOnly) {
     const idea = ideas.find((e) => e.broad) || ideas[0] || null;
@@ -312,16 +323,20 @@ export function askSwitchPlan({ rows, people, year, targets, extra = 0 }) {
     const person = people.find((p) => p.owner === owner);
     const mine = person ? allowedBy(person) : SLEEVES.map((s) => s.id);
     const othersCan = new Set(people.filter((p) => p.owner !== owner).flatMap(allowedBy));
-    // Order: parts only this person can hold, then the rest by size of the gap.
-    const order = mine.slice().sort((x, y) => (othersCan.has(x) ? 1 : 0) - (othersCan.has(y) ? 1 : 0) || need[y] - need[x]);
+    // Parts only this person can hold come first; parts others can hold too share by their gaps.
+    const groups = [mine.filter((x) => !othersCan.has(x)), mine.filter((x) => othersCan.has(x))];
     for (const r of rows.filter((x) => x.owner === owner && x.kind === 'ask' && x.sleeve === 'other').sort((a, b) => b.value - a.value)) {
       let left = r.value;
-      for (const id of order) {
-        const x = Math.min(left, need[id]);
-        if (x <= 0) continue;
-        buys[id] += x;
-        need[id] -= x;
-        left -= x;
+      for (const group of groups) {
+        const gapSum = group.reduce((t, id) => t + need[id], 0);
+        if (gapSum <= 0 || left <= 0) continue;
+        const use = Math.min(left, gapSum);
+        for (const id of group) {
+          const x = (use * need[id]) / gapSum;
+          buys[id] += x;
+          need[id] -= x;
+        }
+        left -= use;
       }
       if (r.value - left >= 1) sells.push({ holding: r, amount: round(r.value - left), from: 'other' });
     }
@@ -371,16 +386,28 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
 
   const cheap = accounts.filter((acc) => acc.rate < SHARE_TAX_HIGH);
   const usable = cheap.length ? cheap : accounts;
+  const share = Object.fromEntries(contributions.map((c) => [c.owner, total > 0 ? c.amount / total : 0]));
   const place = (sleeve, amount) => {
     let left = amount;
     const fits = usable.filter((acc) => acc.allowed.includes(sleeve));
-    for (const acc of fits) {
-      if (left <= 0.005) break;
-      const x = Math.min(left, acc.room);
-      if (x <= 0) continue;
-      acc.buys[sleeve] = (acc.buys[sleeve] || 0) + x;
-      acc.room -= x;
-      left -= x;
+    // Accounts with the same tax rate (e.g. both ASKs) share by each owner's contribution.
+    const rates = [...new Set(fits.map((acc) => `${acc.rate}|${acc.kind}`))];
+    for (const key of rates) {
+      for (let pass = 0; pass < 3 && left > 0.005; pass += 1) {
+        const group = fits.filter((acc) => `${acc.rate}|${acc.kind}` === key && acc.room > 0.005);
+        if (!group.length) break;
+        const w = group.reduce((t, acc) => t + (share[acc.owner] || 0), 0);
+        const start = left;
+        for (const acc of group) {
+          const want = w > 0 ? (start * (share[acc.owner] || 0)) / w : start / group.length;
+          const x = Math.min(want, acc.room, left);
+          if (x <= 0) continue;
+          acc.buys[sleeve] = (acc.buys[sleeve] || 0) + x;
+          acc.room -= x;
+          left -= x;
+        }
+        if (Math.abs(start - left) < 0.005) break;
+      }
     }
     return amount - left;
   };
@@ -405,9 +432,17 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
 
   const out = accounts
     .map((acc) => {
+      // Round each buy, then fix the largest so the account total stays a whole, exact sum.
+      const raw = Object.values(acc.buys).reduce((t, v) => t + v, 0);
+      const keys = Object.keys(acc.buys).filter((k) => acc.buys[k] >= 1);
+      if (keys.length) {
+        const big = keys.reduce((a, b) => (acc.buys[a] >= acc.buys[b] ? a : b));
+        const others = keys.filter((k) => k !== big).reduce((t, k) => t + round(acc.buys[k]), 0);
+        acc.buys[big] = round(raw) - others;
+      }
       const buys = Object.entries(acc.buys)
         .filter(([, v]) => v >= 1)
-        .map(([sleeve, v]) => ({ sleeve, amount: round(v), idea: (ETF_IDEAS[sleeve] || []).find((e) => !acc.broadOnly || e.broad) || null, parts: splitBuy(sleeve, v, acc.broadOnly) }));
+        .map(([sleeve, v]) => ({ sleeve, amount: round(v), idea: (ETF_IDEAS[sleeve] || []).find((e) => !acc.broadOnly || e.broad) || null, parts: splitBuy(sleeve, v, acc.broadOnly, acc.kind) }));
       return { owner: acc.owner, kind: acc.kind, rate: acc.rate, amount: buys.reduce((t, b) => t + b.amount, 0), buys };
     })
     .filter((acc) => acc.amount > 0);
@@ -583,6 +618,24 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
       });
     }
   }
+  // ETFs in a normal account are taxed every year at the share-income rate. Once the tax buffer
+  // has paid this year's tax, sell the rest (no new tax: the gain is already taxed) and put it in
+  // the ASK if there is room this year or next.
+  for (const t of tax) {
+    const etfs = rows.filter((r) => r.owner === t.owner && r.kind !== 'ask' && r.lager);
+    const surplus = etfs.reduce((x, r) => x + r.value, 0) - num(t.personalOwed);
+    const person = people.find((p) => p.owner === t.owner);
+    const roomNext = Math.max(0, taxYear(year + 1).askCap - num(person?.askDeposited));
+    if (surplus >= 1000 && roomNext > 0) {
+      ideas.push({
+        kind: 'move',
+        holding: etfs.sort((a, b) => a.value - b.value)[0],
+        title: `Move ${t.owner}'s ETFs from the normal account to the ASK`,
+        text: `${etfs.map((r) => r.name).join(' and ')} are taxed every year at ${t.marginal}% there. Keep ${round(t.personalOwed).toLocaleString('en-US')} for the tax in spring, then sell the rest (no new tax, the gain is already taxed) and put it in the ASK at 17%.`,
+        amount: round(Math.min(surplus, roomNext)),
+      });
+    }
+  }
   if (pmi?.signal === 'sell') {
     const winner = rows.filter((r) => r.gain > 0).sort((a, b) => b.gain - a.gain)[0];
     if (winner)
@@ -594,7 +647,7 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
         amount: round(winner.gain),
       });
   }
-  const order = { harvest: 0, switch: 1, wait: 2, profit: 3 };
+  const order = { harvest: 0, switch: 1, move: 2, wait: 3, profit: 4 };
   return ideas.sort((a, b) => order[a.kind] - order[b.kind] || b.amount - a.amount);
 }
 
@@ -630,6 +683,10 @@ export function normalizeInvestPlan(plan = {}) {
   if ((Number(p.version) || 1) < 2 && people.Christian && Number(people.Christian.lumpSum) === 100000) {
     people.Christian = { ...people.Christian, lumpSum: 0 };
   }
+  // Version 3: Christian may buy any ETF (also thematic and crypto ETFs), not only broad ones.
+  if ((Number(p.version) || 1) < 3 && people.Christian) {
+    people.Christian = { ...people.Christian, broadOnly: false, buys: null };
+  }
   const person = (owner, defaults) => {
     const out = { ...PERSON_DEFAULTS, ...defaults, ...(people[owner] || {}) };
     for (const k of Object.keys(PERSON_DEFAULTS)) if (k !== 'broadOnly' && k !== 'buys') out[k] = num(out[k]);
@@ -640,10 +697,10 @@ export function normalizeInvestPlan(plan = {}) {
     return out;
   };
   return {
-    version: 2,
+    version: 3,
     people: {
       Janne: person('Janne', { monthly: 5000 }),
-      Christian: person('Christian', { monthly: 5000, broadOnly: true, buys: ['tech', 'commodities'] }),
+      Christian: person('Christian', { monthly: 5000 }),
     },
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],

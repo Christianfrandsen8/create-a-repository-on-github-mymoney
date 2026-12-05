@@ -474,7 +474,7 @@ export function renderPlanView(container, state) {
           .map((e) => `<li>${esc(e.name)} <small>${esc(e.isin)}${e.broad ? ' · broad' : ''}</small></li>`)
           .join('')}</ul>`
       ).join('')}
-      <p class="ip-note">Commodities are split 70% copper and 30% lithium; broad-only buyers get a world materials ETF. Crypto and commodities are held through ETFs of companies (miners, blockchain firms), so they count as share income or go in the ASK. Check every ETF on Skat's positive list (skat.dk, "aktiebaserede investeringsselskaber") before buying.</p>
+      <p class="ip-note">ETFs go in the aktiesparekonto (taxed on lager there anyway); single shares go in the normal accounts, where they are only taxed when sold. Commodities are split 70% copper and 30% lithium; broad-only buyers get a world materials ETF. Crypto and commodities are held through ETFs of companies (miners, blockchain firms), so they count as share income or go in the ASK. Check every ETF on Skat's positive list (skat.dk, "aktiebaserede investeringsselskaber") before buying.</p>
     </details>`;
 
   const settingsForms = people
