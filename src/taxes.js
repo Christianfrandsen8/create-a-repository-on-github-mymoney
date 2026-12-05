@@ -58,7 +58,7 @@ export function shareTaxYear(state, year, { today = todayIso() } = {}) {
     const demant = mine.filter((e) => e.auto);
     const other = mine.filter((e) => !e.auto);
     if (demant.length) {
-      sources.push({ label: 'Demant', amount: sum(demant), rows: demant.map((e) => ({ label: 'Demant sale', bar: `Demant ${fmtDate(e.date)}`, sub: fmtDate(e.date), amount: e.amount, auto: true })) });
+      sources.push({ label: 'Demant', note: '§7P: the full sale value', amount: sum(demant), rows: demant.map((e) => ({ label: 'Demant sale', bar: `Demant ${fmtDate(e.date)}`, sub: fmtDate(e.date), amount: e.amount, auto: true })) });
     }
     for (const a of depots.filter((d) => d.owner === owner)) {
       const rows = [
@@ -85,7 +85,8 @@ export function shareTaxYear(state, year, { today = todayIso() } = {}) {
       }
     }
     const total = sum(sources);
-    return { owner, sources, total, threshold, ...shareTaxSteps(total, threshold, opts) };
+    const interest = depots.filter((d) => d.owner === owner).reduce((t, d) => t + d.interest, 0);
+    return { owner, sources, total, threshold, interest, ...shareTaxSteps(total, threshold, opts) };
   });
 }
 
@@ -103,15 +104,14 @@ export function askTaxYear(state, year, { today = todayIso() } = {}) {
 }
 
 /**
- * One line per person for the plan: the shape taxOwed() gave, from the trades.
- * prepaid: share tax already paid, from the plan settings ({ owner: amount }).
+ * One line per person: share tax and ASK tax for the year, both paid once a year after it
+ * (share tax with the tax return, ASK tax taken by the bank). Used by the Tax tab and the plan.
  */
-export function taxSummary(state, year, { prepaid = {} } = {}) {
+export function taxSummary(state, year) {
   const ask = askTaxYear(state, year);
   return shareTaxYear(state, year).map((s) => {
     const a = ask.find((x) => x.owner === s.owner);
-    const paid = Number(prepaid[s.owner]) || 0;
-    const owed = Math.round(Math.max(0, s.tax - paid));
+    const owed = Math.round(Math.max(0, s.tax));
     return {
       owner: s.owner,
       threshold: s.threshold,
@@ -121,7 +121,7 @@ export function taxSummary(state, year, { prepaid = {} } = {}) {
       askTax: Math.round(a.tax),
       marginal: s.total > s.threshold ? SHARE_TAX_HIGH : SHARE_TAX_LOW,
       lowRoomLeft: Math.round(Math.max(0, s.threshold - s.total)),
-      prepaid: paid,
+      interest: Math.round(s.interest),
       personalOwed: owed,
       total: owed + Math.round(a.tax),
     };

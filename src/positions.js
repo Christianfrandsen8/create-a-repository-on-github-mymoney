@@ -782,8 +782,9 @@ function lagerGainOn(acc, history, date) {
  *   sold       gains and losses on shares sold that year (realisation)
  *   etfs       ETFs and funds: the year's change in value, sold or not (lager)
  *   dividends  dividends received that year
+ * plus `interest`, which is capital income (taxed with the rest of the income), not share income.
  * A year not over yet counts up to `today`, at the last closes in `history`.
- * Returns [{ id, name, platform, owner, sold, etfs, dividends, total }].
+ * Returns [{ id, name, platform, owner, sold, etfs, dividends, total, interest }].
  */
 export function depotShareIncome(rows = [], year, { history = {}, today = new Date().toISOString().slice(0, 10) } = {}) {
   const startDate = `${year - 1}-12-31`;
@@ -798,7 +799,8 @@ export function depotShareIncome(rows = [], year, { history = {}, today = new Da
     const etfs =
       realisedBy(acc, true) - realisedBy(before, true) + lagerGainOn(acc, history, endDate) - (before ? lagerGainOn(before, history, startDate) : 0);
     const dividends = acc.dividends - (before ? before.dividends : 0);
-    return { id: acc.id, name: acc.name, platform: acc.platform, owner: acc.owner, sold, etfs, dividends, total: sold + etfs + dividends };
+    const interest = acc.interest - (before ? before.interest : 0);
+    return { id: acc.id, name: acc.name, platform: acc.platform, owner: acc.owner, sold, etfs, dividends, total: sold + etfs + dividends, interest };
   });
 }
 

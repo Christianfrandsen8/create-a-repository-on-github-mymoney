@@ -4908,3 +4908,15 @@ dl.esp-logic-example dd {
   fill: var(--ink-secondary);
   text-anchor: middle;
 }
+
+.tx-buffer li span.neg {
+  color: var(--neg-text);
+}
+
+.tx-detail {
+  margin-top: 4px;
+}
+
+.tx-detail summary {
+  font-size: 13px;
+}

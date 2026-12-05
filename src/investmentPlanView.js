@@ -218,7 +218,7 @@ export function renderPlanView(container, state) {
   // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
   const everyone = planPeople(settings);
   // Tax figures from the Tax tab (one calculation for both): the marginal rate steers the buys and sell ideas.
-  const taxAll = taxSummary(state, year, { prepaid: Object.fromEntries(everyone.map((p) => [p.owner, p.prepaid])) });
+  const taxAll = taxSummary(state, year);
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
   const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, marginal });
   const shown = (o) => owner === 'ALL' || o === owner;

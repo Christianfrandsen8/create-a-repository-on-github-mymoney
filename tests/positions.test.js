@@ -391,6 +391,7 @@ test('depotShareIncome: shares when sold, ETFs every year on their change, divid
   close(b.etfs, 2600 + 80 * 140 - 12000);
   close(b.dividends, 40);
   close(b.total, 500 + 1800 + 40);
+  close(b.interest, 0);
   // Not depot rows: nothing.
   assert.deepEqual(depotShareIncome(rows, 2026, { history: hist }), []);
 });
