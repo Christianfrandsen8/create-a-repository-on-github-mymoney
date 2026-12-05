@@ -5120,3 +5120,8 @@ dl.esp-logic-example dd {
 .tx-detail summary {
   font-size: 13px;
 }
+
+.tx-table .tx-subtotal td,
+.tx-table .tx-ask td {
+  border-top: 1px solid var(--border-strong);
+}

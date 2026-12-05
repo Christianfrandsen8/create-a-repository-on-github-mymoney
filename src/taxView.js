@@ -1,9 +1,8 @@
 // Tax tab, all tax in one place, for the tax year chosen at the top:
-//  1. Tax <year>: what each person pays, once a year after the year ends.
-//  2. Taxation of shares: share income built up from its sources (Demant sales, normal
-//     accounts, other share income) to the tax at 27/42%, with the tab's one chart.
-//  3. Aktiesparekonto: 17% of the year's gain.
-//  4. Tax buffer: where the money for the tax comes from (current year only).
+//  1. Taxation of shares: the tab's one chart, building the tax up source by source (Demant
+//     sales, normal accounts, other share income at 27/42%, then the aktiesparekonto at 17% as
+//     its own bar), and per person a table of the same. Paid once a year after the year ends.
+//  2. Tax buffer: where the money for the tax comes from (current year only).
 
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
@@ -92,19 +91,21 @@ function rateLabel(amount, tax) {
 }
 
 /**
- * One person's share income and tax per source (each source taxed on top of the ones before it,
- * so it gets the rate that is left), the detail behind a tap.
+ * One person's tax on shares: share income per source (each taxed on top of the ones before it,
+ * so it gets the rate that is left), then the aktiesparekonto on its own at 17%. `p` (shares)
+ * or `a` (aktiesparekonto) may be missing. The detail behind a tap.
  */
-function personBlock(p, ccy, showName) {
+function personBlock(p, a, ccy, showName, year) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const money = (v, o) => esc(plain(Math.round(dkk(v)), ccy, o));
-  const sources = p.sources
+  const sourcesList = p ? p.sources : [];
+  const sources = sourcesList
     .map(
       (s) =>
         `<tr class="tx-source"><td>${esc(s.label)}<span>${esc(s.platform || s.note || '')}</span></td><td class="num">${money(s.amount, { showSign: true })}</td><td class="num">${money(s.tax)}<span>${esc(rateLabel(s.amount, s.tax))}</span></td></tr>`
     )
     .join('');
-  const detail = p.sources
+  const detail = sourcesList
     .flatMap((s) =>
       s.rows.map(
         (r) =>
@@ -114,20 +115,41 @@ function personBlock(p, ccy, showName) {
       )
     )
     .join('');
-  const effective = p.total > 0 ? (p.tax / p.total) * 100 : 0;
+  const shareTax = p ? Math.round(p.tax) : 0;
+  const effective = p && p.total > 0 ? (p.tax / p.total) * 100 : 0;
+  const subtotal = p
+    ? `<tr class="tx-subtotal"><td>Share income<span>with the tax return, spring ${year + 1}</span></td><td class="num">${money(p.total, { showSign: true })}</td><td class="num"><strong>${money(p.tax)}</strong>${
+        p.total > 0 ? `<span>${effective.toFixed(1)}% on average</span>` : ''
+      }</td></tr>`
+    : '';
+  const askTax = a ? a.accounts.reduce((t, x) => t + Math.round((Math.max(0, x.gain) * ASK_TAX) / 100), 0) : 0;
+  const ask = a
+    ? a.accounts
+        .map(
+          (x) =>
+            `<tr class="tx-ask"><td>${esc(x.name)}<span>gain sold or not · the bank takes it early ${year + 1}</span></td><td class="num">${money(x.gain, { showSign: true })}</td><td class="num"><strong>${money(
+              (Math.max(0, x.gain) * ASK_TAX) / 100
+            )}</strong><span>${x.gain < 0 ? 'loss carried forward' : `${ASK_TAX}%`}</span></td></tr>`
+        )
+        .join('')
+    : '';
   return `
-    ${showName ? `<h3 class="tb-limit-owner">${esc(p.owner)}</h3>` : ''}
+    ${showName ? `<h3 class="tb-limit-owner">${esc((p || a).owner)}</h3>` : ''}
     <table class="tb-limit tx-table">
-      <thead><tr><td></td><td class="num">Share income</td><td class="num">Tax</td></tr></thead>
-      <tbody>${sources}</tbody>
+      <thead><tr><td></td><td class="num">Income</td><td class="num">Tax</td></tr></thead>
+      <tbody>${sources}${subtotal}${ask}</tbody>
       <tfoot>
-        <tr><td>Total</td><td class="num">${money(p.total, { showSign: true })}</td><td class="num"><strong>${money(p.tax)}</strong>${p.total > 0 ? `<span>${effective.toFixed(1)}% on average</span>` : ''}</td></tr>
+        <tr><td>Tax in all</td><td class="num"></td><td class="num"><strong>${money(shareTax + askTax)}</strong></td></tr>
       </tfoot>
     </table>
-    <details class="esp-details tx-detail">
+    ${
+      detail
+        ? `<details class="esp-details tx-detail">
       <summary>Each sale and account line</summary>
       <table class="tb-limit tx-table"><tbody>${detail}</tbody></table>
-    </details>`;
+    </details>`
+        : ''
+    }`;
 }
 
 /**
@@ -135,25 +157,40 @@ function personBlock(p, ccy, showName) {
  * share income when they fit a phone, else per source. More people: a bar per person and source,
  * each taxed within that person's own limit.
  */
-function taxChart(people, ccy) {
+function taxChart(people, askPeople, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
-  const one = people.length === 1;
-  const name = (p, label) => (one ? label : `${p.owner} ${label}`);
-  // A bar per Demant sale or other income, one per account; per source if that is too many.
-  const detailed = people.flatMap((p) =>
-    p.sources.flatMap((s) => (s.platform ? [{ label: name(p, s.label), tax: s.tax }] : s.rows.map((r) => ({ label: name(p, r.bar), tax: r.tax }))))
-  );
-  const bars = detailed.length <= 6 ? detailed : people.flatMap((p) => p.sources.map((s) => ({ label: name(p, s.label), tax: s.tax })));
+  const owners = [...new Set([...people, ...askPeople].map((p) => p.owner))];
+  const one = owners.length === 1;
+  const name = (owner, label) => (one ? label : `${owner} ${label}`);
+  const ask = (owner, detailed) =>
+    askPeople
+      .filter((a) => a.owner === owner)
+      .flatMap((a) => (detailed ? a.accounts.map((x) => ({ gain: x.gain, label: a.accounts.length > 1 ? x.name : 'Aktiespare- konto' })) : [{ gain: a.gain, label: 'Aktiespare- konto' }]))
+      .map((x) => ({ label: name(owner, x.label), tax: (Math.max(0, x.gain) * ASK_TAX) / 100 }));
+  const shares = (owner) => people.find((p) => p.owner === owner);
+  // Per person: a bar per Demant sale or other income and one per account, then the
+  // aktiesparekonto; per source if that is too many bars for a phone.
+  const detailed = owners.flatMap((o) => [
+    ...(shares(o)?.sources || []).flatMap((s) => (s.platform ? [{ label: name(o, s.label), tax: s.tax }] : s.rows.map((r) => ({ label: name(o, r.bar), tax: r.tax })))),
+    ...ask(o, true),
+  ]);
+  const bars =
+    detailed.length <= 6
+      ? detailed
+      : owners.flatMap((o) => [...(shares(o)?.sources || []).map((s) => ({ label: name(o, s.label), tax: s.tax })), ...ask(o, false)]);
   const steps = [];
   let acc = 0;
   for (const b of bars) {
     steps.push({ label: b.label, kind: 'change', from: dkk(acc), to: dkk(acc + b.tax), cls: b.tax >= 0 ? 'tb-wf-down' : 'tb-wf-up' });
     acc += b.tax;
   }
-  steps.push({ label: acc < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(acc) });
-  // One person over the limit: mark the tax at which the 27% limit is used up; above it, 42%.
-  const p = people[0];
-  const mark = one && p.total > p.threshold ? { value: dkk((p.threshold * SHARE_TAX_LOW) / 100), label: `${SHARE_TAX_LOW}% limit used` } : null;
+  // The total as the table under the chart has it: each person's share tax and ASK tax rounded.
+  const total = owners.reduce((t, o) => t + Math.round(shares(o)?.tax || 0) + askPeople.filter((x) => x.owner === o).reduce((u, x) => u + Math.round(x.tax), 0), 0);
+  steps.push({ label: total < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(total) });
+  // One person over the limit: mark the tax at which the 27% limit is used up (the share
+  // bars come first); above it, share income is taxed at 42%.
+  const p = one ? shares(owners[0]) : null;
+  const mark = p && p.total > p.threshold ? { value: dkk((p.threshold * SHARE_TAX_LOW) / 100), label: `${SHARE_TAX_LOW}% limit used` } : null;
   return waterfall(steps, ccy, { mark });
 }
 
@@ -177,95 +214,45 @@ function shareIncomeForm() {
     </details>`;
 }
 
-/** Card: the year's tax per person and when it is paid (once a year, after the year ends). */
-function summaryCard(state, year, estimated, ccy) {
-  const money = (v, o) => esc(plain(Math.round(convertCurrency(v, 'DKK', ccy)), ccy, o));
-  const people = taxSummary(state, year).filter((t) => shownPeople(state).includes(t.owner) && (t.total || t.shareIncome || t.askGain));
-  if (!people.length) return '';
-  const many = people.length > 1;
-  const blocks = people
-    .map(
-      (t) => `
-      ${many ? `<h3 class="tb-limit-owner">${esc(t.owner)}</h3>` : ''}
-      <table class="tb-limit tx-table">
-        <tbody>
-          <tr><td>Shares<span>27/42%, with the tax return in spring ${year + 1}</span></td><td class="num">${money(t.shareTax)}</td></tr>
-          <tr><td>Aktiesparekonto<span>17%, the bank takes it from the account early ${year + 1}</span></td><td class="num">${money(t.askTax)}</td></tr>
-        </tbody>
-        <tfoot><tr><td>${many ? `${esc(t.owner)} in all` : 'In all'}</td><td class="num"><strong>${money(t.shareTax + t.askTax)}</strong></td></tr></tfoot>
-      </table>
-      ${Math.abs(t.interest) >= 100 ? `<p class="tb-note">Interest ${money(t.interest)} is capital income, taxed with the rest of ${esc(t.owner)}'s income: not counted here.</p>` : ''}`
-    )
-    .join('');
-  const all = people.reduce((x, t) => x + t.shareTax + t.askTax, 0);
-  return `
-    <section class="card">
-      <div class="esp-hero-head">
-        <div>
-          <h1 class="card-title">Tax ${year}${many ? `: ${money(all)}` : ''}</h1>
-          <p class="card-subtitle">${many ? 'Per person, paid' : `${esc(people[0].owner)}, paid`} once a year after the year ends · ${esc(ccy)}</p>
-        </div>
-        ${badge(estimated)}
-      </div>
-      ${blocks}
-    </section>`;
-}
-
-/** Card: taxation of shares for the chosen year, with the tab's one chart. */
+/**
+ * Card: taxation of shares for the chosen year, the first thing on the tab: the one chart
+ * (the tax built up source by source, the aktiesparekonto as its own bar), then per person the
+ * share income per source and the aktiesparekonto.
+ */
 function sharesCard(state, year, estimated, ccy) {
   const owner = ownerOf(state);
-  const people = shareTaxYear(state, year).filter((p) => shownPeople(state).includes(p.owner) && p.sources.length);
+  const shown = shownPeople(state);
+  const shares = shareTaxYear(state, year).filter((p) => shown.includes(p.owner) && p.sources.length);
+  const asks = askTaxYear(state, year).filter((p) => shown.includes(p.owner) && p.accounts.length);
+  const owners = shown.filter((o) => shares.some((p) => p.owner === o) || asks.some((a) => a.owner === o));
+  const many = owners.length > 1;
+  const interest = taxSummary(state, year).filter((t) => owners.includes(t.owner) && Math.abs(t.interest) >= 100);
+  const threshold = shares[0]?.threshold || 0;
   return `
     <section class="card">
       <div class="esp-hero-head">
         <div>
-          <h2 class="card-title">Taxation of shares</h2>
-          <p class="card-subtitle">${people.length === 1 ? `${esc(people[0].owner)}, built up` : 'Built up'} source by source · ${esc(ccy)}</p>
+          <h1 class="card-title">Taxation of shares</h1>
+          <p class="card-subtitle">${many || !owners.length ? '' : `${esc(owners[0])}, `}paid once a year after the year ends · ${esc(ccy)}</p>
         </div>
         ${badge(estimated)}
       </div>
       ${
-        people.length
-          ? taxChart(people, ccy) + people.map((p) => personBlock(p, ccy, people.length > 1)).join('')
-          : `<p class="esp-empty">No share income${owner !== 'ALL' ? ` for ${esc(owner)}` : ''} in ${year}.</p>`
+        owners.length
+          ? taxChart(shares, asks, ccy) +
+            owners
+              .map((o) => personBlock(shares.find((p) => p.owner === o), asks.find((a) => a.owner === o), ccy, many, year))
+              .join('')
+          : `<p class="esp-empty">No tax on shares${owner !== 'ALL' ? ` for ${esc(owner)}` : ''} in ${year}.</p>`
       }
-      <p class="tb-note">Each source is taxed on top of the ones before it: 27% up to the limit (${esc(plain(people[0]?.threshold || 0, ccy))}), 42% above. Shares count when sold, ETFs every year on their change in value${
+      <p class="tb-note">Each source is taxed on top of the ones before it, 27% up to the limit${
+        threshold ? ` (${esc(plain(threshold, ccy))})` : ''
+      } and 42% above; shares count when sold, ETFs every year on their change in value${
         estimated ? ', at the latest prices until the year ends' : ''
-      }.</p>
+      }. Aktiesparekonto: 17% on its own; a loss is carried forward.${interest
+        .map((t) => ` Interest ${esc(plain(t.interest, ccy))} (${esc(t.owner)}) is capital income, taxed with the rest of the income.`)
+        .join('')}</p>
       ${shareIncomeForm()}
-    </section>`;
-}
-
-/** Card: aktiesparekonto, 17% of the year's gain: one line per account. */
-function askCard(state, year, estimated, ccy) {
-  const money = (v, o) => esc(plain(Math.round(convertCurrency(v, 'DKK', ccy)), ccy, o));
-  const people = askTaxYear(state, year).filter((p) => shownPeople(state).includes(p.owner) && p.accounts.length);
-  if (!people.length) return '';
-  const many = people.length > 1;
-  const rows = people
-    .flatMap((p) =>
-      p.accounts.map(
-        (a) =>
-          `<tr><td>${esc(many ? `${p.owner} · ${a.name}` : a.name)}<span>${esc(a.platform)}</span></td><td class="num">${money(a.gain, { showSign: true })}</td><td class="num"><strong>${money(
-            (Math.max(0, a.gain) * ASK_TAX) / 100
-          )}</strong><span>${a.gain < 0 ? 'loss carried forward' : `${ASK_TAX}%`}</span></td></tr>`
-      )
-    )
-    .join('');
-  return `
-    <section class="card">
-      <div class="esp-hero-head">
-        <div>
-          <h2 class="card-title">Aktiesparekonto</h2>
-          <p class="card-subtitle">${ASK_TAX}% of the year's gain, sold or not · ${esc(ccy)}</p>
-        </div>
-        ${badge(estimated)}
-      </div>
-      <table class="tb-limit tx-table">
-        <thead><tr><td></td><td class="num">Gain</td><td class="num">Tax</td></tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-      <p class="tb-note">A loss is carried forward against later gains.</p>
     </section>`;
 }
 
@@ -304,10 +291,7 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${summaryCard(state, year, estimated, ccy)}${sharesCard(state, year, estimated, ccy)}${askCard(
-    state,
-    year,
-    estimated,
-    ccy
-  )}${year === now.getFullYear() ? bufferCard(state, year, ccy) : ''}</div>`;
+  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${
+    year === now.getFullYear() ? bufferCard(state, year, ccy) : ''
+  }</div>`;
 }

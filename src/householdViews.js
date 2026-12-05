@@ -282,20 +282,22 @@ const ACCOUNT_TYPE_NOTE = {
 const price2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const timeOf = (ms) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
 
-/** The day's change: 'Today', or 'Last trading day' with its date when markets haven't traded today. */
-function dayKpi(change, quoteTime, ccy, dkk) {
-  const { label, day } = dayChangeLabel(quoteTime);
-  return kpi(label, kpiMoney(dkk(change), ccy, { sign: true }), esc(day), change >= 0 ? 'pos' : 'neg');
-}
-
 /** Accounts worth showing: holdings, sold positions or cash left. An emptied old account is left out. */
 const hasContent = (a) => a.positions.length || a.closed.length || Math.abs(a.cash) >= 0.5;
+
+/** "today +X", or "Fri 4 Dec +X" when markets haven't traded today. */
+function dayText(change, quoteTime, money) {
+  const { label, day } = dayChangeLabel(quoteTime);
+  return `${label === 'Today' ? 'today' : esc(day)} ${money(change, { showSign: true })}`;
+}
 
 /** An account whose holdings come from its trades (Saxo export), valued at live prices. */
 function tradeAccountCard(a, money, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
-  const income = a.dividends + a.interest + a.otherIncome;
-  const commission = a.fees - a.fxCost;
+  // As the top card: total profit before tax = realised + unrealised.
+  const profit = a.total - a.deposits - a.transfersIn;
+  const realised = a.realised + a.dividends + a.interest + a.otherIncome;
+  const unrealised = profit - realised;
   const holdings = a.positions
     .map((p) => {
       const pct = p.gainPct;
@@ -337,16 +339,13 @@ function tradeAccountCard(a, money, ccy) {
       <div class="esp-hero-head">
         <div>
           <h2 class="card-title">${esc(a.name)}</h2>
-          <p class="card-subtitle">${esc(a.owner)} · ${esc(ACCOUNT_TYPE_NOTE[a.type] || a.type)}</p>
+          <p class="card-subtitle">${esc(ACCOUNT_TYPE_NOTE[a.type] || a.type)} · value ${money(dkk(a.total))} (cash ${money(dkk(a.cash))}) · ${dayText(dkk(a.today), a.quoteTime, money)} · costs paid ${money(dkk(a.fees))}</p>
         </div>
       </div>
       <div class="esp-kpis">
-        ${kpi('Value', kpiMoney(dkk(a.total), ccy), `Holdings ${money(dkk(a.value))} · cash ${money(dkk(a.cash))}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Unrealised', kpiMoney(dkk(a.gain), ccy, { sign: true }), a.cost > 0 ? esc(formatPercent((a.gain / a.cost) * 100)) : '', a.gain >= 0 ? 'pos' : 'neg')}
-        ${dayKpi(a.today, a.quoteTime, ccy, dkk)}
-        ${kpi('Realised', kpiMoney(dkk(a.realised), ccy, { sign: true }), 'sold positions', a.realised >= 0 ? 'pos' : 'neg')}
-        ${kpi('Costs paid', kpiMoney(dkk(a.fees), ccy), `commission ${money(dkk(commission))} · currency ${money(dkk(a.fxCost))}`)}
-        ${kpi('Dividends & interest', kpiMoney(dkk(income), ccy), `deposited ${money(dkk(a.deposits))}`)}
+        ${kpi('Total', kpiMoney(dkk(profit), ccy, { sign: true }), 'profit before tax', 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Realised', kpiMoney(dkk(realised), ccy, { sign: true }), 'sales, dividends, interest', realised >= 0 ? 'pos' : 'neg')}
+        ${kpi('Unrealised', kpiMoney(dkk(unrealised), ccy, { sign: true }), a.cost > 0 ? esc(formatPercent((unrealised / a.cost) * 100)) : 'holdings', unrealised >= 0 ? 'pos' : 'neg')}
       </div>
       ${
         holdings
@@ -591,7 +590,7 @@ function renderTradeAccounts(container, state, account, accounts) {
       <div class="esp-hero-head">
         <div>
           <h1 class="card-title">${esc(account.label)}</h1>
-          <p class="card-subtitle">${esc(account.owner)} · value ${money(dkk(total))} · today ${money(dkk(today), { showSign: true })} · ${status}</p>
+          <p class="card-subtitle">${esc(account.owner)} · value ${money(dkk(total))} · ${dayText(dkk(today), Math.max(0, ...shown.map((a) => a.quoteTime || 0)), money)} · ${status}</p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
       </div>
