@@ -51,6 +51,13 @@ create index if not exists transactions_account_idx on public.transactions (acco
 
 -- Every trade in one list. Demant trades stay in their own table (approval flow, monthly job)
 -- and appear here with the EquatePlus account; pending Demant trades are left out.
+--
+-- One sign rule for every row:
+--   amount   = cash in (+) or out (-) of the account, in DKK, costs included:
+--              buy -, sell +, deposit +, withdrawal -, dividend +, interest +, fee -
+--   quantity = number of shares, always positive; type says the direction
+--   fees     = the trade's costs, positive (already inside amount)
+-- demant_transactions stores amounts as positive numbers, so its buys are turned negative here.
 -- security_invoker makes the view obey the tables' access rules.
 create or replace view public.all_transactions
 with (security_invoker = true) as
@@ -67,7 +74,8 @@ select
   d.id::text, 'demant_transactions',
   a.owner, a.platform, a.name, a.account_type,
   d.date, d.type, 'Demant', 'DEMANT.CO', null,
-  d.shares, case when d.shares > 0 then d.amount / d.shares end, d.amount, d.currency, 0
+  d.shares, case when d.shares > 0 then d.amount / d.shares end,
+  case when d.type = 'buy' then -d.amount else d.amount end, d.currency, 0
 from public.demant_transactions d
 left join lateral (
   select * from public.accounts
