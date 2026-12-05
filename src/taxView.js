@@ -62,13 +62,15 @@ function personYear(owner, year, entries, depots) {
 /**
  * Waterfall left to right, as the profit waterfall in the Saxo view: sources float from the
  * running total, totals are dark bars from zero. Labels wrap at the space onto two lines.
+ * Totals show the exact amount, changes a rounded one. `mark` (optional): a dashed line at
+ * { value, label }, e.g. where the 27% limit is used up.
  */
-export function waterfall(steps, ccy) {
+export function waterfall(steps, ccy, { mark = null } = {}) {
   const W = 340;
   const H = 230;
   const top = 24; // room for value labels
   const bottom = 34; // two lines of labels
-  const vals = steps.flatMap((s) => [s.from, s.to]);
+  const vals = [...steps.flatMap((s) => [s.from, s.to]), ...(mark ? [mark.value] : [])];
   const max = Math.max(0, ...vals);
   const min = Math.min(0, ...vals);
   const span = max - min || 1;
@@ -97,14 +99,23 @@ export function waterfall(steps, ccy) {
       return `
         <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(s.label)} ${esc(formatCurrency(value, ccy, { showSign: s.kind !== 'total' }))}</title></rect>
         ${link}
-        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(short(value, s.kind !== 'total'))}</text>
+        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(s.kind === 'total' ? formatCurrency(Math.round(value), ccy) : short(value, true))}</text>
         <text class="tb-wf-label tx-wf-label${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="${cx}" y="${H - bottom + 16}">${label}</text>`;
     })
     .join('');
+  // The mark's label goes above the line in the first column with no bar near it.
+  const markLabel = () => {
+    const pad = span * 0.1;
+    const i = steps.findIndex((s) => mark.value < Math.min(s.from, s.to) - pad || mark.value > Math.max(s.from, s.to) + pad);
+    const cx = i < 0 ? W / 2 : i * slot + slot / 2;
+    return `<text class="tx-wf-mark-label" x="${cx.toFixed(1)}" y="${(y(mark.value) - 5).toFixed(1)}">${esc(mark.label)}</text>`;
+  };
   return `
     <svg class="tb-wf" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(steps.map((s) => `${s.label} ${formatCurrency(s.kind === 'total' ? s.to : s.to - s.from, ccy)}`).join(', '))}">
       <line class="esp-chart-zero" x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" />
+      ${mark ? `<line class="tx-wf-mark" x1="0" x2="${W}" y1="${y(mark.value).toFixed(1)}" y2="${y(mark.value).toFixed(1)}" />` : ''}
       ${body}
+      ${mark ? markLabel() : ''}
     </svg>`;
 }
 
@@ -161,12 +172,12 @@ function personBlock(p, ccy) {
 function taxChart(people, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const one = people.length === 1;
-  // A bar per piece (Demant 14 Sept, Shares sold, ...) when they fit a phone, else per source.
-  const pieces = people.flatMap((p) => p.sources.flatMap((s) => s.rows.map((r) => ({ label: one ? r.bar : `${p.owner} ${r.bar}`, tax: r.tax }))));
-  const bars =
-    pieces.length <= 6
-      ? pieces
-      : people.flatMap((p) => p.sources.map((s) => ({ label: one ? s.label : `${p.owner} ${s.label}`, tax: s.tax })));
+  const name = (p, label) => (one ? label : `${p.owner} ${label}`);
+  // A bar per Demant sale or other income, one per account; per source if that is too many.
+  const detailed = people.flatMap((p) =>
+    p.sources.flatMap((s) => (s.platform ? [{ label: name(p, s.label), tax: s.tax }] : s.rows.map((r) => ({ label: name(p, r.bar), tax: r.tax }))))
+  );
+  const bars = detailed.length <= 6 ? detailed : people.flatMap((p) => p.sources.map((s) => ({ label: name(p, s.label), tax: s.tax })));
   const steps = [];
   let acc = 0;
   for (const b of bars) {
@@ -174,7 +185,10 @@ function taxChart(people, ccy) {
     acc += b.tax;
   }
   steps.push({ label: acc < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(acc) });
-  return waterfall(steps, ccy);
+  // One person over the limit: mark the tax at which the 27% limit is used up; above it, 42%.
+  const p = people[0];
+  const mark = one && p.total > p.threshold ? { value: dkk((p.threshold * SHARE_TAX_LOW) / 100), label: `${SHARE_TAX_LOW}% limit used` } : null;
+  return waterfall(steps, ccy, { mark });
 }
 
 /** Card: taxation of shares for the chosen year, one waterfall per person. */

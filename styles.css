@@ -4896,3 +4896,15 @@ dl.esp-logic-example dd {
   color: var(--ink-muted);
   padding-top: 2px;
 }
+
+.tx-wf-mark {
+  stroke: var(--ink-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.tx-wf-mark-label {
+  font-size: 10.5px;
+  fill: var(--ink-secondary);
+  text-anchor: middle;
+}
