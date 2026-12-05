@@ -639,3 +639,36 @@ export function pnlBreakdown(valued, taxOptions = {}) {
     net: sum('net'),
   };
 }
+
+/**
+ * First day of a period, as the Yahoo buttons (1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y, MAX) count it:
+ * the day the change is measured from. Null for MAX (from the first trade).
+ */
+export function periodStart(id, today = new Date()) {
+  const iso = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
+  const back = (days) => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days));
+  switch (id) {
+    case '1D': return back(1);
+    case '1W': return back(7);
+    case '1M': return back(30);
+    case '3M': return back(90);
+    case '6M': return back(180);
+    case 'YTD': return `${today.getFullYear() - 1}-12-31`;
+    case '1Y': return back(365);
+    case '5Y': return back(1825);
+    default: return null;
+  }
+}
+
+/**
+ * A series of { date, profit, realised } seen from `start`: the last point on or before `start`
+ * becomes zero and the later points are the change since then. Before the first point, or with
+ * no start (MAX), the series is unchanged (profit counts from zero at the first trade).
+ */
+export function rebaseSeries(series, start) {
+  if (!start || !series.length || series[0].date > start) return series;
+  let i = 0;
+  while (i + 1 < series.length && series[i + 1].date <= start) i += 1;
+  const base = series[i];
+  return series.slice(i).map((p) => ({ ...p, profit: p.profit - base.profit, realised: p.realised - base.realised }));
+}

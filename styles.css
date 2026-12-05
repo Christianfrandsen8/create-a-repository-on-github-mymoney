@@ -4754,3 +4754,20 @@ dl.esp-logic-example dd {
   fill: var(--ink-secondary);
   text-anchor: middle;
 }
+
+.tb-periods {
+  margin-bottom: 10px;
+}
+
+.tb-chart-legend {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  background: rgba(250, 246, 239, 0.85);
+  border-radius: 8px;
+  padding: 2px 4px;
+}

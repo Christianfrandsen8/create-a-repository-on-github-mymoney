@@ -22,6 +22,7 @@ export const tradeBook = {
   quotesAt: 0,
   error: '',
   quoteError: '',
+  period: 'MAX', // profit chart: 1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y or MAX, as the Yahoo buttons
   busy: false,
 };
 

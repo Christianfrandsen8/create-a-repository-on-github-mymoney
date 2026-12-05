@@ -4,7 +4,8 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
-import { dayChangeLabel, pnlBreakdown, profitAfterTaxSeries, profitHistory } from './positions.js';
+import { dayChangeLabel, periodStart, pnlBreakdown, profitAfterTaxSeries, profitHistory, rebaseSeries } from './positions.js';
+import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
@@ -369,9 +370,26 @@ function profitAfterTax(accounts) {
   return profitAfterTaxSeries(history, taxOptionsNow(), { date: todayIso(), accounts: accounts.map(liveProfit) });
 }
 
+/** The Yahoo period buttons, each with the profit after tax over that period. */
+function periodStrip(full, ccy) {
+  return `<div class="inst-timeframe-strip tb-periods" role="group" aria-label="Period">
+    ${INSTRUMENT_TIMEFRAMES.map((tf) => {
+      const s = rebaseSeries(full, periodStart(tf.id));
+      const change = s.length ? s[s.length - 1].profit : null;
+      const cls = change === null ? '' : change >= 0 ? 'pos' : 'neg';
+      const v = change === null ? 0 : Math.round(convertCurrency(change, 'DKK', ccy));
+      const text = change === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v) >= 10000 ? `${whole(Math.abs(v) / 1000)}k` : whole(Math.abs(v))}`;
+      return `<button type="button" class="inst-tf-btn ${tradeBook.period === tf.id ? 'active' : ''}" data-tb-period="${tf.id}" aria-pressed="${tradeBook.period === tf.id}">
+        <span class="inst-tf-label">${tf.label}</span><span class="inst-tf-ret num ${cls}">${esc(text)}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
+
 /** Line chart: total profit after tax (solid, with area) and realised after tax (dashed steps). */
-function tradeProfitChart(series, ccy) {
-  if (series.length < 2) return '<p class="esp-empty">The chart appears once prices since the first trade are loaded.</p>';
+function tradeProfitChart(full, ccy) {
+  const series = rebaseSeries(full, periodStart(tradeBook.period));
+  if (series.length < 2) return `${periodStrip(full, ccy)}<p class="esp-empty">Not enough prices for this period yet.</p>`;
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const pts = series.map((p) => ({ date: p.date, profit: dkk(p.profit), realised: dkk(p.realised) }));
   const W = 600;
@@ -382,7 +400,7 @@ function tradeProfitChart(series, ccy) {
   const top = Math.max(0, ...all);
   const bottom = Math.min(0, ...all);
   const pad = (top - bottom) * 0.08 || 1;
-  const maxY = top + pad;
+  const maxY = top + (top - bottom) * 0.3 + pad; // room for the legend at the top right
   const minY = bottom - (bottom < 0 ? pad : 0);
   const x = (d) => ((Date.parse(d) - t0) / span) * W;
   const y = (v) => H - ((v - minY) / (maxY - minY)) * H;
@@ -397,9 +415,14 @@ function tradeProfitChart(series, ccy) {
   const last = pts[pts.length - 1];
   const compact = (v) => esc(formatCurrency(v, ccy, { compact: true }));
   const data = esc(JSON.stringify(pts.map((p) => [p.date, Math.round(p.profit), Math.round(p.realised)])));
+  const legend = `<div class="esp-legend tb-chart-legend">
+      <span><i class="esp-swatch esp-swatch-value"></i>Total ${esc(formatCurrency(Math.round(last.profit), ccy, { showSign: true }))}</span>
+      <span><i class="esp-swatch esp-swatch-realised"></i>Realised ${esc(formatCurrency(Math.round(last.realised), ccy, { showSign: true }))}</span>
+    </div>`;
   return `
+    ${periodStrip(full, ccy)}
     <div class="esp-chart tb-chart" data-hover-chart="${data}" data-ccy="${esc(ccy)}" data-t0="${t0}" data-span="${span}">
-      <span class="esp-chart-max">${compact(top)}</span>
+      <span class="esp-chart-max" style="top:${Math.max(0, (y(top) / H) * 200 - 16).toFixed(0)}px">${compact(top)}</span>
       ${bottom < 0 ? `<span class="esp-chart-min">${compact(bottom)}</span>` : ''}
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
         aria-label="Profit after tax from ${esc(fmtDate(pts[0].date))} to today, now ${esc(formatCurrency(last.profit, ccy))}; realised after tax ${esc(formatCurrency(last.realised, ccy))}">
@@ -416,11 +439,8 @@ function tradeProfitChart(series, ccy) {
         <line class="tb-cross hidden" x1="0" x2="0" y1="0" y2="${H}" />
       </svg>
       <div class="tb-tip hidden" aria-live="polite"></div>
+      ${legend}
       <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
-    </div>
-    <div class="esp-legend">
-      <span><i class="esp-swatch esp-swatch-value"></i>Profit after tax ${esc(formatCurrency(last.profit, ccy, { showSign: true }))}</span>
-      <span><i class="esp-swatch esp-swatch-realised"></i>Realised after tax ${esc(formatCurrency(last.realised, ccy, { showSign: true }))}</span>
     </div>
     <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed today: aktiesparekonto 17%, normal account 27% (42% above ${esc(whole(taxYear(new Date().getFullYear()).threshold))} kr). A loss counts at 27%, as it can be set off later.</p>`;
 }
@@ -544,7 +564,7 @@ function renderTradeAccounts(container, state, account, accounts) {
     </section>
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
-      <p class="card-subtitle">Accumulated since the first trade · ${esc(shown.map((a) => a.name).join(' + '))}</p>
+      <p class="card-subtitle">Accumulated profit, total and realised</p>
       ${tradeProfitChart(profitAfterTax(shown), ccy)}
     </section>
     ${pnlCard(shown, ccy)}

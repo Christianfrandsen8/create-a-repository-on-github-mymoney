@@ -5,6 +5,8 @@ import {
   closeAt,
   historySymbols,
   parseHistory,
+  periodStart,
+  rebaseSeries,
   pnlBreakdown,
   profitAfterTaxSeries,
   profitHistory,
@@ -281,4 +283,21 @@ test('pnlBreakdown: gross − fees − tax = net, currency fee if sold counted w
   close(b.gross, profit + b.fees);
   close(b.tax, profit * 0.17); // aktiesparekonto
   close(b.gross - b.fees - b.tax, b.net);
+});
+
+test('periodStart and rebaseSeries: change since the start of a Yahoo period', () => {
+  const today = new Date(2026, 11, 5);
+  assert.equal(periodStart('1D', today), '2026-12-04');
+  assert.equal(periodStart('1M', today), '2026-11-05');
+  assert.equal(periodStart('YTD', today), '2025-12-31');
+  assert.equal(periodStart('MAX', today), null);
+  const series = [
+    { date: '2026-11-03', profit: 100, realised: 0 },
+    { date: '2026-11-06', profit: 300, realised: 50 },
+    { date: '2026-12-05', profit: 250, realised: 80 },
+  ];
+  assert.deepEqual(rebaseSeries(series, null), series);
+  assert.deepEqual(rebaseSeries(series, '2025-12-31'), series); // before the first trade: from zero
+  const m = rebaseSeries(series, '2026-11-05');
+  assert.deepEqual(m.map((p) => [p.date, p.profit, p.realised]), [['2026-11-03', 0, 0], ['2026-11-06', 200, 50], ['2026-12-05', 150, 80]]);
 });

@@ -1404,6 +1404,14 @@ function bindEvents() {
     true
   );
 
+  // Saxo Bank (trades view): period of the profit chart, as the Yahoo buttons
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tb-period]');
+    if (!btn) return;
+    tradeBook.period = btn.dataset.tbPeriod;
+    rerender();
+  });
+
   // Saxo Bank (trades view): fetch live prices again
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-refresh-quotes]')) return;
