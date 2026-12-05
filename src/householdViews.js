@@ -74,7 +74,8 @@ export function investmentsByOwner(state) {
   const out = {};
   for (const h of state.holdings || []) {
     const account = INVESTMENT_ACCOUNTS.find((a) => a.platform === h.platform);
-    const owner = account ? account.owner : h.owner || 'Joint';
+    // Demant employee shares are owned jointly: they follow the holding's own owner.
+    const owner = account && h.platform !== 'EquatePlus' ? account.owner : h.owner || 'Joint';
     out[owner] = (out[owner] || 0) + computeHoldingMetrics(h, ccy).marketValue;
   }
   // Cash left in accounts with imported trades (their holdings are already in state.holdings).
