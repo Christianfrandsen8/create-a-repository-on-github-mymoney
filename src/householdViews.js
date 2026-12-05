@@ -318,8 +318,8 @@ function tradeAccountCard(a, money, ccy) {
       </li>`
     )
     .join('');
-  // Deposits are left out: they are money put in, not something that happened in the account.
-  const shownTrades = a.trades.filter((t) => t.type !== 'deposit');
+  // Deposits and withdrawals are left out: money moved in or out, not profit or loss.
+  const shownTrades = a.trades.filter((t) => t.type !== 'deposit' && t.type !== 'withdrawal');
   const trades = shownTrades
     .map((t) => {
       const amount = Number(t.amount) || 0;
