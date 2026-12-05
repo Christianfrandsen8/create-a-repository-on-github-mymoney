@@ -375,7 +375,7 @@ export function renderPlanView(container, state) {
     steps.push({
       id: `hold-${h.owner}`,
       title: `${esc(h.owner)}: keep ${money(h.amount)} until January`,
-      sub: `The ASK is full until the cap rises on 1 January; then it goes in at 17% instead of 42% now`,
+      sub: `The ASK is full until the cap rises in 2027 (${money(nextTax.askCap)}); then it goes in at 17% instead of 42% now`,
     });
   }
   for (const t of plan.transfers) {
@@ -463,6 +463,11 @@ export function renderPlanView(container, state) {
             }</p>`
           : ''
       }
+      ${
+        nextTax.agreed && nextTax.askCap > thisTax.askCap
+          ? `<p class="ip-note">ASK cap ${nextTax.year}: ${money(nextTax.askCap)}, measured on the account's value on 1 January (from 2028 on what you have put in). It is agreed, but the law is expected in 2027; until it is passed, ${money(thisTax.askCap)} applies.</p>`
+          : ''
+      }
       ${plan.notYet.filter((n) => shown(n.owner)).map((n) => `<p class="ip-note">${esc(n.owner)} starts investing in ${esc(new Date(`${n.from}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}.</p>`).join('')}
       ${lump.length ? `<p class="ip-note">${lump.map((c) => `${money(c.lumpLeft)} of ${esc(c.owner)}'s lump sum is left for the next ${plan.lumpMonths - 1} months`).join('; ')}.</p>` : ''}
     </section>`;
@@ -493,7 +498,7 @@ export function renderPlanView(container, state) {
     <section class="card">
       <h2 class="card-title">Tax for ${year}${tax.length > 1 ? `: ${money(tax.reduce((t, x) => t + x.total, 0))}` : ''}</h2>
       <p class="card-subtitle">Estimate of what falls due with the tax return in spring ${year + 1}.${
-        nextTax.year > year ? ` From ${nextTax.year} the 27% limit is ${money(nextTax.threshold)}${nextTax.agreed ? ' (agreed in the finance deal)' : ''}.` : ''
+        nextTax.year > year ? ` In ${nextTax.year} the 27% limit is ${money(nextTax.threshold)}${nextTax.agreed ? ' (agreed in the finance deal)' : ''}.` : ''
       }</p>
       <div class="ip-people">${taxCards}</div>
     </section>`;

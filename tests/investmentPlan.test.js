@@ -121,7 +121,7 @@ test('demo holdings and demo employee plans are left out; the old lump sum defau
 
 test('tax owed: share income bands, ASK 17%, prepaid', () => {
   assert.equal(taxYear(2026).threshold, 79400);
-  assert.equal(taxYear(2030).threshold, taxYear(2027).threshold);
+  assert.equal(taxYear(2030).askCap, taxYear(2029).askCap);
   const rows = planHoldings(holdings);
   const [t] = taxOwed({
     rows,
@@ -284,4 +284,22 @@ test('projectYear adds up: start + money in − tax', async () => {
   assert.equal(p.events.moved, 1000);
   assert.equal(p.endMonth, '2027-11');
   assert.ok(p.later.accounts.every((a) => a.kind === 'ask'));
+});
+
+test('2027 limits and the value-based ASK cap in the projection', async () => {
+  const { projectYear } = await import('../src/investmentPlan.js');
+  assert.equal(taxYear(2027).threshold, 95000);
+  assert.equal(taxYear(2027).askCap, 257300);
+  assert.equal(taxYear(2028).askCap, 334300);
+  // Janne's ASK is worth 250,000 at 1 January 2027: only 7,300 of room that year.
+  const rows = planHoldings([h({ id: 'a', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 1000, currentPrice: 1000, quantity: 250 })]);
+  const people = [
+    { owner: 'Janne', monthly: 5000, askDeposited: 174200 },
+    { owner: 'Christian', monthly: 5000, askDeposited: 0, startMonth: '2027-01' },
+  ];
+  const p = projectYear({ rows, people, year: 2026, month: 12, marginal: { Janne: 42 }, tax: [] });
+  const janneAsk = p.later.accounts.find((a) => a.owner === 'Janne' && a.kind === 'ask').value;
+  assert.equal(janneAsk, 250000 + 7300);
+  // The rest of the shared money goes to Christian's ASK.
+  assert.equal(p.later.accounts.find((a) => a.owner === 'Christian' && a.kind === 'ask').value, 12 * 5000 + 11 * 5000 - 7300);
 });

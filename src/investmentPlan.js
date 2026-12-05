@@ -21,8 +21,21 @@ export const OTHER_SLEEVE = { id: 'other', label: 'Other', target: 0, color: '#b
 export const TAX_YEARS = {
   2025: { threshold: 67500, askCap: 166200 },
   2026: { threshold: 79400, askCap: 174200 },
-  2027: { threshold: 113300, askCap: 334300, agreed: true },
+  // From the 2027 finance and tax agreement; the ASK caps need a law expected in 2027.
+  2027: { threshold: 95000, askCap: 257300, agreed: true },
+  // From 2028 the ASK cap counts what you have put in, not the account's value.
+  2028: { threshold: 113300, askCap: 334300, agreed: true, capOnDeposits: true },
+  2029: { threshold: 113300, askCap: 514600, agreed: true, capOnDeposits: true },
 };
+
+/**
+ * How much of the ASK cap a person has used. Until 2027 the cap counts the account's value at
+ * 1 January plus what is put in during the year; from 2028 it counts what has been put in.
+ * p.askUsed (set by the projection) wins; otherwise askDeposited is the best estimate.
+ */
+export function askUsedOf(p) {
+  return p.askUsed != null ? num(p.askUsed) : num(p.askDeposited);
+}
 export const SHARE_TAX_LOW = 27;
 export const SHARE_TAX_HIGH = 42;
 export const ASK_TAX = 17;
@@ -388,7 +401,7 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
   const accounts = [];
   for (const p of people) {
     const allowed = p.sleeves?.length ? p.sleeves : all;
-    const room = Math.max(0, cap - num(p.askDeposited));
+    const room = Math.max(0, cap - askUsedOf(p));
     if (room > 0) accounts.push({ owner: p.owner, kind: 'ask', rate: ASK_TAX, room, allowed, broadOnly: Boolean(p.broadOnly), buys: {} });
     accounts.push({ owner: p.owner, kind: 'depot', rate: marginal[p.owner] || SHARE_TAX_LOW, room: Infinity, allowed, broadOnly: Boolean(p.broadOnly), buys: {} });
   }
@@ -663,7 +676,10 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
     const etfs = rows.filter((r) => r.owner === t.owner && r.kind !== 'ask' && r.lager && !isBufferEtf(r));
     const surplus = etfs.reduce((x, r) => x + r.value, 0) - num(t.personalOwed);
     const person = people.find((p) => p.owner === t.owner);
-    const roomNext = Math.max(0, taxYear(year + 1).askCap - num(person?.askDeposited));
+    // Next year's room: until 2027 the cap is measured on the ASK's value at 1 January.
+    const next = taxYear(year + 1);
+    const askValue = rows.filter((r) => r.owner === t.owner && r.kind === 'ask').reduce((x, r) => x + r.value, 0);
+    const roomNext = Math.max(0, next.askCap - (next.capOnDeposits ? num(person?.askDeposited) : askValue));
     if (surplus >= 1000 && roomNext > 0) {
       ideas.push({
         kind: 'move',
@@ -843,6 +859,9 @@ function snapshotOf(rows) {
 export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [] }) {
   let state = rows.map((r) => ({ ...r }));
   const deposited = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
+  // ASK cap use: in the first year askDeposited is the estimate; from the next 1 January
+  // (until 2027) it is the ASK's value that day plus what is put in during the year.
+  const used = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   const extra = Object.fromEntries(people.map((p) => [p.owner, 0]));
   const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0 };
   const buy = (owner, kind, sleeve, amount, name) => {
@@ -870,7 +889,16 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
   for (let i = 0; i < 12; i += 1) {
     const ym = `${y}-${String(m).padStart(2, '0')}`;
     events.newMoney += people.filter((p) => !p.startMonth || ym >= p.startMonth).reduce((t, p) => t + num(p.monthly), 0);
-    const ppl = people.map((p) => ({ ...p, askDeposited: deposited[p.owner], monthly: num(p.monthly) + (extra[p.owner] || 0) }));
+    if (i > 0 && m === 1) {
+      for (const p of people) {
+        used[p.owner] = taxYear(y).capOnDeposits
+          ? deposited[p.owner]
+          : state.filter((r) => r.owner === p.owner && r.kind === 'ask').reduce((t, r) => t + r.value, 0);
+      }
+    } else if (taxYear(y).capOnDeposits) {
+      for (const p of people) used[p.owner] = deposited[p.owner];
+    }
+    const ppl = people.map((p) => ({ ...p, askDeposited: deposited[p.owner], askUsed: used[p.owner], monthly: num(p.monthly) + (extra[p.owner] || 0) }));
     for (const k of Object.keys(extra)) extra[k] = 0;
     const plan = monthlyPlan({ rows: state.filter((r) => r.value >= 1), people: ppl, pmi, year: y, month: m, marginal, waitForProfit });
     if (i === 0) {
@@ -884,7 +912,10 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
       events.switched = plan.switches.total;
     }
     for (const acc of plan.accounts) {
-      if (acc.kind === 'ask') deposited[acc.owner] += acc.amount;
+      if (acc.kind === 'ask') {
+        deposited[acc.owner] += acc.amount;
+        used[acc.owner] += acc.amount;
+      }
       events.invested += acc.amount;
       for (const b of acc.buys) for (const part of b.parts) buy(acc.owner, acc.kind, b.sleeve, part.amount, part.idea ? part.idea.name : b.sleeve);
     }
