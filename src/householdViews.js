@@ -759,7 +759,7 @@ function renderBrokerView(container, state, account, owner = 'ALL') {
 
 export function renderInvestmentsView(container, state, uiState) {
   const owner = ownerFilter(state);
-  const accounts = [COMBINED_TAB, PLAN_TAB, ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner)].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
+  const accounts = [PLAN_TAB, COMBINED_TAB, ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner)].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
   if (!accounts.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
