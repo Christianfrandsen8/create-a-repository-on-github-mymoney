@@ -705,7 +705,7 @@ async function reloadTradeBook() {
 
 async function refreshTradeQuotes({ force = false } = {}) {
   if (!tradeBook.accounts) return;
-  const started = refreshQuotes((symbol) => fetchYahooJson(yahooChartUrl(symbol, { range: '1d' })), { force });
+  const started = refreshQuotes((symbol, params) => fetchYahooJson(yahooChartUrl(symbol, params)), { force });
   rerender(); // shows "Fetching live prices…"
   if (await started) rerender();
 }

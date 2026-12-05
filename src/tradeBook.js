@@ -1,7 +1,15 @@
 // The trades from the database (view all_transactions) and the live prices of open positions.
 // Views read `tradeBook`; main.js fills it (loadTradeBook, refreshQuotes).
 
-import { buildPositions, mergeHoldings, parseQuote, quoteSymbols, valuePositions } from './positions.js';
+import {
+  buildPositions,
+  mergeHoldings,
+  parseQuote,
+  quoteParams,
+  quoteSymbols,
+  usesUsExtendedPrice,
+  valuePositions,
+} from './positions.js';
 
 export const tradeBook = {
   accounts: null, // buildPositions(...) result, null until loaded
@@ -12,7 +20,7 @@ export const tradeBook = {
   busy: false,
 };
 
-const QUOTE_CACHE_KEY = 'mymoney_trade_quotes_v1';
+const QUOTE_CACHE_KEY = 'mymoney_trade_quotes_v2';
 const QUOTE_MAX_AGE_MS = 10 * 60 * 1000;
 
 try {
@@ -66,7 +74,7 @@ export async function loadTradeBook(sb) {
 
 /**
  * Live prices for the open positions and their currencies, at most every 10 minutes
- * unless forced. `fetchQuote(symbol)` returns a Yahoo chart payload.
+ * unless forced. `fetchQuote(symbol, params)` returns a Yahoo chart payload.
  */
 export async function refreshQuotes(fetchQuote, { force = false } = {}) {
   if (!tradeBook.accounts || tradeBook.busy) return false;
@@ -79,7 +87,7 @@ export async function refreshQuotes(fetchQuote, { force = false } = {}) {
     const results = await Promise.all(
       symbols.map(async (s) => {
         try {
-          return [s, parseQuote(await fetchQuote(s))];
+          return [s, parseQuote(await fetchQuote(s, quoteParams(s)), { extended: usesUsExtendedPrice(s) })];
         } catch {
           return [s, null];
         }

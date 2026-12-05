@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildPositions,
   dayChangeLabel,
+  extendedPrice,
+  fxToDkk,
+  fxSymbol,
   mergeHoldings,
   parseQuote,
   quoteSymbols,
@@ -96,7 +99,7 @@ test('parseQuote turns pence into pounds', () => {
   assert.equal(parseQuote({ chart: { result: [{ meta: {} }] } }), null);
 });
 
-test('valuePositions: live price × live currency; missing price falls back to cost', () => {
+test('valuePositions: live price × live currency less Saxo\'s 0.25% fee; missing price falls back to cost', () => {
   const accs = buildPositions(rows);
   assert.deepEqual(quoteSymbols(accs), ['NVDA', 'ORSTED.CO', 'USDDKK=X']);
   const quotes = {
@@ -105,9 +108,9 @@ test('valuePositions: live price × live currency; missing price falls back to c
   };
   const [acc] = valuePositions(accs, quotes);
   const nvda = acc.positions.find((p) => p.isin === 'US1');
-  close(nvda.value, 15 * 140 * 7);
-  close(nvda.gain, 15 * 140 * 7 - 10800);
-  close(nvda.dayChange, 15 * 10 * 7);
+  close(nvda.value, 15 * 140 * 7 * 0.9975);
+  close(nvda.gain, 15 * 140 * 7 * 0.9975 - 10800);
+  close(nvda.dayChange, 15 * 10 * 7 * 0.9975);
   const orsted = acc.positions.find((p) => p.isin === 'DK1');
   assert.equal(orsted.stale, true);
   close(orsted.value, orsted.cost);
@@ -160,4 +163,33 @@ test('valuePositions keeps the newest quote time', () => {
     'USDDKK=X': { price: 7, previousClose: 7, currency: 'DKK', time: 3000 },
   };
   assert.equal(valuePositions(buildPositions(rows), quotes)[0].quoteTime, 2000);
+});
+
+test('fxToDkk: fee, and rates read the other way round for yen', () => {
+  assert.equal(fxSymbol('USD'), 'USDDKK=X');
+  assert.equal(fxSymbol('JPY'), 'DKKJPY=X');
+  const quotes = { 'USDDKK=X': { price: 6.9018, previousClose: 6.8907 }, 'DKKJPY=X': { price: 23.273, previousClose: 23.4 } };
+  close(fxToDkk('USD', quotes).rate, 6.9018, 1e-9);
+  close(fxToDkk('USD', quotes, 0.0025).rate, 6.9018 * 0.9975, 1e-9);
+  close(fxToDkk('JPY', quotes).rate, 1 / 23.273, 1e-9);
+  close(fxToDkk('JPY', quotes).previous, 1 / 23.4, 1e-9);
+  assert.deepEqual(fxToDkk('DKK', quotes, 0.0025), { rate: 1, previous: 1 });
+  assert.equal(fxToDkk('CHF', quotes), null);
+});
+
+test('extendedPrice: the price at 17:00 New York time, after-hours included', () => {
+  const end = 1796418000; // regular session end (16:00 New York)
+  const times = [end - 600, end - 300, end, end + 1800, end + 3300, end + 3600, end + 7200];
+  const closes = [139, 138.63, 138.29, 137.97, 137.05, 137.28, 133.63];
+  const result = { meta: { currentTradingPeriod: { regular: { end } } }, timestamp: times, indicators: { quote: [{ close: closes }] } };
+  const ext = extendedPrice(result);
+  assert.equal(ext.price, 137.05);
+  assert.equal(ext.time, (end + 3600) * 1000);
+  // Before 17:00: the latest price so far.
+  assert.equal(extendedPrice({ ...result, timestamp: times.slice(0, 4), indicators: { quote: [{ close: closes.slice(0, 4) }] } }).price, 137.97);
+  assert.equal(extendedPrice({ meta: {} }), null);
+  // parseQuote uses it only when asked.
+  const payload = { chart: { result: [{ ...result, meta: { ...result.meta, regularMarketPrice: 138.81, chartPreviousClose: 150.57, currency: 'USD' } }] } };
+  assert.equal(parseQuote(payload).price, 138.81);
+  assert.equal(parseQuote(payload, { extended: true }).price, 137.05);
 });

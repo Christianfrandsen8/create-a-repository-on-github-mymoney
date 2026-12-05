@@ -7,8 +7,33 @@
 //
 // Cost uses the average-cost method (gennemsnitsmetoden), as Danish share tax does:
 // a sale takes its share of the average cost, the rest is realised gain.
+//
+// Values follow the platform's own method, so totals match its app (checked against Saxo):
+//   - foreign holdings are valued after the platform's currency fee (Saxo: 0.25%), i.e. what the
+//     owner would get in DKK; PLATFORM_FX_FEE
+//   - US shares use the price one hour after the New York close (17:00 New York time), including
+//     after-hours trading, as Saxo does; usesUsExtendedPrice / parseQuote
 
 const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v) || 0);
+
+/** Currency fee each platform deducts when it values foreign holdings in DKK. */
+export const PLATFORM_FX_FEE = { 'Saxo Bank': 0.0025 };
+
+/**
+ * Currencies Yahoo quotes against DKK with too few decimals (JPYDKK=X = 0.0429): their rate is
+ * read the other way round (DKKJPY=X = 23.273) and inverted.
+ */
+const INVERTED_FX = new Set(['JPY', 'KRW', 'HUF', 'ISK', 'INR', 'IDR', 'CZK', 'THB', 'PHP', 'TRY', 'ZAR', 'MXN', 'CNY']);
+
+/** Yahoo symbol of the rate between `ccy` and DKK. */
+export function fxSymbol(ccy) {
+  return INVERTED_FX.has(ccy) ? `DKK${ccy}=X` : `${ccy}DKK=X`;
+}
+
+/** US listings have no exchange suffix on Yahoo (NVDA, GOOGL); FX pairs and indices are left out. */
+export function usesUsExtendedPrice(yahoo) {
+  return Boolean(yahoo) && !/[.=^]/.test(yahoo);
+}
 
 /** Saxo exchange codes -> Yahoo Finance suffixes. */
 const EXCHANGE_SUFFIX = {
@@ -213,18 +238,57 @@ export function quoteSymbols(accounts) {
     for (const p of acc.positions) {
       if (p.yahoo) symbols.add(p.yahoo);
       const ccy = p.priceCurrency;
-      if (ccy && ccy !== 'DKK') symbols.add(`${ccy}DKK=X`);
+      if (ccy && ccy !== 'DKK') symbols.add(fxSymbol(ccy));
     }
   }
   return [...symbols].sort();
 }
 
-/** Yahoo chart payload -> { price, previousClose, currency, time } in main units (GBp -> GBP). */
-export function parseQuote(payload) {
-  const meta = payload?.chart?.result?.[0]?.meta;
+/** Yahoo chart parameters for a symbol: US shares need the intraday bars with after-hours trading. */
+export function quoteParams(yahoo) {
+  return usesUsExtendedPrice(yahoo) ? { range: '1d', interval: '5m', includePrePost: 'true' } : { range: '1d' };
+}
+
+/**
+ * The price at 17:00 New York time (one hour after the close), or the latest one before that:
+ * the close of the last 5-minute bar that starts before the regular session's end + 1 hour.
+ */
+export function extendedPrice(result) {
+  const end = Number(result?.meta?.currentTradingPeriod?.regular?.end);
+  const times = result?.timestamp || [];
+  const closes = result?.indicators?.quote?.[0]?.close || [];
+  if (!end || !times.length) return null;
+  const cutoff = end + 3600;
+  let price = null;
+  let time = null;
+  for (let i = 0; i < times.length; i += 1) {
+    if (times[i] >= cutoff) break;
+    if (Number(closes[i]) > 0) {
+      price = Number(closes[i]);
+      time = times[i] + 300;
+    }
+  }
+  return price ? { price, time: Math.min(time, cutoff) * 1000 } : null;
+}
+
+/**
+ * Yahoo chart payload -> { price, previousClose, currency, time } in main units (GBp -> GBP).
+ * With `extended`, the price is the one at 17:00 New York time (see extendedPrice).
+ */
+export function parseQuote(payload, { extended = false } = {}) {
+  const result = payload?.chart?.result?.[0];
+  const meta = result?.meta;
   let price = Number(meta?.regularMarketPrice);
   let prev = Number(meta?.chartPreviousClose ?? meta?.previousClose);
   let currency = meta?.currency || null;
+  let time = meta?.regularMarketTime ? meta.regularMarketTime * 1000 : null;
+  if (extended) {
+    const ext = extendedPrice(result);
+    if (ext) {
+      price = ext.price;
+      time = ext.time;
+    }
+  }
   if (!(price > 0)) return null;
   if (currency === 'GBp' || currency === 'GBX') {
     price /= 100;
@@ -239,16 +303,24 @@ export function parseQuote(payload) {
     price,
     previousClose: prev > 0 ? prev : null,
     currency,
-    time: meta?.regularMarketTime ? meta.regularMarketTime * 1000 : null,
+    time,
   };
 }
 
-/** DKK per unit of `ccy` from the quotes; null when missing. */
-export function fxToDkk(ccy, quotes) {
+/**
+ * DKK per unit of `ccy` from the quotes, less the platform's currency fee; null when missing.
+ * `fee` = 0.0025 values a USD holding at 99.75% of the market rate, as Saxo does.
+ */
+export function fxToDkk(ccy, quotes, fee = 0) {
   if (!ccy || ccy === 'DKK') return { rate: 1, previous: 1 };
-  const q = quotes[`${ccy}DKK=X`];
+  const sym = fxSymbol(ccy);
+  const q = quotes[sym];
   if (!q) return null;
-  return { rate: q.price, previous: q.previousClose || q.price };
+  const inverted = sym.startsWith('DKK');
+  const rate = inverted ? 1 / q.price : q.price;
+  const prevRaw = q.previousClose || q.price;
+  const previous = inverted ? 1 / prevRaw : prevRaw;
+  return { rate: rate * (1 - fee), previous: previous * (1 - fee) };
 }
 
 /**
@@ -265,7 +337,7 @@ export function valuePositions(accounts, quotes = {}) {
     const positions = acc.positions.map((p) => {
       const q = p.yahoo ? quotes[p.yahoo] : null;
       const ccy = (q && q.currency) || p.priceCurrency || 'DKK';
-      const fx = fxToDkk(ccy, quotes);
+      const fx = fxToDkk(ccy, quotes, PLATFORM_FX_FEE[acc.platform] || 0);
       let price = null;
       let marketValue = p.cost;
       let dayChange = 0;
