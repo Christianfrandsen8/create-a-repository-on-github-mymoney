@@ -318,7 +318,9 @@ function tradeAccountCard(a, money, ccy) {
       </li>`
     )
     .join('');
-  const trades = a.trades
+  // Deposits and withdrawals are left out: money moved in or out, not profit or loss.
+  const shownTrades = a.trades.filter((t) => t.type !== 'deposit' && t.type !== 'withdrawal');
+  const trades = shownTrades
     .map((t) => {
       const amount = Number(t.amount) || 0;
       const what = t.security_name ? `${esc(t.type)} · ${esc(t.security_name)}` : esc(t.type);
@@ -358,7 +360,7 @@ function tradeAccountCard(a, money, ccy) {
           ? `<details class="esp-details"><summary>Sold positions (${a.closed.length})</summary><ul class="esp-activity">${closed}</ul></details>`
           : ''
       }
-      <details class="esp-details"><summary>Transactions (${a.trades.length})</summary><ul class="esp-activity">${trades}</ul></details>
+      <details class="esp-details"><summary>Transactions (${shownTrades.length})</summary><ul class="esp-activity">${trades}</ul></details>
     </section>`;
 }
 
@@ -550,7 +552,7 @@ function pnlCard(state, accounts, history, ccy) {
   return `
     <section class="card">
       <h2 class="card-title">Where the profit went</h2>
-      <p class="card-subtitle">Gross P&amp;L, fees, tax and net P&amp;L for the chosen period</p>
+      <p class="card-subtitle">Total profit breakdown, if all realised</p>
       ${pnlWaterfall(b, ccy)}
       <h3 class="tb-limit-owner">Fees</h3>
       <ul class="esp-activity tb-fees">
@@ -567,12 +569,18 @@ function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
-  const shown = accounts.filter(hasContent);
+  // Aktiesparekonto first, then the normal accounts.
+  const order = { ask: 0, depot: 1 };
+  const shown = accounts.filter(hasContent).sort((a, b) => (order[a.type] ?? 2) - (order[b.type] ?? 2));
   const history = profitHistory(accountRows(shown), tradeBook.history);
   const total = shown.reduce((t, a) => t + a.total, 0);
   const gain = shown.reduce((t, a) => t + a.gain, 0);
   const cost = shown.reduce((t, a) => t + a.cost, 0);
   const today = shown.reduce((t, a) => t + a.today, 0);
+  // Profit before tax, as in the profit chart: total = realised + unrealised.
+  const profit = shown.reduce((t, a) => t + a.total - a.deposits - a.transfersIn, 0);
+  const realised = shown.reduce((t, a) => t + a.realised + a.dividends + a.interest + a.otherIncome, 0);
+  const unrealised = profit - realised;
   const missing = shown.reduce((t, a) => t + a.missing, 0);
   const status = tradeBook.busy
     ? 'Fetching live prices…'
@@ -585,14 +593,14 @@ function renderTradeAccounts(container, state, account, accounts) {
       <div class="esp-hero-head">
         <div>
           <h1 class="card-title">${esc(account.label)}</h1>
-          <p class="card-subtitle">${esc(account.owner)} · ${status}</p>
+          <p class="card-subtitle">${esc(account.owner)} · value ${money(dkk(total))} · today ${money(dkk(today), { showSign: true })} · ${status}</p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
       </div>
       <div class="esp-kpis">
-        ${kpi('Value', kpiMoney(dkk(total), ccy), 'holdings and cash', 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Unrealised', kpiMoney(dkk(gain), ccy, { sign: true }), cost > 0 ? esc(formatPercent((gain / cost) * 100)) : '', gain >= 0 ? 'pos' : 'neg')}
-        ${dayKpi(today, Math.max(0, ...shown.map((a) => a.quoteTime || 0)), ccy, dkk)}
+        ${kpi('Total', kpiMoney(dkk(profit), ccy, { sign: true }), 'profit before tax', 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Realised', kpiMoney(dkk(realised), ccy, { sign: true }), 'sales, dividends, interest', realised >= 0 ? 'pos' : 'neg')}
+        ${kpi('Unrealised', kpiMoney(dkk(unrealised), ccy, { sign: true }), cost > 0 ? esc(formatPercent((unrealised / cost) * 100)) : 'holdings', unrealised >= 0 ? 'pos' : 'neg')}
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
     </section>
