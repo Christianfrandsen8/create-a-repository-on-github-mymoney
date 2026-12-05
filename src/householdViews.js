@@ -125,9 +125,7 @@ export function renderHouseholdOverview(container, state) {
       <p class="card-subtitle">${
         owner === 'ALL'
           ? 'Everything you own minus what you owe, for Janne, Christian and what you own together.'
-          : owner === 'Joint'
-            ? 'What you own together, minus what you owe on it.'
-            : `What ${esc(owner)} owns, minus what ${esc(owner)} owes.`
+          : `What ${esc(owner)} owns, minus what ${esc(owner)} owes.`
       }</p>
       <div class="esp-kpis">
         ${kpi('Net worth', kpiMoney(o.netWorth, ccy), `Investments ${money(o.investments)} · property equity ${money(o.propertyEquity)} · pension ${money(o.pension)}`, 'esp-kpi-big', 'esp-kpi-dark')}
