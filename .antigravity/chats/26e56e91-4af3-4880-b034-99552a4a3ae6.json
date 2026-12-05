@@ -100,6 +100,18 @@
       "created_at": "2026-12-03T10:48:48.276Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "b8ba8eb6-d908-44b5-8277-9a3b0acab19e",
+      "role": "user",
+      "content": "Review the current codebase",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-05T05:15:32.375Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }
