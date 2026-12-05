@@ -114,6 +114,7 @@ function newAccount(r) {
     type: r.account_type || 'other',
     cash: 0,
     deposits: 0, // net: deposits - withdrawals
+    transfersIn: 0, // value of shares moved in from elsewhere: put in, like a deposit
     dividends: 0,
     interest: 0,
     otherIncome: 0, // e.g. Saxo's fee for lending out shares, paid to the owner
@@ -187,6 +188,7 @@ export function buildPositions(rows = []) {
         // Shares moved in from elsewhere: no cash; cost = the transfer price.
         if (!pos) break;
         const value = qty * num(r.price) * (num(r.fx_rate) || 1);
+        acc.transfersIn += value;
         pos.quantity += qty;
         pos.cost += value;
         pos.bought += value;
@@ -432,4 +434,159 @@ export function dayChangeLabel(quoteTime, now = new Date()) {
   const d = new Date(quoteTime);
   if (d.toDateString() === now.toDateString()) return { label: 'Today', day: '' };
   return { label: 'Last trading day', day: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) };
+}
+
+// ---------- Profit over time ----------
+//
+// Profit of an account on a day = value of its holdings + cash − what was put in (deposits,
+// withdrawals and shares moved in). It equals realised + unrealised profit, costs included.
+// Realised = gains on sales (average cost) + dividends + interest + other income.
+
+/** Yahoo symbols whose daily closes the history needs: every security ever held and its currency. */
+export function historySymbols(rows = []) {
+  const symbols = new Set();
+  for (const r of rows) {
+    if (r.quantity === null || r.quantity === undefined || r.account_type === 'employee_shares') continue;
+    const y = yahooSymbol(r.symbol);
+    if (y) symbols.add(y);
+    if (r.price_currency && r.price_currency !== 'DKK') symbols.add(fxSymbol(r.price_currency));
+  }
+  return [...symbols].sort();
+}
+
+/** Yahoo chart payload (daily) -> { currency, points: [[isoDate, close], ...] } in main units. */
+export function parseHistory(payload) {
+  const result = payload?.chart?.result?.[0];
+  const times = result?.timestamp || [];
+  const closes = result?.indicators?.quote?.[0]?.close || [];
+  let currency = result?.meta?.currency || null;
+  const offset = Number(result?.meta?.gmtoffset) || 0;
+  let scale = 1;
+  if (currency === 'GBp' || currency === 'GBX') {
+    scale = 0.01;
+    currency = 'GBP';
+  } else if (currency === 'ILA') {
+    scale = 0.01;
+    currency = 'ILS';
+  }
+  const points = [];
+  for (let i = 0; i < times.length; i += 1) {
+    const c = Number(closes[i]);
+    if (!(c > 0)) continue;
+    const date = new Date((times[i] + offset) * 1000).toISOString().slice(0, 10);
+    if (points.length && points[points.length - 1][0] === date) points[points.length - 1][1] = c * scale;
+    else points.push([date, c * scale]);
+  }
+  // Yahoo often leaves the latest day's bar empty (European listings): take the latest price.
+  const last = Number(result?.meta?.regularMarketPrice);
+  const lastTime = Number(result?.meta?.regularMarketTime);
+  if (last > 0 && lastTime) {
+    const date = new Date((lastTime + offset) * 1000).toISOString().slice(0, 10);
+    if (!points.length || points[points.length - 1][0] < date) points.push([date, last * scale]);
+    else if (points[points.length - 1][0] === date) points[points.length - 1][1] = last * scale;
+  }
+  return { currency, points };
+}
+
+/** Last close on or before `date` (YYYY-MM-DD), or null. */
+export function closeAt(series, date) {
+  const pts = series?.points;
+  if (!pts || !pts.length || pts[0][0] > date) return null;
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (pts[mid][0] <= date) lo = mid;
+    else hi = mid - 1;
+  }
+  return pts[lo][1];
+}
+
+function fxAt(ccy, history, date) {
+  if (!ccy || ccy === 'DKK') return 1;
+  const sym = fxSymbol(ccy);
+  const c = closeAt(history[sym], date);
+  if (!c) return null;
+  return sym.startsWith('DKK') ? 1 / c : c;
+}
+
+/** One account's figures on a day, from its trades up to then and that day's closes. */
+function accountOnDay(acc, history, date) {
+  const fee = PLATFORM_FX_FEE[acc.platform] || 0;
+  let value = 0;
+  for (const p of acc.positions) {
+    const series = p.yahoo ? history[p.yahoo] : null;
+    const close = closeAt(series, date);
+    const fx = fxAt((series && series.currency) || p.priceCurrency || 'DKK', history, date);
+    value += close && fx ? p.quantity * close * fx * (fx === 1 ? 1 : 1 - fee) : p.cost;
+  }
+  return {
+    profit: value + acc.cash - acc.deposits - acc.transfersIn,
+    realised: acc.realised + acc.dividends + acc.interest + acc.otherIncome,
+  };
+}
+
+/**
+ * Daily profit per account from the first trade to the last close in `history`
+ * ({ symbol: { currency, points } }). Employee-share accounts are left out.
+ * Returns [{ id, name, type, platform, owner, points: [{ date, profit, realised }] }].
+ */
+export function profitHistory(rows = [], history = {}) {
+  const own = rows.filter((r) => r.account_type !== 'employee_shares' && r.trade_date);
+  if (!own.length) return [];
+  const sorted = [...own].sort(byDate);
+  const first = sorted[0].trade_date;
+  const dates = new Set(sorted.map((r) => r.trade_date));
+  for (const s of Object.values(history)) for (const [d] of s.points || []) if (d >= first) dates.add(d);
+  const days = [...dates].sort();
+  const out = new Map();
+  let i = 0;
+  for (const date of days) {
+    while (i < sorted.length && sorted[i].trade_date <= date) i += 1;
+    for (const acc of buildPositions(sorted.slice(0, i))) {
+      if (!out.has(acc.id)) {
+        out.set(acc.id, { id: acc.id, name: acc.name, type: acc.type, platform: acc.platform, owner: acc.owner, points: [] });
+      }
+      out.get(acc.id).points.push({ date, ...accountOnDay(acc, history, date) });
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * Tax on a profit if it were all taxed now: aktiesparekonto 17%; other accounts share income,
+ * 27% up to `threshold` and 42% above. A loss gives a tax value at the low rate (it can be
+ * set off later), so after-tax losses are smaller than the loss itself.
+ */
+export function taxOnProfit(type, profit, { threshold = 0, askPct = 17, lowPct = 27, highPct = 42 } = {}) {
+  if (type === 'employee_shares') return 0;
+  if (type === 'ask') return (profit * askPct) / 100;
+  if (profit <= 0) return (profit * lowPct) / 100;
+  const low = Math.min(profit, threshold);
+  return (low * lowPct + (profit - low) * highPct) / 100;
+}
+
+/**
+ * Accounts' daily profit -> one series after tax: [{ date, profit, realised }] summed over the
+ * accounts, each taxed by its own type. `live` (optional) replaces today's point with live values.
+ */
+export function profitAfterTaxSeries(accounts, taxOptions = {}, live = null) {
+  const byDate = new Map();
+  for (const acc of accounts) {
+    for (const p of acc.points) {
+      const row = byDate.get(p.date) || { date: p.date, profit: 0, realised: 0 };
+      row.profit += p.profit - taxOnProfit(acc.type, p.profit, taxOptions);
+      row.realised += p.realised - taxOnProfit(acc.type, p.realised, taxOptions);
+      byDate.set(p.date, row);
+    }
+  }
+  if (live) {
+    const row = { date: live.date, profit: 0, realised: 0 };
+    for (const a of live.accounts) {
+      row.profit += a.profit - taxOnProfit(a.type, a.profit, taxOptions);
+      row.realised += a.realised - taxOnProfit(a.type, a.realised, taxOptions);
+    }
+    byDate.set(live.date, row);
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

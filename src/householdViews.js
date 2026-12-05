@@ -4,7 +4,8 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
-import { dayChangeLabel } from './positions.js';
+import { dayChangeLabel, profitAfterTaxSeries, profitHistory } from './positions.js';
+import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import {
@@ -348,6 +349,83 @@ function tradeAccountCard(a, money, ccy) {
     </section>`;
 }
 
+// ---------- Chart: accumulated profit after tax, from the trades ----------
+
+/** The accounts' profit and realised profit today, at live prices. */
+const liveProfit = (a) => ({
+  type: a.type,
+  profit: a.total - a.deposits - a.transfersIn,
+  realised: a.realised + a.dividends + a.interest + a.otherIncome,
+});
+
+/**
+ * Daily profit after tax for the shown accounts: history from the daily closes, today from the
+ * live prices. Aktiesparekonto 17%; other accounts share income 27% / 42% above the year's limit.
+ */
+function profitAfterTax(accounts) {
+  const ids = new Set(accounts.map((a) => a.id));
+  const rows = tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
+  const history = profitHistory(rows, tradeBook.history);
+  const tax = { threshold: taxYear(new Date().getFullYear()).threshold, askPct: ASK_TAX, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
+  return profitAfterTaxSeries(history, tax, { date: todayIso(), accounts: accounts.map(liveProfit) });
+}
+
+/** Line chart: total profit after tax (solid, with area) and realised after tax (dashed steps). */
+function tradeProfitChart(series, ccy) {
+  if (series.length < 2) return '<p class="esp-empty">The chart appears once prices since the first trade are loaded.</p>';
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const pts = series.map((p) => ({ date: p.date, profit: dkk(p.profit), realised: dkk(p.realised) }));
+  const W = 600;
+  const H = 220;
+  const t0 = Date.parse(pts[0].date);
+  const span = Math.max(1, Date.parse(pts[pts.length - 1].date) - t0);
+  const all = pts.flatMap((p) => [p.profit, p.realised]);
+  const top = Math.max(0, ...all);
+  const bottom = Math.min(0, ...all);
+  const pad = (top - bottom) * 0.08 || 1;
+  const maxY = top + pad;
+  const minY = bottom - (bottom < 0 ? pad : 0);
+  const x = (d) => ((Date.parse(d) - t0) / span) * W;
+  const y = (v) => H - ((v - minY) / (maxY - minY)) * H;
+  const line = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.profit).toFixed(1)}`).join(' ');
+  let steps = '';
+  pts.forEach((p, i) => {
+    const px = x(p.date).toFixed(1);
+    if (i > 0) steps += ` ${px},${y(pts[i - 1].realised).toFixed(1)}`;
+    steps += ` ${px},${y(p.realised).toFixed(1)}`;
+  });
+  const zero = y(0).toFixed(1);
+  const last = pts[pts.length - 1];
+  const compact = (v) => esc(formatCurrency(v, ccy, { compact: true }));
+  const data = esc(JSON.stringify(pts.map((p) => [p.date, Math.round(p.profit), Math.round(p.realised)])));
+  return `
+    <div class="esp-chart tb-chart" data-hover-chart="${data}" data-ccy="${esc(ccy)}" data-t0="${t0}" data-span="${span}">
+      <span class="esp-chart-max">${compact(top)}</span>
+      ${bottom < 0 ? `<span class="esp-chart-min">${compact(bottom)}</span>` : ''}
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img"
+        aria-label="Profit after tax from ${esc(fmtDate(pts[0].date))} to today, now ${esc(formatCurrency(last.profit, ccy))}; realised after tax ${esc(formatCurrency(last.realised, ccy))}">
+        <defs>
+          <linearGradient id="tbArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7e9172" stop-opacity="0.25" />
+            <stop offset="100%" stop-color="#7e9172" stop-opacity="0.03" />
+          </linearGradient>
+        </defs>
+        <line x1="0" x2="${W}" y1="${zero}" y2="${zero}" class="esp-chart-zero" />
+        <polygon points="0,${zero} ${line} ${W},${zero}" fill="url(#tbArea)" />
+        <polyline points="${steps.trim()}" class="esp-chart-realised" />
+        <polyline points="${line}" class="esp-chart-value" />
+        <line class="tb-cross hidden" x1="0" x2="0" y1="0" y2="${H}" />
+      </svg>
+      <div class="tb-tip hidden" aria-live="polite"></div>
+      <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
+    </div>
+    <div class="esp-legend">
+      <span><i class="esp-swatch esp-swatch-value"></i>Profit after tax ${esc(formatCurrency(last.profit, ccy, { showSign: true }))}</span>
+      <span><i class="esp-swatch esp-swatch-realised"></i>Realised after tax ${esc(formatCurrency(last.realised, ccy, { showSign: true }))}</span>
+    </div>
+    <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed today: aktiesparekonto 17%, normal account 27% (42% above ${esc(whole(taxYear(new Date().getFullYear()).threshold))} kr). A loss counts at 27%, as it can be set off later.</p>`;
+}
+
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
@@ -380,6 +458,11 @@ function renderTradeAccounts(container, state, account, accounts) {
         ${dayKpi(today, Math.max(0, ...shown.map((a) => a.quoteTime || 0)), ccy, dkk)}
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
+    </section>
+    <section class="card">
+      <h2 class="card-title">Profit after tax</h2>
+      <p class="card-subtitle">Accumulated since the first trade · ${esc(shown.map((a) => a.name).join(' + '))}</p>
+      ${tradeProfitChart(profitAfterTax(shown), ccy)}
     </section>
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }

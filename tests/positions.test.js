@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPositions,
+  closeAt,
+  historySymbols,
+  parseHistory,
+  profitAfterTaxSeries,
+  profitHistory,
+  taxOnProfit,
   dayChangeLabel,
   extendedPrice,
   fxToDkk,
@@ -192,4 +198,66 @@ test('extendedPrice: the price at 17:00 New York time, after-hours included', ()
   const payload = { chart: { result: [{ ...result, meta: { ...result.meta, regularMarketPrice: 138.81, chartPreviousClose: 150.57, currency: 'USD' } }] } };
   assert.equal(parseQuote(payload).price, 138.81);
   assert.equal(parseQuote(payload, { extended: true }).price, 137.05);
+});
+
+test('parseHistory: daily closes by exchange date, pence to pounds, latest price fills an empty last bar', () => {
+  const day = (d) => Date.parse(`${d}T08:00:00Z`) / 1000;
+  const h = parseHistory({
+    chart: { result: [{
+      meta: { currency: 'GBp', gmtoffset: 0, regularMarketPrice: 3739, regularMarketTime: day('2026-12-04') + 3600 },
+      timestamp: [day('2026-12-02'), day('2026-12-03'), day('2026-12-04')],
+      indicators: { quote: [{ close: [3769, 3830, null] }] },
+    }] },
+  });
+  assert.equal(h.currency, 'GBP');
+  assert.deepEqual(h.points.map((p) => p[0]), ['2026-12-02', '2026-12-03', '2026-12-04']);
+  close(h.points[1][1], 38.3);
+  close(h.points[2][1], 37.39);
+  assert.equal(closeAt(h, '2026-12-01'), null);
+  close(closeAt(h, '2026-12-03'), 38.3);
+  close(closeAt(h, '2026-12-25'), 37.39); // carried forward over a weekend or holiday
+});
+
+test('profitHistory: value + cash − what was put in, realised as the gains are taken', () => {
+  const hist = {
+    NVDA: { currency: 'USD', points: [['2026-01-05', 100], ['2026-02-05', 120], ['2026-03-05', 150], ['2026-07-01', 160]] },
+    'USDDKK=X': { currency: 'DKK', points: [['2026-01-01', 6.6]] },
+    'ORSTED.CO': { currency: 'DKK', points: [['2026-04-01', 170]] },
+    'TRYG.CO': { currency: 'DKK', points: [['2026-04-01', 150]] },
+  };
+  assert.deepEqual(historySymbols(rows), ['NVDA', 'ORSTED.CO', 'TRYG.CO', 'USDDKK=X']);
+  const [acc] = profitHistory(rows, hist);
+  assert.equal(acc.type, 'ask');
+  const at = (d) => acc.points.find((p) => p.date === d);
+  // First day: 50,000 in, 10 NVDA bought for 6,600 and worth 10 × 100 × 6.6 × 0.9975.
+  close(at('2026-01-05').profit, 10 * 100 * 6.6 * 0.9975 - 6600);
+  close(at('2026-01-05').realised, 0);
+  // At the end everything is counted: profit = realised + unrealised.
+  const last = acc.points[acc.points.length - 1];
+  assert.equal(last.date, '2026-07-01');
+  const unrealised = 15 * 160 * 6.6 * 0.9975 - 10800 + (25 * 170 - 25 * 169.48);
+  close(last.realised, 1300 + 80 + 12 + 1.5 + 8);
+  close(last.profit, last.realised + unrealised);
+});
+
+test('taxOnProfit and profitAfterTaxSeries', () => {
+  close(taxOnProfit('ask', 1000), 170);
+  close(taxOnProfit('ask', -1000), -170);
+  close(taxOnProfit('depot', 1000, { threshold: 79400 }), 270);
+  close(taxOnProfit('depot', 100000, { threshold: 79400 }), 79400 * 0.27 + 20600 * 0.42);
+  close(taxOnProfit('depot', -1000, { threshold: 79400 }), -270);
+  assert.equal(taxOnProfit('employee_shares', 1000), 0);
+  const series = profitAfterTaxSeries(
+    [
+      { type: 'ask', points: [{ date: '2026-01-02', profit: 1000, realised: 0 }, { date: '2026-01-03', profit: 2000, realised: 500 }] },
+      { type: 'depot', points: [{ date: '2026-01-03', profit: -1000, realised: 100 }] },
+    ],
+    { threshold: 79400 },
+    { date: '2026-01-04', accounts: [{ type: 'ask', profit: 3000, realised: 500 }, { type: 'depot', profit: 1000, realised: 100 }] }
+  );
+  assert.deepEqual(series.map((p) => p.date), ['2026-01-02', '2026-01-03', '2026-01-04']);
+  close(series[0].profit, 830);
+  close(series[1].profit, 2000 * 0.83 - 1000 * 0.73);
+  close(series[1].realised, 500 * 0.83 + 100 * 0.73);
+  close(series[2].profit, 3000 * 0.83 + 1000 * 0.73);
 });

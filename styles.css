@@ -4668,3 +4668,50 @@ dl.esp-logic-example dd {
 .ip-split .ip-sleeves li {
   padding: 7px 0;
 }
+
+/* Saxo Bank (trades view): profit-after-tax chart */
+.esp-chart-min {
+  position: absolute;
+  left: 0;
+  bottom: 22px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.tb-chart {
+  touch-action: pan-y;
+}
+
+.tb-cross {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tb-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px -10px rgba(59, 47, 41, 0.45);
+}
+
+.tb-tip span {
+  display: block;
+  color: var(--ink-secondary);
+}
+
+.tb-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}

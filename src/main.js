@@ -34,7 +34,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
-import { loadTradeBook, refreshQuotes, tradeBook, withTradeHoldings } from './tradeBook.js';
+import { loadTradeBook, refreshHistory, refreshQuotes, tradeBook, withTradeHoldings } from './tradeBook.js';
 
 const store = new PortfolioStore();
 
@@ -705,9 +705,12 @@ async function reloadTradeBook() {
 
 async function refreshTradeQuotes({ force = false } = {}) {
   if (!tradeBook.accounts) return;
-  const started = refreshQuotes((symbol, params) => fetchYahooJson(yahooChartUrl(symbol, params)), { force });
+  const fetchChart = (symbol, params) => fetchYahooJson(yahooChartUrl(symbol, params));
+  const started = refreshQuotes(fetchChart, { force });
   rerender(); // shows "Fetching live prices…"
   if (await started) rerender();
+  // Daily closes for the profit chart (cached for 6 hours).
+  if (await refreshHistory(fetchChart, { force })) rerender();
 }
 
 const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
@@ -1360,6 +1363,46 @@ function bindEvents() {
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
   });
+
+  // Profit chart (trades view): touch or hover shows the day's figures under the finger
+  const chartTip = (e) => {
+    const chart = e.target.closest?.('[data-hover-chart]');
+    if (!chart) return;
+    const svg = chart.querySelector('svg');
+    const rect = svg.getBoundingClientRect();
+    const pts = JSON.parse(chart.dataset.hoverChart || '[]');
+    if (!pts.length || !rect.width) return;
+    const t0 = Number(chart.dataset.t0);
+    const span = Number(chart.dataset.span) || 1;
+    const t = t0 + ((e.clientX - rect.left) / rect.width) * span;
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(Date.parse(p[0]) - t) < Math.abs(Date.parse(best[0]) - t)) best = p;
+    const frac = (Date.parse(best[0]) - t0) / span;
+    const cross = svg.querySelector('.tb-cross');
+    cross.setAttribute('x1', String(frac * 600));
+    cross.setAttribute('x2', String(frac * 600));
+    cross.classList.remove('hidden');
+    const tip = chart.querySelector('.tb-tip');
+    const ccy = chart.dataset.ccy || 'DKK';
+    const date = new Date(`${best[0]}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    tip.innerHTML = `<strong>${escapeHtml(formatCurrency(best[1], ccy, { showSign: true }))}</strong><span>realised ${escapeHtml(formatCurrency(best[2], ccy, { showSign: true }))}</span><span>${escapeHtml(date)}</span>`;
+    const left = Math.min(Math.max(frac * rect.width, 70), rect.width - 70);
+    tip.style.left = `${left}px`;
+    tip.classList.remove('hidden');
+  };
+  const hideChartTips = () => {
+    document.querySelectorAll('[data-hover-chart] .tb-cross, [data-hover-chart] .tb-tip').forEach((el) => el.classList.add('hidden'));
+  };
+  document.addEventListener('pointermove', chartTip);
+  // A tap keeps the figures until the next tap outside the chart; a mouse hides them on leaving.
+  document.addEventListener('pointerdown', (e) => (e.target.closest?.('[data-hover-chart]') ? chartTip(e) : hideChartTips()));
+  document.addEventListener(
+    'pointerleave',
+    (e) => {
+      if (e.pointerType === 'mouse' && e.target.matches?.('[data-hover-chart]')) hideChartTips();
+    },
+    true
+  );
 
   // Saxo Bank (trades view): fetch live prices again
   document.addEventListener('click', (e) => {
