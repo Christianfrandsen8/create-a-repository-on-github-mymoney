@@ -6,13 +6,11 @@ import {
   allocation,
   bufferSuggestion,
   classifySleeve,
-  employeeSalesInYear,
   monthlyPlan,
   planHoldings,
   pmiAdvice,
   pmiSignal,
   sellIdeas,
-  taxOwed,
   taxYear,
 } from '../src/investmentPlan.js';
 
@@ -114,33 +112,14 @@ test('ASK switches: only holdings outside the plan, into parts only that person 
 test('demo holdings and demo employee plans are left out; the old lump sum default is dropped', async () => {
   const { normalizeInvestPlan } = await import('../src/investmentPlan.js');
   assert.equal(planHoldings([h({ id: 'hold-nordnet-global', name: 'x', avgCost: 1, currentPrice: 1 })]).length, 0);
-  assert.equal(employeeSalesInYear({ isDemo: true, sales: [{ date: '2026-01-01', shares: 1, price: 1 }] }, 2026), 0);
   assert.equal(normalizeInvestPlan({ people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 0);
   assert.equal(normalizeInvestPlan({ version: 2, people: { Christian: { lumpSum: 100000 } } }).people.Christian.lumpSum, 100000);
 });
 
-test('tax owed: share income bands, ASK 17%, prepaid', () => {
+test('tax years: the 27% limit per year, the latest known for later years', () => {
   assert.equal(taxYear(2026).threshold, 79400);
+  assert.equal(taxYear(2030).threshold, taxYear(2029).threshold);
   assert.equal(taxYear(2030).askCap, taxYear(2029).askCap);
-  const rows = planHoldings(holdings);
-  const [t] = taxOwed({
-    rows,
-    year: 2026,
-    people: [{ owner: 'Janne', employeeSales: 100000, realisedDepot: 1000, realisedAsk: 500, prepaid: 2000 }],
-  });
-  // Depot ETFs: gold +50, world +20 = 70.
-  assert.equal(t.depotEtfGain, 70);
-  assert.equal(t.shareIncome, 101070);
-  assert.equal(t.shareTax, Math.round(79400 * 0.27 + (101070 - 79400) * 0.42));
-  assert.equal(t.marginal, 42);
-  // ASK: +100 and −100 on holdings + 500 realised.
-  assert.equal(t.askTax, Math.round(500 * 0.17));
-  assert.equal(t.personalOwed, t.shareTax - 2000);
-});
-
-test('employee sales in a year use the full sale value', () => {
-  const plan = { sales: [{ date: '2026-03-01', shares: 10, price: 50 }, { date: '2025-03-01', shares: 1, price: 1 }] };
-  assert.equal(employeeSalesInYear(plan, 2026), 500);
 });
 
 test('buffer prefers an ETF outside the strategy and flags ASK cash', () => {

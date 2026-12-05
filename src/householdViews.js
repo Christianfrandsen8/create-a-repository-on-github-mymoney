@@ -12,13 +12,13 @@ import {
   profitAfterTaxSeries,
   profitHistory,
   rebaseSeries,
-  shareIncomeTax,
   shareIncomeUsed,
 } from './positions.js';
 import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
+import { otherShareIncome } from './taxes.js';
 import { renderCombinedView } from './combinedView.js';
 import {
   INVESTMENT_ACCOUNTS,
@@ -457,28 +457,10 @@ function tradeProfitChart(full, ccy) {
       ${legend}
       <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
     </div>
-    <p class="tb-note">After costs and tax as if sold that day: aktiesparekonto 17%, normal account 27/42% (see the 27% limit).</p>`;
+    <p class="tb-note">After costs and tax as if sold that day: aktiesparekonto 17%, normal account 27/42% (see Tax).</p>`;
 }
 
 // ---------- Chart: gross profit -> fees -> tax -> net profit (waterfall) ----------
-
-/**
- * Share income realised outside the trade accounts, for the 27% limit: Demant sales (the
- * employee's, from the Employee Shares tab) and the rows of the share_income table.
- */
-function otherShareIncome(state) {
-  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
-  const demant = (state.employeePlan?.sales || []).map((x) => ({
-    owner: employee,
-    date: x.date,
-    source: 'Demant sale',
-    amount: Number(x.amount) || (Number(x.shares) || 0) * (Number(x.price) || 0),
-    auto: true,
-  }));
-  return [...demant, ...tradeBook.shareIncome.map((r) => ({ ...r, auto: false }))].sort((a, b) =>
-    String(a.date).localeCompare(String(b.date))
-  );
-}
 
 /** (owner, date) -> tax options: that year's 27% limit, less what the owner had used by then. */
 function taxOptionsFor(state) {
@@ -580,75 +562,6 @@ function pnlCard(state, accounts, history, ccy) {
     </section>`;
 }
 
-// ---------- Table: the 27% limit on share income ----------
-
-/**
- * Per person, this year: the limit, what other share income (Demant sales, rows of the
- * share_income table) has used, what the normal accounts would add if sold today, and what is left.
- */
-function shareLimitCard(state, accounts, ccy) {
-  const year = new Date().getFullYear();
-  const threshold = taxYear(year).threshold;
-  const money = (v, o) => esc(formatCurrency(convertCurrency(Math.round(v), 'DKK', ccy), ccy, o));
-  const entries = otherShareIncome(state).filter((e) => String(e.date).startsWith(String(year)));
-  const depots = accounts.filter((a) => a.type !== 'ask' && a.type !== 'employee_shares' && Math.abs(a.total) >= 0.5);
-  const owners = [...new Set([...entries.map((e) => e.owner), ...depots.map((a) => a.owner)])].filter((o) => o !== 'Joint');
-  const tax = { threshold, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
-  const people = owners
-    .map((owner) => {
-      const mine = entries.filter((e) => e.owner === owner);
-      const used = mine.reduce((t, e) => t + e.amount, 0);
-      const accs = depots.filter((a) => a.owner === owner);
-      const ifSold = accs.reduce((t, a) => t + (a.total - a.deposits - a.transfersIn), 0);
-      const total = used + ifSold;
-      const left = Math.max(0, threshold - Math.max(0, total));
-      const rows = [
-        ...mine.map(
-          (e) => `<tr><td>${esc(e.source)}<span>${esc(fmtDate(e.date))}${e.auto ? ' · Employee Shares' : e.note ? ` · ${esc(e.note)}` : ''}</span></td><td class="num">${money(e.amount)}${
-            e.auto ? '' : ` <button type="button" class="icon-btn danger" data-share-income-delete="${esc(e.id)}" aria-label="Delete ${esc(e.source)}">×</button>`
-          }</td></tr>`
-        ),
-        ...accs.map(
-          (a) => `<tr><td>${esc(a.platform)} · ${esc(a.name)}<span>if all sold today</span></td><td class="num">${money(a.total - a.deposits - a.transfersIn, { showSign: true })}</td></tr>`
-        ),
-      ].join('');
-      return `
-        <h3 class="tb-limit-owner">${esc(owner)}</h3>
-        <table class="tb-limit">
-          <tbody>
-            <tr class="tb-limit-head"><td>Limit at 27%</td><td class="num">${money(threshold)}</td></tr>
-            ${rows || '<tr><td colspan="2" class="tb-limit-empty">No share income yet this year</td></tr>'}
-          </tbody>
-          <tfoot>
-            <tr><td>Share income ${year}</td><td class="num">${money(total)}</td></tr>
-            <tr><td>Left at 27%</td><td class="num"><strong>${money(left)}</strong></td></tr>
-            <tr><td>Tax on it</td><td class="num">${money(shareIncomeTax(total, tax))}</td></tr>
-          </tfoot>
-        </table>
-`;
-    })
-    .join('');
-  const form = tradeBook.shareIncomeReady
-    ? `<details class="esp-details">
-        <summary>Add other share income</summary>
-        <form class="tb-limit-form" data-share-income-form>
-          <div class="form-field"><label>Person</label><select name="owner"><option>Janne</option><option>Christian</option></select></div>
-          <div class="form-field"><label>Date</label><input name="date" type="date" required value="${esc(todayIso())}" /></div>
-          <div class="form-field"><label>What</label><input name="source" required placeholder="e.g. Sale at Nordnet, dividend" /></div>
-          <div class="form-field"><label>Amount (DKK, loss as minus)</label><input name="amount" type="number" step="0.01" required inputmode="decimal" /></div>
-          <button type="submit" class="btn btn-primary btn-sm">Add</button>
-        </form>
-      </details>`
-    : '';
-  return `
-    <section class="card">
-      <h2 class="card-title">27% limit ${year}</h2>
-      <p class="card-subtitle">Share income per person: 27% up to the limit, 42% above</p>
-      ${people || '<p class="esp-empty">No share income this year.</p>'}
-      ${form}
-    </section>`;
-}
-
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
@@ -689,7 +602,6 @@ function renderTradeAccounts(container, state, account, accounts) {
       ${tradeProfitChart(profitAfterTax(state, shown, history), ccy)}
     </section>
     ${pnlCard(state, shown, history, ccy)}
-    ${shareLimitCard(state, shown, ccy)}
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }
 

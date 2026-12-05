@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildPositions,
   closeAt,
+  askYearGain,
+  depotShareIncome,
+  shareTaxSteps,
   historySymbols,
   parseHistory,
   periodPnl,
@@ -358,4 +361,61 @@ test('shareIncomeUsed: the owner\'s entries in the same year up to the date', ()
   assert.equal(used('Janne', '2026-12-05'), 160880);
   assert.equal(used('Janne', '2025-12-31'), 5000);
   assert.equal(used('Christian', '2026-12-05'), 1000);
+});
+
+test('depotShareIncome: shares when sold, ETFs every year on their change, dividends', () => {
+  const d = { owner: 'Janne', platform: 'Saxo Bank', account: 'Hovedkonto', account_type: 'depot', account_id: 'd1', currency: 'DKK', fees: null, fx_cost: null };
+  const r = (x) => ({ ...d, ...x });
+  const trades = [
+    r({ trade_date: '2025-03-01', type: 'deposit', amount: 100000 }),
+    r({ trade_date: '2025-03-02', type: 'buy', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 10, price: 500, amount: -5000, asset_type: 'Stock' }),
+    r({ trade_date: '2025-03-02', type: 'buy', security_name: 'World ETF', symbol: 'IWDA:xams', isin: 'IE1', quantity: 100, price: 100, amount: -10000, asset_type: 'Etf', price_currency: 'DKK' }),
+    // 2026: half the stock sold at 600 (+500), 20 ETF units sold at 130, a dividend.
+    r({ trade_date: '2026-02-01', type: 'sell', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 5, price: 600, amount: 3000, asset_type: 'Stock' }),
+    r({ trade_date: '2026-03-01', type: 'sell', security_name: 'World ETF', symbol: 'IWDA:xams', isin: 'IE1', quantity: 20, price: 130, amount: 2600, asset_type: 'Etf' }),
+    r({ trade_date: '2026-04-01', type: 'dividend', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', amount: 40 }),
+  ];
+  const hist = {
+    'NOVO-B.CO': { currency: 'DKK', points: [['2025-12-31', 550], ['2026-06-30', 700]] },
+    'IWDA.AS': { currency: 'DKK', points: [['2025-12-31', 120], ['2026-06-30', 140]] },
+  };
+  const y = (year, today) => depotShareIncome(trades, year, { history: hist, today })[0];
+  // 2025: no stock sold; ETF from 10,000 to 100 × 120 = +2,000.
+  const a = y(2025, '2026-06-30');
+  close(a.sold, 0);
+  close(a.etfs, 2000);
+  close(a.total, 2000);
+  // 2026 so far: stock +500 (unrealised stock gain not taxed); ETF from 12,000 to 2,600 sold + 80 × 140 = +1,800.
+  const b = y(2026, '2026-06-30');
+  close(b.sold, 500);
+  close(b.etfs, 2600 + 80 * 140 - 12000);
+  close(b.dividends, 40);
+  close(b.total, 500 + 1800 + 40);
+  close(b.interest, 0);
+  // Not depot rows: nothing.
+  assert.deepEqual(depotShareIncome(rows, 2026, { history: hist }), []);
+});
+
+test('shareTaxSteps: 27% within the limit, 42% above, a loss at 27%', () => {
+  const s = shareTaxSteps(100000, 79400);
+  close(s.low, 79400 * 0.27);
+  close(s.high, 20600 * 0.42);
+  close(s.net, 100000 - s.tax);
+  assert.deepEqual(shareTaxSteps(50000, 79400), { low: 13500, high: 0, tax: 13500, net: 36500 });
+  close(shareTaxSteps(-1000, 79400).low, -270);
+});
+
+test('askYearGain: the change in value over the year, sold or not', () => {
+  const a = { owner: 'Janne', platform: 'Saxo Bank', account: 'Aktiesparekonto', account_type: 'ask', account_id: 'k1', currency: 'DKK', fees: null, fx_cost: null };
+  const r = (x) => ({ ...a, ...x });
+  const trades = [
+    r({ trade_date: '2025-03-01', type: 'deposit', amount: 20000 }),
+    r({ trade_date: '2025-03-02', type: 'buy', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 10, price: 500, amount: -5000, asset_type: 'Stock' }),
+    r({ trade_date: '2026-02-01', type: 'deposit', amount: 5000 }),
+    r({ trade_date: '2026-02-01', type: 'sell', security_name: 'Novo', symbol: 'NOVO_B:xcse', isin: 'DK1', quantity: 5, price: 600, amount: 3000, asset_type: 'Stock' }),
+  ];
+  const hist = { 'NOVO_B.CO': { currency: 'DKK', points: [['2025-12-31', 550], ['2026-06-30', 700]] } };
+  // 2025: 5,000 → 5,500. 2026 so far: from 5,500 to 3,000 sold + 5 × 700 = +1,000; the deposit is no gain.
+  close(askYearGain(trades, 2025, { history: hist, today: '2026-06-30' })[0].gain, 500);
+  close(askYearGain(trades, 2026, { history: hist, today: '2026-06-30' })[0].gain, 1000);
 });

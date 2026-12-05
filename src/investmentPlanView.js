@@ -1,8 +1,8 @@
-// Investments → Plan: the 50/25/25 strategy, this month's buys, tax owed, the tax buffer,
+// Investments → Plan: the 50/25/25 strategy, this month's buys (tax figures from taxes.js, shown in the Tax tab),
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
-import { INVESTMENT_ACCOUNTS } from './household.js';
+import { taxSummary } from './taxes.js';
 import {
   CYCLE_ASSETS,
   CYCLE_MATRIX,
@@ -12,8 +12,6 @@ import {
   SLEEVES,
   OTHER_SLEEVE,
   allocation,
-  bufferSuggestion,
-  employeeSalesInYear,
   monthlyPlan,
   normalizeInvestPlan,
   planHoldings,
@@ -25,7 +23,6 @@ import {
   parsePlanImport,
   pmiSignal,
   sellIdeas,
-  taxOwed,
   taxYear,
 } from './investmentPlan.js';
 
@@ -229,18 +226,12 @@ export function renderPlanView(container, state) {
   const advice = pmiAdvice(sig);
   // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
   const everyone = planPeople(settings);
-  const plOwner = (INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus') || {}).owner || 'Janne';
-  const taxAll = taxOwed({
-    rows: allRows,
-    year,
-    people: everyone.map((p) => ({ ...p, employeeSales: p.owner === plOwner ? employeeSalesInYear(state.employeePlan, year) : 0 })),
-  });
+  // Tax figures from the Tax tab (one calculation for both): the marginal rate steers the buys and sell ideas.
+  const taxAll = taxSummary(state, year);
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
   const waitForProfit = settings.waitForProfit || [];
   const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit });
   const shown = (o) => owner === 'ALL' || o === owner;
-  const tax = taxAll.filter((t) => shown(t.owner));
-  const buffer = bufferSuggestion({ rows: allRows, tax: taxAll, askCash: Object.fromEntries(everyone.map((p) => [p.owner, p.askCash])) }).filter((b) => shown(b.owner));
   const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit }).filter((i) => shown(i.holding.owner));
   const value = rows.reduce((t, r) => t + r.value, 0);
   const cost = rows.reduce((t, r) => t + r.cost, 0);
@@ -484,56 +475,6 @@ export function renderPlanView(container, state) {
       ${lump.length ? `<p class="ip-note">${lump.map((c) => `${money(c.lumpLeft)} of ${esc(c.owner)}'s lump sum is left for the next ${plan.lumpMonths - 1} months`).join('; ')}.</p>` : ''}
     </section>`;
 
-  const taxCards = tax
-    .map(
-      (t) => `<article class="ip-tax">
-        <header><strong>${esc(t.owner)}</strong><span class="ip-tax-total">${money(t.total)}</span></header>
-        <dl>
-          ${t.employeeSales ? `<div><dt>Employee shares sold</dt><dd>${money(t.employeeSales)}</dd></div>` : ''}
-          ${t.realisedDepot ? `<div><dt>Gains on sales, normal account</dt><dd>${money(t.realisedDepot)}</dd></div>` : ''}
-          ${t.depotEtfGain ? `<div><dt>ETFs, change this year</dt><dd>${money(t.depotEtfGain)}</dd></div>` : ''}
-          <div><dt>Share income</dt><dd>${money(t.shareIncome)}</dd></div>
-          <div><dt>Share tax (27% / 42%)</dt><dd>${money(t.shareTax)}</dd></div>
-          ${t.prepaid ? `<div><dt>Already paid</dt><dd>−${money(t.prepaid)}</dd></div>` : ''}
-          <div><dt>ASK tax 17% (bank takes it in February)</dt><dd>${money(t.askTax)}</dd></div>
-        </dl>
-        <p class="ip-note">${
-          t.marginal === 42
-            ? `Above the 27% limit of ${money(t.threshold)}: more share income this year costs 42%.`
-            : `${money(t.lowRoomLeft)} left at 27% this year.`
-        }</p>
-      </article>`
-    )
-    .join('');
-
-  const taxSection = `
-    <section class="card">
-      <h2 class="card-title">Tax for ${year}${tax.length > 1 ? `: ${money(tax.reduce((t, x) => t + x.total, 0))}` : ''}</h2>
-      <p class="card-subtitle">Estimate of what falls due with the tax return in spring ${year + 1}.${
-        nextTax.year > year ? ` In ${nextTax.year} the 27% limit is ${money(nextTax.threshold)}${nextTax.agreed ? ' (agreed in the finance deal)' : ''}.` : ''
-      }</p>
-      <div class="ip-people">${taxCards}</div>
-    </section>`;
-
-  const bufferSection = buffer.length
-    ? `<section class="card">
-      <h2 class="card-title">Tax buffer</h2>
-      <p class="card-subtitle">Keep the tax money invested in an ETF in the normal account. ETFs are taxed on their gain each year, so selling one to pay the tax adds no new tax.</p>
-      <p class="ip-note">From now on: put the tax share (42%) of every Demant sale into ${esc(BUFFER_ETF.name)} in the normal account. It counts as tech in the plan and pays next spring's tax.</p>
-      <ul class="esp-activity">
-        ${buffer
-          .map(
-            (b) => `<li><div><strong>${esc(b.owner)}: ${money(b.personalOwed)}</strong><span>${
-              b.etf ? `Sell from ${esc(b.etf.name)} (${money(b.etf.value)}) when the tax is due` : 'Buy a broad ETF outside the ASK, e.g. an MSCI World ETF, and build it up'
-            }</span>${b.shortfall > 0 ? `<span class="neg">Short ${money(b.shortfall)}: put part of the monthly money here</span>` : ''}${
-              b.askCashShort > 0 ? `<span class="neg">ASK: keep ${money(b.askTax)} in cash for February (short ${money(b.askCashShort)})</span>` : ''
-            }</div><div class="esp-activity-right"><strong class="${b.covered && !b.askCashShort ? 'pos' : 'neg'}">${b.covered && !b.askCashShort ? 'Covered' : 'Top up'}</strong></div></li>`
-          )
-          .join('')}
-      </ul>
-    </section>`
-    : '';
-
   // Harvests and switches are already steps in the month's list; the rest are for later.
   const laterIdeas = ideas.filter((i) => i.kind !== 'harvest' && !(i.kind === 'switch' && plan.switches.sells.some((x) => x.holding.id === i.holding.id)));
   const ideaSection = !laterIdeas.length
@@ -577,10 +518,6 @@ export function renderPlanView(container, state) {
           <label>Lump sum to invest<input type="number" name="lumpSum" step="1000" min="0" inputmode="numeric" value="${esc(p.lumpSum)}"></label>
           <label>Put into the ASK so far<input type="number" name="askDeposited" step="100" min="0" inputmode="numeric" value="${esc(p.askDeposited)}"></label>
           <label>Cash in the ASK<input type="number" name="askCash" step="100" min="0" inputmode="numeric" value="${esc(p.askCash)}"></label>
-          <label>Realised gain this year, ASK<input type="number" name="realisedAsk" step="1" inputmode="numeric" value="${esc(p.realisedAsk)}"></label>
-          <label>Realised gain this year, normal account<input type="number" name="realisedDepot" step="1" inputmode="numeric" value="${esc(p.realisedDepot)}"></label>
-          <label>ETF gain already taxed before this year<input type="number" name="depotEtfGainAtStart" step="1" inputmode="numeric" value="${esc(p.depotEtfGainAtStart)}"></label>
-          <label>Share tax already paid<input type="number" name="prepaid" step="100" min="0" inputmode="numeric" value="${esc(p.prepaid)}"></label>
           <fieldset class="ip-buys-choice"><legend>Buys</legend>${SLEEVES.map(
             (x) => `<label class="ip-check"><input type="checkbox" name="buys" value="${x.id}" ${p.buys.includes(x.id) ? 'checked' : ''}> ${esc(x.label)}</label>`
           ).join('')}</fieldset>
@@ -598,7 +535,7 @@ export function renderPlanView(container, state) {
       ${settingsForms}
     </details>`;
 
-  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${hero}${strategy}${cycle}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${hero}${strategy}${cycle}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
 }
 

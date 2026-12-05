@@ -758,3 +758,87 @@ export function shareIncomeUsed(entries = []) {
     return used;
   };
 }
+
+/** ETFs and funds are taxed every year on their change in value (lager); shares only when sold. */
+export function isLagerTaxed(pos) {
+  return /etf|fund|fond/i.test(String(pos.assetType || '')) || /\betf\b|ucits/i.test(String(pos.name || ''));
+}
+
+/** Unrealised gain of the open lager-taxed positions on `date`, at that day's closes (no exit fee). */
+function lagerGainOn(acc, history, date) {
+  let gain = 0;
+  for (const p of acc.positions) {
+    if (!isLagerTaxed(p)) continue;
+    const series = p.yahoo ? history[p.yahoo] : null;
+    const close = closeAt(series, date);
+    const fx = fxAt((series && series.currency) || p.priceCurrency || 'DKK', history, date);
+    if (close && fx) gain += p.quantity * close * fx - p.cost;
+  }
+  return gain;
+}
+
+/**
+ * Share income of each normal account (type 'depot') in a tax year, by the Danish rules:
+ *   sold       gains and losses on shares sold that year (realisation)
+ *   etfs       ETFs and funds: the year's change in value, sold or not (lager)
+ *   dividends  dividends received that year
+ * plus `interest`, which is capital income (taxed with the rest of the income), not share income.
+ * A year not over yet counts up to `today`, at the last closes in `history`.
+ * Returns [{ id, name, platform, owner, sold, etfs, dividends, total, interest }].
+ */
+export function depotShareIncome(rows = [], year, { history = {}, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const startDate = `${year - 1}-12-31`;
+  const endDate = `${year}-12-31` < today ? `${year}-12-31` : today;
+  const own = rows.filter((r) => r.account_type === 'depot' && r.trade_date);
+  const start = new Map(buildPositions(own.filter((r) => r.trade_date <= startDate)).map((a) => [a.id, a]));
+  const realisedBy = (acc, lager) =>
+    acc ? [...acc.positions, ...acc.closed].filter((p) => isLagerTaxed(p) === lager).reduce((t, p) => t + p.realised, 0) : 0;
+  return buildPositions(own.filter((r) => r.trade_date <= endDate)).map((acc) => {
+    const before = start.get(acc.id);
+    const sold = realisedBy(acc, false) - realisedBy(before, false);
+    const etfs =
+      realisedBy(acc, true) - realisedBy(before, true) + lagerGainOn(acc, history, endDate) - (before ? lagerGainOn(before, history, startDate) : 0);
+    const dividends = acc.dividends - (before ? before.dividends : 0);
+    const interest = acc.interest - (before ? before.interest : 0);
+    return { id: acc.id, name: acc.name, platform: acc.platform, owner: acc.owner, sold, etfs, dividends, total: sold + etfs + dividends, interest };
+  });
+}
+
+/**
+ * The share income tax of one person's year, step by step: 27% on what is within the limit,
+ * 42% on the rest. A net loss gives a tax value at 27% (negative `low`).
+ */
+export function shareTaxSteps(total, threshold, { lowPct = 27, highPct = 42 } = {}) {
+  const low = total <= 0 ? (total * lowPct) / 100 : (Math.min(total, threshold) * lowPct) / 100;
+  const high = total > threshold ? ((total - threshold) * highPct) / 100 : 0;
+  return { low, high, tax: low + high, net: total - low - high };
+}
+
+/** An account's profit on `date` at that day's closes, no exit fee: value + cash − what was put in. */
+function profitOn(acc, history, date) {
+  let value = 0;
+  for (const p of acc.positions) {
+    const series = p.yahoo ? history[p.yahoo] : null;
+    const close = closeAt(series, date);
+    const fx = fxAt((series && series.currency) || p.priceCurrency || 'DKK', history, date);
+    value += close && fx ? p.quantity * close * fx : p.cost;
+  }
+  return value + acc.cash - acc.deposits - acc.transfersIn;
+}
+
+/**
+ * Gain of each aktiesparekonto (type 'ask') in a tax year: everything is taxed on its change in
+ * value (lager), so the gain is the profit at the end of the year less the profit at its start.
+ * A year not over yet counts up to `today`. Returns [{ id, name, platform, owner, gain }].
+ */
+export function askYearGain(rows = [], year, { history = {}, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const startDate = `${year - 1}-12-31`;
+  const endDate = `${year}-12-31` < today ? `${year}-12-31` : today;
+  const own = rows.filter((r) => r.account_type === 'ask' && r.trade_date);
+  const start = new Map(buildPositions(own.filter((r) => r.trade_date <= startDate)).map((a) => [a.id, a]));
+  return buildPositions(own.filter((r) => r.trade_date <= endDate)).map((acc) => {
+    const before = start.get(acc.id);
+    const gain = profitOn(acc, history, endDate) - (before ? profitOn(before, history, startDate) : 0);
+    return { id: acc.id, name: acc.name, platform: acc.platform, owner: acc.owner, gain };
+  });
+}

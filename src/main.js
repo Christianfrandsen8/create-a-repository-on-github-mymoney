@@ -1054,6 +1054,7 @@ function bindEvents() {
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
+      if (target.dataset.tab === 'tax') refreshTradeQuotes();
       if (target.dataset.tab === 'markets') {
         refreshCuratedMarketList();
         if (!marketState.detail && !marketState.loading) {
@@ -1543,7 +1544,7 @@ function bindEvents() {
     true
   );
 
-  // 27% limit: add other share income (the share_income table)
+  // Tax tab: add other share income (the share_income table)
   document.addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-share-income-form]');
     if (!form) return;
@@ -1566,7 +1567,7 @@ function bindEvents() {
     rerender();
   });
 
-  // 27% limit: delete a row of other share income
+  // Tax tab: delete a row of other share income
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-share-income-delete]');
     if (!btn || !demantDb) return;
@@ -1641,7 +1642,7 @@ function bindEvents() {
       showToast('PMI saved');
     } else if (kind === 'person') {
       const patch = { broadOnly: fd.get('broadOnly') === 'on', buys: fd.getAll('buys').map(String) };
-      for (const k of ['monthly', 'lumpSum', 'askDeposited', 'askCash', 'realisedAsk', 'realisedDepot', 'depotEtfGainAtStart', 'prepaid']) patch[k] = n(k);
+      for (const k of ['monthly', 'lumpSum', 'askDeposited', 'askCash']) patch[k] = n(k);
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');
     }

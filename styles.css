@@ -5035,3 +5035,88 @@ dl.esp-logic-example dd {
   font-size: 0.85rem;
   margin: 8px 0 0;
 }
+
+
+/* Tax tab: share-income waterfall */
+.tx-wf-label {
+  font-size: 11px;
+}
+
+.tx-wf-value {
+  font-size: 11px;
+}
+
+.tx-wf-strong {
+  font-weight: 600;
+  fill: var(--ink-primary);
+}
+
+.tx-estimated {
+  background: #f6e7c8;
+  color: #7a5a1e;
+}
+
+.tx-years {
+  margin: 4px 0 2px;
+}
+
+.tx-table .tx-source td {
+  font-weight: 600;
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.tx-table .tx-sub td {
+  padding: 3px 0 3px 12px;
+  border-bottom: 0;
+  color: var(--ink-secondary);
+}
+
+.tx-table .tx-sub td.num {
+  padding-left: 0;
+}
+
+.tx-table .tx-sub:last-child td,
+.tx-table tbody tr.tx-sub + tr.tx-source td {
+  border-bottom: 0;
+}
+
+.tx-table thead td {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding: 2px 0 4px;
+}
+
+.tx-table td.num + td.num {
+  padding-left: 12px;
+}
+
+.tx-table td.tx-limit-line {
+  font-size: 12px;
+  color: var(--ink-muted);
+  padding-top: 2px;
+}
+
+.tx-wf-mark {
+  stroke: var(--ink-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.tx-wf-mark-label {
+  font-size: 10.5px;
+  fill: var(--ink-secondary);
+  text-anchor: middle;
+}
+
+.tx-buffer li span.neg {
+  color: var(--neg-text);
+}
+
+.tx-detail {
+  margin-top: 4px;
+}
+
+.tx-detail summary {
+  font-size: 13px;
+}
