@@ -202,3 +202,16 @@ test('the cycle phase tilts the split for new money only', async () => {
   const byS = Object.fromEntries(late.accounts[0].buys.map((b) => [b.sleeve, b.amount]));
   assert.deepEqual(byS, { tech: 450, crypto: 150, commodities: 400 });
 });
+
+test('commodities split into copper and lithium; broad-only buyers get one broad ETF', async () => {
+  const { splitBuy } = await import('../src/investmentPlan.js');
+  const parts = splitBuy('commodities', 1001);
+  assert.deepEqual(parts.map((x) => x.idea.name), ['iShares Copper Miners UCITS ETF', 'iShares Lithium & Battery Producers UCITS ETF']);
+  assert.equal(parts.reduce((t, x) => t + x.amount, 0), 1001);
+  assert.equal(parts[1].amount, 300);
+  const broad = splitBuy('commodities', 500, true);
+  assert.equal(broad.length, 1);
+  assert.ok(broad[0].idea.broad);
+  assert.equal(splitBuy('tech', 100)[0].amount, 100);
+  assert.equal(classifySleeve({ name: 'iShares Lithium & Battery Producers' }), 'commodities');
+});

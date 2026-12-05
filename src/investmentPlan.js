@@ -38,12 +38,40 @@ export const ETF_IDEAS = {
     { name: 'VanEck Crypto and Blockchain Innovators UCITS ETF', isin: 'IE00BMDKNW35', broad: false },
     { name: 'Invesco CoinShares Global Blockchain UCITS ETF', isin: 'IE00BGBN6P67', broad: false },
   ],
+  // Metals the AI build-out needs (power grids, data centres, batteries), held through miners.
   commodities: [
-    { name: 'iShares Gold Producers UCITS ETF', isin: 'IE00B6R52036', broad: false },
+    { name: 'iShares Copper Miners UCITS ETF', isin: 'IE00063FT9K6', broad: false },
+    { name: 'iShares Lithium & Battery Producers UCITS ETF', isin: 'IE000WDG5795', broad: false },
+    { name: 'Global X Copper Miners UCITS ETF', isin: 'IE0003Z9E2Y3', broad: false },
     { name: 'Xtrackers MSCI World Materials UCITS ETF 1C', isin: 'IE00BM67HS53', broad: true },
-    { name: 'VanEck Gold Miners UCITS ETF', isin: 'IE00BQQP9F84', broad: false },
   ],
 };
+
+/**
+ * How a part is split across ETFs for someone who buys thematic ETFs: commodities are
+ * 70% copper and 30% lithium. Broad-only buyers get the first broad ETF instead.
+ */
+export const SLEEVE_MIX = {
+  commodities: [
+    { isin: 'IE00063FT9K6', share: 0.7 },
+    { isin: 'IE000WDG5795', share: 0.3 },
+  ],
+};
+
+/** The ETFs to buy for an amount in a part: [{ idea, amount }]. */
+export function splitBuy(sleeve, amount, broadOnly = false) {
+  const ideas = ETF_IDEAS[sleeve] || [];
+  if (broadOnly) {
+    const idea = ideas.find((e) => e.broad) || ideas[0] || null;
+    return [{ idea, amount: round(amount) }];
+  }
+  const mix = SLEEVE_MIX[sleeve];
+  if (!mix) return [{ idea: ideas[0] || null, amount: round(amount) }];
+  const parts = mix.map((m) => ({ idea: ideas.find((e) => e.isin === m.isin) || null, amount: round(amount * m.share) }));
+  // Keep the total exact after rounding.
+  parts[0].amount += round(amount) - parts.reduce((t, x) => t + x.amount, 0);
+  return parts.filter((x) => x.amount >= 1);
+}
 
 export function taxYear(year) {
   const known = Object.keys(TAX_YEARS).map(Number).sort((a, b) => a - b);
@@ -57,7 +85,7 @@ const round = (v) => Math.round(num(v));
 
 const SLEEVE_PATTERNS = [
   ['crypto', /crypto|krypto|blockchain|bitcoin|ethereum|coinshares/i],
-  ['commodities', /gold|guld|silver|sølv|miner|mining|commodit|råvar|metal|energy|oil|uranium|copper/i],
+  ['commodities', /gold|guld|silver|sølv|miner|mining|commodit|råvar|metal|material|energy|oil|uranium|copper|kobber|lithium|battery/i],
   ['tech', /tech|nasdaq|nvidia|alphabet|google|microsoft|apple|amazon|meta platforms|tesla|semicon|robot|automation|software/i],
 ];
 
@@ -379,7 +407,7 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     .map((acc) => {
       const buys = Object.entries(acc.buys)
         .filter(([, v]) => v >= 1)
-        .map(([sleeve, v]) => ({ sleeve, amount: round(v), idea: (ETF_IDEAS[sleeve] || []).find((e) => !acc.broadOnly || e.broad) || null }));
+        .map(([sleeve, v]) => ({ sleeve, amount: round(v), idea: (ETF_IDEAS[sleeve] || []).find((e) => !acc.broadOnly || e.broad) || null, parts: splitBuy(sleeve, v, acc.broadOnly) }));
       return { owner: acc.owner, kind: acc.kind, rate: acc.rate, amount: buys.reduce((t, b) => t + b.amount, 0), buys };
     })
     .filter((acc) => acc.amount > 0);

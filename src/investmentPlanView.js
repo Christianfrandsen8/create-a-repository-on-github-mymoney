@@ -19,6 +19,7 @@ import {
   planHoldings,
   planPeople,
   pmiAdvice,
+  splitBuy,
   parsePlanImport,
   pmiSignal,
   sellIdeas,
@@ -321,12 +322,14 @@ export function renderPlanView(container, state) {
   }
   for (const acc of plan.accounts.filter((x) => shown(x.owner))) {
     for (const b of acc.buys) {
-      steps.push({
-        id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}`,
-        sleeve: b.sleeve,
-        title: `${esc(acc.owner)}: buy ${money(b.amount)} ${b.idea ? esc(b.idea.name) : esc(sleeveOf(b.sleeve).label.toLowerCase())}`,
-        sub: `${esc(sleeveOf(b.sleeve).label)} · in ${esc(accountName(acc.owner, acc.kind))}${b.idea ? ` · ${esc(b.idea.isin)}` : ''}`,
-      });
+      for (const part of b.parts) {
+        steps.push({
+          id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
+          sleeve: b.sleeve,
+          title: `${esc(acc.owner)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(b.sleeve).label.toLowerCase())}`,
+          sub: `${esc(sleeveOf(b.sleeve).label)} · in ${esc(accountName(acc.owner, acc.kind))}${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
+        });
+      }
     }
   }
   const sw = plan.switches;
@@ -338,14 +341,16 @@ export function renderPlanView(container, state) {
       title: `${esc(who)}: sell ${sw.sells.map((x) => esc(x.holding.name)).join(', ')} in the ASK`,
       sub: `${money(sw.total)} outside the plan · one-off, no extra tax inside the ASK`,
     });
+    const whoBroad = Boolean(everyone.find((p) => p.owner === who)?.broadOnly);
     for (const k of ['tech', 'crypto', 'commodities'].filter((x) => sw.buys[x] >= 1)) {
-      const idea = ETF_IDEAS[k][0];
-      steps.push({
-        id: `switch-buy-${who}-${k}`,
-        sleeve: k,
-        title: `${esc(who)}: buy ${money(sw.buys[k])} ${esc(idea.name)} in the ASK`,
-        sub: `${esc(sleeveOf(k).label)} · with the money from the sale · ${esc(idea.isin)}`,
-      });
+      for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
+        steps.push({
+          id: `switch-buy-${who}-${k}-${part.idea ? part.idea.isin : ''}`,
+          sleeve: k,
+          title: `${esc(who)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(k).label.toLowerCase())} in the ASK`,
+          sub: `${esc(sleeveOf(k).label)} · with the money from the sale${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
+        });
+      }
     }
   }
   const deadline = month === 12 ? `before 31 Dec` : 'this year';
@@ -465,11 +470,11 @@ export function renderPlanView(container, state) {
     <details class="card esp-details ip-etfs">
       <summary>ETF ideas per part</summary>
       ${SLEEVES.map(
-        (s) => `<h3><span class="ip-swatch" style="background:${s.color}"></span>${esc(s.label)}</h3><ul>${ETF_IDEAS[s.id]
+        (s) => `<h3><span class="ip-swatch" style="background:${s.color}"></span>${esc(s.label)}${s.id === 'commodities' ? ' (copper and lithium for AI)' : ''}</h3><ul>${ETF_IDEAS[s.id]
           .map((e) => `<li>${esc(e.name)} <small>${esc(e.isin)}${e.broad ? ' · broad' : ''}</small></li>`)
           .join('')}</ul>`
       ).join('')}
-      <p class="ip-note">Crypto and commodities are held through ETFs of companies (miners, blockchain firms), so they count as share income or go in the ASK. Check every ETF on Skat's positive list (skat.dk, "aktiebaserede investeringsselskaber") before buying.</p>
+      <p class="ip-note">Commodities are split 70% copper and 30% lithium; broad-only buyers get a world materials ETF. Crypto and commodities are held through ETFs of companies (miners, blockchain firms), so they count as share income or go in the ASK. Check every ETF on Skat's positive list (skat.dk, "aktiebaserede investeringsselskaber") before buying.</p>
     </details>`;
 
   const settingsForms = people
