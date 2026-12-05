@@ -49,6 +49,31 @@ alter table public.transactions add constraint transactions_csv_rows_complete
 
 create index if not exists transactions_account_idx on public.transactions (account_id);
 
+-- What a trade needs beyond the cash amount:
+--   price_currency  currency of `price` (the share's own currency; amount is always DKK)
+--   fx_cost         part of the costs that is currency conversion (Saxo: Omregningsomkostninger), positive
+--   asset_type      Stock, Etf, ... as the broker calls it
+alter table public.transactions
+  add column if not exists price_currency text check (price_currency ~ '^[A-Z]{3}$'),
+  add column if not exists fx_cost        numeric,
+  add column if not exists asset_type     text;
+
+-- Saxo rows imported before these columns existed: fill them from the original row.
+-- London prices quoted in pence (GBp) become pounds. Only rows not yet filled are touched.
+update public.transactions t set
+  price_currency = case when t.raw->>'Begivenhed' ~ ' GBp$' then 'GBP'
+                        else nullif(t.raw->>'Instrumentvaluta', '') end,
+  price          = case when t.raw->>'Begivenhed' ~ ' GBp$' then t.price / 100 else t.price end,
+  fx_cost        = nullif(abs(coalesce(nullif(t.raw->>'Omregningsomkostninger', '')::numeric, 0)), 0),
+  asset_type     = nullif(t.raw->>'Type', ''),
+  description    = coalesce(t.raw->>'Begivenhed', t.description)
+where t.platform = 'Saxo Bank' and t.quantity is not null and t.price_currency is null;
+
+update public.transactions t set
+  fx_cost = nullif(abs(coalesce(nullif(t.raw->>'Omregningsomkostninger', '')::numeric, 0)), 0)
+where t.platform = 'Saxo Bank' and t.quantity is null and t.fx_cost is null
+  and t.raw ? 'Omregningsomkostninger';
+
 -- Every trade in one list. Demant trades stay in their own table (approval flow, monthly job)
 -- and appear here with the EquatePlus account; pending Demant trades are left out.
 --
@@ -66,7 +91,9 @@ select
   'transactions'        as source_table,
   a.owner, a.platform, a.name as account, a.account_type,
   t.trade_date, t.type, t.security_name, t.symbol, t.isin,
-  t.quantity, t.price, t.amount, t.currency, t.fees
+  t.quantity, t.price, t.amount, t.currency, t.fees,
+  t.account_id, t.settle_date, t.price_currency, t.fx_rate, t.fx_cost, t.asset_type,
+  t.external_id, t.description
 from public.transactions t
 left join public.accounts a on a.id = t.account_id
 union all
@@ -75,7 +102,9 @@ select
   a.owner, a.platform, a.name, a.account_type,
   d.date, d.type, 'Demant', 'DEMANT.CO', null,
   d.shares, case when d.shares > 0 then d.amount / d.shares end,
-  case when d.type = 'buy' then -d.amount else d.amount end, d.currency, 0
+  case when d.type = 'buy' then -d.amount else d.amount end, d.currency, 0,
+  a.id, d.date, d.currency, null, null, 'Stock',
+  null, null
 from public.demant_transactions d
 left join lateral (
   select * from public.accounts

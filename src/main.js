@@ -34,6 +34,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
+import { loadTradeBook, refreshQuotes, tradeBook, withTradeHoldings } from './tradeBook.js';
 
 const store = new PortfolioStore();
 
@@ -93,7 +94,7 @@ function resolveMarketSymbol(rawSymbol) {
 function rerender() {
   renderApp(store, marketState);
   // Save today's value once a day for the plan's return chart.
-  const snap = planSnapshot(store.getState());
+  const snap = planSnapshot(withTradeHoldings(store.getState()));
   if (snap.value > 0) store.recordPlanSnapshot(snap);
 }
 
@@ -687,6 +688,28 @@ function updatePendingBadge() {
   });
 }
 
+// ---- Trades from the database (all_transactions) and live prices of open positions ----
+
+async function reloadTradeBook() {
+  if (!demantDb) return;
+  try {
+    await loadTradeBook(demantDb);
+  } catch (err) {
+    tradeBook.error = err.message;
+    showToast(`Could not load the trades: ${err.message}`);
+    return;
+  }
+  rerender();
+  await refreshTradeQuotes();
+}
+
+async function refreshTradeQuotes({ force = false } = {}) {
+  if (!tradeBook.accounts) return;
+  const started = refreshQuotes((symbol) => fetchYahooJson(yahooChartUrl(symbol, { range: '1d' })), { force });
+  rerender(); // shows "Fetching live prices…"
+  if (await started) rerender();
+}
+
 const EMPLOYEE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 let employeeLastRefresh = 0;
 
@@ -908,6 +931,7 @@ function bindEvents() {
       const [key, id] = target.dataset.subview.split(':');
       store.setSubView(key, id);
       if (key === 'investments' && id === 'equateplus') refreshEmployeePlan();
+      else if (key === 'investments') refreshTradeQuotes();
       return;
     }
     if (target.dataset.addHolding) {
@@ -1335,6 +1359,12 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Saxo Bank (trades view): fetch live prices again
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-refresh-quotes]')) return;
+    refreshTradeQuotes({ force: true });
   });
 
   // Plan tab: tick a step in the month's to-do list
@@ -1774,10 +1804,14 @@ if (cloud) {
   });
   demantDb = await cloud.getClient();
   await reloadDemantTrades({ migrate: true });
+  await reloadTradeBook();
   const waiting = (store.getEmployeePlan().pending || []).length;
   if (waiting) showToast(`${waiting} new Demant trade${waiting > 1 ? 's' : ''} to approve in Employee Shares`);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') reloadDemantTrades();
+    if (document.visibilityState === 'visible') {
+      reloadDemantTrades();
+      reloadTradeBook();
+    }
   });
 }
 if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();

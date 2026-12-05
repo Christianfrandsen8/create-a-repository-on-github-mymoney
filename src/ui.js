@@ -1,4 +1,5 @@
 import { employeeUi } from './employeeSharesView.js';
+import { withTradeHoldings } from './tradeBook.js';
 import {
   renderAirbnbView,
   renderHouseholdOverview,
@@ -63,7 +64,8 @@ export function renderContextBars(store) {
 }
 
 export function renderApp(store) {
-  const state = store.getState();
+  // Holdings of accounts with imported trades come from those trades, at live prices.
+  const state = withTradeHoldings(store.getState());
   const currency = state.displayCurrency;
 
   // Sync top controls

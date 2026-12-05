@@ -2,7 +2,8 @@
 // (EquatePlus, Saxo Bank, Nordnet), Properties, Pension and Airbnb.
 // Mobile first: stacked lists and cards, no tables.
 
-import { computeHoldingMetrics, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
+import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
+import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import {
@@ -75,6 +76,13 @@ export function investmentsByOwner(state) {
     const account = INVESTMENT_ACCOUNTS.find((a) => a.platform === h.platform);
     const owner = account ? account.owner : h.owner || 'Joint';
     out[owner] = (out[owner] || 0) + computeHoldingMetrics(h, ccy).marketValue;
+  }
+  // Cash left in accounts with imported trades (their holdings are already in state.holdings).
+  for (const a of valuedAccounts()) {
+    if (a.type === 'employee_shares' || !a.cash) continue;
+    const account = INVESTMENT_ACCOUNTS.find((x) => x.platform === a.platform);
+    const owner = account ? account.owner : a.owner;
+    out[owner] = (out[owner] || 0) + convertCurrency(a.cash, 'DKK', ccy);
   }
   return out;
 }
@@ -249,7 +257,133 @@ const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#
 
 const OTHER_ACCOUNT = { id: 'other', label: 'Other', owner: 'other platforms', platform: '' };
 
+const ACCOUNT_TYPE_NOTE = {
+  ask: 'Aktiesparekonto · 17% a year on the gain',
+  depot: 'Normal account · share income 27/42% when sold',
+  pension: 'Pension',
+  employee_shares: 'Employee shares',
+  other: 'Other account',
+};
+
+const price2 = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const timeOf = (ms) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+
+/** Accounts worth showing: holdings, sold positions or cash left. An emptied old account is left out. */
+const hasContent = (a) => a.positions.length || a.closed.length || Math.abs(a.cash) >= 0.5;
+
+/** An account whose holdings come from its trades (Saxo export), valued at live prices. */
+function tradeAccountCard(a, money, ccy) {
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const income = a.dividends + a.interest + a.otherIncome;
+  const commission = a.fees - a.fxCost;
+  const holdings = a.positions
+    .map((p) => {
+      const pct = p.gainPct;
+      const priceText = p.stale
+        ? 'no live price · shown at cost'
+        : `${whole(p.quantity)} × ${price2(p.price)} ${esc(p.priceCurrency)}`;
+      return `<li>
+        <div><strong>${esc(p.name)}</strong><span>${priceText} · avg cost ${money(dkk(p.avgCost))}</span></div>
+        <div class="esp-activity-right"><strong>${money(dkk(p.value))}</strong><span class="${p.gain >= 0 ? 'pos' : 'neg'}">${money(dkk(p.gain), { showSign: true })} (${esc(formatPercent(pct))})</span></div>
+      </li>`;
+    })
+    .join('');
+  const closed = a.closed
+    .map(
+      (p) => `<li>
+        <div><strong>${esc(p.name)}</strong><span>${p.trades} trade${p.trades === 1 ? '' : 's'} · costs ${money(dkk(p.fees))}</span></div>
+        <div class="esp-activity-right"><strong class="${p.realised >= 0 ? 'pos' : 'neg'}">${money(dkk(p.realised), { showSign: true })}</strong><span>realised</span></div>
+      </li>`
+    )
+    .join('');
+  const trades = a.trades
+    .map((t) => {
+      const amount = Number(t.amount) || 0;
+      const what = t.security_name ? `${esc(t.type)} · ${esc(t.security_name)}` : esc(t.type);
+      const detail = [fmtDate(t.trade_date), t.description ? esc(t.description) : '', Number(t.fees) ? `costs ${money(dkk(Number(t.fees)))}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      return `<li>
+        <div><strong>${what}</strong><span>${detail}</span></div>
+        <div class="esp-activity-right"><strong class="${amount >= 0 ? 'pos' : ''}">${money(dkk(amount), { showSign: true })}</strong></div>
+      </li>`;
+    })
+    .join('');
+
+  return `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div>
+          <h2 class="card-title">${esc(a.name)}</h2>
+          <p class="card-subtitle">${esc(a.owner)} · ${esc(ACCOUNT_TYPE_NOTE[a.type] || a.type)}</p>
+        </div>
+      </div>
+      <div class="esp-kpis">
+        ${kpi('Value', kpiMoney(dkk(a.total), ccy), `Holdings ${money(dkk(a.value))} · cash ${money(dkk(a.cash))}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Unrealised', kpiMoney(dkk(a.gain), ccy, { sign: true }), a.cost > 0 ? esc(formatPercent((a.gain / a.cost) * 100)) : '', a.gain >= 0 ? 'pos' : 'neg')}
+        ${kpi('Today', kpiMoney(dkk(a.today), ccy, { sign: true }), '', a.today >= 0 ? 'pos' : 'neg')}
+        ${kpi('Realised', kpiMoney(dkk(a.realised), ccy, { sign: true }), 'sold positions', a.realised >= 0 ? 'pos' : 'neg')}
+        ${kpi('Costs paid', kpiMoney(dkk(a.fees), ccy), `commission ${money(dkk(commission))} · currency ${money(dkk(a.fxCost))}`)}
+        ${kpi('Dividends & interest', kpiMoney(dkk(income), ccy), `deposited ${money(dkk(a.deposits))}`)}
+      </div>
+      ${
+        holdings
+          ? `<ul class="esp-activity hh-holdings">${holdings}</ul>`
+          : '<p class="esp-empty">No open positions.</p>'
+      }
+      ${
+        closed
+          ? `<details class="esp-details"><summary>Sold positions (${a.closed.length})</summary><ul class="esp-activity">${closed}</ul></details>`
+          : ''
+      }
+      <details class="esp-details"><summary>Transactions (${a.trades.length})</summary><ul class="esp-activity">${trades}</ul></details>
+    </section>`;
+}
+
+/** Saxo Bank (or any platform with imported trades): one card per account. */
+function renderTradeAccounts(container, state, account, accounts) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v, o) => esc(formatCurrency(v, ccy, o));
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const shown = accounts.filter(hasContent);
+  const total = shown.reduce((t, a) => t + a.total, 0);
+  const gain = shown.reduce((t, a) => t + a.gain, 0);
+  const cost = shown.reduce((t, a) => t + a.cost, 0);
+  const today = shown.reduce((t, a) => t + a.today, 0);
+  const missing = shown.reduce((t, a) => t + a.missing, 0);
+  const status = tradeBook.busy
+    ? 'Fetching live prices…'
+    : tradeBook.quotesAt
+      ? `Live prices ${esc(timeOf(tradeBook.quotesAt))}${missing ? ` · ${missing} without a price` : ''}`
+      : 'No live prices yet';
+
+  container.innerHTML = `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div>
+          <h1 class="card-title">${esc(account.label)}</h1>
+          <p class="card-subtitle">${esc(account.owner)} · from the imported trades · ${status}</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
+      </div>
+      <div class="esp-kpis">
+        ${kpi('Value', kpiMoney(dkk(total), ccy), 'holdings and cash', 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Unrealised', kpiMoney(dkk(gain), ccy, { sign: true }), cost > 0 ? esc(formatPercent((gain / cost) * 100)) : '', gain >= 0 ? 'pos' : 'neg')}
+        ${kpi('Today', kpiMoney(dkk(today), ccy, { sign: true }), '', today >= 0 ? 'pos' : 'neg')}
+      </div>
+      ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
+    </section>
+    ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
+}
+
 function renderBrokerView(container, state, account, owner = 'ALL') {
+  if (account.id !== 'other') {
+    const accounts = platformAccounts(account.platform, owner);
+    if (accounts.length) {
+      renderTradeAccounts(container, state, account, accounts);
+      return;
+    }
+  }
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const isOther = account.id === 'other';
