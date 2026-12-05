@@ -161,10 +161,11 @@ function personBlock(p, ccy) {
 function taxChart(people, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   const one = people.length === 1;
-  const pieces = one ? people[0].sources.flatMap((s) => s.rows) : [];
+  // A bar per piece (Demant 14 Sept, Shares sold, ...) when they fit a phone, else per source.
+  const pieces = people.flatMap((p) => p.sources.flatMap((s) => s.rows.map((r) => ({ label: one ? r.bar : `${p.owner} ${r.bar}`, tax: r.tax }))));
   const bars =
-    one && pieces.length <= 6
-      ? pieces.map((r) => ({ label: r.bar, tax: r.tax }))
+    pieces.length <= 6
+      ? pieces
       : people.flatMap((p) => p.sources.map((s) => ({ label: one ? s.label : `${p.owner} ${s.label}`, tax: s.tax })));
   const steps = [];
   let acc = 0;
