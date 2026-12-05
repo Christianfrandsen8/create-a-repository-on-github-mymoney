@@ -22,6 +22,8 @@ export const tradeBook = {
   quotesAt: 0,
   error: '',
   quoteError: '',
+  shareIncome: [], // rows of the share_income table (other share income, for the 27% limit)
+  shareIncomeReady: false, // false until the table could be read (e.g. not created yet)
   period: 'MAX', // profit chart: 1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y or MAX, as the Yahoo buttons
   busy: false,
 };
@@ -74,6 +76,7 @@ export async function loadTradeBook(sb) {
     if (!data || data.length < PAGE) break;
   }
   tradeBook.rows = rows;
+  await loadShareIncome(sb);
   tradeBook.accounts = buildPositions(rows);
   tradeBook.error = '';
   return tradeBook.accounts;
@@ -161,4 +164,24 @@ export async function refreshHistory(fetchChart, { force = false } = {}) {
     // Storage full or blocked: keep it in memory only.
   }
   return true;
+}
+
+/** Rows of the share_income table; an empty list when the table isn't there (yet). */
+export async function loadShareIncome(sb) {
+  const { data, error } = await sb.from('share_income').select('*').order('date', { ascending: true });
+  tradeBook.shareIncomeReady = !error;
+  tradeBook.shareIncome = error ? [] : (data || []).map((r) => ({ ...r, amount: Number(r.amount) }));
+  return tradeBook.shareIncome;
+}
+
+export async function addShareIncome(sb, { owner, date, source, amount, note = null }) {
+  const { error } = await sb.from('share_income').insert({ owner, date, source, amount, note });
+  if (error) throw new Error(error.message);
+  return loadShareIncome(sb);
+}
+
+export async function deleteShareIncome(sb, id) {
+  const { error } = await sb.from('share_income').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+  return loadShareIncome(sb);
 }

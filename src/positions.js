@@ -568,18 +568,29 @@ export function profitHistory(rows = [], history = {}) {
   return [...out.values()];
 }
 
+/** Share income tax on a year's total: 27% up to the threshold, 42% above; a net loss at 27%. */
+export function shareIncomeTax(total, { threshold = 0, lowPct = 27, highPct = 42 } = {}) {
+  if (total <= 0) return (total * lowPct) / 100;
+  const low = Math.min(total, threshold);
+  return (low * lowPct + (total - low) * highPct) / 100;
+}
+
 /**
- * Tax on a profit if it were all taxed now: aktiesparekonto 17%; other accounts share income,
- * 27% up to `threshold` and 42% above. A loss gives a tax value at the low rate (it can be
- * set off later), so after-tax losses are smaller than the loss itself.
+ * Tax on a profit if it were all taxed now. Aktiesparekonto: 17%. Other accounts: share income
+ * on top of `used`, the owner's share income already realised that year elsewhere (e.g. Demant
+ * sales), so only what is left of the 27% limit is taxed low. A loss gives a tax value at the
+ * rate it saves (it can be set off), so after-tax losses are smaller than the loss itself.
  */
-export function taxOnProfit(type, profit, { threshold = 0, askPct = 17, lowPct = 27, highPct = 42 } = {}) {
+export function taxOnProfit(type, profit, { threshold = 0, used = 0, askPct = 17, lowPct = 27, highPct = 42 } = {}) {
   if (type === 'employee_shares') return 0;
   if (type === 'ask') return (profit * askPct) / 100;
-  if (profit <= 0) return (profit * lowPct) / 100;
-  const low = Math.min(profit, threshold);
-  return (low * lowPct + (profit - low) * highPct) / 100;
+  const opts = { threshold, lowPct, highPct };
+  const base = Math.max(0, used);
+  return shareIncomeTax(base + profit, opts) - shareIncomeTax(base, opts);
 }
+
+/** Tax options for an owner on a day: `taxOptions` is an object, or a function (owner, date) -> object. */
+const optionsFor = (taxOptions, owner, date) => (typeof taxOptions === 'function' ? taxOptions(owner, date) : taxOptions);
 
 /**
  * Accounts' daily profit -> one series after tax: [{ date, profit, realised }] summed over the
@@ -590,16 +601,18 @@ export function profitAfterTaxSeries(accounts, taxOptions = {}, live = null) {
   for (const acc of accounts) {
     for (const p of acc.points) {
       const row = byDate.get(p.date) || { date: p.date, profit: 0, realised: 0 };
-      row.profit += p.profit - taxOnProfit(acc.type, p.profit, taxOptions);
-      row.realised += p.realised - taxOnProfit(acc.type, p.realised, taxOptions);
+      const opts = optionsFor(taxOptions, acc.owner, p.date);
+      row.profit += p.profit - taxOnProfit(acc.type, p.profit, opts);
+      row.realised += p.realised - taxOnProfit(acc.type, p.realised, opts);
       byDate.set(p.date, row);
     }
   }
   if (live) {
     const row = { date: live.date, profit: 0, realised: 0 };
     for (const a of live.accounts) {
-      row.profit += a.profit - taxOnProfit(a.type, a.profit, taxOptions);
-      row.realised += a.realised - taxOnProfit(a.type, a.realised, taxOptions);
+      const opts = optionsFor(taxOptions, a.owner, live.date);
+      row.profit += a.profit - taxOnProfit(a.type, a.profit, opts);
+      row.realised += a.realised - taxOnProfit(a.type, a.realised, opts);
     }
     byDate.set(live.date, row);
   }
@@ -614,18 +627,19 @@ export function profitAfterTaxSeries(accounts, taxOptions = {}, live = null) {
  *   net     gross − fees − tax
  * Profit after fees = value + cash − what was put in, as in the profit chart.
  */
-export function pnlBreakdown(valued, taxOptions = {}) {
+export function pnlBreakdown(valued, taxOptions = {}, today = new Date().toISOString().slice(0, 10)) {
   const accounts = valued
     .filter((a) => a.type !== 'employee_shares')
     .map((a) => {
       const profit = a.total - a.deposits - a.transfersIn;
       const commission = a.fees - a.fxCost;
       const fees = a.fees + (a.fxExitFee || 0);
-      const tax = taxOnProfit(a.type, profit, taxOptions);
+      const tax = taxOnProfit(a.type, profit, optionsFor(taxOptions, a.owner, today));
       return {
         id: a.id,
         name: a.name,
         type: a.type,
+        owner: a.owner,
         gross: profit + fees,
         commission,
         fxPaid: a.fxCost,
@@ -691,7 +705,7 @@ export function rebaseSeries(series, start) {
  *   rows     all_transactions rows, for the fees paid in the period
  * Tax is the change in tax-if-sold, so net matches the profit chart for the same period.
  */
-export function periodPnl({ history = [], live = [], rows = [], start = null, taxOptions = {} }) {
+export function periodPnl({ history = [], live = [], rows = [], start = null, taxOptions = {}, today = new Date().toISOString().slice(0, 10) }) {
   const accounts = live.map((a) => {
     const points = history.find((h) => h.id === a.id)?.points || [];
     let base = null;
@@ -710,7 +724,9 @@ export function periodPnl({ history = [], live = [], rows = [], start = null, ta
     const profit = a.profit - b.profit;
     const fxExit = a.fxExit - (b.fxExit || 0);
     const fees = commission + fxPaid + fxExit;
-    const tax = taxOnProfit(a.type, a.profit, taxOptions) - taxOnProfit(a.type, b.profit, taxOptions);
+    const tax =
+      taxOnProfit(a.type, a.profit, optionsFor(taxOptions, a.owner, today)) -
+      (b.date ? taxOnProfit(a.type, b.profit, optionsFor(taxOptions, a.owner, b.date)) : 0);
     return { id: a.id, name: a.name, type: a.type, gross: profit + fees, commission, fxPaid, fxExit, fees, profit, tax, net: profit - tax };
   });
   const sum = (k) => accounts.reduce((t, a) => t + a[k], 0);
@@ -724,5 +740,21 @@ export function periodPnl({ history = [], live = [], rows = [], start = null, ta
     profit: sum('profit'),
     tax: sum('tax'),
     net: sum('net'),
+  };
+}
+
+/**
+ * Share income already realised outside the trade accounts, per owner and day, for the 27% limit.
+ * entries: [{ owner, date, amount }] (e.g. Demant sales, rows of the share_income table).
+ * Returns (owner, date) -> the owner's total from 1 January of that year up to and including `date`.
+ */
+export function shareIncomeUsed(entries = []) {
+  return (owner, date) => {
+    const year = String(date).slice(0, 4);
+    let used = 0;
+    for (const e of entries) {
+      if (e.owner === owner && String(e.date).slice(0, 4) === year && String(e.date) <= String(date)) used += num(e.amount);
+    }
+    return used;
   };
 }

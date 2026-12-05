@@ -12,6 +12,8 @@ import {
   profitAfterTaxSeries,
   profitHistory,
   taxOnProfit,
+  shareIncomeTax,
+  shareIncomeUsed,
   dayChangeLabel,
   extendedPrice,
   fxToDkk,
@@ -326,4 +328,34 @@ test('periodPnl: whole period equals pnlBreakdown; a period counts only its chan
   const spring = periodPnl({ history, live: live.accounts, rows, start: '2026-03-01', taxOptions: tax });
   close(spring.commission + spring.fxPaid, 25 + 10 + 10);
   close(spring.gross - spring.fees - spring.tax, spring.net);
+});
+
+test('shareIncomeTax: 27% up to the limit, 42% above, a loss at 27%', () => {
+  const opts = { threshold: 79400, lowPct: 27, highPct: 42 };
+  close(shareIncomeTax(50000, opts), 13500);
+  close(shareIncomeTax(157516, opts), 79400 * 0.27 + 78116 * 0.42);
+  close(shareIncomeTax(-1000, opts), -270);
+});
+
+test('taxOnProfit: share income already used moves the profit into 42%', () => {
+  const opts = { threshold: 79400, lowPct: 27, highPct: 42 };
+  close(taxOnProfit('depot', 10000, opts), 2700);
+  close(taxOnProfit('depot', 10000, { ...opts, used: 75000 }), 4400 * 0.27 + 5600 * 0.42);
+  close(taxOnProfit('depot', 10000, { ...opts, used: 160880 }), 4200);
+  close(taxOnProfit('depot', -3364, { ...opts, used: 160880 }), -3364 * 0.42);
+  close(taxOnProfit('ask', 10000, { ...opts, used: 160880, askPct: 17 }), 1700);
+});
+
+test('shareIncomeUsed: the owner\'s entries in the same year up to the date', () => {
+  const used = shareIncomeUsed([
+    { owner: 'Janne', date: '2026-09-14', amount: 80960 },
+    { owner: 'Janne', date: '2026-10-30', amount: '79920' },
+    { owner: 'Janne', date: '2025-12-01', amount: 5000 },
+    { owner: 'Christian', date: '2026-03-01', amount: 1000 },
+  ]);
+  assert.equal(used('Janne', '2026-09-13'), 0);
+  assert.equal(used('Janne', '2026-09-14'), 80960);
+  assert.equal(used('Janne', '2026-12-05'), 160880);
+  assert.equal(used('Janne', '2025-12-31'), 5000);
+  assert.equal(used('Christian', '2026-12-05'), 1000);
 });

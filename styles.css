@@ -4771,3 +4771,58 @@ dl.esp-logic-example dd {
   border-radius: 8px;
   padding: 2px 4px;
 }
+
+/* 27% limit table */
+.tb-limit-owner {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.tb-limit {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.tb-limit td {
+  padding: 7px 0;
+  border-bottom: 1px solid #ece3d6;
+  vertical-align: top;
+}
+
+.tb-limit td span {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.tb-limit td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tb-limit-head td {
+  color: var(--ink-secondary);
+}
+
+.tb-limit tfoot td {
+  border-bottom: 0;
+  padding: 5px 0;
+}
+
+.tb-limit tfoot tr:first-child td {
+  border-top: 1px solid var(--border-strong);
+  padding-top: 8px;
+}
+
+.tb-limit-empty {
+  color: var(--ink-muted);
+}
+
+.tb-limit-form {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 12px;
+}

@@ -34,7 +34,15 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { escapeHtml, renderApp } from './ui.js';
-import { loadTradeBook, refreshHistory, refreshQuotes, tradeBook, withTradeHoldings } from './tradeBook.js';
+import {
+  addShareIncome,
+  deleteShareIncome,
+  loadTradeBook,
+  refreshHistory,
+  refreshQuotes,
+  tradeBook,
+  withTradeHoldings,
+} from './tradeBook.js';
 
 const store = new PortfolioStore();
 
@@ -1403,6 +1411,43 @@ function bindEvents() {
     },
     true
   );
+
+  // 27% limit: add other share income (the share_income table)
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-share-income-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (!demantDb) return;
+    const f = new FormData(form);
+    const row = {
+      owner: String(f.get('owner')),
+      date: String(f.get('date')),
+      source: String(f.get('source') || '').trim(),
+      amount: Number(f.get('amount')),
+    };
+    if (!row.source || !Number.isFinite(row.amount) || !row.date) return;
+    try {
+      await addShareIncome(demantDb, row);
+      showToast(`Added ${row.source} for ${row.owner}`);
+    } catch (err) {
+      showToast(`Could not add it: ${err.message}`);
+    }
+    rerender();
+  });
+
+  // 27% limit: delete a row of other share income
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-share-income-delete]');
+    if (!btn || !demantDb) return;
+    if (!window.confirm('Delete this share income?')) return;
+    try {
+      await deleteShareIncome(demantDb, btn.dataset.shareIncomeDelete);
+      showToast('Deleted');
+    } catch (err) {
+      showToast(`Could not delete it: ${err.message}`);
+    }
+    rerender();
+  });
 
   // Saxo Bank (trades view): period of the profit chart, as the Yahoo buttons
   document.addEventListener('click', (e) => {

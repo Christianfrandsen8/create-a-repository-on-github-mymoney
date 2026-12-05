@@ -4,7 +4,17 @@
 
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
-import { dayChangeLabel, periodPnl, periodStart, pnlBreakdown, profitAfterTaxSeries, profitHistory, rebaseSeries } from './positions.js';
+import {
+  dayChangeLabel,
+  periodPnl,
+  periodStart,
+  pnlBreakdown,
+  profitAfterTaxSeries,
+  profitHistory,
+  rebaseSeries,
+  shareIncomeTax,
+  shareIncomeUsed,
+} from './positions.js';
 import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
@@ -355,6 +365,7 @@ function tradeAccountCard(a, money, ccy) {
 /** The accounts' profit and realised profit today, at live prices. */
 const liveProfit = (a) => ({
   type: a.type,
+  owner: a.owner,
   profit: a.total - a.deposits - a.transfersIn,
   realised: a.realised + a.dividends + a.interest + a.otherIncome,
 });
@@ -368,8 +379,8 @@ function accountRows(accounts) {
   return tradeBook.rows.filter((r) => ids.has(r.account_id || `${r.owner}|${r.platform}|${r.account}`));
 }
 
-function profitAfterTax(accounts, history) {
-  return profitAfterTaxSeries(history, taxOptionsNow(), { date: todayIso(), accounts: accounts.map(liveProfit) });
+function profitAfterTax(state, accounts, history) {
+  return profitAfterTaxSeries(history, taxOptionsFor(state), { date: todayIso(), accounts: accounts.map(liveProfit) });
 }
 
 /** The Yahoo period buttons, each with the profit after tax over that period. */
@@ -444,17 +455,40 @@ function tradeProfitChart(full, ccy) {
       ${legend}
       <div class="esp-chart-axis"><span>${esc(fmtDate(pts[0].date))}</span><span>Today</span></div>
     </div>
-    <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed today: aktiesparekonto 17%, normal account 27% (42% above ${esc(whole(taxYear(new Date().getFullYear()).threshold))} kr). A loss counts at 27%, as it can be set off later.</p>`;
+    <p class="tb-note">Realised and unrealised profit, costs included, as if it were all taxed that day: aktiesparekonto 17%; normal account as share income, 27% on what is left of the year's limit after other share income (see the table below), 42% above. A loss counts at the rate it saves.</p>`;
 }
 
 // ---------- Chart: gross profit -> fees -> tax -> net profit (waterfall) ----------
 
-const taxOptionsNow = () => ({
-  threshold: taxYear(new Date().getFullYear()).threshold,
-  askPct: ASK_TAX,
-  lowPct: SHARE_TAX_LOW,
-  highPct: SHARE_TAX_HIGH,
-});
+/**
+ * Share income realised outside the trade accounts, for the 27% limit: Demant sales (the
+ * employee's, from the Employee Shares tab) and the rows of the share_income table.
+ */
+function otherShareIncome(state) {
+  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
+  const demant = (state.employeePlan?.sales || []).map((x) => ({
+    owner: employee,
+    date: x.date,
+    source: 'Demant sale',
+    amount: Number(x.amount) || (Number(x.shares) || 0) * (Number(x.price) || 0),
+    auto: true,
+  }));
+  return [...demant, ...tradeBook.shareIncome.map((r) => ({ ...r, auto: false }))].sort((a, b) =>
+    String(a.date).localeCompare(String(b.date))
+  );
+}
+
+/** (owner, date) -> tax options: that year's 27% limit, less what the owner had used by then. */
+function taxOptionsFor(state) {
+  const used = shareIncomeUsed(otherShareIncome(state));
+  return (owner, date) => ({
+    threshold: taxYear(Number(String(date).slice(0, 4)) || new Date().getFullYear()).threshold,
+    used: used(owner, date),
+    askPct: ASK_TAX,
+    lowPct: SHARE_TAX_LOW,
+    highPct: SHARE_TAX_HIGH,
+  });
+}
 
 /**
  * Waterfall: the gross profit, what fees and tax take off (or give back), and the net profit.
@@ -509,14 +543,15 @@ function pnlWaterfall(b, ccy) {
 }
 
 /** The breakdown card: waterfall for all shown accounts, then the figures per account. */
-function pnlCard(accounts, history, ccy) {
-  const tax = taxOptionsNow();
+function pnlCard(state, accounts, history, ccy) {
+  const tax = taxOptionsFor(state);
   const b = periodPnl({
     history,
-    live: pnlBreakdown(accounts, tax).accounts,
+    live: pnlBreakdown(accounts, tax, todayIso()).accounts,
     rows: accountRows(accounts),
     start: periodStart(tradeBook.period),
     taxOptions: tax,
+    today: todayIso(),
   });
   const period = INSTRUMENT_TIMEFRAMES.find((tf) => tf.id === tradeBook.period);
   const periodText = !period || period.id === 'MAX' ? 'since the first trade' : `${period.label}, use the buttons above`;
@@ -537,6 +572,75 @@ function pnlCard(accounts, history, ccy) {
       ${pnlWaterfall(b, ccy)}
       <p class="tb-note">Fees: commission ${money(Math.round(b.commission))} · currency paid ${money(Math.round(b.fxPaid))} · ${tradeBook.period === 'MAX' ? 'currency fee if sold' : 'change in currency fee if sold'} ${money(Math.round(b.fxExit))}. Tax as in the chart above${b.tax < 0 ? '; here a loss outweighs the tax, so tax gives back' : ''}.</p>
       ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
+    </section>`;
+}
+
+// ---------- Table: the 27% limit on share income ----------
+
+/**
+ * Per person, this year: the limit, what other share income (Demant sales, rows of the
+ * share_income table) has used, what the normal accounts would add if sold today, and what is left.
+ */
+function shareLimitCard(state, accounts, ccy) {
+  const year = new Date().getFullYear();
+  const threshold = taxYear(year).threshold;
+  const money = (v, o) => esc(formatCurrency(convertCurrency(Math.round(v), 'DKK', ccy), ccy, o));
+  const entries = otherShareIncome(state).filter((e) => String(e.date).startsWith(String(year)));
+  const depots = accounts.filter((a) => a.type !== 'ask' && a.type !== 'employee_shares' && Math.abs(a.total) >= 0.5);
+  const owners = [...new Set([...entries.map((e) => e.owner), ...depots.map((a) => a.owner)])].filter((o) => o !== 'Joint');
+  const tax = { threshold, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
+  const people = owners
+    .map((owner) => {
+      const mine = entries.filter((e) => e.owner === owner);
+      const used = mine.reduce((t, e) => t + e.amount, 0);
+      const accs = depots.filter((a) => a.owner === owner);
+      const ifSold = accs.reduce((t, a) => t + (a.total - a.deposits - a.transfersIn), 0);
+      const total = used + ifSold;
+      const left = Math.max(0, threshold - Math.max(0, total));
+      const rows = [
+        ...mine.map(
+          (e) => `<tr><td>${esc(e.source)}<span>${esc(fmtDate(e.date))}${e.auto ? ' · from Employee Shares' : e.note ? ` · ${esc(e.note)}` : ''}</span></td><td class="num">${money(e.amount)}${
+            e.auto ? '' : ` <button type="button" class="icon-btn danger" data-share-income-delete="${esc(e.id)}" aria-label="Delete ${esc(e.source)}">×</button>`
+          }</td></tr>`
+        ),
+        ...accs.map(
+          (a) => `<tr><td>${esc(a.platform)} · ${esc(a.name)}<span>if all sold today</span></td><td class="num">${money(a.total - a.deposits - a.transfersIn, { showSign: true })}</td></tr>`
+        ),
+      ].join('');
+      return `
+        <h3 class="tb-limit-owner">${esc(owner)}</h3>
+        <table class="tb-limit">
+          <tbody>
+            <tr class="tb-limit-head"><td>Limit at 27%</td><td class="num">${money(threshold)}</td></tr>
+            ${rows || '<tr><td colspan="2" class="tb-limit-empty">No share income yet this year</td></tr>'}
+          </tbody>
+          <tfoot>
+            <tr><td>Share income ${year}</td><td class="num">${money(total)}</td></tr>
+            <tr><td>Left at 27%</td><td class="num"><strong>${money(left)}</strong></td></tr>
+            <tr><td>Tax on it</td><td class="num">${money(shareIncomeTax(total, tax))}</td></tr>
+          </tfoot>
+        </table>
+        <p class="tb-note">${left > 0 ? `The next ${money(left)} of share income is taxed at 27%, after that 42%.` : 'Any more share income this year is taxed at 42%, and a loss saves 42%.'}</p>`;
+    })
+    .join('');
+  const form = tradeBook.shareIncomeReady
+    ? `<details class="esp-details">
+        <summary>Add other share income</summary>
+        <form class="tb-limit-form" data-share-income-form>
+          <div class="form-field"><label>Person</label><select name="owner"><option>Janne</option><option>Christian</option></select></div>
+          <div class="form-field"><label>Date</label><input name="date" type="date" required value="${esc(todayIso())}" /></div>
+          <div class="form-field"><label>What</label><input name="source" required placeholder="e.g. Sale at Nordnet, dividend" /></div>
+          <div class="form-field"><label>Amount (DKK, loss as minus)</label><input name="amount" type="number" step="0.01" required inputmode="decimal" /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Add</button>
+        </form>
+      </details>`
+    : '<p class="tb-note">Other share income can be added here once the share_income table exists in the database.</p>';
+  return `
+    <section class="card">
+      <h2 class="card-title">27% limit ${year}</h2>
+      <p class="card-subtitle">Share income per person: ${money(threshold)} is taxed at 27%, the rest at 42%</p>
+      ${people || '<p class="esp-empty">No share income this year.</p>'}
+      ${form}
     </section>`;
 }
 
@@ -577,9 +681,10 @@ function renderTradeAccounts(container, state, account, accounts) {
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
       <p class="card-subtitle">Accumulated profit, total and realised</p>
-      ${tradeProfitChart(profitAfterTax(shown, history), ccy)}
+      ${tradeProfitChart(profitAfterTax(state, shown, history), ccy)}
     </section>
-    ${pnlCard(shown, history, ccy)}
+    ${pnlCard(state, shown, history, ccy)}
+    ${shareLimitCard(state, shown, ccy)}
     ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
 }
 
