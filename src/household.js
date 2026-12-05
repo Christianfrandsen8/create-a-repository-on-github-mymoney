@@ -70,7 +70,7 @@ export function normalizeHousehold(data) {
   };
 }
 
-// ---------- Owner filter (Everyone / Joint / Janne / Christian) ----------
+// ---------- Owner filter (Both / Janne / Christian; Both includes joint items) ----------
 
 /** Only what belongs to `owner`; Airbnb bookings follow the owner of their property. */
 export function filterHousehold(h, owner = 'ALL') {
