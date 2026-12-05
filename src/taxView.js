@@ -1,7 +1,8 @@
 // Tax tab, all tax in one place, for the tax year chosen at the top:
-//  1. Tax <year>: what each person pays, once a year after the year ends.
-//  2. Taxation of shares: share income built up from its sources (Demant sales, normal
-//     accounts, other share income) to the tax at 27/42%, with the tab's one chart.
+//  1. Tax <year>: what each person pays, once a year after the year ends, with the tab's one
+//     chart: all the tax built up source by source (shares, then the aktiesparekonto).
+//  2. Taxation of shares: share income per source (Demant sales, normal accounts, other share
+//     income) and the tax on it at 27/42%.
 //  3. Aktiesparekonto: 17% of the year's gain.
 //  4. Tax buffer: where the money for the tax comes from (current year only).
 
@@ -135,25 +136,40 @@ function personBlock(p, ccy, showName) {
  * share income when they fit a phone, else per source. More people: a bar per person and source,
  * each taxed within that person's own limit.
  */
-function taxChart(people, ccy) {
+function taxChart(people, askPeople, ccy) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
-  const one = people.length === 1;
-  const name = (p, label) => (one ? label : `${p.owner} ${label}`);
-  // A bar per Demant sale or other income, one per account; per source if that is too many.
-  const detailed = people.flatMap((p) =>
-    p.sources.flatMap((s) => (s.platform ? [{ label: name(p, s.label), tax: s.tax }] : s.rows.map((r) => ({ label: name(p, r.bar), tax: r.tax }))))
-  );
-  const bars = detailed.length <= 6 ? detailed : people.flatMap((p) => p.sources.map((s) => ({ label: name(p, s.label), tax: s.tax })));
+  const owners = [...new Set([...people, ...askPeople].map((p) => p.owner))];
+  const one = owners.length === 1;
+  const name = (owner, label) => (one ? label : `${owner} ${label}`);
+  const ask = (owner, detailed) =>
+    askPeople
+      .filter((a) => a.owner === owner)
+      .flatMap((a) => (detailed ? a.accounts.map((x) => ({ gain: x.gain, label: a.accounts.length > 1 ? x.name : 'Aktiespare- konto' })) : [{ gain: a.gain, label: 'Aktiespare- konto' }]))
+      .map((x) => ({ label: name(owner, x.label), tax: (Math.max(0, x.gain) * ASK_TAX) / 100 }));
+  const shares = (owner) => people.find((p) => p.owner === owner);
+  // Per person: a bar per Demant sale or other income and one per account, then the
+  // aktiesparekonto; per source if that is too many bars for a phone.
+  const detailed = owners.flatMap((o) => [
+    ...(shares(o)?.sources || []).flatMap((s) => (s.platform ? [{ label: name(o, s.label), tax: s.tax }] : s.rows.map((r) => ({ label: name(o, r.bar), tax: r.tax })))),
+    ...ask(o, true),
+  ]);
+  const bars =
+    detailed.length <= 6
+      ? detailed
+      : owners.flatMap((o) => [...(shares(o)?.sources || []).map((s) => ({ label: name(o, s.label), tax: s.tax })), ...ask(o, false)]);
   const steps = [];
   let acc = 0;
   for (const b of bars) {
     steps.push({ label: b.label, kind: 'change', from: dkk(acc), to: dkk(acc + b.tax), cls: b.tax >= 0 ? 'tb-wf-down' : 'tb-wf-up' });
     acc += b.tax;
   }
-  steps.push({ label: acc < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(acc) });
-  // One person over the limit: mark the tax at which the 27% limit is used up; above it, 42%.
-  const p = people[0];
-  const mark = one && p.total > p.threshold ? { value: dkk((p.threshold * SHARE_TAX_LOW) / 100), label: `${SHARE_TAX_LOW}% limit used` } : null;
+  // The total as the table under the chart has it: each person's share tax and ASK tax rounded.
+  const total = owners.reduce((t, o) => t + Math.round(shares(o)?.tax || 0) + askPeople.filter((x) => x.owner === o).reduce((u, x) => u + Math.round(x.tax), 0), 0);
+  steps.push({ label: total < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(total) });
+  // One person over the limit: mark the tax at which the 27% limit is used up (the share
+  // bars come first); above it, share income is taxed at 42%.
+  const p = one ? shares(owners[0]) : null;
+  const mark = p && p.total > p.threshold ? { value: dkk((p.threshold * SHARE_TAX_LOW) / 100), label: `${SHARE_TAX_LOW}% limit used` } : null;
   return waterfall(steps, ccy, { mark });
 }
 
@@ -198,6 +214,12 @@ function summaryCard(state, year, estimated, ccy) {
     )
     .join('');
   const all = people.reduce((x, t) => x + t.shareTax + t.askTax, 0);
+  const shown = shownPeople(state);
+  const chart = taxChart(
+    shareTaxYear(state, year).filter((p) => shown.includes(p.owner) && p.sources.length),
+    askTaxYear(state, year).filter((p) => shown.includes(p.owner) && p.accounts.length),
+    ccy
+  );
   return `
     <section class="card">
       <div class="esp-hero-head">
@@ -207,11 +229,12 @@ function summaryCard(state, year, estimated, ccy) {
         </div>
         ${badge(estimated)}
       </div>
+      ${chart}
       ${blocks}
     </section>`;
 }
 
-/** Card: taxation of shares for the chosen year, with the tab's one chart. */
+/** Card: taxation of shares for the chosen year. */
 function sharesCard(state, year, estimated, ccy) {
   const owner = ownerOf(state);
   const people = shareTaxYear(state, year).filter((p) => shownPeople(state).includes(p.owner) && p.sources.length);
@@ -226,7 +249,7 @@ function sharesCard(state, year, estimated, ccy) {
       </div>
       ${
         people.length
-          ? taxChart(people, ccy) + people.map((p) => personBlock(p, ccy, people.length > 1)).join('')
+          ? people.map((p) => personBlock(p, ccy, people.length > 1)).join('')
           : `<p class="esp-empty">No share income${owner !== 'ALL' ? ` for ${esc(owner)}` : ''} in ${year}.</p>`
       }
       <p class="tb-note">Each source is taxed on top of the ones before it: 27% up to the limit (${esc(plain(people[0]?.threshold || 0, ccy))}), 42% above. Shares count when sold, ETFs every year on their change in value${
