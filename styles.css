@@ -4757,6 +4757,16 @@ dl.esp-logic-example dd {
 
 .tb-periods {
   margin-bottom: 10px;
+  /* Nine periods don't fit one phone-wide row: two rows (5 + 4), nothing hidden off the edge. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  row-gap: 6px;
+  overflow-x: visible;
+}
+
+@media (min-width: 640px) {
+  .tb-periods {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
 }
 
 .tb-chart-legend {
