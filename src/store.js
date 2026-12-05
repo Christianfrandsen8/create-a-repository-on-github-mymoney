@@ -67,6 +67,12 @@ function tabFromSave(tab) {
   return HOUSEHOLD_TABS.includes(tab) ? tab : 'overview';
 }
 
+/** Only Both (ALL), Janne and Christian are offered at the top; anything else becomes Both. */
+function ownerFilterOnly(filters = {}) {
+  const owner = ['ALL', 'Janne', 'Christian'].includes(filters.owner) ? filters.owner : 'ALL';
+  return { filters: { platform: 'ALL', search: '', ...filters, owner } };
+}
+
 function normalizeState(parsed) {
   renameDemoMembers(parsed);
   return {
@@ -90,6 +96,7 @@ function normalizeState(parsed) {
     household: normalizeHousehold(parsed.household),
     investPlan: normalizeInvestPlan(parsed.investPlan),
     activeTab: tabFromSave(parsed.activeTab),
+    ...ownerFilterOnly(parsed.filters),
   };
 }
 

@@ -43,10 +43,8 @@ export function renderContextBars(store) {
         <span class="story-label">${escapeHtml(label)}</span>
       </button>`;
   };
-  ownerPillsEl.innerHTML = [
-    story('ALL', 'Everyone', '∗', 0),
-    ...owners.map((owner, i) => story(owner, owner, owner.trim().charAt(0).toUpperCase() || '?', i + 1)),
-  ].join('');
+  // Three choices on every tab: Both (everything, joint included), Janne, Christian.
+  ownerPillsEl.innerHTML = [story('ALL', 'Both', '♥', 0), story('Janne', 'Janne', 'J', 1), story('Christian', 'Christian', 'C', 2)].join('');
 
   platformPillsEl.innerHTML = [
     `<button type="button" class="filter-pill ${

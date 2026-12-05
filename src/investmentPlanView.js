@@ -53,6 +53,12 @@ const kpi = (label, value, sub = '', valueCls = '', boxCls = '') =>
     sub ? `<span class="esp-kpi-sub">${sub}</span>` : ''
   }</div>`;
 
+// The trade behind each step of the month's list, so ticking it can open the trade form.
+const stepTrades = new Map();
+export function planStepTrade(id) {
+  return stepTrades.get(id) || null;
+}
+
 // ---------- Charts ----------
 
 /** The business cycle as a wave (40 → 60 → 40), with a dot at the latest PMI. */
@@ -391,6 +397,7 @@ export function renderPlanView(container, state) {
       for (const part of parts.filter((x) => x.b === b && x.part.amount > 0).map((x) => x.part)) {
         steps.push({
           id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
+          trade: { owner: acc.owner, kind: acc.kind, type: 'buy', name: part.idea && part.idea.isin ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount },
           sleeve: b.sleeve,
           title: `${esc(acc.owner)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(b.sleeve).label.toLowerCase())}`,
           sub: `${esc(sleeveOf(b.sleeve).label)} · in ${esc(accountName(acc.owner, acc.kind))}${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
@@ -404,6 +411,7 @@ export function renderPlanView(container, state) {
     for (const x of sw.sells) {
       steps.push({
         id: `switch-sell-${who}-${x.holding.id}`,
+        trade: { owner: who, kind: 'ask', type: 'sell', name: x.holding.name, isin: x.holding.isin, symbol: x.holding.ticker, quantity: x.holding.quantity, amount: x.amount },
         sleeve: 'other',
         title: `${esc(who)}: sell ${esc(x.holding.name)} in the ASK`,
         sub: `${money(x.amount)} outside the plan${x.loss ? ` · now ${esc(formatPercent(x.holding.returnPct ?? 0))}` : ''} · no extra tax inside the ASK`,
@@ -415,6 +423,7 @@ export function renderPlanView(container, state) {
       for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
         steps.push({
           id: `switch-buy-${who}-${k}-${part.idea ? part.idea.isin : ''}`,
+          trade: { owner: who, kind: 'ask', type: 'buy', name: part.idea ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount },
           sleeve: k,
           title: `${esc(who)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(k).label.toLowerCase())} in the ASK`,
           sub: `${esc(sleeveOf(k).label)} · with the money from the sale${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
@@ -426,11 +435,14 @@ export function renderPlanView(container, state) {
   for (const i of ideas.filter((x) => x.kind === 'harvest')) {
     steps.push({
       id: `harvest-${i.holding.id}`,
+      trade: { owner: i.holding.owner, kind: 'depot', type: 'sell', name: i.holding.name, isin: i.holding.isin, symbol: i.holding.ticker, quantity: i.holding.quantity, amount: i.holding.value },
       sleeve: i.holding.sleeve,
       title: `${esc(i.holding.owner)}: sell ${esc(i.holding.name)} ${deadline}`,
       sub: `Loss against this year's tax · saves about ${money(i.saving)}`,
     });
   }
+  stepTrades.clear();
+  for (const x of steps) if (x.trade) stepTrades.set(x.id, { ...x.trade, title: x.title.replace(/<[^>]+>/g, '') });
   const doneCount = steps.filter((x) => done.has(x.id)).length;
   const lump = plan.contributions.filter((c) => c.lumpNow > 0);
   const monthLabel = new Date(`${monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -449,7 +461,7 @@ export function renderPlanView(container, state) {
           ? `<ol class="ip-steps">${steps
               .map(
                 (x) => `<li class="${done.has(x.id) ? 'is-done' : ''}">
-                  <button type="button" class="ip-tick" data-plan-step="${esc(monthKey)}|${esc(x.id)}" aria-pressed="${done.has(x.id)}" aria-label="Mark as done"></button>
+                  <button type="button" class="ip-tick" data-plan-step="${esc(monthKey)}|${esc(x.id)}" ${x.trade && !done.has(x.id) ? 'data-plan-trade="1"' : ''} aria-pressed="${done.has(x.id)}" aria-label="${x.trade && !done.has(x.id) ? 'Done: register the trade' : 'Mark as done'}"></button>
                   <div><strong>${x.title}</strong><span>${x.sleeve ? `<i class="ip-swatch" style="background:${sleeveOf(x.sleeve).color}"></i>` : ''}${x.sub}</span>${x.action || ''}</div>
                 </li>`
               )
