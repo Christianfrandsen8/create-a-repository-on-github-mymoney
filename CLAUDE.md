@@ -43,7 +43,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `accounts` (`supabase/accounts.sql`): one row per account, owner `Christian`/`Janne`/`Joint`, type
   `ask`/`depot`/`pension`/`employee_shares`/`other`. Each `transactions` row points at one (`account_id`).
   Now: Janne – Saxo Bank – Aktiesparekonto (Saxo id 647159ASK), Hovedkonto (940306INET),
-  Konto 1043401INET; Joint – EquatePlus – Demant. Christian has no investment accounts yet.
+  Konto 1043401INET (old, unused: left as is); Joint – EquatePlus – Demant. Christian has no investment accounts yet.
 - View `all_transactions`: `transactions` + approved Demant trades in one list. One sign rule:
   `amount` = cash in (+) / out (−) of the account in DKK, costs included (buy −, sell +, deposit +,
   withdrawal −, dividend +, interest +, fee −); `quantity` always positive; `fees` positive.
