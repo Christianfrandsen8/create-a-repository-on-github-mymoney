@@ -1337,6 +1337,13 @@ function bindEvents() {
     document.getElementById('scheduleCurrency').value = h.currency;
   });
 
+  // Plan tab: keep a losing holding until it is in plus, or switch it now after all
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-wait]');
+    if (!btn) return;
+    store.toggleWaitForProfit(btn.dataset.planWait);
+  });
+
   // Plan tab: tick a step in the month's to-do list
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-plan-step]');

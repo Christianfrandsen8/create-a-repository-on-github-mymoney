@@ -19,6 +19,8 @@ import {
   planHoldings,
   planPeople,
   pmiAdvice,
+  projectYear,
+  BUFFER_ETF,
   splitBuy,
   parsePlanImport,
   pmiSignal,
@@ -228,11 +230,12 @@ export function renderPlanView(container, state) {
     people: everyone.map((p) => ({ ...p, employeeSales: p.owner === plOwner ? employeeSalesInYear(state.employeePlan, year) : 0 })),
   });
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
-  const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, marginal });
+  const waitForProfit = settings.waitForProfit || [];
+  const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit });
   const shown = (o) => owner === 'ALL' || o === owner;
   const tax = taxAll.filter((t) => shown(t.owner));
   const buffer = bufferSuggestion({ rows: allRows, tax: taxAll, askCash: Object.fromEntries(everyone.map((p) => [p.owner, p.askCash])) }).filter((b) => shown(b.owner));
-  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone }).filter((i) => shown(i.holding.owner));
+  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit }).filter((i) => shown(i.holding.owner));
   const value = rows.reduce((t, r) => t + r.value, 0);
   const cost = rows.reduce((t, r) => t + r.cost, 0);
   const gain = value - cost;
@@ -311,18 +314,81 @@ export function renderPlanView(container, state) {
       </div>
     </section>`;
 
+  const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
+  // ---- Now and where the plan takes us in 12 months ----
+  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit }) : null;
+  const asAlloc = (snap) => ({
+    total: snap.total,
+    sleeves: [...SLEEVES, OTHER_SLEEVE].map((x) => ({ ...x, value: snap.sleeves[x.id] || 0, pct: snap.total ? (snap.sleeves[x.id] || 0) / snap.total : 0 })),
+  });
+  const endLabel = proj ? new Date(`${proj.endMonth}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : '';
+  const projection = !proj
+    ? ''
+    : (() => {
+        const nowA = asAlloc(proj.now);
+        const laterA = asAlloc(proj.later);
+        const keys = [...new Set([...proj.now.accounts, ...proj.later.accounts].map((a) => `${a.owner}|${a.kind}`))];
+        const max = Math.max(1, ...proj.later.accounts.flatMap((a) => a.holdings.map((h) => h.value)));
+        const accountsHtml = keys
+          .map((key) => {
+            const [o, k] = key.split('|');
+            const before = proj.now.accounts.find((a) => a.owner === o && a.kind === k);
+            const after = proj.later.accounts.find((a) => a.owner === o && a.kind === k);
+            return `<article class="ip-proj-acc">
+              <header><strong>${esc(accountName(o, k))}</strong><span>${money(before ? before.value : 0)} → <b>${money(after ? after.value : 0)}</b></span></header>
+              <ul>${(after ? after.holdings : [])
+                .map((h) => `<li><div class="ip-proj-name"><span>${esc(h.name.replace(/ UCITS ETF| \(Acc\)| 1C/g, ''))}</span><b>${money(h.value)}</b></div><div class="ip-proj-bar"><i style="width:${((h.value / max) * 100).toFixed(1)}%;background:${sleeveOf(h.sleeve).color}"></i></div></li>`)
+                .join('')}</ul>
+            </article>`;
+          })
+          .join('');
+        const ev = proj.events;
+        const legendRows = (a) =>
+          a.sleeves
+            .filter((x) => x.value >= 1)
+            .map((x) => `<li><span class="ip-swatch" style="background:${x.color}"></span>${esc(x.label)}<b>${Math.round(x.pct * 100)}%</b></li>`)
+            .join('');
+        return `
+    <section class="card">
+      <h2 class="card-title">Where we are heading</h2>
+      <p class="card-subtitle">What we own now, and what it becomes by ${esc(endLabel)} if we follow the plan. No market movement is assumed, so it shows where the money goes, not a return.</p>
+      <div class="ip-duo">
+        <div><h3>Now</h3>${donut(nowA)}<p class="ip-duo-total">${money(proj.now.total)}</p><ul class="ip-duo-legend">${legendRows(nowA)}</ul></div>
+        <div><h3>${esc(endLabel)}</h3>${donut(laterA)}<p class="ip-duo-total">${money(proj.later.total)}</p><ul class="ip-duo-legend">${legendRows(laterA)}</ul></div>
+      </div>
+      ${accountsHtml}
+      <ul class="ip-proj-events">
+        <li>+${money(ev.newMoney)} of new money put in${ev.heldBack ? ` (${money(ev.heldBack)} kept until January first)` : ''}</li>
+        ${ev.switched ? `<li>${money(ev.switched)} switched into the plan inside the ASK</li>` : ''}
+        ${ev.harvested ? `<li>${money(ev.harvested)} from loss sales invested again</li>` : ''}
+        ${ev.taxPaid ? `<li>−${money(ev.taxPaid)} tax paid in spring from the buffer</li>` : ''}
+        ${ev.moved ? `<li>${money(ev.moved)} of ETFs moved from the normal account to the ASK after the tax</li>` : ''}
+      </ul>
+    </section>`;
+      })();
+
   // ---- This month: an ordered to-do list ----
   const monthKey = `${year}-${String(month).padStart(2, '0')}`;
   const done = new Set((settings.done && settings.done[monthKey]) || []);
-  const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   const steps = [];
+  for (const h of plan.holdBack.filter((x) => shown(x.owner))) {
+    steps.push({
+      id: `hold-${h.owner}`,
+      title: `${esc(h.owner)}: keep ${money(h.amount)} until January`,
+      sub: `The ASK is full until the cap rises on 1 January; then it goes in at 17% instead of 42% now`,
+    });
+  }
   for (const t of plan.transfers) {
     if (shown(t.from) || shown(t.to))
       steps.push({ id: `move-${t.from}-${t.to}`, title: `Move ${money(t.amount)} from ${esc(t.from)} to ${esc(t.to)}`, sub: 'Shared money, placed where it is taxed least' });
   }
   for (const acc of plan.accounts.filter((x) => shown(x.owner))) {
+    // Buys under 500 are not worth a trade: fold them into the largest buy in the same account.
+    const parts = acc.buys.flatMap((b) => b.parts.map((part) => ({ b, part: { ...part } })));
+    const biggest = parts.reduce((a, x) => (!a || x.part.amount > a.part.amount ? x : a), null);
+    for (const x of parts) if (x !== biggest && x.part.amount < 500) { biggest.part.amount += x.part.amount; x.part.amount = 0; }
     for (const b of acc.buys) {
-      for (const part of b.parts) {
+      for (const part of parts.filter((x) => x.b === b && x.part.amount > 0).map((x) => x.part)) {
         steps.push({
           id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
           sleeve: b.sleeve,
@@ -335,12 +401,15 @@ export function renderPlanView(container, state) {
   const sw = plan.switches;
   if (sw.total > 0 && sw.sells.length && shown(sw.sells[0].holding.owner)) {
     const who = sw.sells[0].holding.owner;
-    steps.push({
-      id: `switch-sell-${who}`,
-      sleeve: 'other',
-      title: `${esc(who)}: sell ${sw.sells.map((x) => esc(x.holding.name)).join(', ')} in the ASK`,
-      sub: `${money(sw.total)} outside the plan · one-off, no extra tax inside the ASK`,
-    });
+    for (const x of sw.sells) {
+      steps.push({
+        id: `switch-sell-${who}-${x.holding.id}`,
+        sleeve: 'other',
+        title: `${esc(who)}: sell ${esc(x.holding.name)} in the ASK`,
+        sub: `${money(x.amount)} outside the plan${x.loss ? ` · now ${esc(formatPercent(x.holding.returnPct ?? 0))}` : ''} · no extra tax inside the ASK`,
+        action: x.loss ? `<button type="button" class="ip-link" data-plan-wait="${esc(x.holding.id)}">Wait until it is in plus</button>` : '',
+      });
+    }
     const whoBroad = Boolean(everyone.find((p) => p.owner === who)?.broadOnly);
     for (const k of ['tech', 'crypto', 'commodities'].filter((x) => sw.buys[x] >= 1)) {
       for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
@@ -381,7 +450,7 @@ export function renderPlanView(container, state) {
               .map(
                 (x) => `<li class="${done.has(x.id) ? 'is-done' : ''}">
                   <button type="button" class="ip-tick" data-plan-step="${esc(monthKey)}|${esc(x.id)}" aria-pressed="${done.has(x.id)}" aria-label="Mark as done"></button>
-                  <div><strong>${x.title}</strong><span>${x.sleeve ? `<i class="ip-swatch" style="background:${sleeveOf(x.sleeve).color}"></i>` : ''}${x.sub}</span></div>
+                  <div><strong>${x.title}</strong><span>${x.sleeve ? `<i class="ip-swatch" style="background:${sleeveOf(x.sleeve).color}"></i>` : ''}${x.sub}</span>${x.action || ''}</div>
                 </li>`
               )
               .join('')}</ol>`
@@ -394,6 +463,7 @@ export function renderPlanView(container, state) {
             }</p>`
           : ''
       }
+      ${plan.notYet.filter((n) => shown(n.owner)).map((n) => `<p class="ip-note">${esc(n.owner)} starts investing in ${esc(new Date(`${n.from}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}.</p>`).join('')}
       ${lump.length ? `<p class="ip-note">${lump.map((c) => `${money(c.lumpLeft)} of ${esc(c.owner)}'s lump sum is left for the next ${plan.lumpMonths - 1} months`).join('; ')}.</p>` : ''}
     </section>`;
 
@@ -431,7 +501,8 @@ export function renderPlanView(container, state) {
   const bufferSection = buffer.length
     ? `<section class="card">
       <h2 class="card-title">Tax buffer</h2>
-      <p class="card-subtitle">Keep the tax money invested in an ETF outside the ASK. ETFs are taxed on their gain each year, so selling one to pay the tax adds no new tax.</p>
+      <p class="card-subtitle">Keep the tax money invested in an ETF in the normal account. ETFs are taxed on their gain each year, so selling one to pay the tax adds no new tax.</p>
+      <p class="ip-note">From now on: put the tax share (42%) of every Demant sale into ${esc(BUFFER_ETF.name)} in the normal account. It counts as tech in the plan and pays next spring's tax.</p>
       <ul class="esp-activity">
         ${buffer
           .map(
@@ -457,7 +528,9 @@ export function renderPlanView(container, state) {
         laterIdeas.length
           ? `<ul class="esp-activity ip-ideas">${laterIdeas
               .map(
-                (i) => `<li class="ip-idea-${i.kind}"><div><strong>${esc(i.title)}</strong><span>${esc(i.text)}</span></div><div class="esp-activity-right"><strong>${money(i.amount)}</strong>${
+                (i) => `<li class="ip-idea-${i.kind}"><div><strong>${esc(i.title)}</strong><span>${esc(i.text)}</span>${
+                  i.kind === 'hold' ? `<button type="button" class="ip-link" data-plan-wait="${esc(i.holding.id)}">Switch it now instead</button>` : ''
+                }</div><div class="esp-activity-right"><strong>${money(i.amount)}</strong>${
                   i.saving ? `<span class="pos">saves ${money(i.saving)}</span>` : ''
                 }</div></li>`
               )
@@ -508,7 +581,7 @@ export function renderPlanView(container, state) {
       ${settingsForms}
     </details>`;
 
-  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${hero}${strategy}${cycle}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${hero}${strategy}${cycle}${taxSection}${bufferSection}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
 }
 

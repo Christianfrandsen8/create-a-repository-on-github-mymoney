@@ -27,6 +27,10 @@ export const SHARE_TAX_LOW = 27;
 export const SHARE_TAX_HIGH = 42;
 export const ASK_TAX = 17;
 
+/** Where the tax buffer is built from now on: a Nasdaq-100 ETF in the normal account (counts as tech). */
+export const BUFFER_ETF = { name: 'iShares NASDAQ 100 UCITS ETF (Acc)', isin: 'IE00B53SZB19' };
+const isBufferEtf = (r) => /nasdaq/i.test(r.name || '');
+
 /** Example ETFs per sleeve. Always check Skat's positive list before buying. */
 export const ETF_IDEAS = {
   tech: [
@@ -311,21 +315,23 @@ export function pmiAdvice(sig) {
  * Tech is never switched out: an ASK is taxed at 17% whoever owns it, so moving tech from one
  * ASK to the other would only cost trading fees.
  */
-export function askSwitchPlan({ rows, people, year, targets, extra = 0 }) {
+export function askSwitchPlan({ rows, people, year, targets, extra = 0, waitForProfit = [] }) {
+  const waiting = new Set(waitForProfit);
   const after = rows.reduce((t, r) => t + r.value, 0) + extra;
   const have = (id) => rows.filter((r) => r.sleeve === id).reduce((t, r) => t + r.value, 0);
   const need = Object.fromEntries(SLEEVES.map((s) => [s.id, Math.max(0, after * targets[s.id] - have(s.id))]));
   const allowedBy = (p) => (p.sleeves?.length ? p.sleeves : SLEEVES.map((s) => s.id));
   const sells = [];
   const buys = { tech: 0, crypto: 0, commodities: 0 };
-  const owners = [...new Set(rows.filter((r) => r.kind === 'ask' && r.sleeve === 'other').map((r) => r.owner))];
+  const switchable = (r) => r.kind === 'ask' && r.sleeve === 'other' && !(waiting.has(r.id) && r.gain < 0);
+  const owners = [...new Set(rows.filter(switchable).map((r) => r.owner))];
   for (const owner of owners) {
     const person = people.find((p) => p.owner === owner);
     const mine = person ? allowedBy(person) : SLEEVES.map((s) => s.id);
     const othersCan = new Set(people.filter((p) => p.owner !== owner).flatMap(allowedBy));
     // Parts only this person can hold come first; parts others can hold too share by their gaps.
     const groups = [mine.filter((x) => !othersCan.has(x)), mine.filter((x) => othersCan.has(x))];
-    for (const r of rows.filter((x) => x.owner === owner && x.kind === 'ask' && x.sleeve === 'other').sort((a, b) => b.value - a.value)) {
+    for (const r of rows.filter((x) => x.owner === owner && switchable(x)).sort((a, b) => b.value - a.value)) {
       let left = r.value;
       for (const group of groups) {
         const gapSum = group.reduce((t, id) => t + need[id], 0);
@@ -338,7 +344,7 @@ export function askSwitchPlan({ rows, people, year, targets, extra = 0 }) {
         }
         left -= use;
       }
-      if (r.value - left >= 1) sells.push({ holding: r, amount: round(r.value - left), from: 'other' });
+      if (r.value - left >= 1) sells.push({ holding: r, amount: round(r.value - left), from: 'other', loss: r.gain < 0 });
     }
   }
   return { sells, buys, total: round(buys.tech + buys.crypto + buys.commodities) };
@@ -351,8 +357,12 @@ export function askSwitchPlan({ rows, people, year, targets, extra = 0 }) {
  * crypto and commodities go to accounts that allow them. Gaps against 50/25/25 are filled first.
  * people: [{ owner, monthly, lumpSum, sleeves?, askDeposited }]; marginal: { owner: 27 | 42 }
  */
-export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFullYear(), marginal = {} }) {
+export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Date().getFullYear(), month = new Date().getMonth() + 1, marginal = {}, waitForProfit = [] }) {
   const lumpMonths = pmiAdvice(pmi).lumpMonths;
+  // People start investing from their start month ('2027-01'); before that they put in nothing.
+  const ym = `${year}-${String(month).padStart(2, '0')}`;
+  const people = everyone.filter((p) => !p.startMonth || ym >= p.startMonth);
+  const notYet = everyone.filter((p) => p.startMonth && ym < p.startMonth).map((p) => ({ owner: p.owner, from: p.startMonth }));
   // Measured on the whole portfolio, like the split card: holdings outside the strategy
   // are meant to move into it over time.
   const portfolioValue = rows.reduce((t, r) => t + r.value, 0);
@@ -370,7 +380,7 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     need[s.id] = Math.max(0, after * targets[s.id] - have);
   }
   // Parts bought by switching inside an ASK need no new money.
-  const switches = askSwitchPlan({ rows, people, year, targets, extra: total });
+  const switches = askSwitchPlan({ rows, people, year, targets, extra: total, waitForProfit });
   for (const s of SLEEVES) need[s.id] = Math.max(0, need[s.id] - switches.buys[s.id]);
 
   const cap = taxYear(year).askCap;
@@ -385,6 +395,23 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
   accounts.sort((x, y) => x.rate - y.rate || (x.kind === 'ask' ? -1 : 1));
 
   const cheap = accounts.filter((acc) => acc.rate < SHARE_TAX_HIGH);
+  // Only a 42% account open in December while the ASK cap rises on 1 January: keep the money
+  // for January instead (a few weeks' wait for 17% instead of 42%).
+  const capRises = taxYear(year + 1).askCap > cap;
+  if (!cheap.length && total > 0 && month === 12 && capRises) {
+    return {
+      total: round(total),
+      lumpMonths,
+      targets,
+      switches,
+      waiting: [],
+      notYet,
+      holdBack: contributions.filter((c) => c.amount >= 1).map((c) => ({ owner: c.owner, amount: round(c.amount), until: `${year + 1}-01` })),
+      contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
+      accounts: [],
+      transfers: [],
+    };
+  }
   const usable = cheap.length ? cheap : accounts;
   const share = Object.fromEntries(contributions.map((c) => [c.owner, total > 0 ? c.amount / total : 0]));
   const place = (sleeve, amount) => {
@@ -470,6 +497,8 @@ export function monthlyPlan({ rows, people, pmi = null, year = new Date().getFul
     targets,
     switches,
     waiting: SLEEVES.filter((s) => !usable.some((acc) => acc.allowed.includes(s.id))).map((s) => s.id),
+    notYet,
+    holdBack: [],
     contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
     accounts: out,
     transfers,
@@ -565,10 +594,19 @@ export function bufferSuggestion({ rows, tax, askCash = {} }) {
  * - Shares outside the ASK with a gain while above the 27% limit: wait to January if next year's limit is higher.
  * - PMI sell signal: take some profit from the biggest winner into the buffer.
  */
-export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [] }) {
+export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [], waitForProfit = [] }) {
   const ideas = [];
   const monthlyIn = people.reduce((t, p) => t + num(p.monthly), 0);
-  const switchPlan = askSwitchPlan({ rows, people, year, targets: targetsFor(pmi), extra: monthlyIn });
+  const switchPlan = askSwitchPlan({ rows, people, year, targets: targetsFor(pmi), extra: monthlyIn, waitForProfit });
+  for (const r of rows.filter((x) => waitForProfit.includes(x.id) && x.kind === 'ask' && x.sleeve === 'other' && x.gain < 0)) {
+    ideas.push({
+      kind: 'hold',
+      holding: r,
+      title: `Waiting for ${r.name} to be in plus`,
+      text: `Now ${Math.round(r.returnPct ?? 0)}%. It is switched into the plan once it is in plus. Inside an ASK the wait has no tax effect either way.`,
+      amount: round(r.value),
+    });
+  }
   const switched = new Set();
   for (const x of switchPlan.sells) {
     switched.add(x.holding.id);
@@ -588,7 +626,7 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
   const thisYear = taxYear(year);
   for (const r of rows) {
     const t = tax.find((x) => x.owner === r.owner);
-    if (r.kind === 'ask' && r.sleeve === 'other' && r.value > 0 && !switched.has(r.id)) {
+    if (r.kind === 'ask' && r.sleeve === 'other' && r.value > 0 && !switched.has(r.id) && !(waitForProfit.includes(r.id) && r.gain < 0)) {
       ideas.push({
         kind: 'switch',
         holding: r,
@@ -622,7 +660,7 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
   // has paid this year's tax, sell the rest (no new tax: the gain is already taxed) and put it in
   // the ASK if there is room this year or next.
   for (const t of tax) {
-    const etfs = rows.filter((r) => r.owner === t.owner && r.kind !== 'ask' && r.lager);
+    const etfs = rows.filter((r) => r.owner === t.owner && r.kind !== 'ask' && r.lager && !isBufferEtf(r));
     const surplus = etfs.reduce((x, r) => x + r.value, 0) - num(t.personalOwed);
     const person = people.find((p) => p.owner === t.owner);
     const roomNext = Math.max(0, taxYear(year + 1).askCap - num(person?.askDeposited));
@@ -647,7 +685,7 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
         amount: round(winner.gain),
       });
   }
-  const order = { harvest: 0, switch: 1, move: 2, wait: 3, profit: 4 };
+  const order = { harvest: 0, switch: 1, move: 2, hold: 3, wait: 4, profit: 5 };
   return ideas.sort((a, b) => order[a.kind] - order[b.kind] || b.amount - a.amount);
 }
 
@@ -664,6 +702,7 @@ export function addSnapshot(snapshots = [], { date, value, cost }) {
 
 const PERSON_DEFAULTS = {
   buys: null,
+  startMonth: '',
   monthly: 0,
   lumpSum: 0,
   broadOnly: false,
@@ -687,9 +726,14 @@ export function normalizeInvestPlan(plan = {}) {
   if ((Number(p.version) || 1) < 3 && people.Christian) {
     people.Christian = { ...people.Christian, broadOnly: false, buys: null };
   }
+  // Version 4: Christian starts investing in January 2027.
+  if ((Number(p.version) || 1) < 4 && people.Christian && !people.Christian.startMonth) {
+    people.Christian = { ...people.Christian, startMonth: '2027-01' };
+  }
   const person = (owner, defaults) => {
     const out = { ...PERSON_DEFAULTS, ...defaults, ...(people[owner] || {}) };
-    for (const k of Object.keys(PERSON_DEFAULTS)) if (k !== 'broadOnly' && k !== 'buys') out[k] = num(out[k]);
+    for (const k of Object.keys(PERSON_DEFAULTS)) if (!['broadOnly', 'buys', 'startMonth'].includes(k)) out[k] = num(out[k]);
+    out.startMonth = /^\d{4}-\d{2}$/.test(String(out.startMonth || '')) ? out.startMonth : '';
     out.broadOnly = Boolean(out.broadOnly);
     const ids = SLEEVES.map((x) => x.id);
     const chosen = Array.isArray(out.buys) ? out.buys.filter((x) => ids.includes(x)) : null;
@@ -697,13 +741,15 @@ export function normalizeInvestPlan(plan = {}) {
     return out;
   };
   return {
-    version: 3,
+    version: 4,
     people: {
       Janne: person('Janne', { monthly: 5000 }),
-      Christian: person('Christian', { monthly: 5000 }),
+      Christian: person('Christian', { monthly: 5000, startMonth: '2027-01' }),
     },
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
+    // Holdings (ids) to keep until they are in plus instead of switching them now.
+    waitForProfit: Array.isArray(p.waitForProfit) ? p.waitForProfit.map(String) : [],
     // Ticked to-do steps per month: { '2026-12': ['move-Janne-Christian', ...] }; last 12 months kept.
     done: Object.fromEntries(
       Object.entries(p.done && typeof p.done === 'object' ? p.done : {})
@@ -755,7 +801,7 @@ export function parsePlanImport(encoded) {
     const people = {};
     for (const [who, patch] of Object.entries(data.people || {})) {
       if (patch && typeof patch === 'object') {
-        people[who] = Object.fromEntries(Object.entries(patch).filter(([k]) => k in PERSON_DEFAULTS && k !== 'buys').map(([k, v]) => [k, k === 'broadOnly' ? Boolean(v) : num(v)]));
+        people[who] = Object.fromEntries(Object.entries(patch).filter(([k]) => k in PERSON_DEFAULTS && k !== 'buys' && k !== 'startMonth').map(([k, v]) => [k, k === 'broadOnly' ? Boolean(v) : num(v)]));
       }
     }
     return { platform, owner, holdings, people };
@@ -770,4 +816,120 @@ export function encodePlanImport(data) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// ---------- Where the plan takes us in 12 months ----------
+
+const ACCOUNT_KEYS = (rows) => [...new Set(rows.map((r) => `${r.owner}|${r.kind === 'ask' ? 'ask' : 'depot'}`))];
+
+function snapshotOf(rows) {
+  const live = rows.filter((r) => r.value >= 1);
+  const total = live.reduce((t, r) => t + r.value, 0);
+  const sleeves = Object.fromEntries([...SLEEVES, OTHER_SLEEVE].map((s) => [s.id, live.filter((r) => r.sleeve === s.id).reduce((t, r) => t + r.value, 0)]));
+  const accounts = ACCOUNT_KEYS(live).map((key) => {
+    const [owner, kind] = key.split('|');
+    const hs = live.filter((r) => r.owner === owner && (r.kind === 'ask' ? 'ask' : 'depot') === kind);
+    return { owner, kind, value: hs.reduce((t, r) => t + r.value, 0), holdings: hs.map((r) => ({ name: r.name, sleeve: r.sleeve, value: round(r.value) })).sort((a, b) => b.value - a.value) };
+  });
+  return { total: round(total), sleeves, accounts };
+}
+
+/**
+ * Runs the plan month by month for 12 months, with no market movement, so it shows where the
+ * money goes rather than a forecast of returns: this month's switches and loss sales, every
+ * month's buys, the spring tax paid from the buffer, then ETFs left in normal accounts moved
+ * to the ASK. people: planPeople(...); tax: taxOwed(...) for this year.
+ */
+export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [] }) {
+  let state = rows.map((r) => ({ ...r }));
+  const deposited = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
+  const extra = Object.fromEntries(people.map((p) => [p.owner, 0]));
+  const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0 };
+  const buy = (owner, kind, sleeve, amount, name) => {
+    if (amount < 1) return;
+    let r = state.find((x) => x.owner === owner && x.kind === kind && x.sleeve === sleeve && x.name === name);
+    if (!r) {
+      r = { id: `p-${owner}-${kind}-${sleeve}-${name}`, name, owner, kind, sleeve, lager: kind === 'ask' || !/single shares/.test(name), value: 0, cost: 0, gain: 0 };
+      state.push(r);
+    }
+    r.value += amount;
+    r.cost += amount;
+  };
+  // This month's loss sales in normal accounts: the money is invested again next month.
+  if (month >= 9) {
+    for (const t of tax) {
+      for (const r of state.filter((x) => x.owner === t.owner && x.kind !== 'ask' && !x.lager && x.gain < 0)) {
+        extra[r.owner] = (extra[r.owner] || 0) + r.value;
+        events.harvested += r.value;
+        r.value = 0;
+      }
+    }
+  }
+  let y = year;
+  let m = month;
+  for (let i = 0; i < 12; i += 1) {
+    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    events.newMoney += people.filter((p) => !p.startMonth || ym >= p.startMonth).reduce((t, p) => t + num(p.monthly), 0);
+    const ppl = people.map((p) => ({ ...p, askDeposited: deposited[p.owner], monthly: num(p.monthly) + (extra[p.owner] || 0) }));
+    for (const k of Object.keys(extra)) extra[k] = 0;
+    const plan = monthlyPlan({ rows: state.filter((r) => r.value >= 1), people: ppl, pmi, year: y, month: m, marginal, waitForProfit });
+    if (i === 0) {
+      for (const x of plan.switches.sells) {
+        const r = state.find((z) => z.id === x.holding.id);
+        if (r) r.value = Math.max(0, r.value - x.amount);
+      }
+      const switcher = plan.switches.sells[0]?.holding.owner;
+      const broad = Boolean(people.find((p) => p.owner === switcher)?.broadOnly);
+      for (const [k, v] of Object.entries(plan.switches.buys)) for (const part of splitBuy(k, v, broad)) buy(switcher, 'ask', k, part.amount, part.idea ? part.idea.name : k);
+      events.switched = plan.switches.total;
+    }
+    for (const acc of plan.accounts) {
+      if (acc.kind === 'ask') deposited[acc.owner] += acc.amount;
+      events.invested += acc.amount;
+      for (const b of acc.buys) for (const part of b.parts) buy(acc.owner, acc.kind, b.sleeve, part.amount, part.idea ? part.idea.name : b.sleeve);
+    }
+    for (const h of plan.holdBack || []) {
+      extra[h.owner] = (extra[h.owner] || 0) + h.amount;
+      events.heldBack += h.amount;
+    }
+    if (m === 3) {
+      // Spring: this year's personal tax is paid from ETFs in the normal account (the buffer).
+      for (const t of tax) {
+        let left = num(t.personalOwed);
+        const buffer = state
+          .filter((r) => r.owner === t.owner && r.kind !== 'ask' && r.lager && r.value > 0)
+          .sort((a, b) => (a.sleeve === 'other' ? -1 : 0) - (b.sleeve === 'other' ? -1 : 0) || b.value - a.value);
+        for (const r of buffer) {
+          const x = Math.min(r.value, left);
+          r.value -= x;
+          left -= x;
+        }
+        events.taxPaid += num(t.personalOwed) - left;
+      }
+    }
+    if (m === 4) {
+      // After the tax: ETFs left in normal accounts (not the Nasdaq buffer) move to the ASK.
+      for (const r of state.filter((x) => x.kind !== 'ask' && x.lager && x.value > 0 && !isBufferEtf(x))) {
+        extra[r.owner] = (extra[r.owner] || 0) + r.value;
+        events.moved += r.value;
+        r.value = 0;
+      }
+    }
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  // Money still held back at the end goes uninvested; count it as cash so totals add up.
+  const cash = Object.values(extra).reduce((t, v) => t + v, 0);
+  const endMonth = `${y}-${String(m === 1 ? 12 : m - 1).padStart(2, '0')}`;
+  return {
+    now: snapshotOf(rows),
+    later: snapshotOf(state),
+    events: Object.fromEntries(Object.entries(events).map(([k, v]) => [k, round(v)])),
+    cash: round(cash),
+    endMonth: m === 1 ? `${y - 1}-12` : endMonth,
+    deposited: Object.fromEntries(Object.entries(deposited).map(([k, v]) => [k, round(v)])),
+  };
 }
