@@ -4669,6 +4669,134 @@ dl.esp-logic-example dd {
   padding: 7px 0;
 }
 
+/* Plan: where we are heading */
+.ip-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  text-align: center;
+  margin: 10px 0 6px;
+}
+
+.ip-duo h3 {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+
+.ip-duo .ip-donut {
+  width: 112px;
+  height: 112px;
+}
+
+.ip-duo-total {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin: 2px 0 4px;
+}
+
+.ip-duo-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 150px;
+  font-size: 0.78rem;
+  text-align: left;
+}
+
+.ip-duo-legend li {
+  display: grid;
+  grid-template-columns: 12px 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 1px 0;
+  color: var(--ink-secondary);
+}
+
+.ip-proj-acc {
+  border-top: 1px solid var(--border);
+  padding: 12px 0 4px;
+}
+
+.ip-proj-acc header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+
+.ip-proj-acc header span {
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.ip-proj-acc header b {
+  color: var(--ink-primary);
+}
+
+.ip-proj-acc ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+
+.ip-proj-acc li {
+  padding: 4px 0;
+}
+
+.ip-proj-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.ip-proj-name b {
+  white-space: nowrap;
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.ip-proj-bar {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--bg-subtle);
+  margin-top: 3px;
+  overflow: hidden;
+}
+
+.ip-proj-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+}
+
+.ip-proj-events {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.ip-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 4px 0 0;
+  color: var(--nordnet-blue);
+  font: 600 0.82rem var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* Saxo Bank (trades view): profit-after-tax chart */
 .esp-chart-min {
   position: absolute;

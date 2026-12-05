@@ -240,6 +240,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Keep a holding until it is in plus instead of switching it now (or undo that). */
+  toggleWaitForProfit(id) {
+    const plan = this.getInvestPlan();
+    const list = new Set(plan.waitForProfit || []);
+    if (list.has(id)) list.delete(id);
+    else list.add(id);
+    plan.waitForProfit = [...list];
+    this.notify();
+  }
+
   /** Tick or untick a step in the month's to-do list. */
   togglePlanStep(month, id) {
     const plan = this.getInvestPlan();

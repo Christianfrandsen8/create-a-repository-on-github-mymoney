@@ -121,7 +121,7 @@ test('demo holdings and demo employee plans are left out; the old lump sum defau
 
 test('tax owed: share income bands, ASK 17%, prepaid', () => {
   assert.equal(taxYear(2026).threshold, 79400);
-  assert.equal(taxYear(2030).threshold, taxYear(2027).threshold);
+  assert.equal(taxYear(2030).askCap, taxYear(2029).askCap);
   const rows = planHoldings(holdings);
   const [t] = taxOwed({
     rows,
@@ -201,4 +201,105 @@ test('the cycle phase tilts the split for new money only', async () => {
   const late = monthlyPlan({ rows, people, year: 2026, pmi: pmiSignal(series([58, 57, 56, 54])) });
   const byS = Object.fromEntries(late.accounts[0].buys.map((b) => [b.sleeve, b.amount]));
   assert.deepEqual(byS, { tech: 450, crypto: 150, commodities: 400 });
+});
+
+test('commodities split into copper and lithium; broad-only buyers get one broad ETF', async () => {
+  const { splitBuy } = await import('../src/investmentPlan.js');
+  const parts = splitBuy('commodities', 1001);
+  assert.deepEqual(parts.map((x) => x.idea.name), ['iShares Copper Miners UCITS ETF', 'iShares Lithium & Battery Producers UCITS ETF']);
+  assert.equal(parts.reduce((t, x) => t + x.amount, 0), 1001);
+  assert.equal(parts[1].amount, 300);
+  const broad = splitBuy('commodities', 500, true);
+  assert.equal(broad.length, 1);
+  assert.ok(broad[0].idea.broad);
+  assert.equal(splitBuy('tech', 100)[0].amount, 100);
+  assert.equal(classifySleeve({ name: 'iShares Lithium & Battery Producers' }), 'commodities');
+});
+
+test('Christian buys any ETF; equal-rate ASKs share by contribution; normal accounts get single shares', async () => {
+  const { normalizeInvestPlan, splitBuy } = await import('../src/investmentPlan.js');
+  const c = normalizeInvestPlan({ version: 2, people: { Christian: { broadOnly: true, buys: ['tech'] } } }).people.Christian;
+  assert.equal(c.broadOnly, false);
+  assert.deepEqual(c.buys, ['tech', 'crypto', 'commodities']);
+  const rows = [{ sleeve: 'tech', value: 0 }];
+  const plan = monthlyPlan({ rows, year: 2027, people: [{ owner: 'A', monthly: 3000, askDeposited: 0 }, { owner: 'B', monthly: 1000, askDeposited: 0 }] });
+  const amt = (o) => plan.accounts.find((a) => a.owner === o).amount;
+  assert.equal(amt('A'), 3000);
+  assert.equal(amt('B'), 1000);
+  assert.deepEqual(plan.transfers, []);
+  assert.match(splitBuy('tech', 100, false, 'depot')[0].idea.name, /single shares/);
+});
+
+test('ETFs in a normal account beyond the tax buffer are suggested moved to the ASK', () => {
+  const rows = planHoldings([h({ id: 'e', name: 'World Index ETF', assetType: 'ETF', avgCost: 100, currentPrice: 100, quantity: 50 })]);
+  const ideas = sellIdeas({ rows, tax: [{ owner: 'Janne', personalOwed: 1000, marginal: 42 }], year: 2026, month: 12, alloc: allocation(rows), people: [{ owner: 'Janne', askDeposited: 174200 }] });
+  const move = ideas.find((i) => i.kind === 'move');
+  assert.equal(move.amount, 4000);
+});
+
+test('a person starts in their start month; in December money waits for the new ASK cap', () => {
+  const rows = [{ sleeve: 'tech', value: 1000 }];
+  const people = [
+    { owner: 'Janne', monthly: 5000, askDeposited: 174200 },
+    { owner: 'Christian', monthly: 5000, askDeposited: 0, startMonth: '2027-01' },
+  ];
+  const dec = monthlyPlan({ rows, people, year: 2026, month: 12, marginal: { Janne: 42 } });
+  assert.deepEqual(dec.notYet, [{ owner: 'Christian', from: '2027-01' }]);
+  assert.deepEqual(dec.holdBack, [{ owner: 'Janne', amount: 5000, until: '2027-01' }]);
+  assert.equal(dec.accounts.length, 0);
+  const jan = monthlyPlan({ rows, people, year: 2027, month: 1, marginal: { Janne: 42 } });
+  assert.equal(jan.total, 10000);
+  assert.deepEqual(jan.accounts.map((a) => [a.owner, a.kind, a.amount]).sort(), [['Christian', 'ask', 5000], ['Janne', 'ask', 5000]]);
+});
+
+test('wait for profit keeps a losing ASK holding out of the switches until it is in plus', () => {
+  const rows = planHoldings([
+    h({ id: 'dsv', name: 'Shipping Co', accountType: 'Aktiesparekonto', avgCost: 400, currentPrice: 300 }),
+    h({ id: 'jx', name: 'Exchange Co', accountType: 'Aktiesparekonto', avgCost: 100, currentPrice: 120 }),
+  ]);
+  const people = [{ owner: 'Janne', askDeposited: 174200, monthly: 0 }];
+  const all = sellIdeas({ rows, tax: [], year: 2026, month: 6, alloc: allocation(rows), people });
+  assert.equal(all.filter((i) => i.kind === 'switch').length, 2);
+  const waiting = sellIdeas({ rows, tax: [], year: 2026, month: 6, alloc: allocation(rows), people, waitForProfit: ['dsv'] });
+  assert.deepEqual(waiting.map((i) => [i.kind, i.holding.id]), [['switch', 'jx'], ['hold', 'dsv']]);
+});
+
+test('projectYear adds up: start + money in − tax', async () => {
+  const { projectYear } = await import('../src/investmentPlan.js');
+  const rows = planHoldings([
+    h({ id: 'a', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 900, currentPrice: 1000, quantity: 10 }),
+    h({ id: 'b', name: 'World Index ETF', assetType: 'ETF', avgCost: 100, currentPrice: 100, quantity: 30 }),
+  ]);
+  const people = [
+    { owner: 'Janne', monthly: 1000, askDeposited: 174200 },
+    { owner: 'Christian', monthly: 1000, askDeposited: 0, startMonth: '2027-01' },
+  ];
+  const tax = [{ owner: 'Janne', personalOwed: 2000 }];
+  const p = projectYear({ rows, people, year: 2026, month: 12, marginal: { Janne: 42 }, tax });
+  assert.equal(p.now.total, 13000);
+  // 12 × 1,000 (Janne) + 11 × 1,000 (Christian from January) − 2,000 tax.
+  assert.equal(p.later.total + p.cash, 13000 + 12000 + 11000 - 2000);
+  assert.equal(p.events.taxPaid, 2000);
+  assert.equal(p.events.newMoney, 23000);
+  assert.equal(p.events.moved, 1000);
+  assert.equal(p.endMonth, '2027-11');
+  assert.ok(p.later.accounts.every((a) => a.kind === 'ask'));
+});
+
+test('2027 limits and the value-based ASK cap in the projection', async () => {
+  const { projectYear } = await import('../src/investmentPlan.js');
+  assert.equal(taxYear(2027).threshold, 95000);
+  assert.equal(taxYear(2027).askCap, 257300);
+  assert.equal(taxYear(2028).askCap, 334300);
+  // Janne's ASK is worth 250,000 at 1 January 2027: only 7,300 of room that year.
+  const rows = planHoldings([h({ id: 'a', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 1000, currentPrice: 1000, quantity: 250 })]);
+  const people = [
+    { owner: 'Janne', monthly: 5000, askDeposited: 174200 },
+    { owner: 'Christian', monthly: 5000, askDeposited: 0, startMonth: '2027-01' },
+  ];
+  const p = projectYear({ rows, people, year: 2026, month: 12, marginal: { Janne: 42 }, tax: [] });
+  const janneAsk = p.later.accounts.find((a) => a.owner === 'Janne' && a.kind === 'ask').value;
+  assert.equal(janneAsk, 250000 + 7300);
+  // The rest of the shared money goes to Christian's ASK.
+  assert.equal(p.later.accounts.find((a) => a.owner === 'Christian' && a.kind === 'ask').value, 12 * 5000 + 11 * 5000 - 7300);
 });

@@ -1372,6 +1372,13 @@ function bindEvents() {
     document.getElementById('scheduleCurrency').value = h.currency;
   });
 
+  // Plan tab: keep a losing holding until it is in plus, or switch it now after all
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-wait]');
+    if (!btn) return;
+    store.toggleWaitForProfit(btn.dataset.planWait);
+  });
+
   // Profit chart (trades view): touch or hover shows the day's figures under the finger
   const chartTip = (e) => {
     const chart = e.target.closest?.('[data-hover-chart]');
