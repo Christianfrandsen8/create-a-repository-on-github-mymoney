@@ -135,16 +135,6 @@ function personBlock(p, ccy) {
       s.tax += r.tax;
     }
   }
-  // One bar per piece when they fit a phone, else one per source.
-  const pieces = p.sources.flatMap((s) => s.rows);
-  const bars = pieces.length <= 6 ? pieces.map((r) => ({ label: r.bar, tax: r.tax })) : p.sources.map((s) => ({ label: s.label, tax: s.tax }));
-  const steps = [];
-  let acc = 0;
-  for (const b of bars) {
-    steps.push({ label: b.label, kind: 'change', from: dkk(acc), to: dkk(acc + b.tax), cls: b.tax >= 0 ? 'tb-wf-down' : 'tb-wf-up' });
-    acc += b.tax;
-  }
-  steps.push({ label: p.tax < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(p.tax) });
   const line = (cls, label, sub, amount, tax) =>
     `<tr class="${cls}"><td>${esc(label)}${sub ? `<span>${esc(sub)}</span>` : ''}</td><td class="num">${money(amount, { showSign: true })}</td><td class="num">${money(tax)}<span>${esc(rateLabel(amount, tax))}</span></td></tr>`;
   const rows = p.sources
@@ -153,7 +143,6 @@ function personBlock(p, ccy) {
   const effective = p.total > 0 ? (p.tax / p.total) * 100 : 0;
   return `
     <h3 class="tb-limit-owner">${esc(p.owner)}</h3>
-    ${waterfall(steps, ccy)}
     <table class="tb-limit tx-table">
       <thead><tr><td></td><td class="num">Share income</td><td class="num">Tax</td></tr></thead>
       <tbody>${rows}</tbody>
@@ -162,6 +151,29 @@ function personBlock(p, ccy) {
         <tr><td colspan="3" class="tx-limit-line">${p.high ? `27% on the first ${money(p.threshold)} (the limit), 42% on the remaining ${money(p.total - p.threshold)}` : `27% on all of it; the limit is ${money(p.threshold)}`}</td></tr>
       </tfoot>
     </table>`;
+}
+
+/**
+ * The one chart of the card: the tax built up to the total. One person: a bar per piece of
+ * share income when they fit a phone, else per source. More people: a bar per person and source,
+ * each taxed within that person's own limit.
+ */
+function taxChart(people, ccy) {
+  const dkk = (v) => convertCurrency(v, 'DKK', ccy);
+  const one = people.length === 1;
+  const pieces = one ? people[0].sources.flatMap((s) => s.rows) : [];
+  const bars =
+    one && pieces.length <= 6
+      ? pieces.map((r) => ({ label: r.bar, tax: r.tax }))
+      : people.flatMap((p) => p.sources.map((s) => ({ label: one ? s.label : `${p.owner} ${s.label}`, tax: s.tax })));
+  const steps = [];
+  let acc = 0;
+  for (const b of bars) {
+    steps.push({ label: b.label, kind: 'change', from: dkk(acc), to: dkk(acc + b.tax), cls: b.tax >= 0 ? 'tb-wf-down' : 'tb-wf-up' });
+    acc += b.tax;
+  }
+  steps.push({ label: acc < 0 ? 'Tax value' : 'Tax', kind: 'total', from: 0, to: dkk(acc) });
+  return waterfall(steps, ccy);
 }
 
 /** Card: taxation of shares for the chosen year, one waterfall per person. */
@@ -191,7 +203,10 @@ function sharesCard(state, year, ccy) {
       </nav>
       ${
         people.length
-          ? people.map((p) => personBlock(p, ccy)).join('')
+          ? (() => {
+              const tables = people.map((p) => personBlock(p, ccy)).join(''); // also works out each piece's tax
+              return taxChart(people, ccy) + tables;
+            })()
           : `<p class="esp-empty">No share income${owner !== 'ALL' ? ` for ${esc(owner)}` : ''} in ${year}.</p>`
       }
       <p class="tb-note">Each source is taxed on top of the ones before it: 27% up to the limit, 42% above. Shares are taxed when sold, ETFs and funds every year on their change in value. Aktiesparekonto is taxed on its own (17%).${
