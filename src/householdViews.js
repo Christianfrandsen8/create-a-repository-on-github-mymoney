@@ -568,8 +568,13 @@ function pnlCard(state, accounts, history, ccy) {
       <h2 class="card-title">Where the profit went</h2>
       <p class="card-subtitle">Gross P&amp;L, fees, tax and net P&amp;L for the chosen period</p>
       ${pnlWaterfall(b, ccy)}
-      <p class="tb-note">Fees: commission, currency paid and the 0.25% currency fee if sold. Tax as in the chart above.</p>
-      ${rows ? `<ul class="esp-activity">${rows}</ul>` : ''}
+      <h3 class="tb-limit-owner">Fees</h3>
+      <ul class="esp-activity tb-fees">
+        <li><div><strong>Commission</strong><span>Saxo's fee per trade</span></div><div class="esp-activity-right"><strong>${money(-Math.round(b.commission), { showSign: true })}</strong></div></li>
+        <li><div><strong>Currency paid</strong><span>0.25% on each trade in a foreign currency</span></div><div class="esp-activity-right"><strong>${money(-Math.round(b.fxPaid), { showSign: true })}</strong></div></li>
+        <li><div><strong>Currency fee if sold</strong><span>0.25% on foreign holdings, not paid yet</span></div><div class="esp-activity-right"><strong>${money(-Math.round(b.fxExit), { showSign: true })}</strong></div></li>
+      </ul>
+      ${rows ? `<h3 class="tb-limit-owner">Per account</h3><ul class="esp-activity">${rows}</ul>` : ''}
     </section>`;
 }
 
