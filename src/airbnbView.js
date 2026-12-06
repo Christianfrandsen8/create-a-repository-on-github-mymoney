@@ -102,7 +102,8 @@ function importCard(ccy) {
 export function renderAirbnbView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
-  const owner = (state.filters && state.filters.owner) || 'ALL';
+  // The person filter is hidden on this tab: always both flats, whoever is picked elsewhere.
+  const owner = 'ALL';
   const src = airbnbSource(state);
   // One view with every year; Nørrebro (the earlier flat) can be switched off.
   const owned = shownListings(owner);
