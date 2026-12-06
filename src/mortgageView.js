@@ -1,4 +1,4 @@
-// Properties → a property's mortgage: the payment schedule from src/mortgage.js.
+// Household spending (Both only) → the shared mortgage: the payment schedule from src/mortgage.js.
 // Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
 import { mortgageSchedule, scheduleByYear } from './mortgage.js';
 

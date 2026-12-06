@@ -220,6 +220,7 @@ export function renderSpendingView(container, state) {
         ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
       </div>
     </section>
+    ${owner === 'ALL' ? mortgageScheduleCard(OSTERBRO_LOAN) : ''}
 
     <section class="card">
       <h2 class="card-title">By category</h2>
@@ -726,7 +727,6 @@ export function renderPropertiesView(container, state) {
         ${rental ? kpi('Gross yield', esc(s.grossYieldPct.toFixed(1)) + '<small>%</small>', 'Rent a year ÷ value', '', 'esp-kpi-wide') : ''}
       </div>
     </section>
-    ${p.id === 'osterbro' ? mortgageScheduleCard(OSTERBRO_LOAN) : ''}
 
     <section class="card">
       <h2 class="card-title">Value and running costs</h2>
