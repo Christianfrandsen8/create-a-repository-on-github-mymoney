@@ -5172,3 +5172,177 @@ dl.esp-logic-example dd {
   color: var(--ink-muted);
   font-size: 0.78rem;
 }
+
+/* Airbnb tab */
+.ab-years {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 170px;
+  margin: 12px 0 6px;
+}
+
+.ab-year {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ink-secondary);
+}
+
+.ab-year-bar {
+  display: flex;
+  flex-direction: column;
+  width: 70%;
+  max-width: 46px;
+  min-height: 3px;
+  border-radius: 6px 6px 2px 2px;
+  overflow: hidden;
+  opacity: 0.55;
+}
+
+.ab-year.is-on .ab-year-bar {
+  opacity: 1;
+}
+
+.ab-year-bar i {
+  display: block;
+  min-height: 0;
+}
+
+.ab-year-bar .ab-fee {
+  flex: none;
+  background: var(--neg-text);
+  opacity: 0.75;
+}
+
+.ab-year-val {
+  font-size: 0.72rem;
+  margin-bottom: 3px;
+}
+
+.ab-year-label {
+  font-size: 0.8rem;
+  margin-top: 5px;
+}
+
+.ab-year.is-on .ab-year-label {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.ab-year:focus-visible {
+  outline: 2px solid var(--nordnet-blue);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.ab-key-fee {
+  border-top-color: var(--neg-text) !important;
+}
+
+.ab-months .hh-month.is-future i {
+  opacity: 0.45;
+}
+
+.ab-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+
+@media (min-width: 640px) {
+  .ab-stats { grid-template-columns: repeat(4, 1fr); }
+}
+
+.ab-stats div {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ab-stats strong {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.ab-stats span {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.ab-review {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 0 8px;
+}
+
+.ab-review strong {
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  font-weight: 600;
+}
+
+.ab-review span {
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.ab-notes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.ab-file input {
+  display: none;
+}
+
+/* Tax tab: rental income */
+.tx-rental h3 {
+  font-size: 0.95rem;
+  margin: 14px 0 4px;
+}
+
+.tx-rental-rows {
+  margin: 6px 0 0;
+}
+
+.tx-rental-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 0.88rem;
+}
+
+.tx-rental-rows dt {
+  color: var(--ink-secondary);
+}
+
+.tx-rental-rows dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-rental-total dt,
+.tx-rental-total dd {
+  font-weight: 700;
+  color: var(--ink-primary) !important;
+}

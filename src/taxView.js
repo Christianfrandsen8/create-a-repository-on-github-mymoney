@@ -2,12 +2,14 @@
 //  1. Taxation of shares: the tab's one chart, building the tax up source by source (Demant
 //     sales, normal accounts, other share income at 27/42%, then the aktiesparekonto at 17% as
 //     its own bar), and per person a table of the same. Paid once a year after the year ends.
-//  2. Tax buffer: where the money for the tax comes from (current year only).
+//  2. Rental income (Airbnb): deduction, 40% tax-free, the rest capital income, per person.
+//  3. Tax buffer: where the money for the tax comes from (current year only).
 
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, askTaxYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, askTaxYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -256,6 +258,44 @@ function sharesCard(state, year, estimated, ccy) {
     </section>`;
 }
 
+/** Card: Airbnb income for the year per person: income, deduction, 40% tax-free, taxable. */
+function rentalCard(state, year, estimated, ccy) {
+  const shown = shownPeople(state);
+  const people = airbnbTax(state, year).filter((p) => shown.includes(p.owner));
+  if (!people.length) return '';
+  const many = people.length > 1;
+  const rows = people
+    .map(
+      (p) => `<div class="tx-rental">
+        ${many ? `<h3>${esc(p.owner)}</h3>` : ''}
+        <dl class="tx-rental-rows">
+          <div><dt>Rental income${p.listings.length ? ` (${esc(p.listings.map((l) => `${l.label}${l.share < 1 ? ` ${Math.round(l.share * 100)}%` : ''}`).join(', '))})` : ''}</dt><dd>${esc(plain(p.income, ccy))}</dd></div>
+          <div><dt>Deduction${p.listings.some((l) => l.share < 1) ? ' (your share)' : ''}</dt><dd>−${esc(plain(p.deduction, ccy))}</dd></div>
+          <div><dt>40% of the rest is tax-free</dt><dd>−${esc(plain(p.above * RENTAL_TAXFREE_SHARE, ccy))}</dd></div>
+          <div class="tx-rental-total"><dt>Taxable capital income</dt><dd>${esc(plain(p.taxable, ccy))}</dd></div>
+        </dl>
+        <p class="tb-note">${
+          p.taxable > 0
+            ? `Tax up to about ${esc(plain(p.taxMax, ccy))} (capital income, at most ${CAPITAL_TAX_MAX}%). Goes in rubrik 37.`
+            : `Below the deduction: no tax. ${esc(plain(Math.max(0, p.listings.reduce((t, l) => t + l.share, 0) * p.deductionFull - p.income), ccy))} of room left this year.`
+        }</p>
+      </div>`
+    )
+    .join('');
+  return `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div>
+          <h2 class="card-title">Rental income (Airbnb)</h2>
+          <p class="card-subtitle">Renting out the home you live in · ${esc(ccy)}</p>
+        </div>
+        ${badge(estimated)}
+      </div>
+      ${rows}
+      <p class="tb-note">One deduction per home (${esc(plain(people[0].deductionFull, ccy))} in ${year}), split by ownership. Counted on what guests paid, before Airbnb's fee; check against the amount Airbnb reports to Skat in your tax return. Cleaning and Airbnb's fee cannot be deducted.</p>
+    </section>`;
+}
+
 /** Card: where the money for this year's tax comes from (an ETF outside the ASK, ASK cash). */
 function bufferCard(state, year, ccy) {
   const money = (v) => esc(plain(Math.round(convertCurrency(v, 'DKK', ccy)), ccy));
@@ -291,7 +331,7 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${
+  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${
     year === now.getFullYear() ? bufferCard(state, year, ccy) : ''
   }</div>`;
 }

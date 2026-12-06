@@ -20,6 +20,7 @@ import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { renderCombinedView } from './combinedView.js';
+import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
   INVESTMENT_ACCOUNTS,
   OWNERS,
@@ -849,59 +850,5 @@ function bookingForm(item = {}, properties = []) {
 }
 
 export function renderAirbnbView(container, state) {
-  const ccy = state.displayCurrency || 'DKK';
-  const money = (v) => esc(formatCurrency(v, ccy));
-  const all = normalizeHousehold(state.household);
-  const h = { ...filterHousehold(all, ownerFilter(state)), properties: all.properties };
-  const s = airbnbSummary(h.airbnb);
-  const top = Math.max(1, ...s.months.map((m) => m.income));
-  const propName = (id) => (h.properties.find((p) => p.id === id) || { name: '' }).name;
-  const monthLabel = (key) => new Date(`${key}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'short' });
-
-  container.innerHTML = `
-    <section class="card">
-      <h1 class="card-title">Airbnb</h1>
-      <p class="card-subtitle">Bookings and what Airbnb paid out to you.</p>
-      <div class="esp-kpis">
-        ${kpi(`Income ${s.year}`, kpiMoney(s.yearIncome, ccy), `${whole(s.yearNights)} nights · ${money(s.perNight)} a night`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('A month on average', kpiMoney(s.monthlyAverage, ccy), 'Last 12 months')}
-        ${kpi('Coming up', kpiMoney(s.upcomingIncome, ccy), `${s.upcomingCount} booking${s.upcomingCount === 1 ? '' : 's'}`)}
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">The last 12 months</h2>
-      <div class="hh-months" role="img" aria-label="Airbnb payouts per month for the last 12 months">
-        ${s.months
-          .map(
-            (m) => `<div class="hh-month" title="${esc(m.key)}: ${esc(formatCurrency(m.income, ccy))}, ${m.nights} nights">
-              <i style="height:${((m.income / top) * 100).toFixed(1)}%"></i><span>${esc(monthLabel(m.key))}</span>
-            </div>`
-          )
-          .join('')}
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">Bookings</h2>
-      ${
-        h.airbnb.length
-          ? `<ul class="esp-activity">${[...h.airbnb]
-              .sort((a, b) => String(b.checkIn).localeCompare(String(a.checkIn)))
-              .map(
-                (b) => `<li>
-                  <div><strong>${esc(fmtDate(b.checkIn))}</strong><span>${esc(b.nights)} night${Number(b.nights) === 1 ? '' : 's'} · ${esc(propName(b.propertyId))}${b.note ? ` · ${esc(b.note)}` : ''}</span></div>
-                  <div class="esp-activity-right"><strong>${money(b.payout)}</strong><span>${money((Number(b.payout) || 0) / Math.max(1, Number(b.nights) || 1))} a night</span></div>
-                  <button type="button" class="icon-btn danger" data-hh-delete="airbnb:${esc(b.id)}" aria-label="Delete booking ${esc(fmtDate(b.checkIn))}">×</button>
-                  <details class="hh-edit"><summary>Edit</summary>${bookingForm(b, h.properties)}</details>
-                </li>`
-              )
-              .join('')}</ul>`
-          : '<p class="esp-empty">No bookings yet.</p>'
-      }
-      <details class="esp-details" ${h.airbnb.length ? '' : 'open'}>
-        <summary>Add a booking</summary>
-        ${bookingForm({}, h.properties)}
-      </details>
-    </section>`;
+  renderAirbnbTab(container, state);
 }

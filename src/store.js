@@ -304,6 +304,25 @@ export class PortfolioStore {
     return entry;
   }
 
+  /**
+   * Airbnb import: bookings replace earlier ones with the same id (confirmation code), months
+   * replace the same month and listing. Typed-in bookings are kept.
+   */
+  importAirbnb({ bookings = [], months = [] } = {}) {
+    const h = this.getHousehold();
+    const ids = new Set(bookings.map((b) => b.id));
+    h.airbnb = [...h.airbnb.filter((b) => !ids.has(b.id)), ...bookings];
+    const keys = new Set(months.map((m) => `${m.month}|${m.propertyId}`));
+    h.airbnbMonths = [...h.airbnbMonths.filter((m) => !keys.has(`${m.month}|${m.propertyId}`)), ...months];
+    this.notify();
+  }
+
+  addAirbnbReview(review) {
+    const h = this.getHousehold();
+    h.airbnbReviews = [...h.airbnbReviews.filter((r) => r.date !== review.date), review].sort((a, b) => a.date.localeCompare(b.date));
+    this.notify();
+  }
+
   deleteHouseholdItem(list, id) {
     const h = this.getHousehold();
     if (!Array.isArray(h[list])) return;
