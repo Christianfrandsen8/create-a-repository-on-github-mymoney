@@ -175,6 +175,11 @@ export function renderAirbnbView(container, state) {
         <div class="esp-kpi"><span class="esp-kpi-label">Bookings</span><strong class="esp-kpi-value">${esc(yr.bookings || '–')}</strong><span class="esp-kpi-sub">${yr.nights ? `${yr.nights} nights · ${money(yr.perNight)} a night` : 'details from the CSV'}</span></div>
       </div>
       <p class="tb-note">Tax on the rental income is in the Tax tab.</p>
+      <p class="ab-storage ${src.fromDb ? 'is-db' : ''}">${
+        src.fromDb
+          ? 'Saved in the shared tables: both phones see the same rows.'
+          : 'Saved in the app for now. The shared Airbnb tables could not be read yet (not created, or you are offline).'
+      }</p>
     </section>
 
     <section class="card">
