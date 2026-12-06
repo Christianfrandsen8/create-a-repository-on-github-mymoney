@@ -31,6 +31,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
+| `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
 | `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql` after `schema.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
@@ -62,6 +63,11 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   `code`; guest names not stored), Airbnb's earnings report per month and listing, and the listing's rating over time.
   Listings: `norrebro` (Janne 100%, 2022–2025), `home` (Østerbro, 50/50, from 2026). The original CSV goes to the
   `csv-imports` bucket with a `csv_imports` row of kind `airbnb`.
+- `bank_importer`, `bank_transaktioner` (`supabase/bank_transaktioner.sql`): Jyske Bank exports. One
+  `bank_importer` row per file with its period (`fra`/`til`, from the file name) and accounts; a new
+  file must start no later than the day after the last day covered for each of its accounts. Each
+  posting is identified by `noegle` = date | text | amount | balance after (Saldo), unique per account,
+  so overlapping exports store each posting once. Original files in the bucket under `bank/`.
 - `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and
   income year, from the årsopgørelse. The mortgage's rentefradrag uses them (a year without a row uses
   that person's latest earlier year).

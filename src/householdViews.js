@@ -21,6 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { HOUSEHOLD_LOAN } from './mortgage.js';
 import { mortgageScheduleCard } from './mortgageView.js';
+import { bankImportCard } from './bankView.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -220,6 +221,7 @@ export function renderSpendingView(container, state) {
         ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
       </div>
     </section>
+    ${owner === 'ALL' ? bankImportCard() : ''}
     ${owner === 'ALL' ? mortgageScheduleCard(HOUSEHOLD_LOAN, undefined, tradeBook.taxRates) : ''}
 
     <section class="card">

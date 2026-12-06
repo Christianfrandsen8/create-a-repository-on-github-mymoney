@@ -37,6 +37,7 @@ import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
+import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -842,6 +843,11 @@ async function reloadTradeBook() {
     airbnbDb.ready = false;
   }
   try {
+    await loadBank(demantDb);
+  } catch (err) {
+    bankBook.error = err.message;
+  }
+  try {
     await loadTradeBook(demantDb);
   } catch (err) {
     tradeBook.error = err.message;
@@ -1637,6 +1643,46 @@ function bindEvents() {
     },
     true
   );
+
+  // Household spending: upload a Jyske Bank export (preview first, then "Gem"). The file input
+  // lives outside the redrawn views: a redraw while the phone's file picker is open would
+  // otherwise throw the chosen file away.
+  const bankFileInput = document.createElement('input');
+  Object.assign(bankFileInput, { type: 'file', accept: '.csv,text/csv', hidden: true });
+  bankFileInput.dataset.bankFileInput = '';
+  document.body.appendChild(bankFileInput);
+  bankFileInput.addEventListener('change', async () => {
+    const file = bankFileInput.files && bankFileInput.files[0];
+    bankFileInput.value = '';
+    if (!file || !demantDb) return;
+    try {
+      await prepareBankUpload(demantDb, file);
+    } catch (err) {
+      showToast(`Kunne ikke læse filen: ${err.message}`);
+    }
+    rerender();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-bank-pick]')) bankFileInput.click();
+  });
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-bank-cancel]')) {
+      bankBook.pending = null;
+      rerender();
+      return;
+    }
+    if (!e.target.closest('[data-bank-save]') || !demantDb || bankBook.busy) return;
+    bankBook.busy = true;
+    rerender();
+    try {
+      const r = await saveBankUpload(demantDb);
+      showToast(`Gemt: ${r.inserted} nye posteringer${r.duplicates ? `, ${r.duplicates} fandtes allerede` : ''}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+    bankBook.busy = false;
+    rerender();
+  });
 
   // Tax tab: add other share income (the share_income table)
   document.addEventListener('submit', async (e) => {
