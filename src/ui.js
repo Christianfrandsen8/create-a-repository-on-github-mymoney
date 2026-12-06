@@ -31,6 +31,9 @@ export function renderContextBars(store) {
 
   const ownerPillsEl = document.getElementById('ownerPills');
   const platformPillsEl = document.getElementById('platformPills');
+  // Airbnb is one shared business (both flats in one view), so the person filter is not shown there.
+  const bar = document.querySelector('.context-bar');
+  if (bar) bar.hidden = state.activeTab === 'airbnb';
 
   const storyTones = ['#e9dccb', '#e4d3c6', '#dfe3d4', '#eadad4', '#e3dbcf'];
   const story = (value, label, initial, idx) => {
