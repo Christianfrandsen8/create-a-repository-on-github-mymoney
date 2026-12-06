@@ -1,6 +1,6 @@
 // Household spending (Both only) → the shared mortgage: the payment schedule from src/mortgage.js.
 // Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
-import { mortgageSchedule, rateOn, scheduleByYear } from './mortgage.js';
+import { mortgageSchedule, rateOn, scheduleByYear, taxRatesFor } from './mortgage.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,16 +28,25 @@ const termLabel = (date) => {
 const pctDa = (v) => `${String(+Number(v).toFixed(2)).replace('.', ',')} %`;
 
 // What the deduction is worth this year, and how it is worked out.
-function deductionNote(loan, years, year) {
+function deductionNote(loan, years, year, rates) {
   const d = loan.deduction;
   const y = years.find((x) => x.year === year) || years[0];
   if (!d || !y) return '';
-  const rule = `${pctDa(d.basePct)} af alle renter og bidrag${d.extraPct ? ` + ${pctDa(d.extraPct)} af de første ${kr(d.extraLimit)} kr pr. person` : ''}`;
+  const who = rates
+    ? rates
+        .used(y.year)
+        .map((u) => `${esc(u.owner)} ${pctDa(u.pct)}${u.fallback ? ' (standard, ikke i tax_rates)' : u.year !== y.year ? ` (fra ${u.year})` : ''}`)
+        .join(', ')
+    : pctDa(d.basePct);
+  const rule = `kommune- og kirkeskat af alle renter og bidrag: ${who}${d.extraPct ? ` + ${pctDa(d.extraPct)} af de første ${kr(d.extraLimit)} kr pr. person` : ''}`;
   return `<p class="card-subtitle">Rentefradrag ${y.year}: ${kr(y.deduction)} kr (${pctDa((y.deduction / y.interestAndContribution) * 100)} af ${kr(y.interestAndContribution)} kr) · ${rule}.</p>`;
 }
 
 /** The payment schedule card for one loan, by year with every term behind a tap. */
-export function mortgageScheduleCard(loan, today = new Date().toISOString().slice(0, 10)) {
+export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null) {
+  // Kommuneskat + kirkeskat per person from the tax_rates table, once it can be read.
+  const rates = taxRateRows && baseLoan.deduction ? taxRatesFor(taxRateRows, ['Christian', 'Janne'], baseLoan.deduction.basePct) : null;
+  const loan = rates ? { ...baseLoan, deduction: { ...baseLoan.deduction, basePctFor: rates.pctFor } } : baseLoan;
   const rows = mortgageSchedule(loan);
   if (!rows.length) return '';
   const years = scheduleByYear(rows);
@@ -89,7 +98,7 @@ export function mortgageScheduleCard(loan, today = new Date().toISOString().slic
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag`)}
       </div>
       <p class="card-subtitle">Renten tilpasses hver 1. januar, og ydelsen regnes om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? lastRate.from.slice(0, 4) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
-      ${deductionNote(loan, years, thisYear)}
+      ${deductionNote(loan, years, thisYear, rates)}
       <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       <details class="tx-detail">
         <summary>Hver termin</summary>

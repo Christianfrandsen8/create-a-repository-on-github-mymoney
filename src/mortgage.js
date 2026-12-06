@@ -14,7 +14,8 @@
 // Interest and contribution are tax deductible (rentefradrag): `deduction.basePct` on all of it
 // (kommuneskat + kirkeskat), plus `deduction.extraPct` on the first `deduction.extraLimit` kr per
 // person and calendar year (the 8% nedslag on negative kapitalindkomst up to 50,000 kr), split
-// evenly between `deduction.people` borrowers. A plain `deductionRate` (e.g. 0.243) also works.
+// evenly between `deduction.people` borrowers. `deduction.basePctFor(year)` can give each
+// borrower's own kommuneskat + kirkeskat (see taxRatesFor). A plain `deductionRate` also works.
 
 function parseDate(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -63,7 +64,8 @@ export function rateOn(rates, date, termsPerYear = 4) {
  *   rates: [{ from, perTerm | annualPct, reset?, balance? }] (reset: rentetilpasning, a new
  *   payment from that date; balance: the bank's balance at the reset),
  *   stub: { share, ratePerTerm?, repayment } (optional), payment (optional),
- *   deduction: { basePct, extraPct, extraLimit, people } or deductionRate (default none)
+ *   deduction: { basePct, basePctFor?(year) → [pct per person], extraPct, extraLimit, people }
+ *   or deductionRate (default none)
  * }
  * Returns [{ n, date, payment, contribution, total, interest, interestAndContribution,
  *            repayment, balance, deduction, totalAfterTax, costAfterTax, stub? }].
@@ -72,7 +74,12 @@ export function mortgageSchedule(loan) {
   const perYear = loan.termsPerYear || 4;
   const monthsPerTerm = 12 / perYear;
   const d = loan.deduction || { basePct: (Number(loan.deductionRate) || 0) * 100 };
-  const baseRate = (Number(d.basePct) || 0) / 100;
+  // Each borrower pays half; the base rate is the average of their own rates for that year.
+  const baseRate = (year) => {
+    const pcts = d.basePctFor ? d.basePctFor(Number(year)) : null;
+    if (pcts && pcts.length) return pcts.reduce((t, v) => t + v, 0) / pcts.length / 100;
+    return (Number(d.basePct) || 0) / 100;
+  };
   const extraRate = (Number(d.extraPct) || 0) / 100;
   const extraLimit = (Number(d.extraLimit) || 0) * (Number(d.people) || 1);
   const extraUsed = new Map(); // year → cost already given the extra deduction
@@ -88,7 +95,7 @@ export function mortgageSchedule(loan) {
     const used = extraUsed.get(year) || 0;
     const extraBase = Math.max(0, Math.min(interestAndContribution, extraLimit - used));
     extraUsed.set(year, used + extraBase);
-    const deduction = interestAndContribution * baseRate + extraBase * extraRate;
+    const deduction = interestAndContribution * baseRate(year) + extraBase * extraRate;
     rows.push({
       n: rows.length + 1,
       date: row.date,
@@ -167,6 +174,23 @@ export function scheduleByYear(rows) {
 }
 
 /**
+ * Kommuneskat + kirkeskat per person for a year, from rows of the tax_rates table
+ * ([{ owner, year, kommuneskat_pct, kirkeskat_pct }]): each person's row for that year, or
+ * their latest earlier one, or their earliest one; `fallbackPct` for someone with no rows.
+ * Returns { pctFor(year) → [pct per person], used(year) → [{ owner, year, pct, fallback }] }.
+ */
+export function taxRatesFor(rows, people = ['Christian', 'Janne'], fallbackPct = 0) {
+  const pick = (owner, year) => {
+    const mine = (rows || []).filter((r) => r.owner === owner).sort((a, b) => a.year - b.year);
+    const r = [...mine].reverse().find((x) => x.year <= year) || mine[0];
+    if (!r) return { owner, year: null, pct: fallbackPct, fallback: true };
+    return { owner, year: r.year, pct: Number(r.kommuneskat_pct) + Number(r.kirkeskat_pct || 0), fallback: false };
+  };
+  const used = (year) => people.map((o) => pick(o, year));
+  return { used, pctFor: (year) => used(year).map((u) => u.pct) };
+}
+
+/**
  * The household's mortgage (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
  * spreadsheet "Økonomi ved lejlighedskøb": 8,241,000 paid out 1 Nov 2025, 117 quarterly terms
  * (last 12.2054), contribution 0.6887% a year. Rentetilpasning every 1 January:
@@ -188,7 +212,8 @@ export const HOUSEHOLD_LOAN = {
     { from: '2027-01-01', annualPct: 3.43292, reset: true, balance: 8002741.3 },
   ],
   stub: { share: 62 / 92, ratePerTerm: 0.018002 / 4, repayment: 36296.1 },
-  // Copenhagen 2025: kommuneskat 23.39% + kirkeskat 0.80%, plus 8% on the first 50,000 kr
-  // each (Christian and Janne are not married, so each has their own 50,000 kr).
+  // Kommuneskat + kirkeskat come from the tax_rates table (mortgageScheduleCard); basePct is the
+  // fallback: Copenhagen 2025, 23.39% + 0.80%. Plus 8% on the first 50,000 kr each (Christian
+  // and Janne are not married, so each has their own 50,000 kr).
   deduction: { basePct: 23.39 + 0.8, extraPct: 8, extraLimit: 50000, people: 2 },
 };

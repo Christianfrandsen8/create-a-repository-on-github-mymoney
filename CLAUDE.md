@@ -62,6 +62,9 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   `code`; guest names not stored), Airbnb's earnings report per month and listing, and the listing's rating over time.
   Listings: `norrebro` (Janne 100%, 2022–2025), `home` (Østerbro, 50/50, from 2026). The original CSV goes to the
   `csv-imports` bucket with a `csv_imports` row of kind `airbnb`.
+- `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and
+  income year, from the årsopgørelse. The mortgage's rentefradrag uses them (a year without a row uses
+  that person's latest earlier year).
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
   `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
 

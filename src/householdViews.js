@@ -220,7 +220,7 @@ export function renderSpendingView(container, state) {
         ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
       </div>
     </section>
-    ${owner === 'ALL' ? mortgageScheduleCard(HOUSEHOLD_LOAN) : ''}
+    ${owner === 'ALL' ? mortgageScheduleCard(HOUSEHOLD_LOAN, undefined, tradeBook.taxRates) : ''}
 
     <section class="card">
       <h2 class="card-title">By category</h2>

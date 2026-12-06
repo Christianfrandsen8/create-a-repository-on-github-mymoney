@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSEHOLD_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear } from '../src/mortgage.js';
+import { HOUSEHOLD_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear, taxRatesFor } from '../src/mortgage.js';
 import { mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
@@ -123,4 +123,30 @@ test('rentefradrag: 24.19% on all, plus 8% on the first 50,000 kr each per year'
   near(t[2].deduction, t[2].interestAndContribution * 0.2419, 0.01);
   // The bank's after-tax figure is the 24.19% part only.
   near(t[0].total - t[0].interestAndContribution * 0.2419, 105327.77, 0.02);
+});
+
+test('taxRatesFor: each person their own year, else the latest earlier, else the fallback', () => {
+  const rows = [
+    { owner: 'Christian', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0.8 },
+    { owner: 'Christian', year: 2027, kommuneskat_pct: 23.39, kirkeskat_pct: 0 },
+  ];
+  const r = taxRatesFor(rows, ['Christian', 'Janne'], 24.19);
+  near(r.pctFor(2026)[0], 24.19, 1e-9);
+  near(r.pctFor(2027)[0], 23.39, 1e-9);
+  near(r.pctFor(2024)[0], 24.19, 1e-9); // before the first row: the earliest
+  assert.equal(r.used(2026)[1].fallback, true);
+});
+
+test('the deduction uses the average of the two people\'s rates', () => {
+  const rows = [
+    { owner: 'Christian', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0.8 },
+    { owner: 'Janne', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0 },
+  ];
+  const r = taxRatesFor(rows);
+  const loan = { ...HOUSEHOLD_LOAN, deduction: { ...HOUSEHOLD_LOAN.deduction, basePctFor: r.pctFor } };
+  const y = scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === 2027);
+  near(y.deduction, y.interestAndContribution * 0.2379 + 100000 * 0.08, 0.01);
+  const html = mortgageScheduleCard(HOUSEHOLD_LOAN, '2027-02-01', rows);
+  assert.match(html, /Christian 24,19 %/);
+  assert.match(html, /Janne 23,39 %/);
 });
