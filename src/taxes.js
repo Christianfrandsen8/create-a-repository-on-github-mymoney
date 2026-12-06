@@ -7,6 +7,7 @@ import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPla
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { airbnbMonths, airbnbTaxYear } from './airbnb.js';
 import { airbnbSource } from './airbnbDb.js';
+import { HOUSEHOLD_LOAN, loanWithTaxRates, mortgageSchedule, scheduleByYear } from './mortgage.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
 
@@ -41,6 +42,7 @@ export function taxYears(state, now = new Date()) {
   for (const e of otherShareIncome(state)) if (yearOf(e.date)) years.add(yearOf(e.date));
   const ab = airbnbSource(state);
   for (const r of airbnbMonths(ab.bookings, ab.months)) years.add(Number(r.month.slice(0, 4)));
+  for (const y of scheduleByYear(mortgageSchedule(HOUSEHOLD_LOAN))) if (y.year <= now.getFullYear()) years.add(y.year);
   return [...years].sort((a, b) => b - a);
 }
 
@@ -139,4 +141,30 @@ export function taxSummary(state, year) {
 export function airbnbTax(state, year, { basis = 'gross' } = {}) {
   const ab = airbnbSource(state);
   return airbnbTaxYear(ab.bookings, ab.months, year, { basis });
+}
+
+/**
+ * Rentefradrag on the household's mortgage in a year, per person. Each borrower pays half of the
+ * interest and contribution and deducts it at their own kommuneskat + kirkeskat (tax_rates), plus
+ * 8% on the first 50,000 kr of negative kapitalindkomst (the loan is assumed to be all of it).
+ * Returns null for a year without terms, else
+ * { year, cost, terms, limit, people: [{ owner, cost, pct, rateYear, fallback, base, extraBase, extraPct, extra, total }], total }.
+ */
+export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, loan = HOUSEHOLD_LOAN) {
+  const people = TAX_PEOPLE;
+  const { loan: withRates, rates } = loanWithTaxRates(loan, taxRateRows, people);
+  const y = scheduleByYear(mortgageSchedule(withRates)).find((x) => x.year === year);
+  if (!y) return null;
+  const d = loan.deduction || {};
+  const extraPct = Number(d.extraPct) || 0;
+  const limit = Number(d.extraLimit) || 0;
+  const used = rates ? rates.used(year) : people.map((owner) => ({ owner, pct: Number(d.basePct) || 0, year: null, fallback: true }));
+  const rows = used.map((u) => {
+    const cost = y.interestAndContribution / people.length;
+    const base = (cost * u.pct) / 100;
+    const extraBase = Math.min(cost, limit);
+    const extra = (extraBase * extraPct) / 100;
+    return { owner: u.owner, cost, pct: u.pct, rateYear: u.year, fallback: u.fallback, base, extraBase, extraPct, extra, total: base + extra };
+  });
+  return { year, cost: y.interestAndContribution, terms: y.terms, limit, people: rows, total: rows.reduce((t, r) => t + r.total, 0) };
 }

@@ -190,6 +190,13 @@ export function taxRatesFor(rows, people = ['Christian', 'Janne'], fallbackPct =
   return { used, pctFor: (year) => used(year).map((u) => u.pct) };
 }
 
+/** The loan with each borrower's own kommuneskat + kirkeskat from tax_rates rows (null: the code's). */
+export function loanWithTaxRates(loan, taxRateRows, people = ['Christian', 'Janne']) {
+  if (!taxRateRows || !loan.deduction) return { loan, rates: null };
+  const rates = taxRatesFor(taxRateRows, people, loan.deduction.basePct);
+  return { loan: { ...loan, deduction: { ...loan.deduction, basePctFor: rates.pctFor } }, rates };
+}
+
 /**
  * The household's mortgage (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
  * spreadsheet "Økonomi ved lejlighedskøb": 8,241,000 paid out 1 Nov 2025, 117 quarterly terms

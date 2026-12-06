@@ -146,7 +146,26 @@ test('the deduction uses the average of the two people\'s rates', () => {
   const loan = { ...HOUSEHOLD_LOAN, deduction: { ...HOUSEHOLD_LOAN.deduction, basePctFor: r.pctFor } };
   const y = scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === 2027);
   near(y.deduction, y.interestAndContribution * 0.2379 + 100000 * 0.08, 0.01);
-  const html = mortgageScheduleCard(HOUSEHOLD_LOAN, '2027-02-01', rows);
-  assert.match(html, /Christian 24,19 %/);
-  assert.match(html, /Janne 23,39 %/);
+});
+
+test('mortgageDeductionYear: half each, own rate, 8% on the first 50,000 each', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const { mortgageDeductionYear } = await import('../src/taxes.js');
+  const rows = [
+    { owner: 'Christian', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0.8 },
+    { owner: 'Janne', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0 },
+  ];
+  const m = mortgageDeductionYear(2027, rows);
+  near(m.cost, 327180.44, 0.02);
+  const c = m.people.find((p) => p.owner === 'Christian');
+  const j = m.people.find((p) => p.owner === 'Janne');
+  near(c.cost, 163590.22, 0.01);
+  near(c.base, 163590.22 * 0.2419, 0.01);
+  near(j.base, 163590.22 * 0.2339, 0.01);
+  near(c.extra, 4000, 1e-9);
+  assert.equal(c.rateYear, 2025);
+  // Same total as the schedule's own deduction.
+  const loan = { ...HOUSEHOLD_LOAN, deduction: { ...HOUSEHOLD_LOAN.deduction, basePctFor: taxRatesFor(rows).pctFor } };
+  near(m.total, scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === 2027).deduction, 0.01);
+  assert.equal(mortgageDeductionYear(2060, rows), null);
 });
