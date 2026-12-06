@@ -694,6 +694,8 @@ async function reloadSalaries() {
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
 function updatePendingBadge() {
   const count = (store.getEmployeePlan().pending || []).length;
+  const menuBtn = document.getElementById('navMenuBtn');
+  if (menuBtn) menuBtn.classList.toggle('has-badge', count > 0);
   document.querySelectorAll('[data-tab="investments"]').forEach((tab) => {
     let badge = tab.querySelector('.nav-badge');
     if (!count) {
@@ -703,7 +705,8 @@ function updatePendingBadge() {
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'nav-badge';
-      tab.appendChild(badge);
+      // In the phone menu the badge goes after the tab's name.
+      (tab.querySelector('.nav-row-text strong') || tab).appendChild(badge);
     }
     badge.textContent = String(count);
     badge.title = `${count} Demant trade${count > 1 ? 's' : ''} to approve`;
@@ -1520,6 +1523,28 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Phone menu: open and close the vertical list of tabs
+  const navSheet = document.getElementById('navSheet');
+  const navBtn = document.getElementById('navMenuBtn');
+  const setNav = (open) => {
+    if (!navSheet || !navBtn) return;
+    navSheet.hidden = !open;
+    navBtn.setAttribute('aria-expanded', String(open));
+    document.body.classList.toggle('nav-open', open);
+    if (open) navSheet.querySelector('.nav-row.active, .nav-row')?.focus();
+  };
+  navBtn?.addEventListener('click', () => setNav(navSheet.hidden));
+  navSheet?.addEventListener('click', (e) => {
+    // A tab picked (the tab change itself runs in the shared [data-tab] handler) or the backdrop.
+    if (e.target === navSheet || e.target.closest('.nav-row')) setNav(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && navSheet && !navSheet.hidden) {
+      setNav(false);
+      navBtn.focus();
+    }
   });
 
   // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating

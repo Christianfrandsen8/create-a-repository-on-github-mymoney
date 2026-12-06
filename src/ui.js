@@ -77,6 +77,18 @@ export function renderApp(store) {
   document.querySelectorAll('.nav-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
   });
+  // Phone menu: the button shows the open tab; the list marks it.
+  let current = '';
+  document.querySelectorAll('.nav-row').forEach((row) => {
+    const on = row.dataset.tab === state.activeTab;
+    row.classList.toggle('active', on);
+    if (on) {
+      row.setAttribute('aria-current', 'page');
+      current = row.querySelector('strong')?.textContent || '';
+    } else row.removeAttribute('aria-current');
+  });
+  const menuLabel = document.getElementById('navMenuLabel');
+  if (menuLabel && current) menuLabel.textContent = current;
 
   renderContextBars(store);
 

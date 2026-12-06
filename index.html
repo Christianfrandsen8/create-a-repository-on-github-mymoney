@@ -28,9 +28,9 @@
             <a href="#overview" class="brand" data-nav="overview">
               <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="26" height="26">
-                  <rect width="28" height="28" rx="14" fill="#3B2F29" />
-                  <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#FAF6EF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                  <circle cx="21" cy="10" r="2" fill="#D9B99B" />
+                  <rect width="28" height="28" rx="14" fill="#EBDDC9" />
+                  <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#3B2F29" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="21" cy="10" r="2" fill="#B8875C" />
                 </svg>
               </span>
               <span class="brand-text">
@@ -39,6 +39,12 @@
               </span>
             </a>
 
+
+            <!-- On a phone the tabs open as a vertical list from this button -->
+            <button type="button" class="nav-menu-btn" id="navMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navSheet">
+              <span id="navMenuLabel">Overview</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+            </button>
             <nav class="main-nav" aria-label="Primary navigation">
               <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
               <button type="button" class="nav-tab" data-tab="spending">Household spending</button>
@@ -75,6 +81,39 @@
           </div>
         </div>
       </header>
+      <div id="navSheet" class="nav-sheet" hidden>
+        <nav class="nav-sheet-panel" aria-label="Sections">
+              <button type="button" class="nav-row" data-tab="overview">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19h16M7 16V11M12 16V6M17 16v-7"/></svg></span>
+                <span class="nav-row-text"><strong>Overview</strong><small>Net worth for the household</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="spending">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-3-2-3 2-3-2-3 2z"/><path d="M9 9h6M9 13h4"/></svg></span>
+                <span class="nav-row-text"><strong>Household spending</strong><small>Fixed costs and who pays</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="investments">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg></span>
+                <span class="nav-row-text"><strong>Investments</strong><small>Plan, Saxo Bank, Nordnet, EquatePlus</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="properties">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-6 8 6"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/></svg></span>
+                <span class="nav-row-text"><strong>Properties</strong><small>Our home, rentals and loans</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="pension">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 0 1 8 8H4a8 8 0 0 1 8-8z"/><path d="M12 12v6a2 2 0 0 0 4 0"/></svg></span>
+                <span class="nav-row-text"><strong>Pension</strong><small>Pensions for both of you</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="airbnb">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8.5" cy="12" r="3.5"/><path d="M12 12h8M17 12v3M20 12v2"/></svg></span>
+                <span class="nav-row-text"><strong>Airbnb</strong><small>Earnings, bookings and reviews</small></span>
+              </button>
+              <button type="button" class="nav-row" data-tab="tax">
+                <span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></svg></span>
+                <span class="nav-row-text"><strong>Tax</strong><small>Shares, Airbnb and the tax buffer</small></span>
+              </button>
+        </nav>
+      </div>
+
 
       <!-- Account / Household Member Context Bar (Nordnet Account Strip) -->
       <div class="context-bar">
