@@ -1525,6 +1525,12 @@ function bindEvents() {
       } else rerender();
       return;
     }
+    const lst = e.target.closest('[data-airbnb-listing]');
+    if (lst) {
+      store.getState().airbnbListing = lst.dataset.airbnbListing;
+      rerender();
+      return;
+    }
     const yr = e.target.closest('[data-airbnb-year]');
     if (yr) {
       store.getState().airbnbYear = Number(yr.dataset.airbnbYear);

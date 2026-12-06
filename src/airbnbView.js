@@ -102,14 +102,23 @@ export function renderAirbnbView(container, state) {
   const money = (v) => esc(formatCurrency(v, ccy));
   const owner = (state.filters && state.filters.owner) || 'ALL';
   const h = normalizeHousehold(state.household);
-  const listings = shownListings(owner);
+  // Østerbro first: it is the flat you live in now and says most about today's economy.
+  const owned = shownListings(owner);
+  const choice = ['home', 'norrebro', 'all'].includes(state.airbnbListing) ? state.airbnbListing : 'home';
+  const listings = choice === 'all' ? owned : owned.filter((l) => l.id === choice).length ? owned.filter((l) => l.id === choice) : owned;
   const ids = new Set(listings.map((l) => l.id));
+  const picker = `<nav class="hh-tabs" aria-label="Listing">${[
+    ...owned.slice().reverse().map((l) => ({ id: l.id, label: l.id === 'norrebro' ? 'Nørrebro (2022–25)' : l.label })),
+    ...(owned.length > 1 ? [{ id: 'all', label: 'Both flats' }] : []),
+  ]
+    .map((it) => `<button type="button" class="filter-pill ${it.id === choice ? 'active' : ''}" data-airbnb-listing="${it.id}" aria-pressed="${it.id === choice}">${it.id !== 'all' ? `<span class="pill-dot" style="background:${LISTING_COLORS[it.id]}"></span>` : ''}${esc(it.label)}</button>`)
+    .join('')}</nav>`;
   const bookings = h.airbnb.filter((b) => ids.has(b.propertyId || 'home'));
   const months = h.airbnbMonths.filter((m) => ids.has(m.propertyId));
   const today = new Date().toISOString().slice(0, 10);
   const years = airbnbYears(bookings, months, { today });
   const thisYear = new Date().getFullYear();
-  const pick = Number(state.airbnbYear) || (years.some((y) => y.year === thisYear) ? thisYear : years.length ? years[years.length - 1].year : thisYear);
+  const pick = (years.some((y) => y.year === Number(state.airbnbYear)) && Number(state.airbnbYear)) || (years.some((y) => y.year === thisYear) ? thisYear : years.length ? years[years.length - 1].year : thisYear);
   const yr = years.find((y) => y.year === pick) || { year: pick, gross: 0, fees: 0, payout: 0, nights: 0, bookings: 0, upcoming: 0, feePct: 0, perNight: 0, listings: {} };
   const stats = bookingStats(bookings, { today });
   const allTime = years.reduce((t, y) => ({ gross: t.gross + y.gross, payout: t.payout + y.payout, fees: t.fees + y.fees }), { gross: 0, payout: 0, fees: 0 });
@@ -143,6 +152,7 @@ export function renderAirbnbView(container, state) {
   const maxMonth = Math.max(1, ...perMonth.map((m) => m.gross));
 
   container.innerHTML = `
+    ${picker}
     ${importCard(ccy)}
     <section class="card">
       <h1 class="card-title">Airbnb ${pick}</h1>
