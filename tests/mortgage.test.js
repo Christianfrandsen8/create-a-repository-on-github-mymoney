@@ -254,8 +254,9 @@ test('loanFromDb: paid terms as the bank charged them, then the plan from the la
   assert.deepEqual(rows.slice(0, 4).map((r) => r.paid), [true, true, true, true]);
   assert.equal(rows[4].paid, undefined);
   near(rows[3].balance, 8053664.17, 1e-6);
-  // 12.2026 from the plan: within a krone of what the bank will charge.
-  near(rows[4].total, 110795.02, 0.5);
+  // 12.2026 from the plan: the bank's fixed payment before bidrag carried on, to the øre.
+  near(rows[4].total, 110795.02, 0.005);
+  near(rows[4].balance, 8002741.3, 0.005); // the restgæld Jyske's letter of 24.11.2026 starts from
 });
 
 test('firstTermShare: days from the payout out of a full term', () => {
@@ -386,4 +387,29 @@ test('averageHousing: last 12 whole months as paid, next 12 with the loan plan',
   near(h.ahead.repayment, plan.reduce((t, r) => t + r.repayment, 0) / 12);
   near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 12);
   assert.equal(averageHousing(loan, [], [], null), null);
+});
+
+test('loans from the database mimic the bank 1:1: every 2027 term as in the letter, to the øre', () => {
+  const rows = mortgageSchedule(loanFromDb(LAAN, SATSER, BETALINGER));
+  const t = rows.filter((r) => r.date.startsWith('2027'));
+  const letter = [
+    [125275.0, 82460.65, 42814.35, 7959926.95],
+    [125201.28, 82019.48, 43181.8, 7916745.15],
+    [125126.94, 81574.54, 43552.4, 7873192.75],
+    [125051.95, 81125.77, 43926.18, 7829266.57],
+  ];
+  letter.forEach(([total, rb, repayment, balance], i) => {
+    assert.equal(t[i].total.toFixed(2), total.toFixed(2), `ydelse ${t[i].date}`);
+    assert.equal(t[i].interestAndContribution.toFixed(2), rb.toFixed(2), `renter og bidrag ${t[i].date}`);
+    assert.equal(t[i].repayment.toFixed(2), repayment.toFixed(2), `afdrag ${t[i].date}`);
+    assert.equal(t[i].balance.toFixed(2), balance.toFixed(2), `restgæld ${t[i].date}`);
+  });
+  const y = scheduleByYear(rows).find((x) => x.year === 2027);
+  assert.equal(y.total.toFixed(2), '500655.17');
+  assert.equal(y.interestAndContribution.toFixed(2), '327180.44');
+  assert.equal(y.repayment.toFixed(2), '173474.73');
+  // Every term in øre; the loan still ends at exactly 0 in 12.2054.
+  for (const r of rows) assert.equal(Math.round(r.balance * 100) / 100, r.balance);
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  assert.equal(rows.at(-1).balance, 0);
 });

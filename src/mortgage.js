@@ -111,6 +111,9 @@ export function mortgageSchedule(loan) {
   const bidragDefault = Number(loan.contributionRate) || 0;
   const contributionPerTerm = (entry) =>
     entry && entry.contributionPct != null ? Number(entry.contributionPct) / 100 / perYear : bidragDefault;
+  // `bankRounding` (loans from the database): every term in øre as the bank prints it: rente and
+  // bidrag each rounded, afdrag = the fixed payment − rente, restgæld = the last one − afdrag.
+  const ore = (v) => (loan.bankRounding ? Math.round(v * 100) / 100 : v);
   const rows = [];
   let balance = Number(loan.principal) || 0;
   let date = loan.firstTermEnd;
@@ -168,21 +171,28 @@ export function mortgageSchedule(loan) {
   if (loan.stub && !paid.length) {
     const share = Number(loan.stub.share) || 0;
     const rate = loan.stub.ratePerTerm ?? rateOn(loan.rates, date, perYear);
-    const interest = balance * rate * share;
-    const contribution = balance * contributionPerTerm(rateEntryOn(loan.rates, date)) * share;
-    const repayment = loan.stub.repayment != null ? Number(loan.stub.repayment) || 0 : stubRepayment(balance, share);
+    const interest = ore(balance * rate * share);
+    const contribution = ore(balance * contributionPerTerm(rateEntryOn(loan.rates, date)) * share);
+    const repayment = loan.stub.repayment != null ? Number(loan.stub.repayment) || 0 : ore(stubRepayment(balance, share));
     balance -= repayment;
     push({ date, interest, contribution, total: interest + contribution + repayment, balance, stub: true, estimate: !!loan.stub.estimate });
     date = monthEndAfter(date, monthsPerTerm);
     left -= 1;
   }
 
+  const lastPaid = paid[paid.length - 1];
+  const lastPaidEntry = lastPaid ? rateEntryOn(loan.rates, lastPaid.date) : null;
   let payment = loan.payment ?? null;
+  if (payment == null && lastPaid && loan.bankRounding && !(lastPaidEntry && lastPaidEntry.interestOnly)) {
+    // Until the next rate change the bank keeps the fixed payment before bidrag (rente + afdrag)
+    // it charged on the last paid term.
+    payment = ore(Number(lastPaid.interest) + Number(lastPaid.repayment));
+  }
   if (payment == null) {
     const start = paid.length || loan.autoReset ? balance : Math.round(balance);
-    payment = annuityPayment(start, rateOn(loan.rates, date, perYear), left);
+    payment = ore(annuityPayment(start, rateOn(loan.rates, date, perYear), left));
   }
-  const roundContribution = (v) => (loan.roundContribution ? Math.round(v) : v);
+  const roundContribution = (v) => (loan.roundContribution ? Math.round(v) : ore(v));
   const resets = (loan.rates || []).filter((r) => r.reset);
   const used = new Set();
   const type = loan.type || 'annuitet';
@@ -208,15 +218,15 @@ export function mortgageSchedule(loan) {
     }
     prevEntry = entry;
     const contribution = roundContribution(balance * bidrag);
-    const interest = balance * rate;
+    const interest = ore(balance * rate);
     const isLast = rows.length + 1 >= totalTerms;
     let before;
     if (entry && entry.interestOnly && !isLast) before = interest;
-    else if (type === 'serie') before = interest + balance / Math.max(1, termsLeft);
+    else if (type === 'serie') before = interest + ore(balance / Math.max(1, termsLeft));
     else if (type === 'staaende') before = isLast ? balance + interest : interest;
     else before = payment >= balance + interest || isLast ? balance + interest : payment;
     // After an interest-only period the payment is worked out again (autoReset catches the new entry).
-    balance = Math.max(0, balance - (before - interest));
+    balance = Math.max(0, ore(balance - (before - interest)));
     if (balance < 0.005) balance = 0;
     push({ date, interest, contribution, total: before + contribution, balance, estimate: !!(entry && entry.estimate), ...(reset ? { reset: true } : {}) });
     date = monthEndAfter(date, monthsPerTerm);
@@ -301,6 +311,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
     termsPerYear: Number(laan.terminer_pr_aar) || 4,
     type: laan.laanetype || 'annuitet',
     autoReset: true,
+    bankRounding: true,
     bankAccount: laan.bank_konto || null,
     bankCategory: laan.bank_kategori || null,
     rates: satser
