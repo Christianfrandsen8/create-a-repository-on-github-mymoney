@@ -102,7 +102,8 @@ function importCard(ccy) {
 export function renderAirbnbView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
-  const owner = (state.filters && state.filters.owner) || 'ALL';
+  // The person filter is hidden on this tab: always both flats, whoever is picked elsewhere.
+  const owner = 'ALL';
   const src = airbnbSource(state);
   // One view with every year; Nørrebro (the earlier flat) can be switched off.
   const owned = shownListings(owner);
@@ -163,18 +164,23 @@ export function renderAirbnbView(container, state) {
         </section>`
       : '';
   container.innerHTML = `
+    ${toggle ? `<div class="ab-filter">${toggle}</div>` : ''}
     ${moveCard}
     ${importCard(ccy)}
     <section class="card">
       <h1 class="card-title">Airbnb ${pick}</h1>
       <p class="card-subtitle">${esc(listings.map((l) => l.label).join(' and '))} · counted in the month Airbnb pays out</p>
-      ${toggle}
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Paid out to you</span><strong class="esp-kpi-value esp-kpi-big">${esc(whole(yr.payout))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">guests paid ${money(yr.gross)}${yr.upcoming ? ` · ${money(yr.upcoming)} still to come` : ''}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Airbnb's fees</span><strong class="esp-kpi-value neg">${esc(whole(yr.fees))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${yr.gross ? `${yr.feePct.toFixed(1)}% of what guests paid` : '–'}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Bookings</span><strong class="esp-kpi-value">${esc(yr.bookings || '–')}</strong><span class="esp-kpi-sub">${yr.nights ? `${yr.nights} nights · ${money(yr.perNight)} a night` : 'details from the CSV'}</span></div>
       </div>
       <p class="tb-note">Tax on the rental income is in the Tax tab.</p>
+      <p class="ab-storage ${src.fromDb ? 'is-db' : ''}">${
+        src.fromDb
+          ? 'Saved in the shared tables: both phones see the same rows.'
+          : 'Saved in the app for now. The shared Airbnb tables could not be read yet (not created, or you are offline).'
+      }</p>
     </section>
 
     <section class="card">

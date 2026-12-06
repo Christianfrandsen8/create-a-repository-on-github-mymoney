@@ -5667,3 +5667,38 @@ dl.esp-logic-example dd {
 .mg-housing-table tr.mg-housing-sub td {
   color: var(--ink-secondary);
 }
+
+.ab-storage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 6px 0 0;
+}
+
+.ab-storage::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c28a3a;
+  flex: none;
+}
+
+.ab-storage.is-db::before {
+  background: var(--pos-text);
+}
+
+/* The Nørrebro switch sits above the cards, as a filter for the whole tab */
+.ab-filter {
+  margin: 0 4px 12px;
+}
+
+.ab-filter .ab-toggle {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 14px;
+  margin: 0;
+}
