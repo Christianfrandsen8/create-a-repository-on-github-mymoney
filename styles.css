@@ -5346,3 +5346,19 @@ dl.esp-logic-example dd {
   font-weight: 700;
   color: var(--ink-primary) !important;
 }
+
+.ab-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  font-size: 0.86rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.ab-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--nordnet-blue);
+}

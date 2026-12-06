@@ -56,7 +56,7 @@ const PLAN_IMPORT_KEY = 'mymoney_pending_plan_import';
 // Airbnb tab and only saved when the user taps Save.
 if (location.hash.startsWith('#airbnb-import=')) {
   const data = parseAirbnbLink(location.hash.slice('#airbnb-import='.length));
-  setPendingAirbnb(data ? { bookings: [], months: data.months, errors: [], fileName: data.label || 'Airbnb earnings report' } : { bookings: [], months: [], errors: ['The link could not be read.'] });
+  setPendingAirbnb(data ? { bookings: [], months: data.months, reviews: data.reviews, errors: [], fileName: data.label || 'Airbnb earnings report' } : { bookings: [], months: [], errors: ['The link could not be read.'] });
   history.replaceState(null, '', location.pathname + location.search);
   store.getState().activeTab = 'airbnb';
 }
@@ -1508,6 +1508,12 @@ function bindEvents() {
   });
 
   // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating
+  document.addEventListener('change', (e) => {
+    const box = e.target.closest && e.target.closest('[data-airbnb-norrebro]');
+    if (!box) return;
+    store.getState().airbnbHideNorrebro = !box.checked;
+    rerender();
+  });
   document.addEventListener('change', async (e) => {
     const input = e.target.closest && e.target.closest('[data-airbnb-file]');
     if (!input || !input.files || !input.files[0]) return;
@@ -1521,14 +1527,9 @@ function bindEvents() {
       setPendingAirbnb(null);
       if (imp.dataset.airbnbImport === 'save' && p && !p.errors.length) {
         store.importAirbnb({ bookings: p.bookings, months: p.months || [] });
+        for (const r of p.reviews || []) store.addAirbnbReview(r);
         showToast('Airbnb data saved');
       } else rerender();
-      return;
-    }
-    const lst = e.target.closest('[data-airbnb-listing]');
-    if (lst) {
-      store.getState().airbnbListing = lst.dataset.airbnbListing;
-      rerender();
       return;
     }
     const yr = e.target.closest('[data-airbnb-year]');
@@ -1545,7 +1546,7 @@ function bindEvents() {
     const rating = Number(String(fd.get('rating')).replace(',', '.'));
     const count = Number(fd.get('count'));
     if (!(rating >= 1 && rating <= 5) || !(count >= 0)) return;
-    store.addAirbnbReview({ date: new Date().toISOString().slice(0, 10), rating, count });
+    store.addAirbnbReview({ date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count });
     showToast('Rating saved');
   });
 

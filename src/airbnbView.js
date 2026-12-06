@@ -70,7 +70,9 @@ function importCard(ccy) {
     return `
     <section class="card ip-import">
       <h2 class="card-title">Save ${pending.months.length} months of earnings?</h2>
-      <p class="card-subtitle">${esc(pending.fileName)}. One row per month and listing; months that already have bookings with details keep those.</p>
+      <p class="card-subtitle">${esc(pending.fileName)}. One row per month and listing; months that already have bookings with details keep those.${
+        (pending.reviews || []).length ? ` Also: Østerbro rating ${(pending.reviews || []).map((r) => `★ ${Number(r.rating).toFixed(2)} (${r.count} review${r.count === 1 ? '' : 's'}, ${esc(r.date)})`).join(', ')}.` : ''
+      }</p>
       <ul class="esp-activity">${[...byYear.values()]
         .map((r) => `<li><div><strong>${esc(r.year)} · ${esc(AIRBNB_LISTINGS.find((l) => l.id === r.id)?.label || r.id)}</strong><span>${r.n} month${r.n === 1 ? '' : 's'} · guests paid ${money(r.gross)} · fees ${money(r.fees)}</span></div><div class="esp-activity-right"><strong>${money(r.payout)}</strong><span>paid out</span></div></li>`)
         .join('')}</ul>
@@ -102,17 +104,15 @@ export function renderAirbnbView(container, state) {
   const money = (v) => esc(formatCurrency(v, ccy));
   const owner = (state.filters && state.filters.owner) || 'ALL';
   const h = normalizeHousehold(state.household);
-  // Østerbro first: it is the flat you live in now and says most about today's economy.
+  // One view with every year; Nørrebro (the earlier flat) can be switched off.
   const owned = shownListings(owner);
-  const choice = ['home', 'norrebro', 'all'].includes(state.airbnbListing) ? state.airbnbListing : 'home';
-  const listings = choice === 'all' ? owned : owned.filter((l) => l.id === choice).length ? owned.filter((l) => l.id === choice) : owned;
+  const hideOld = Boolean(state.airbnbHideNorrebro);
+  const listings = owned.filter((l) => !(hideOld && l.id === 'norrebro')).length ? owned.filter((l) => !(hideOld && l.id === 'norrebro')) : owned;
   const ids = new Set(listings.map((l) => l.id));
-  const picker = `<nav class="hh-tabs" aria-label="Listing">${[
-    ...owned.slice().reverse().map((l) => ({ id: l.id, label: l.id === 'norrebro' ? 'Nørrebro (2022–25)' : l.label })),
-    ...(owned.length > 1 ? [{ id: 'all', label: 'Both flats' }] : []),
-  ]
-    .map((it) => `<button type="button" class="filter-pill ${it.id === choice ? 'active' : ''}" data-airbnb-listing="${it.id}" aria-pressed="${it.id === choice}">${it.id !== 'all' ? `<span class="pill-dot" style="background:${LISTING_COLORS[it.id]}"></span>` : ''}${esc(it.label)}</button>`)
-    .join('')}</nav>`;
+  const hasOld = owned.some((l) => l.id === 'norrebro');
+  const toggle = hasOld
+    ? `<label class="ab-toggle"><input type="checkbox" data-airbnb-norrebro ${hideOld ? '' : 'checked'}><span>Include Nørrebro (2022–25)</span></label>`
+    : '';
   const bookings = h.airbnb.filter((b) => ids.has(b.propertyId || 'home'));
   const months = h.airbnbMonths.filter((m) => ids.has(m.propertyId));
   const today = new Date().toISOString().slice(0, 10);
@@ -122,7 +122,8 @@ export function renderAirbnbView(container, state) {
   const yr = years.find((y) => y.year === pick) || { year: pick, gross: 0, fees: 0, payout: 0, nights: 0, bookings: 0, upcoming: 0, feePct: 0, perNight: 0, listings: {} };
   const stats = bookingStats(bookings, { today });
   const allTime = years.reduce((t, y) => ({ gross: t.gross + y.gross, payout: t.payout + y.payout, fees: t.fees + y.fees }), { gross: 0, payout: 0, fees: 0 });
-  const reviews = h.airbnbReviews;
+  // Reviews are followed for Østerbro only; the overall Airbnb rating mixes in the old flat.
+  const reviews = h.airbnbReviews.filter((r) => (r.propertyId || 'home') === 'home');
   const latestReview = reviews[reviews.length - 1];
 
   // Year bars: what guests paid, split into Airbnb's fee and your payout.
@@ -152,11 +153,11 @@ export function renderAirbnbView(container, state) {
   const maxMonth = Math.max(1, ...perMonth.map((m) => m.gross));
 
   container.innerHTML = `
-    ${picker}
     ${importCard(ccy)}
     <section class="card">
       <h1 class="card-title">Airbnb ${pick}</h1>
       <p class="card-subtitle">${esc(listings.map((l) => l.label).join(' and '))} · counted in the month Airbnb pays out</p>
+      ${toggle}
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Paid out to you</span><strong class="esp-kpi-value esp-kpi-big">${esc(whole(yr.payout))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">guests paid ${money(yr.gross)}${yr.upcoming ? ` · ${money(yr.upcoming)} still to come` : ''}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Airbnb's fees</span><strong class="esp-kpi-value neg">${esc(whole(yr.fees))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${yr.gross ? `${yr.feePct.toFixed(1)}% of what guests paid` : '–'}</span></div>
@@ -210,7 +211,7 @@ export function renderAirbnbView(container, state) {
     </section>
 
     <section class="card">
-      <h2 class="card-title">Reviews</h2>
+      <h2 class="card-title">Reviews · Østerbro</h2>
       ${
         latestReview
           ? `<div class="ab-review"><strong>★ ${esc(Number(latestReview.rating).toFixed(2))}</strong><span>${esc(latestReview.count)} review${Number(latestReview.count) === 1 ? '' : 's'} · ${esc(fmtDate(latestReview.date))}</span></div>
@@ -222,10 +223,10 @@ export function renderAirbnbView(container, state) {
                     .join('')}</ul>`
                 : ''
             }`
-          : '<p class="esp-empty">Add your rating and number of reviews from the Airbnb app now and then to follow them over time.</p>'
+          : '<p class="esp-empty">Add the listing\'s rating and number of reviews from the Airbnb app now and then to follow them over time. Use the Østerbro listing\'s own rating, not your overall host rating.</p>'
       }
       <details class="esp-details">
-        <summary>Add today's rating</summary>
+        <summary>Add today's rating for Østerbro</summary>
         <form class="esp-form ip-inline-form" data-airbnb-review>
           <label>Rating<input type="number" name="rating" min="1" max="5" step="0.01" inputmode="decimal" required placeholder="4.95"></label>
           <label>Number of reviews<input type="number" name="count" min="0" step="1" inputmode="numeric" required></label>

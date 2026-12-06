@@ -266,7 +266,7 @@ export function airbnbTaxYear(bookings = [], months = [], year, { basis = 'gross
 
 // ---------- Monthly history handed over as a link ----------
 
-/** base64url JSON { label, months: [{ month, propertyId, gross, fees, payout }] } -> data, or null. */
+/** base64url JSON { label, months: [{ month, propertyId, gross, fees, payout }], reviews?: [{ date, propertyId, rating, count }] } -> data, or null. */
 export function parseAirbnbLink(encoded) {
   try {
     const b64 = String(encoded || '').replace(/-/g, '+').replace(/_/g, '/');
@@ -276,7 +276,10 @@ export function parseAirbnbLink(encoded) {
     const months = (Array.isArray(data.months) ? data.months : [])
       .map((m) => ({ month: String(m.month || ''), propertyId: String(m.propertyId || ''), gross: round2(m.gross), fees: round2(m.fees), payout: round2(m.payout) }))
       .filter((m) => /^\d{4}-\d{2}$/.test(m.month) && ids.includes(m.propertyId) && (m.gross || m.payout));
-    return months.length ? { label: String(data.label || ''), months } : null;
+    const reviews = (Array.isArray(data.reviews) ? data.reviews : [])
+      .map((r) => ({ date: String(r.date || ''), propertyId: ids.includes(r.propertyId) ? r.propertyId : 'home', rating: num(r.rating), count: Math.round(num(r.count)) }))
+      .filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.rating >= 1 && r.rating <= 5 && r.count >= 0);
+    return months.length || reviews.length ? { label: String(data.label || ''), months, reviews } : null;
   } catch {
     return null;
   }

@@ -319,7 +319,8 @@ export class PortfolioStore {
 
   addAirbnbReview(review) {
     const h = this.getHousehold();
-    h.airbnbReviews = [...h.airbnbReviews.filter((r) => r.date !== review.date), review].sort((a, b) => a.date.localeCompare(b.date));
+    const same = (r) => r.date === review.date && (r.propertyId || 'home') === (review.propertyId || 'home');
+    h.airbnbReviews = [...h.airbnbReviews.filter((r) => !same(r)), review].sort((a, b) => a.date.localeCompare(b.date));
     this.notify();
   }
 

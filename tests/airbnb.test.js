@@ -104,3 +104,9 @@ test('the history link round-trips and drops unknown listings', () => {
   assert.equal(d.months[0].payout, 96.25);
   assert.equal(parseAirbnbLink('junk'), null);
 });
+
+test('the link can carry the Østerbro rating', () => {
+  const d = parseAirbnbLink(encodeAirbnbLink({ reviews: [{ date: '2026-12-06', propertyId: 'home', rating: 5, count: 1 }, { date: 'x', rating: 9 }] }));
+  assert.deepEqual(d.reviews, [{ date: '2026-12-06', propertyId: 'home', rating: 5, count: 1 }]);
+  assert.deepEqual(d.months, []);
+});
