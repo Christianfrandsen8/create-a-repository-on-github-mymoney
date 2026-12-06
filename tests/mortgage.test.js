@@ -68,7 +68,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { mortgageScheduleCard } from '../src/mortgageView.js';
+import { loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -345,4 +345,15 @@ test('afdragsfri: interest only in the period, then repaid by the end', () => {
   assert.ok(t.every((r) => Math.abs(r.repayment) < 1e-6));
   assert.equal(rows.at(-1).date, '2054-12-31');
   assert.equal(rows.at(-1).balance, 0);
+});
+
+test('loan status: the next term per month (as the bank\'s app shows it) and how much is paid off', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const html = loanStatusBlock(loan, mortgageSchedule(loan), '2026-12-06');
+  // Jyske's app on 6.12.2026: 36.932 a month = afdrag 16.974 + bidrag 4.622 + rente 15.335.
+  assert.match(html, /data-mg-center-value>36\.932</);
+  for (const [part, v] of [['Afdrag', '16.974'], ['Bidrag', '4.622'], ['Rente', '15.335']]) assert.match(html, new RegExp(`data-mg-seg="${part}" data-mg-value="${v.replace('.', '\\.')}"`));
+  assert.match(html, /Afdraget<\/span><strong>187\.336 kr/);
+  assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter 9\.2026/);
+  assert.match(html, /113 terminer tilbage/);
 });

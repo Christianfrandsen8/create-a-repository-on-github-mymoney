@@ -1690,6 +1690,40 @@ function bindEvents() {
     rerender();
   });
 
+  // Household spending: loan status ring. Tap (or hover) a part to see its value in the middle.
+  const loanRingFocus = (status, name) => {
+    if (!status) return;
+    const ring = status.querySelector('.mg-ring');
+    const center = status.querySelector('[data-mg-center]');
+    let value = null;
+    status.querySelectorAll('[data-mg-seg]').forEach((el) => {
+      const on = el.dataset.mgSeg === name;
+      el.classList.toggle('mg-on', on);
+      if (on) value = el.dataset.mgValue;
+    });
+    ring?.classList.toggle('mg-focus', !!name);
+    if (center) {
+      center.querySelector('[data-mg-center-label]').textContent = name || center.dataset.mgDefaultLabel;
+      center.querySelector('[data-mg-center-value]').textContent = name ? value : center.dataset.mgDefaultValue;
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const seg = e.target.closest('[data-mg-seg]');
+    const status = e.target.closest('.mg-status');
+    if (!status) return document.querySelectorAll('.mg-status').forEach((s) => loanRingFocus(s, null));
+    loanRingFocus(status, seg ? seg.dataset.mgSeg : null);
+  });
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const seg = e.target.closest('[data-mg-seg]');
+    if (seg) loanRingFocus(seg.closest('.mg-status'), seg.dataset.mgSeg);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const seg = e.target.closest('[data-mg-seg]');
+    if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
+  });
+
   // Household spending: register loan payments found in the bank's transactions
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-loan-register]');

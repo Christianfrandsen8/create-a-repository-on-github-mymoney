@@ -51,6 +51,67 @@ function ratesBlock(loan) {
     </details>`;
 }
 
+// The loan's parts in the ring, in a fixed order with fixed colours (see .mg-seg-* in styles.css).
+const PARTS = [
+  { key: 'repayment', label: 'Afdrag', cls: 'afdrag' },
+  { key: 'contribution', label: 'Bidrag', cls: 'bidrag' },
+  { key: 'interest', label: 'Rente', cls: 'rente' },
+];
+
+/**
+ * Loan status: the next term split into afdrag, bidrag and rente as a ring (per month, like the
+ * bank's app: the quarterly term ÷ 3), and how much of the loan is paid off.
+ */
+export function loanStatusBlock(loan, rows, today) {
+  const perYear = loan.termsPerYear || 4;
+  const months = 12 / perYear;
+  const next = rows.find((r) => !r.paid && r.date >= today) || rows.find((r) => !r.paid);
+  const lastPaid = [...rows].reverse().find((r) => r.paid);
+  const last = rows[rows.length - 1];
+  const balance = lastPaid ? lastPaid.balance : loan.principal;
+  const paidOff = Math.max(0, loan.principal - balance);
+  const share = loan.principal ? paidOff / loan.principal : 0;
+  const termsLeft = rows.filter((r) => !r.paid).length;
+  const yearsLeft = termsLeft / perYear;
+
+  let ring = '';
+  if (next) {
+    // Circle of radius 52 (path length 100 via pathLength); a 2.5-unit gap between parts.
+    const total = PARTS.reduce((t, p) => t + Math.max(0, next[p.key]), 0) || 1;
+    const gap = 2.5;
+    let at = 0;
+    const segs = PARTS.map((p) => {
+      const v = Math.max(0, next[p.key]);
+      const len = (v / total) * 100;
+      const dash = Math.max(0.01, len - gap);
+      const seg = `<circle class="mg-seg mg-seg-${p.cls}" cx="70" cy="70" r="52" pathLength="100" stroke-dasharray="${dash.toFixed(3)} ${(100 - dash).toFixed(3)}" stroke-dashoffset="${(-at - gap / 2).toFixed(3)}" data-mg-seg="${p.label}" data-mg-value="${kr(v / months)}"><title>${p.label}: ${kr(v / months)} kr pr. måned (${kr(v)} kr i terminen)</title></circle>`;
+      at += len;
+      return seg;
+    }).join('');
+    const legend = PARTS.map(
+      (p) => `<li data-mg-seg="${p.label}" data-mg-value="${kr(next[p.key] / months)}"><i class="mg-dot mg-seg-${p.cls}"></i><span>${p.label}</span><strong>${kr(next[p.key] / months)}</strong><em>${kr(next[p.key])}</em></li>`
+    ).join('');
+    ring = `<div class="mg-ring-wrap">
+        <svg class="mg-ring" viewBox="0 0 140 140" role="img" aria-label="Næste termin pr. måned: afdrag ${kr(next.repayment / months)}, bidrag ${kr(next.contribution / months)}, rente ${kr(next.interest / months)} kr">
+          <g transform="rotate(-90 70 70)">${segs}</g>
+        </svg>
+        <div class="mg-ring-center" data-mg-center data-mg-default-label="Pr. måned" data-mg-default-value="${kr(next.total / months)}"><span data-mg-center-label>Pr. måned</span><strong data-mg-center-value>${kr(next.total / months)}</strong><small>kr før skat</small></div>
+      </div>
+      <ul class="mg-legend"><li class="mg-legend-head"><i></i><span></span><span>Pr. måned</span><span>Termin</span></li>${legend}<li class="mg-legend-total"><i></i><span>Ydelse</span><strong>${kr(next.total / months)}</strong><em>${kr(next.total)}</em></li></ul>
+      <p class="mg-status-note">Termin ${esc(termLabel(next.date))}${next.paid ? '' : next.estimate ? ' (skøn)' : ' (plan)'}, betales ${esc(daDate(next.date))}. Terminen dækker ${months} måneder; pr. måned = terminen ÷ ${months}.</p>`;
+  }
+
+  return `<div class="mg-status">
+      ${ring}
+      <div class="mg-progress">
+        <div class="mg-progress-head"><span>Afdraget</span><strong>${kr(paidOff)} kr</strong><span>${String((share * 100).toFixed(1)).replace('.', ',')} %</span></div>
+        <div class="mg-bar" role="img" aria-label="Afdraget ${kr(paidOff)} af ${kr(loan.principal)} kr"><span style="width:${Math.min(100, Math.max(share * 100, share > 0 ? 1 : 0)).toFixed(2)}%"></span></div>
+        <div class="mg-progress-foot"><span>Restgæld <strong>${kr(balance)} kr</strong>${lastPaid ? ` efter ${esc(termLabel(lastPaid.date))}` : ''}</span><span>Hovedstol ${kr(loan.principal)} kr</span></div>
+        <p class="mg-status-note">${termsLeft} terminer tilbage · indfriet ${esc(termLabel(last.date))} (om ${String(+yearsLeft.toFixed(1)).replace('.', ',')} år)</p>
+      </div>
+    </div>`;
+}
+
 /** The payment schedule card for one loan, by year with every term behind a tap. */
 export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = []) {
   // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
@@ -102,10 +163,9 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
     <section class="card">
       <h2 class="card-title">${esc(loan.name)}: betalingsplan</h2>
       <p class="card-subtitle">${loan.lender ? `${esc(loan.lender)}${loan.number ? ` · lånenr. ${esc(loan.number)}` : ''} · ` : ''}${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
+      ${loanStatusBlock(loan, rows, today)}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
-        ${kpi('Næste termin', next ? kr(next.total) : '–', next ? `${esc(termLabel(next.date))} · afdrag ${kr(next.repayment)}` : 'Lånet er indfriet')}
-        ${anyPaid ? kpi('Restgæld', kr(lastPaid.balance), `efter termin ${esc(termLabel(lastPaid.date))}`) : ''}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
       </div>
       ${unmatchedBlock(loan, unmatched)}
