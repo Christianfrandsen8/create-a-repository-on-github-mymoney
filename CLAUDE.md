@@ -25,12 +25,13 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/household.js`, `src/householdViews.js` | Tabs Overview (net worth), Household spending, Investments (EquatePlus / Saxo Bank / Nordnet picker), Properties (Home / Rental Sydhavnen / Rental Østerbro), Pension, Airbnb. Data in `state.household` |
 | `src/investmentPlan.js`, `src/investmentPlanView.js` | Investments → Plan: 50/25/25 strategy (tech/crypto/commodities), monthly buys, sell ideas, ISM PMI business-cycle signal (tax figures come from `src/taxes.js`; no tax cards here). Settings in `state.investPlan`; update `TAX_YEARS` and `DEFAULT_PMI` when new figures come out |
 | `src/taxes.js`, `src/taxView.js` | All tax, worked out once (`taxes.js`) and shown only in the Tax tab (tax year picked at the top; tax is paid once a year, after the year ends): "Taxation of shares" first — the tab's one chart building the tax up source by source (Demant sales, normal accounts — shares when sold, ETFs on lager, dividends — and `share_income` at 27/42%, then the aktiesparekonto at 17% as its own bar), a table per person, form to add other share income — then Tax buffer (current year). Current year marked Estimated. Keep tax out of the other tabs |
+| `src/airbnb.js`, `src/airbnbView.js`, `src/airbnbDb.js` | Airbnb tab: CSV import (Airbnb's transaction export), monthly history, years/months, bookings, Østerbro reviews; rental-income tax per person in `airbnb.js`, shown in the Tax tab. Data in the `airbnb_*` tables; until they exist, in `state.household` (`airbnb`, `airbnbMonths`, `airbnbReviews`) with a card to move it over |
 | `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
-| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql` |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql` after `schema.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
 | `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
 
@@ -56,6 +57,10 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `share_income` (`supabase/share_income.sql`): other share income per person (Christian/Janne) and date,
   for the 27% limit. Demant sales (Janne) are added by the app itself from Employee Shares; depot
   accounts are taxed on top of what is used that year (Tax tab, "Taxation of shares").
+- `airbnb_bookings`, `airbnb_months`, `airbnb_reviews` (`supabase/airbnb.sql`): one row per Airbnb reservation (key: confirmation
+  `code`; guest names not stored), Airbnb's earnings report per month and listing, and the listing's rating over time.
+  Listings: `norrebro` (Janne 100%, 2022–2025), `home` (Østerbro, 50/50, from 2026). The original CSV goes to the
+  `csv-imports` bucket with a `csv_imports` row of kind `airbnb`.
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
   `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
 
