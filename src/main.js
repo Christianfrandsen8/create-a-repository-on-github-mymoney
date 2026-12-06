@@ -1523,12 +1523,6 @@ function bindEvents() {
   });
 
   // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating
-  document.addEventListener('change', (e) => {
-    const box = e.target.closest && e.target.closest('[data-airbnb-norrebro]');
-    if (!box) return;
-    store.getState().airbnbHideNorrebro = !box.checked;
-    rerender();
-  });
   document.addEventListener('change', async (e) => {
     const input = e.target.closest && e.target.closest('[data-airbnb-file]');
     if (!input || !input.files || !input.files[0]) return;
@@ -1575,6 +1569,33 @@ function bindEvents() {
     if (yr) {
       store.getState().airbnbYear = Number(yr.dataset.airbnbYear);
       rerender();
+    }
+  });
+  // Airbnb tab: one month typed in from the earnings report (e.g. a stay without booking details)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-airbnb-month]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const n = (k) => Number(String(fd.get(k) || '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    const month = String(fd.get('month') || '');
+    const gross = n('gross');
+    const payout = n('payout');
+    if (!/^\d{4}-\d{2}$/.test(month) || !(gross > 0) || !(payout > 0) || payout > gross) {
+      showToast('Enter the month, what guests paid and what was paid out (not more than guests paid).');
+      return;
+    }
+    const row = { month, propertyId: fd.get('listing') === 'norrebro' ? 'norrebro' : 'home', gross, fees: Math.round((gross - payout) * 100) / 100, payout };
+    if (airbnbDb.ready && demantDb) {
+      saveAirbnb(demantDb, { months: [row] })
+        .then(() => {
+          showToast('Month saved');
+          rerender();
+        })
+        .catch((err) => showToast(err.message));
+    } else {
+      store.importAirbnb({ months: [row] });
+      showToast('Month saved');
     }
   });
   document.addEventListener('submit', (e) => {
