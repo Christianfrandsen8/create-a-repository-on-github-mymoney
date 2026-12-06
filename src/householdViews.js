@@ -19,6 +19,8 @@ import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPla
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
+import { OSTERBRO_LOAN } from './mortgage.js';
+import { mortgageScheduleCard } from './mortgageView.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -724,6 +726,7 @@ export function renderPropertiesView(container, state) {
         ${rental ? kpi('Gross yield', esc(s.grossYieldPct.toFixed(1)) + '<small>%</small>', 'Rent a year ÷ value', '', 'esp-kpi-wide') : ''}
       </div>
     </section>
+    ${p.id === 'osterbro' ? mortgageScheduleCard(OSTERBRO_LOAN) : ''}
 
     <section class="card">
       <h2 class="card-title">Value and running costs</h2>
