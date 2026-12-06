@@ -154,14 +154,25 @@ export function mortgageSchedule(loan) {
     left -= 1;
   }
 
+  // A stub without the bank's repayment: that share of the first full term's repayment, from an
+  // annuity (or series) over all the terms at the first rate; nothing for interest-only loans.
+  const stubRepayment = (principal, share) => {
+    const entry = rateEntryOn(loan.rates, date);
+    const kind = loan.type || 'annuitet';
+    if (kind === 'staaende' || (entry && entry.interestOnly) || !Number.isFinite(totalTerms)) return 0;
+    if (kind === 'serie') return (principal / totalTerms) * share;
+    const rate = rateOn(loan.rates, date, perYear);
+    return (annuityPayment(principal, rate, totalTerms) - principal * rate) * share;
+  };
+
   if (loan.stub && !paid.length) {
     const share = Number(loan.stub.share) || 0;
     const rate = loan.stub.ratePerTerm ?? rateOn(loan.rates, date, perYear);
     const interest = balance * rate * share;
     const contribution = balance * contributionPerTerm(rateEntryOn(loan.rates, date)) * share;
-    const repayment = Number(loan.stub.repayment) || 0;
+    const repayment = loan.stub.repayment != null ? Number(loan.stub.repayment) || 0 : stubRepayment(balance, share);
     balance -= repayment;
-    push({ date, interest, contribution, total: interest + contribution + repayment, balance, stub: true });
+    push({ date, interest, contribution, total: interest + contribution + repayment, balance, stub: true, estimate: !!loan.stub.estimate });
     date = monthEndAfter(date, monthsPerTerm);
     left -= 1;
   }
@@ -252,6 +263,18 @@ export function loanWithTaxRates(loan, taxRateRows, people = loan.people || ['Ch
   return { loan: { ...loan, deduction: { ...loan.deduction, basePctFor: rates.pctFor } }, rates };
 }
 
+/**
+ * Share of a full term that the first term covers: the days from the payout to the first term
+ * end, out of the days in a full term ending then. 1 when the payout is on or before the term start.
+ */
+export function firstTermShare(payoutDate, firstTermEnd, termsPerYear = 4) {
+  if (!payoutDate || !firstTermEnd) return 1;
+  const end = Date.parse(firstTermEnd);
+  const start = Date.parse(monthEndAfter(firstTermEnd, -12 / termsPerYear));
+  const share = (end - Date.parse(payoutDate)) / (end - start);
+  return share > 0 && share < 1 ? share : 1;
+}
+
 /** Tax deduction rules (tax law, not the loan): basePct is only the fallback (Copenhagen 2025). */
 export const DEFAULT_DEDUCTION = { basePct: 23.39 + 0.8, extraPct: 8, extraLimit: 50000, people: 2 };
 
@@ -304,7 +327,15 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
       })),
     deduction: { ...DEFAULT_DEDUCTION, people: people.length },
     people,
+    ...stubFor(laan),
   };
+}
+
+// A first term shorter than a full one: interest and contribution for its share of a term; the
+// repayment is the bank's own figure, so until that term is paid it is an estimate (skøn).
+function stubFor(laan) {
+  const share = firstTermShare(laan.udbetalt, laan.foerste_termin, Number(laan.terminer_pr_aar) || 4);
+  return share < 1 ? { stub: { share, repayment: null, estimate: true } } : {};
 }
 
 /**
@@ -337,11 +368,7 @@ export function matchLoanPayments(loan, bankRows) {
     if (days > 20) continue;
     const entry = rateEntryOn(loan.rates, next);
     const idx = terms.indexOf(next);
-    const termStart = idx === 0 ? monthEndAfter(next, -12 / perYear) : terms[idx - 1];
-    const share =
-      idx === 0 && loan.payoutDate
-        ? Math.min(1, (Date.parse(next) - Date.parse(loan.payoutDate)) / (Date.parse(next) - Date.parse(termStart)))
-        : 1;
+    const share = idx === 0 ? firstTermShare(loan.payoutDate, next, perYear) : 1;
     const rente = round2((balance * (entry ? entry.annualPct : 0)) / 100 / perYear * share);
     const bidrag = round2((balance * (entry ? entry.contributionPct || 0 : 0)) / 100 / perYear * share);
     const ydelse = round2(-Number(r.beloeb));

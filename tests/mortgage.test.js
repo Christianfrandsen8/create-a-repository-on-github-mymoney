@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_DEDUCTION,
   annuityPayment,
+  firstTermShare,
   loanFromDb,
   matchLoanPayments,
   mortgageSchedule,
@@ -254,6 +255,32 @@ test('loanFromDb: paid terms as the bank charged them, then the plan from the la
   near(rows[3].balance, 8053664.17, 1e-6);
   // 12.2026 from the plan: within a krone of what the bank will charge.
   near(rows[4].total, 110795.02, 0.5);
+});
+
+test('firstTermShare: days from the payout out of a full term', () => {
+  assert.equal(firstTermShare('2025-11-01', '2025-12-31'), 60 / 92);
+  assert.equal(firstTermShare('2025-10-30', '2025-12-31'), 62 / 92); // what Jyske charged
+  assert.equal(firstTermShare('2025-09-30', '2025-12-31'), 1);
+  assert.equal(firstTermShare(null, '2025-12-31'), 1);
+});
+
+test('loanFromDb without paid terms: a shorter first term, its repayment an estimate', () => {
+  const loan = loanFromDb({ ...LAAN, udbetalt: '2025-10-30' }, SATSER, []);
+  const rows = mortgageSchedule(loan);
+  assert.equal(rows.length, 117);
+  assert.equal(rows[0].stub, true);
+  assert.equal(rows[0].estimate, true);
+  // Interest and contribution as the bank charged them (24,994.51 and 9,562.11).
+  near(rows[0].interest, 24994.51, 0.01);
+  near(rows[0].contribution, 9562.11, 0.01);
+  // The bank's repayment was 36,296.10: the estimate is within 0.5%.
+  near(rows[0].repayment, 36296.1, 200);
+  assert.equal(rows[1].stub, undefined);
+  assert.equal(rows[1].estimate, undefined);
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  near(rows.at(-1).balance, 0, 1e-6);
+  // A loan paid out on a term start has no stub.
+  assert.equal(mortgageSchedule(loanFromDb({ ...LAAN, udbetalt: '2025-09-30' }, SATSER, []))[0].stub, undefined);
 });
 
 test('matchLoanPayments: the bank payment for the next term, split the way the bank does it', () => {
