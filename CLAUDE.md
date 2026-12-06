@@ -33,7 +33,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
 | `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
-| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql` after `schema.sql` |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `bank_transaktioner.sql`, `laan.sql` after `schema.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
 | `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
 
