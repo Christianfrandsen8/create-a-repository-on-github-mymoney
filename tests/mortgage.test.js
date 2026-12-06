@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import { OSTERBRO_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear } from '../src/mortgage.js';
 import { mortgageScheduleCard } from '../src/mortgageView.js';
 
+// The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
+const EXCEL_LOAN = {
+  ...OSTERBRO_LOAN,
+  terms: undefined, // no end date: the fixed payment runs until the loan is repaid
+  payment: annuityPayment(8204704, 0.0228496 / 4, 116),
+  roundContribution: true,
+  rates: [{ from: '2026-01-01', annualPct: 2.28496 }, { from: '2027-01-01', annualPct: 2.6388 }],
+};
+
 const near = (a, b, tol = 0.01, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} ≠ ${b}`);
 
 test('annuityPayment matches the spreadsheet (Realkreditlån C25)', () => {
@@ -17,8 +26,8 @@ test('rateOn picks the latest rate in force', () => {
   assert.equal(rateOn(rates, '2025-12-31'), 0.005);
 });
 
-test('the Østerbro schedule matches the spreadsheet term by term', () => {
-  const rows = mortgageSchedule(OSTERBRO_LOAN);
+test('the schedule matches the spreadsheet term by term', () => {
+  const rows = mortgageSchedule(EXCEL_LOAN);
   // Excel "Realkreditlån" rows 70–75: [Ydelse før bidrag, Bidrag, Samlet ydelse, Rente, Afdrag, Restgæld]
   const excel = [
     ['2025-12-31', 61290.60511956521, 9562.112918478262, 70852.71803804347, 24994.50511956522, 36296.1, 8204703.9],
@@ -42,8 +51,8 @@ test('the Østerbro schedule matches the spreadsheet term by term', () => {
   near(rows[1].deduction, 14821.675785681478, 1e-6, 'deduction');
 });
 
-test('the Østerbro loan is paid off exactly; totals match the spreadsheet', () => {
-  const rows = mortgageSchedule(OSTERBRO_LOAN);
+test('the spreadsheet loan is paid off exactly; totals match the spreadsheet', () => {
+  const rows = mortgageSchedule(EXCEL_LOAN);
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
   near(sum('repayment'), 8241000, 1e-6, 'repaid');
   assert.equal(rows[rows.length - 1].balance, 0);
@@ -54,7 +63,7 @@ test('the Østerbro loan is paid off exactly; totals match the spreadsheet', () 
 });
 
 test('scheduleByYear sums each calendar year', () => {
-  const y2026 = scheduleByYear(mortgageSchedule(OSTERBRO_LOAN)).find((y) => y.year === 2026);
+  const y2026 = scheduleByYear(mortgageSchedule(EXCEL_LOAN)).find((y) => y.year === 2026);
   assert.equal(y2026.terms, 4);
   near(y2026.interest, 185751.89, 0.01);
   near(y2026.contribution, 55986, 1e-9);
@@ -62,11 +71,43 @@ test('scheduleByYear sums each calendar year', () => {
   near(y2026.balance, 8002742.04, 0.01);
 });
 
+test('2026: interest and contribution match what the bank charged', () => {
+  const rows = mortgageSchedule(OSTERBRO_LOAN).filter((r) => r.date.startsWith('2026'));
+  [60995, 60622.85, 60248.56, 59872.15].forEach((paid, i) => near(rows[i].interestAndContribution, paid, 0.015, rows[i].date));
+});
+
+test('2027: the rate reset matches the bank letter of 24.11.2026 to the øre', () => {
+  const rows = mortgageSchedule(OSTERBRO_LOAN);
+  const t = rows.filter((r) => r.date.startsWith('2027'));
+  // Jyske Realkredit: [Ydelse før skat, Renter og bidrag, Afdrag, Restgæld]
+  const bank = [
+    [125275.0, 82460.65, 42814.35, 7959926.95],
+    [125201.28, 82019.48, 43181.8, 7916745.15],
+    [125126.94, 81574.54, 43552.4, 7873192.75],
+    [125051.95, 81125.77, 43926.18, 7829266.57],
+  ];
+  bank.forEach(([total, rb, repayment, balance], i) => {
+    near(t[i].total, total, 0.015, `total ${t[i].date}`);
+    near(t[i].interestAndContribution, rb, 0.015, `renter og bidrag ${t[i].date}`);
+    near(t[i].repayment, repayment, 0.015, `afdrag ${t[i].date}`);
+    near(t[i].balance, balance, 0.015, `restgæld ${t[i].date}`);
+  });
+  assert.equal(t[0].reset, true);
+  const y = scheduleByYear(rows).find((x) => x.year === 2027);
+  near(y.total, 500655.17, 0.02);
+  near(y.interestAndContribution, 327180.44, 0.02);
+  near(y.repayment, 173474.73, 0.02);
+  // Still 117 terms, the last in 12.2054 as in the bank's plan.
+  assert.equal(rows.length, 117);
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  assert.equal(rows.at(-1).balance, 0);
+});
+
 test('mortgageScheduleCard shows years and every term, in Danish', () => {
   const html = mortgageScheduleCard(OSTERBRO_LOAN, '2026-12-06');
   assert.match(html, /betalingsplan/);
   assert.match(html, /<td>12\.2026<\/td>/);
-  assert.match(html, /110\.794/);
+  assert.match(html, /125\.275/);
   assert.match(html, /Restgæld/);
   assert.match(html, /udbetalt 1\.11\.2025/);
 });

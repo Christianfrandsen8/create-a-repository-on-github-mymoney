@@ -4,11 +4,12 @@
 // - an optional first, shorter term (stub) from the payout date to the first term end,
 //   with interest and contribution for that share of a term and a given repayment;
 // - then quarterly terms with a fixed payment before contribution (ydelse før bidrag):
-//     contribution (bidrag) = ROUND(balance × contribution rate per term, 0)
+//     contribution (bidrag) = balance × contribution rate per term (the spreadsheet rounds it)
 //     interest (rente)      = balance × interest rate per term (by the term's year)
 //     repayment (afdrag)    = payment − interest
 // - the fixed payment is the annuity on the balance after the stub (rounded to whole kroner)
 //   at the first year's rate over the remaining terms, unless given;
+// - at a rate reset (rentetilpasning) the bank works out a new fixed payment over the terms left;
 // - the last term pays what is left (balance + interest), so the loan ends at exactly 0.
 // Interest and contribution are tax deductible at `deductionRate` (rentefradrag).
 
@@ -55,7 +56,9 @@ export function rateOn(rates, date, termsPerYear = 4) {
  * The full payment schedule.
  * loan = {
  *   principal, payoutDate, firstTermEnd, terms (count incl. the stub), termsPerYear = 4,
- *   contributionRate (per term), rates: [{ from, perTerm | annualPct }],
+ *   contributionRate (per term), roundContribution (as the spreadsheet; the bank does not),
+ *   rates: [{ from, perTerm | annualPct, reset?, balance? }] (reset: rentetilpasning, a new
+ *   payment from that date; balance: the bank's balance at the reset),
  *   stub: { share, ratePerTerm?, repayment } (optional), payment (optional), deductionRate = 0
  * }
  * Returns [{ n, date, payment, contribution, total, interest, interestAndContribution,
@@ -88,6 +91,7 @@ export function mortgageSchedule(loan) {
       totalAfterTax: row.total - deduction,
       costAfterTax: interestAndContribution - deduction,
       ...(row.stub ? { stub: true } : {}),
+      ...(row.reset ? { reset: true } : {}),
     });
   };
 
@@ -103,18 +107,33 @@ export function mortgageSchedule(loan) {
     left -= 1;
   }
 
-  const payment =
+  let payment =
     loan.payment ?? annuityPayment(Math.round(balance), rateOn(loan.rates, date, perYear), left);
+  const roundContribution = (v) => (loan.roundContribution ? Math.round(v) : v);
+  const totalTerms = Number(loan.terms) || Infinity;
+  const resets = (loan.rates || []).filter((r) => r.reset);
+  const used = new Set();
 
   // Safety stop: a payment below the interest would never pay the loan off.
   for (let guard = 0; balance > 0.005 && guard < 2000; guard += 1) {
     const rate = rateOn(loan.rates, date, perYear);
-    const contribution = Math.round(balance * bidrag);
+    // Rate reset (rentetilpasning): start from the bank's balance if given, and spread what is
+    // left over the remaining terms, so the loan still ends on time. Like the bank, the first
+    // payment after a reset is rounded to whole kroner.
+    const reset = resets.find((r) => !used.has(r) && String(r.from) <= date);
+    if (reset) {
+      used.add(reset);
+      if (reset.balance != null) balance = Number(reset.balance);
+      const before = annuityPayment(balance, rate, totalTerms - rows.length);
+      const c = roundContribution(balance * bidrag);
+      payment = Math.round(before + c) - c;
+    }
+    const contribution = roundContribution(balance * bidrag);
     const interest = balance * rate;
-    const last = payment >= balance + interest;
+    const last = payment >= balance + interest || rows.length + 1 >= totalTerms;
     const before = last ? balance + interest : payment;
     balance = last ? 0 : balance - (before - interest);
-    push({ date, interest, contribution, total: before + contribution, balance });
+    push({ date, interest, contribution, total: before + contribution, balance, ...(reset ? { reset: true } : {}) });
     date = monthEndAfter(date, monthsPerTerm);
   }
   return rows;
@@ -136,12 +155,16 @@ export function scheduleByYear(rows) {
 }
 
 /**
- * The Østerbro loan as set up in the owner's spreadsheet "Økonomi ved lejlighedskøb":
- * F5 loan of 8,241,000 paid out 1 Nov 2025, 117 quarterly terms, contribution 0.6887% a year.
+ * The Østerbro loan (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
+ * spreadsheet "Økonomi ved lejlighedskøb": 8,241,000 paid out 1 Nov 2025, 117 quarterly terms
+ * (last 12.2054), contribution 0.6887% a year. Rentetilpasning every 1 January:
+ * - 2026: 2.28496% (payment as in the spreadsheet);
+ * - 2027: 3.43292% from the bank's letter of 24.11.2026, balance 8,002,741.30 at the reset.
+ * Later years assume the 2027 rate stays; add a line here when the bank sends the next letter.
  */
 export const OSTERBRO_LOAN = {
   id: 'osterbro-f5',
-  name: 'Realkreditlån F5',
+  name: 'Realkreditlån',
   principal: 8241000,
   payoutDate: '2025-11-01',
   firstTermEnd: '2025-12-31',
@@ -150,7 +173,7 @@ export const OSTERBRO_LOAN = {
   contributionRate: 0.00172175,
   rates: [
     { from: '2026-01-01', annualPct: 2.28496 },
-    { from: '2027-01-01', annualPct: 2.6388 },
+    { from: '2027-01-01', annualPct: 3.43292, reset: true, balance: 8002741.3 },
   ],
   stub: { share: 62 / 92, ratePerTerm: 0.018002 / 4, repayment: 36296.1 },
   deductionRate: 0.243,

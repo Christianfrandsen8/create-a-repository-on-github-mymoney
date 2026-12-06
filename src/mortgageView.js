@@ -1,6 +1,6 @@
 // Household spending (Both only) → the shared mortgage: the payment schedule from src/mortgage.js.
 // Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
-import { mortgageSchedule, scheduleByYear } from './mortgage.js';
+import { mortgageSchedule, rateOn, scheduleByYear } from './mortgage.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -30,7 +30,11 @@ export function mortgageScheduleCard(loan, today = new Date().toISOString().slic
   const rows = mortgageSchedule(loan);
   if (!rows.length) return '';
   const years = scheduleByYear(rows);
-  const regular = rows.find((r) => !r.stub) || rows[0];
+  const perYear = loan.termsPerYear || 4;
+  const pct = (r) => `${String(+(r * perYear * 100).toFixed(5)).replace('.', ',')} %`;
+  const rateNow = rateOn(loan.rates, today, perYear);
+  const coming = (loan.rates || []).filter((r) => String(r.from) > today).sort((a, b) => String(a.from).localeCompare(String(b.from)))[0];
+  const lastRate = [...(loan.rates || [])].sort((a, b) => String(a.from).localeCompare(String(b.from))).at(-1);
   const next = rows.find((r) => r.date >= today);
   const last = rows[rows.length - 1];
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
@@ -69,15 +73,16 @@ export function mortgageScheduleCard(loan, today = new Date().toISOString().slic
       <h2 class="card-title">${esc(loan.name)}: betalingsplan</h2>
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer (kvartalsvis) · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
       <div class="esp-kpis">
-        ${kpi('Ydelse pr. termin', kr(regular.total), `${kr(regular.payment)} + bidrag ${kr(regular.contribution)}`)}
+        ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Tilpasses hvert år 1. januar')}
         ${kpi('Næste termin', next ? kr(next.total) : '–', next ? `${esc(termLabel(next.date))} · afdrag ${kr(next.repayment)}` : 'Lånet er indfriet')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter ${String(Math.round((loan.deductionRate || 0) * 1000) / 10).replace('.', ',')} % fradrag`)}
       </div>
+      <p class="card-subtitle">Renten tilpasses hver 1. januar, og ydelsen regnes om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? lastRate.from.slice(0, 4) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
       <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       <details class="tx-detail">
         <summary>Hver termin</summary>
         <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${termRows}</tbody></table></div>
-        <p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal. Ydelsen holdes fast, når renten ændres, som i regnearket.</p>
+        <p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>
       </details>
     </section>`;
 }
