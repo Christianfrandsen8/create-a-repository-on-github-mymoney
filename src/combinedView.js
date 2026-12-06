@@ -1,8 +1,10 @@
-// Investments → Combined: everything across EquatePlus, Saxo Bank and Nordnet in one place.
+// Investments → All investments: everything across EquatePlus, Saxo Bank and Nordnet in one place.
 
 import { computeHoldingMetrics, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { SLEEVES, OTHER_SLEEVE, classifySleeve } from './investmentPlan.js';
+import { computeEmployeePlanSummary } from './employeeShares.js';
+import { valuedAccounts } from './tradeBook.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -28,6 +30,7 @@ export function combinedRows(holdings = [], owner = 'ALL', ccy = 'DKK') {
         name: h.name,
         platform: h.platform,
         account: h.accountType || '',
+        fromTrades: Boolean(h.fromTrades),
         owner: account ? account.owner : h.owner || 'Joint',
         part: h.platform === 'EquatePlus' ? 'employee' : classifySleeve(h),
         value: m.marketValue,
@@ -37,6 +40,63 @@ export function combinedRows(holdings = [], owner = 'ALL', ccy = 'DKK') {
       };
     })
     .filter((r) => r.value > 0 && (owner === 'ALL' || r.owner === owner));
+}
+
+/**
+ * Return before tax across the three platforms, the way each platform's own card counts it:
+ * total = realised + unrealised.
+ * - Accounts with trades (Saxo Bank, Nordnet): value + cash − money put in; realised = gains on
+ *   sales (average cost) + dividends + interest + other income.
+ * - Holdings without trades: unrealised = value − cost.
+ * - EquatePlus (Demant): realised = sale value − what the sold shares cost; unrealised = value −
+ *   cost of the shares still held (net cost, i.e. after the salary tax saved).
+ * Returns { platforms: [{ platform, total, realised, unrealised, cost }], total, realised, unrealised, cost }.
+ */
+export function overallReturn({ rows = [], accounts = [], employeePlan = null, owner = 'ALL' }) {
+  const out = new Map(PLATFORMS.map((p) => [p, { platform: p, total: 0, realised: 0, unrealised: 0, cost: 0 }]));
+  for (const a of accounts) {
+    if (a.type === 'employee_shares' || !out.has(a.platform)) continue;
+    if (owner !== 'ALL' && a.owner !== owner) continue;
+    const profit = a.total - a.deposits - a.transfersIn;
+    const realised = a.realised + a.dividends + a.interest + a.otherIncome;
+    const row = out.get(a.platform);
+    row.total += profit;
+    row.realised += realised;
+    row.unrealised += profit - realised;
+    row.cost += a.cost;
+  }
+  for (const r of rows) {
+    if (r.platform === 'EquatePlus') continue;
+    // Holdings worked out from trades are already counted with their account above.
+    if (r.fromTrades) continue;
+    const row = out.get(r.platform);
+    row.total += r.gain;
+    row.unrealised += r.gain;
+    row.cost += r.cost;
+  }
+  const equateOwner = (INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus') || {}).owner;
+  if (employeePlan && !employeePlan.isDemo && (owner === 'ALL' || owner === equateOwner)) {
+    const sum = computeEmployeePlanSummary(employeePlan);
+    const realised = sum.saleValue - sum.costOfSold;
+    const heldCost = sum.sharesHeld * sum.avgNetCost;
+    const unrealised = sum.marketValue - heldCost;
+    const row = out.get('EquatePlus');
+    row.realised += realised;
+    row.unrealised += unrealised;
+    row.total += realised + unrealised;
+    row.cost += heldCost;
+  } else {
+    // No real plan loaded: count the Demant holding's value − cost as unrealised.
+    for (const r of rows.filter((x) => x.platform === 'EquatePlus')) {
+      const row = out.get('EquatePlus');
+      row.total += r.gain;
+      row.unrealised += r.gain;
+      row.cost += r.cost;
+    }
+  }
+  const platforms = [...out.values()].filter((p) => p.total || p.cost);
+  const add = (k) => platforms.reduce((t, p) => t + p[k], 0);
+  return { platforms, total: add('total'), realised: add('realised'), unrealised: add('unrealised'), cost: add('cost') };
 }
 
 /** Totals per platform, in the fixed platform order. */
@@ -96,20 +156,29 @@ export function renderCombinedView(container, state) {
   const parts = byPart(rows);
   const maxPlatform = Math.max(1, ...platforms.map((p) => p.value));
   const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+  const ret = overallReturn({ rows, accounts: valuedAccounts(), employeePlan: state.employeePlan, owner });
 
   if (!rows.length) {
-    container.innerHTML = `<section class="card"><h1 class="card-title">Combined</h1><p class="esp-empty">No investments yet${owner === 'ALL' ? '' : ` for ${esc(owner)}`}.</p></section>`;
+    container.innerHTML = `<section class="card"><h1 class="card-title">All investments</h1><p class="esp-empty">No investments yet${owner === 'ALL' ? '' : ` for ${esc(owner)}`}.</p></section>`;
     return;
   }
 
   container.innerHTML = `
     <section class="card">
-      <h1 class="card-title">Combined</h1>
-      <p class="card-subtitle">Everything at EquatePlus, Saxo Bank and Nordnet${owner === 'ALL' ? '' : ` for ${esc(owner)}`}.</p>
+      <h1 class="card-title">All investments</h1>
+      <p class="card-subtitle">Saxo Bank, Nordnet and EquatePlus together${owner === 'ALL' ? '' : ` for ${esc(owner)}`} · worth ${money(value)} now.</p>
       <div class="esp-kpis">
-        <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Worth now</span><strong class="esp-kpi-value esp-kpi-big">${esc(Math.round(value).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">Put in ${money(cost)}</span></div>
-        <div class="esp-kpi"><span class="esp-kpi-label">Return</span><strong class="esp-kpi-value ${gain >= 0 ? 'pos' : 'neg'}">${sign(gain)}${esc(Math.round(Math.abs(gain)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${cost > 0 ? esc(formatPercent((gain / cost) * 100)) : ''}</span></div>
+        <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Total return</span><strong class="esp-kpi-value esp-kpi-big">${sign(ret.total)}${esc(Math.round(Math.abs(ret.total)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">profit before tax</span></div>
+        <div class="esp-kpi"><span class="esp-kpi-label">Realised</span><strong class="esp-kpi-value ${ret.realised >= 0 ? 'pos' : 'neg'}">${sign(ret.realised)}${esc(Math.round(Math.abs(ret.realised)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">sales, dividends, interest</span></div>
+        <div class="esp-kpi"><span class="esp-kpi-label">Unrealised</span><strong class="esp-kpi-value ${ret.unrealised >= 0 ? 'pos' : 'neg'}">${sign(ret.unrealised)}${esc(Math.round(Math.abs(ret.unrealised)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${ret.cost > 0 ? esc(formatPercent((ret.unrealised / ret.cost) * 100)) : 'holdings'}</span></div>
       </div>
+      <ul class="cb-returns">
+        ${ret.platforms
+          .map(
+            (p) => `<li><span><i class="ip-swatch" style="background:${getPlatformColor(p.platform)}"></i>${esc(p.platform)}</span><span class="${p.total >= 0 ? 'pos' : 'neg'}">${sign(p.total)}${money(Math.abs(p.total))}</span><small>realised ${sign(p.realised)}${esc(Math.round(Math.abs(p.realised)).toLocaleString('en-US'))} · unrealised ${sign(p.unrealised)}${esc(Math.round(Math.abs(p.unrealised)).toLocaleString('en-US'))}</small></li>`
+          )
+          .join('')}
+      </ul>
     </section>
 
     <section class="card">
