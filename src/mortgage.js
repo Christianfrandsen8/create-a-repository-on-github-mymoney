@@ -11,7 +11,10 @@
 //   at the first year's rate over the remaining terms, unless given;
 // - at a rate reset (rentetilpasning) the bank works out a new fixed payment over the terms left;
 // - the last term pays what is left (balance + interest), so the loan ends at exactly 0.
-// Interest and contribution are tax deductible at `deductionRate` (rentefradrag).
+// Interest and contribution are tax deductible (rentefradrag): `deduction.basePct` on all of it
+// (kommuneskat + kirkeskat), plus `deduction.extraPct` on the first `deduction.extraLimit` kr per
+// person and calendar year (the 8% nedslag on negative kapitalindkomst up to 50,000 kr), split
+// evenly between `deduction.people` borrowers. A plain `deductionRate` (e.g. 0.243) also works.
 
 function parseDate(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -59,7 +62,8 @@ export function rateOn(rates, date, termsPerYear = 4) {
  *   contributionRate (per term), roundContribution (as the spreadsheet; the bank does not),
  *   rates: [{ from, perTerm | annualPct, reset?, balance? }] (reset: rentetilpasning, a new
  *   payment from that date; balance: the bank's balance at the reset),
- *   stub: { share, ratePerTerm?, repayment } (optional), payment (optional), deductionRate = 0
+ *   stub: { share, ratePerTerm?, repayment } (optional), payment (optional),
+ *   deduction: { basePct, extraPct, extraLimit, people } or deductionRate (default none)
  * }
  * Returns [{ n, date, payment, contribution, total, interest, interestAndContribution,
  *            repayment, balance, deduction, totalAfterTax, costAfterTax, stub? }].
@@ -67,7 +71,11 @@ export function rateOn(rates, date, termsPerYear = 4) {
 export function mortgageSchedule(loan) {
   const perYear = loan.termsPerYear || 4;
   const monthsPerTerm = 12 / perYear;
-  const deductionRate = Number(loan.deductionRate) || 0;
+  const d = loan.deduction || { basePct: (Number(loan.deductionRate) || 0) * 100 };
+  const baseRate = (Number(d.basePct) || 0) / 100;
+  const extraRate = (Number(d.extraPct) || 0) / 100;
+  const extraLimit = (Number(d.extraLimit) || 0) * (Number(d.people) || 1);
+  const extraUsed = new Map(); // year → cost already given the extra deduction
   const bidrag = Number(loan.contributionRate) || 0;
   const rows = [];
   let balance = Number(loan.principal) || 0;
@@ -76,7 +84,11 @@ export function mortgageSchedule(loan) {
 
   const push = (row) => {
     const interestAndContribution = row.interest + row.contribution;
-    const deduction = interestAndContribution * deductionRate;
+    const year = row.date.slice(0, 4);
+    const used = extraUsed.get(year) || 0;
+    const extraBase = Math.max(0, Math.min(interestAndContribution, extraLimit - used));
+    extraUsed.set(year, used + extraBase);
+    const deduction = interestAndContribution * baseRate + extraBase * extraRate;
     rows.push({
       n: rows.length + 1,
       date: row.date,
@@ -176,5 +188,7 @@ export const HOUSEHOLD_LOAN = {
     { from: '2027-01-01', annualPct: 3.43292, reset: true, balance: 8002741.3 },
   ],
   stub: { share: 62 / 92, ratePerTerm: 0.018002 / 4, repayment: 36296.1 },
-  deductionRate: 0.243,
+  // Copenhagen 2025: kommuneskat 23.39% + kirkeskat 0.80%, plus 8% on the first 50,000 kr
+  // each (Christian and Janne are not married, so each has their own 50,000 kr).
+  deduction: { basePct: 23.39 + 0.8, extraPct: 8, extraLimit: 50000, people: 2 },
 };

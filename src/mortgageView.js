@@ -25,6 +25,17 @@ const termLabel = (date) => {
   return `${Number(m)}.${y}`;
 };
 
+const pctDa = (v) => `${String(+Number(v).toFixed(2)).replace('.', ',')} %`;
+
+// What the deduction is worth this year, and how it is worked out.
+function deductionNote(loan, years, year) {
+  const d = loan.deduction;
+  const y = years.find((x) => x.year === year) || years[0];
+  if (!d || !y) return '';
+  const rule = `${pctDa(d.basePct)} af alle renter og bidrag${d.extraPct ? ` + ${pctDa(d.extraPct)} af de første ${kr(d.extraLimit)} kr pr. person` : ''}`;
+  return `<p class="card-subtitle">Rentefradrag ${y.year}: ${kr(y.deduction)} kr (${pctDa((y.deduction / y.interestAndContribution) * 100)} af ${kr(y.interestAndContribution)} kr) · ${rule}.</p>`;
+}
+
 /** The payment schedule card for one loan, by year with every term behind a tap. */
 export function mortgageScheduleCard(loan, today = new Date().toISOString().slice(0, 10)) {
   const rows = mortgageSchedule(loan);
@@ -75,9 +86,10 @@ export function mortgageScheduleCard(loan, today = new Date().toISOString().slic
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Tilpasses hvert år 1. januar')}
         ${kpi('Næste termin', next ? kr(next.total) : '–', next ? `${esc(termLabel(next.date))} · afdrag ${kr(next.repayment)}` : 'Lånet er indfriet')}
-        ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter ${String(Math.round((loan.deductionRate || 0) * 1000) / 10).replace('.', ',')} % fradrag`)}
+        ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag`)}
       </div>
       <p class="card-subtitle">Renten tilpasses hver 1. januar, og ydelsen regnes om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? lastRate.from.slice(0, 4) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
+      ${deductionNote(loan, years, thisYear)}
       <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       <details class="tx-detail">
         <summary>Hver termin</summary>

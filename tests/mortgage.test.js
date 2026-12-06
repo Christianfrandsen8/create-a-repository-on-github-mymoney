@@ -9,6 +9,8 @@ const EXCEL_LOAN = {
   terms: undefined, // no end date: the fixed payment runs until the loan is repaid
   payment: annuityPayment(8204704, 0.0228496 / 4, 116),
   roundContribution: true,
+  deduction: undefined,
+  deductionRate: 0.243,
   rates: [{ from: '2026-01-01', annualPct: 2.28496 }, { from: '2027-01-01', annualPct: 2.6388 }],
 };
 
@@ -48,7 +50,7 @@ test('the schedule matches the spreadsheet term by term', () => {
     near(r.balance, balance, 1e-6, `balance ${date}`);
   });
   assert.equal(rows[0].stub, true);
-  near(rows[1].deduction, 14821.675785681478, 1e-6, 'deduction');
+  near(rows[1].deduction, 14821.675785681478, 1e-6, 'deduction'); // the spreadsheet's 24.3%
 });
 
 test('the spreadsheet loan is paid off exactly; totals match the spreadsheet', () => {
@@ -110,4 +112,15 @@ test('mortgageScheduleCard shows years and every term, in Danish', () => {
   assert.match(html, /125\.275/);
   assert.match(html, /Restgæld/);
   assert.match(html, /udbetalt 1\.11\.2025/);
+});
+
+test('rentefradrag: 24.19% on all, plus 8% on the first 50,000 kr each per year', () => {
+  const y = scheduleByYear(mortgageSchedule(HOUSEHOLD_LOAN)).find((x) => x.year === 2027);
+  near(y.deduction, y.interestAndContribution * 0.2419 + 100000 * 0.08, 0.01);
+  // The first term of the year takes the whole 8% (82,460 < 100,000), the second the rest.
+  const t = mortgageSchedule(HOUSEHOLD_LOAN).filter((r) => r.date.startsWith('2027'));
+  near(t[0].deduction, t[0].interestAndContribution * 0.3219, 0.01);
+  near(t[2].deduction, t[2].interestAndContribution * 0.2419, 0.01);
+  // The bank's after-tax figure is the 24.19% part only.
+  near(t[0].total - t[0].interestAndContribution * 0.2419, 105327.77, 0.02);
 });
