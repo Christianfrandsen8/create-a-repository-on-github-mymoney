@@ -32,7 +32,7 @@ import { planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
-import { parseAirbnbLink } from './airbnb.js';
+import { manualStay, parseAirbnbLink } from './airbnb.js';
 import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -1548,12 +1548,6 @@ function bindEvents() {
   });
 
   // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating
-  document.addEventListener('change', (e) => {
-    const box = e.target.closest && e.target.closest('[data-airbnb-norrebro]');
-    if (!box) return;
-    store.getState().airbnbHideNorrebro = !box.checked;
-    rerender();
-  });
   document.addEventListener('change', async (e) => {
     const input = e.target.closest && e.target.closest('[data-airbnb-file]');
     if (!input || !input.files || !input.files[0]) return;
@@ -1600,6 +1594,34 @@ function bindEvents() {
     if (yr) {
       store.getState().airbnbYear = Number(yr.dataset.airbnbYear);
       rerender();
+    }
+  });
+  // Airbnb tab: one stay typed in by hand (e.g. one that is not in a CSV)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-airbnb-stay]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const n = (k) => Number(String(fd.get(k) || '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    const checkIn = String(fd.get('checkIn') || '');
+    const nights = n('nights');
+    const gross = n('gross');
+    const payout = n('payout');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !(nights >= 1) || !(gross > 0) || !(payout > 0) || payout > gross) {
+      showToast('Enter check-in, nights, what guests paid and what was paid out (not more than guests paid).');
+      return;
+    }
+    const stay = manualStay({ checkIn, nights, listing: String(fd.get('listing')), gross, payout });
+    if (airbnbDb.ready && demantDb) {
+      saveAirbnb(demantDb, { bookings: [stay] })
+        .then(() => {
+          showToast('Stay saved');
+          rerender();
+        })
+        .catch((err) => showToast(err.message));
+    } else {
+      store.importAirbnb({ bookings: [stay] });
+      showToast('Stay saved');
     }
   });
   document.addEventListener('submit', (e) => {

@@ -164,14 +164,18 @@ const monthOf = (b) => String(b.payoutDate || b.checkIn || '').slice(0, 7);
  * months: [{ month: 'YYYY-MM', propertyId, gross, fees, payout }]
  * Returns [{ month, propertyId, gross, fees, payout, cleaning, nights, bookings, fromReport }].
  */
-export function airbnbMonths(bookings = [], months = []) {
+export function airbnbMonths(bookings = [], months = [], { today = new Date().toISOString().slice(0, 10) } = {}) {
   const map = new Map();
   const key = (m, p) => `${m}|${p}`;
+  const blank = (m, p, fromReport) => ({ month: m, propertyId: p, gross: 0, fees: 0, payout: 0, cleaning: 0, nights: 0, bookings: 0, received: 0, coming: 0, fromReport });
   for (const b of bookings) {
     const m = monthOf(b);
     if (!m) continue;
     const p = b.propertyId || 'home';
-    const row = map.get(key(m, p)) || { month: m, propertyId: p, gross: 0, fees: 0, payout: 0, cleaning: 0, nights: 0, bookings: 0, fromReport: false };
+    const row = map.get(key(m, p)) || blank(m, p, false);
+    // Received once Airbnb has paid it out; before that it is still to come.
+    if (String(b.payoutDate || b.checkIn || '') <= today) row.received += num(b.payout);
+    else row.coming += num(b.payout);
     // Typed-in bookings only have the payout.
     row.gross += num(b.gross) || num(b.payout);
     row.fees += num(b.fee);
@@ -184,23 +188,24 @@ export function airbnbMonths(bookings = [], months = []) {
   for (const r of months) {
     if (!r || !r.month || map.has(key(r.month, r.propertyId))) continue;
     if (!num(r.gross) && !num(r.payout)) continue;
-    map.set(key(r.month, r.propertyId), { month: r.month, propertyId: r.propertyId, gross: num(r.gross), fees: num(r.fees), payout: num(r.payout), cleaning: 0, nights: 0, bookings: 0, fromReport: true });
+    // The earnings report only has months that have been paid out.
+    map.set(key(r.month, r.propertyId), { ...blank(r.month, r.propertyId, true), gross: num(r.gross), fees: num(r.fees), payout: num(r.payout), received: num(r.payout) });
   }
   return [...map.values()].sort((a, b) => a.month.localeCompare(b.month) || a.propertyId.localeCompare(b.propertyId));
 }
 
 /** Totals per year (and per listing inside each year). today decides what is still to come. */
 export function airbnbYears(bookings = [], months = [], { today = new Date().toISOString().slice(0, 10) } = {}) {
-  const rows = airbnbMonths(bookings, months);
+  const rows = airbnbMonths(bookings, months, { today });
   const years = new Map();
   for (const r of rows) {
     const y = Number(r.month.slice(0, 4));
-    const t = years.get(y) || { year: y, gross: 0, fees: 0, payout: 0, cleaning: 0, nights: 0, bookings: 0, upcoming: 0, grossWithNights: 0, listings: {} };
-    for (const k of ['gross', 'fees', 'payout', 'cleaning', 'nights', 'bookings']) t[k] += r[k];
+    const t = years.get(y) || { year: y, gross: 0, fees: 0, payout: 0, cleaning: 0, nights: 0, bookings: 0, upcoming: 0, received: 0, coming: 0, grossWithNights: 0, listings: {} };
+    for (const k of ['gross', 'fees', 'payout', 'cleaning', 'nights', 'bookings', 'received', 'coming']) t[k] += r[k];
     // Report months have no nights; the price a night only uses months with booking details.
     if (r.nights > 0) t.grossWithNights += r.gross;
-    const l = t.listings[r.propertyId] || { gross: 0, payout: 0, fees: 0, nights: 0, bookings: 0 };
-    for (const k of ['gross', 'payout', 'fees', 'nights', 'bookings']) l[k] += r[k];
+    const l = t.listings[r.propertyId] || { gross: 0, payout: 0, fees: 0, nights: 0, bookings: 0, received: 0, coming: 0 };
+    for (const k of ['gross', 'payout', 'fees', 'nights', 'bookings', 'received', 'coming']) l[k] += r[k];
     t.listings[r.propertyId] = l;
     years.set(y, t);
   }
@@ -212,6 +217,28 @@ export function airbnbYears(bookings = [], months = [], { today = new Date().toI
   return [...years.values()]
     .sort((a, b) => a.year - b.year)
     .map((t) => ({ ...t, feePct: t.gross > 0 ? (t.fees / t.gross) * 100 : 0, perNight: t.nights > 0 ? t.grossWithNights / t.nights : 0 }));
+}
+
+/**
+ * Average Airbnb money a month, counting only what has been paid out:
+ * - last12: the last 12 months up to today ÷ 12
+ * - thisYear: this year so far ÷ the months gone (this month included)
+ * - sinceStart: everything ÷ the months from the first payout to today
+ */
+export function monthlyAverage(bookings = [], months = [], { today = new Date().toISOString().slice(0, 10) } = {}) {
+  const rows = airbnbMonths(bookings, months, { today });
+  const ym = today.slice(0, 7);
+  const [y, m] = ym.split('-').map(Number);
+  const back = new Date(Date.UTC(y, m - 12, 1)).toISOString().slice(0, 7); // 12 months incl. this one
+  const sum = (f) => rows.filter(f).reduce((t, r) => t + r.received, 0);
+  const first = rows.find((r) => r.received > 0);
+  const span = first ? (y - Number(first.month.slice(0, 4))) * 12 + (m - Number(first.month.slice(5, 7))) + 1 : 0;
+  return {
+    last12: sum((r) => r.month >= back && r.month <= ym) / 12,
+    thisYear: sum((r) => r.month.startsWith(String(y)) && r.month <= ym) / m,
+    sinceStart: span ? sum((r) => r.month <= ym) / span : 0,
+    months: span,
+  };
 }
 
 /** Booking statistics from the bookings with details (CSV): length, price, how far ahead. */
@@ -290,4 +317,35 @@ export function encodeAirbnbLink(data) {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * A stay typed in by hand (not from a CSV): counted as a booking with its nights. Airbnb pays
+ * out the day after check-in. The id depends on flat and check-in, so saving it again replaces it.
+ */
+export function manualStay({ checkIn, nights, listing, gross, payout }) {
+  const n = Math.max(1, Math.round(num(nights)));
+  const add = (iso, days) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const propertyId = listing === 'norrebro' ? 'norrebro' : 'home';
+  return {
+    id: `abnb-manual-${propertyId}-${checkIn}`,
+    source: 'manual',
+    kind: 'booking',
+    code: `manual-${propertyId}-${checkIn}`,
+    payoutDate: add(checkIn, 1),
+    bookedOn: '',
+    checkIn,
+    checkOut: add(checkIn, n),
+    nights: n,
+    listing: '',
+    propertyId,
+    gross: round2(gross),
+    fee: round2(Math.max(0, num(gross) - num(payout))),
+    cleaning: 0,
+    payout: round2(payout),
+  };
 }

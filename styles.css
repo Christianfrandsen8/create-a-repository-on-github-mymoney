@@ -5910,3 +5910,31 @@ body.nav-open {
   border-radius: 50%;
   background: var(--warn-text);
 }
+
+/* Airbnb: received vs still to come */
+.ab-coming {
+  background: repeating-linear-gradient(135deg, var(--c) 0 3px, transparent 3px 6px);
+  opacity: 0.55;
+}
+
+.ab-key-coming {
+  border-top: 2px dashed var(--nordnet-blue) !important;
+}
+
+.ab-month {
+  justify-content: flex-end;
+}
+
+.ab-month .ab-month-bar {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  border-radius: 4px 4px 1px 1px;
+  overflow: hidden;
+}
+
+.ab-month .ab-month-bar i {
+  display: block;
+  min-height: 0;
+}
