@@ -38,6 +38,8 @@ export function createDefaultHousehold() {
     pensions: [],
     spending: [],
     airbnb: [],
+    airbnbMonths: [],
+    airbnbReviews: [],
   };
 }
 
@@ -67,6 +69,10 @@ export function normalizeHousehold(data) {
     pensions: Array.isArray(src.pensions) ? src.pensions : [],
     spending: Array.isArray(src.spending) ? src.spending : [],
     airbnb: Array.isArray(src.airbnb) ? src.airbnb : [],
+    // Airbnb's earnings report per month and listing (older years without booking details).
+    airbnbMonths: Array.isArray(src.airbnbMonths) ? src.airbnbMonths : [],
+    // Rating and number of reviews, typed in now and then: [{ date, rating, count }].
+    airbnbReviews: Array.isArray(src.airbnbReviews) ? src.airbnbReviews : [],
   };
 }
 

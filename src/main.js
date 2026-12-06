@@ -31,6 +31,8 @@ import * as demant from './demantTransactions.js';
 import { planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
+import { pendingAirbnb, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
+import { parseAirbnbLink } from './airbnb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -50,6 +52,14 @@ const store = new PortfolioStore();
 // A one-tap import link (#plan-import=...) is kept until the user saves or dismisses it
 // on the Plan tab; the data is in the link only, never in the repo.
 const PLAN_IMPORT_KEY = 'mymoney_pending_plan_import';
+// Airbnb's monthly earnings report handed over as a link (#airbnb-import=...): shown on the
+// Airbnb tab and only saved when the user taps Save.
+if (location.hash.startsWith('#airbnb-import=')) {
+  const data = parseAirbnbLink(location.hash.slice('#airbnb-import='.length));
+  setPendingAirbnb(data ? { bookings: [], months: data.months, reviews: data.reviews, errors: [], fileName: data.label || 'Airbnb earnings report' } : { bookings: [], months: [], errors: ['The link could not be read.'] });
+  history.replaceState(null, '', location.pathname + location.search);
+  store.getState().activeTab = 'airbnb';
+}
 if (location.hash.startsWith('#plan-import=')) {
   try {
     sessionStorage.setItem(PLAN_IMPORT_KEY, location.hash.slice('#plan-import='.length));
@@ -1495,6 +1505,49 @@ function bindEvents() {
     document.getElementById('scheduleOwnerSelect').value = h.owner;
     document.getElementById('scheduleAccountType').value = h.accountType || '';
     document.getElementById('scheduleCurrency').value = h.currency;
+  });
+
+  // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating
+  document.addEventListener('change', (e) => {
+    const box = e.target.closest && e.target.closest('[data-airbnb-norrebro]');
+    if (!box) return;
+    store.getState().airbnbHideNorrebro = !box.checked;
+    rerender();
+  });
+  document.addEventListener('change', async (e) => {
+    const input = e.target.closest && e.target.closest('[data-airbnb-file]');
+    if (!input || !input.files || !input.files[0]) return;
+    await readAirbnbFile(input.files[0]);
+    rerender();
+  });
+  document.addEventListener('click', (e) => {
+    const imp = e.target.closest('[data-airbnb-import]');
+    if (imp) {
+      const p = pendingAirbnb();
+      setPendingAirbnb(null);
+      if (imp.dataset.airbnbImport === 'save' && p && !p.errors.length) {
+        store.importAirbnb({ bookings: p.bookings, months: p.months || [] });
+        for (const r of p.reviews || []) store.addAirbnbReview(r);
+        showToast('Airbnb data saved');
+      } else rerender();
+      return;
+    }
+    const yr = e.target.closest('[data-airbnb-year]');
+    if (yr) {
+      store.getState().airbnbYear = Number(yr.dataset.airbnbYear);
+      rerender();
+    }
+  });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-airbnb-review]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const rating = Number(String(fd.get('rating')).replace(',', '.'));
+    const count = Number(fd.get('count'));
+    if (!(rating >= 1 && rating <= 5) || !(count >= 0)) return;
+    store.addAirbnbReview({ date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count });
+    showToast('Rating saved');
   });
 
   // Plan tab: keep a losing holding until it is in plus, or switch it now after all
