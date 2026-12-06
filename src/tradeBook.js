@@ -24,6 +24,7 @@ export const tradeBook = {
   quoteError: '',
   shareIncome: [], // rows of the share_income table (other share income, for the 27% limit)
   shareIncomeReady: false, // false until the table could be read (e.g. not created yet)
+  taxRates: null, // rows of the tax_rates table (kommuneskat, kirkeskat), null until it can be read
   period: 'MAX', // profit chart: 1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y or MAX, as the Yahoo buttons
   busy: false,
 };
@@ -77,6 +78,7 @@ export async function loadTradeBook(sb) {
   }
   tradeBook.rows = rows;
   await loadShareIncome(sb);
+  await loadTaxRates(sb);
   tradeBook.accounts = buildPositions(rows);
   tradeBook.error = '';
   return tradeBook.accounts;
@@ -164,6 +166,15 @@ export async function refreshHistory(fetchChart, { force = false } = {}) {
     // Storage full or blocked: keep it in memory only.
   }
   return true;
+}
+
+/** Rows of the tax_rates table; null when the table isn't there (yet), so the code's rates apply. */
+export async function loadTaxRates(sb) {
+  const { data, error } = await sb.from('tax_rates').select('*').order('year', { ascending: true });
+  tradeBook.taxRates = error
+    ? null
+    : (data || []).map((r) => ({ ...r, year: Number(r.year), kommuneskat_pct: Number(r.kommuneskat_pct), kirkeskat_pct: Number(r.kirkeskat_pct) }));
+  return tradeBook.taxRates;
 }
 
 /** Rows of the share_income table; an empty list when the table isn't there (yet). */

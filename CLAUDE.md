@@ -23,15 +23,17 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/store.js` | `PortfolioStore`: app state (JSON, localStorage) |
 | `src/cloud.js`, `src/auth.js`, `src/config.js` | Supabase sync of the state, login, project URL and publishable key |
 | `src/household.js`, `src/householdViews.js` | Tabs Overview (net worth), Household spending, Investments (EquatePlus / Saxo Bank / Nordnet picker), Properties (Home / Rental Sydhavnen / Rental Østerbro), Pension, Airbnb. Data in `state.household` |
+| `src/mortgage.js`, `src/mortgageView.js`, `src/loanBook.js` | Loans (realkreditlån), part of Household spending and not of Properties: data in the tables `laan`, `laan_satser`, `laan_betalinger`. Paid terms as the bank charged them, then the plan from the last restgæld, 1:1 with the bank: every term in øre (rente and bidrag each rounded, afdrag = fixed payment − rente), the fixed payment before bidrag carried on from the last paid term until the next rate; every new rate in `laan_satser` gives a new payment over the terms left (first payment rounded to whole kroner, as Jyske does). Bank payments (`bank_kategori` on `bank_konto`) are matched to the next term and split rente/bidrag/afdrag the bank's way, shown in the upload preview. Shown in Danish under Household spending, only when the filter is Both, as two cards: the loan's status (ring of the next term per month as in the bank's app, how much is paid off), average monthly husleje from everything under Bolig on the budget account: last 12 months as paid, next 12 with the loan plan) and its betalingsplan (paid terms shown, coming terms folded); the tax deduction is in the Tax tab |
 | `src/investmentPlan.js`, `src/investmentPlanView.js` | Investments → Plan: 50/25/25 strategy (tech/crypto/commodities), monthly buys, sell ideas, ISM PMI business-cycle signal (tax figures come from `src/taxes.js`; no tax cards here). Settings in `state.investPlan`; update `TAX_YEARS` and `DEFAULT_PMI` when new figures come out |
-| `src/taxes.js`, `src/taxView.js` | All tax, worked out once (`taxes.js`) and shown only in the Tax tab (tax year picked at the top; tax is paid once a year, after the year ends): "Taxation of shares" first — the tab's one chart building the tax up source by source (Demant sales, normal accounts — shares when sold, ETFs on lager, dividends — and `share_income` at 27/42%, then the aktiesparekonto at 17% as its own bar), a table per person, form to add other share income — then Tax buffer (current year). Current year marked Estimated. Keep tax out of the other tabs |
+| `src/taxes.js`, `src/taxView.js` | All tax, worked out once (`taxes.js`) and shown only in the Tax tab (tax year picked at the top; tax is paid once a year, after the year ends): "Taxation of shares" first — the tab's one chart building the tax up source by source (Demant sales, normal accounts — shares when sold, ETFs on lager, dividends — and `share_income` at 27/42%, then the aktiesparekonto at 17% as its own bar), a table per person, form to add other share income — then Mortgage interest (rentefradrag on the household's realkreditlån, `mortgageDeductionYear`, rates from `tax_rates`), then Tax buffer (current year). Current year marked Estimated. Keep tax out of the other tabs |
 | `src/airbnb.js`, `src/airbnbView.js`, `src/airbnbDb.js` | Airbnb tab: CSV import (Airbnb's transaction export), monthly history, years/months, bookings, Østerbro reviews; rental-income tax per person in `airbnb.js`, shown in the Tax tab. Data in the `airbnb_*` tables; until they exist, in `state.household` (`airbnb`, `airbnbMonths`, `airbnbReviews`) with a card to move it over |
 | `src/employeeShares.js` | Demant plan maths: purchase dates, due months, tax, summary |
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
+| `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
-| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql` after `schema.sql` |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `bank_transaktioner.sql`, `laan.sql` after `schema.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
 | `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
 
@@ -61,6 +63,17 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   `code`; guest names not stored), Airbnb's earnings report per month and listing, and the listing's rating over time.
   Listings: `norrebro` (Janne 100%, 2022–2025), `home` (Østerbro, 50/50, from 2026). The original CSV goes to the
   `csv-imports` bucket with a `csv_imports` row of kind `airbnb`.
+- `bank_importer`, `bank_transaktioner` (`supabase/bank_transaktioner.sql`): Jyske Bank exports. One
+  `bank_importer` row per file with its period (`fra`/`til`, from the file name) and accounts; a new
+  file must start no later than the day after the last day covered for each of its accounts. Each
+  posting is identified by `noegle` = date | text | amount | balance after (Saldo), unique per account,
+  so overlapping exports store each posting once. Original files in the bucket under `bank/`.
+- `laan`, `laan_satser`, `laan_betalinger` (`supabase/laan.sql`): loans in the bank's Danish terms. A new
+  rentetilpasning = one row in `laan_satser` (gaelder_fra, rentesats, bidragssats; `skoen` for a guess).
+  `laan_betalinger` rows point at their bank posting (`bank_konto` + `bank_noegle`).
+- `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and
+  income year, from the årsopgørelse. The mortgage's rentefradrag uses them (a year without a row uses
+  that person's latest earlier year).
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,
   `gross_salary`, `contribution_pct`). View `demant_salaries_monthly`; function `demant_contribution_for(date)`.
 

@@ -8,7 +8,7 @@
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, airbnbTax, askTaxYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, askTaxYear, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 
 function esc(str) {
@@ -258,6 +258,48 @@ function sharesCard(state, year, estimated, ccy) {
     </section>`;
 }
 
+const pctLabel = (v) => `${+Number(v).toFixed(2)}%`;
+
+/** Card: the tax deduction (rentefradrag) on the household's mortgage in the chosen year. */
+function mortgageCard(state, year, estimated, ccy) {
+  const m = mortgageDeductionYear(year);
+  if (!m) return '';
+  const people = m.people.filter((p) => shownPeople(state).includes(p.owner));
+  if (!people.length) return '';
+  const many = people.length > 1;
+  const cols = many ? [...people, { owner: 'Both', cost: m.cost, base: m.people.reduce((t, p) => t + p.base, 0), extra: m.people.reduce((t, p) => t + p.extra, 0), total: m.total, sum: true }] : people;
+  const same = (k) => people.every((p) => p[k] === people[0][k]);
+  const cell = (v) => `<td class="num">${esc(plain(v, ccy))}</td>`;
+  const row = (label, k, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td>${cols.map((c) => cell(c[k])).join('')}</tr>`;
+  const baseLabel = same('pct') ? `Kommune- and kirkeskat ${pctLabel(people[0].pct)}` : 'Kommune- and kirkeskat (own rate)';
+  const p0 = people[0];
+  const ratesFrom = people
+    .map((p) => (p.fallback ? `${esc(p.owner)}: standard ${pctLabel(p.pct)}, not in tax_rates` : p.rateYear !== year ? `${esc(p.owner)}: ${pctLabel(p.pct)} from ${p.rateYear}` : ''))
+    .filter(Boolean);
+  return `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div>
+          <h2 class="card-title">Mortgage interest (rentefradrag)</h2>
+          <p class="card-subtitle">${esc(m.loans.join(', '))}, ${m.terms} ${m.terms === 1 ? 'term' : 'terms'} in ${year}${many ? ', half each' : `, ${esc(p0.owner)}'s half`} · ${esc(ccy)}</p>
+        </div>
+        ${badge(estimated)}
+      </div>
+      <table class="tb-limit tx-table">
+        ${many ? `<thead><tr><td></td>${cols.map((c) => `<td class="num">${esc(c.owner)}</td>`).join('')}</tr></thead>` : ''}
+        <tbody>
+          ${row('Interest and bidrag', 'cost')}
+          ${row(baseLabel, 'base')}
+          ${row(`${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))}`, 'extra')}
+          ${row('Deduction', 'total', 'tx-subtotal')}
+        </tbody>
+      </table>
+      <p class="tb-note">The deduction is the tax saved: it lowers the tax on your other income. Each of you deducts half of the interest and bidrag at your own kommune- and kirkeskat (from the årsopgørelse, table tax_rates), plus ${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))} of negative capital income each; other loans would share that limit.${
+        estimated ? ' Terms not paid yet use the payment plan.' : ''
+      }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''} Paid terms use the bank's figures.</p>
+    </section>`;
+}
+
 /** Card: Airbnb income for the year per person: income, deduction, 40% tax-free, taxable. */
 function rentalCard(state, year, estimated, ccy) {
   const shown = shownPeople(state);
@@ -331,7 +373,7 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${
+  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${
     year === now.getFullYear() ? bufferCard(state, year, ccy) : ''
   }</div>`;
 }

@@ -37,6 +37,8 @@ import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
+import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
+import { loanBook, loadLoans, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -842,6 +844,12 @@ async function reloadTradeBook() {
     airbnbDb.ready = false;
   }
   try {
+    await loadBank(demantDb);
+    await loadLoans(demantDb);
+  } catch (err) {
+    bankBook.error = err.message;
+  }
+  try {
     await loadTradeBook(demantDb);
   } catch (err) {
     tradeBook.error = err.message;
@@ -1637,6 +1645,101 @@ function bindEvents() {
     },
     true
   );
+
+  // Household spending: upload a Jyske Bank export (preview first, then "Gem"). The file input
+  // lives outside the redrawn views: a redraw while the phone's file picker is open would
+  // otherwise throw the chosen file away.
+  const bankFileInput = document.createElement('input');
+  Object.assign(bankFileInput, { type: 'file', accept: '.csv,text/csv', hidden: true });
+  bankFileInput.dataset.bankFileInput = '';
+  document.body.appendChild(bankFileInput);
+  bankFileInput.addEventListener('change', async () => {
+    const file = bankFileInput.files && bankFileInput.files[0];
+    bankFileInput.value = '';
+    if (!file || !demantDb) return;
+    try {
+      await prepareBankUpload(demantDb, file);
+    } catch (err) {
+      showToast(`Kunne ikke læse filen: ${err.message}`);
+    }
+    rerender();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-bank-pick]')) bankFileInput.click();
+  });
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-bank-cancel]')) {
+      bankBook.pending = null;
+      rerender();
+      return;
+    }
+    if (!e.target.closest('[data-bank-save]') || !demantDb || bankBook.busy) return;
+    bankBook.busy = true;
+    rerender();
+    try {
+      const r = await saveBankUpload(demantDb);
+      showToast(
+        `Gemt: ${r.inserted} nye posteringer${r.duplicates ? `, ${r.duplicates} fandtes allerede` : ''}${
+          r.loanPayments ? `; ${r.loanPayments} betaling${r.loanPayments > 1 ? 'er' : ''} på lånet` : ''
+        }`
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+    bankBook.busy = false;
+    rerender();
+  });
+
+  // Household spending: loan status ring. Tap (or hover) a part to see its value in the middle.
+  const loanRingFocus = (status, name) => {
+    if (!status) return;
+    const ring = status.querySelector('.mg-ring');
+    const center = status.querySelector('[data-mg-center]');
+    let value = null;
+    status.querySelectorAll('[data-mg-seg]').forEach((el) => {
+      const on = el.dataset.mgSeg === name;
+      el.classList.toggle('mg-on', on);
+      if (on) value = el.dataset.mgValue;
+    });
+    ring?.classList.toggle('mg-focus', !!name);
+    if (center) {
+      center.querySelector('[data-mg-center-label]').textContent = name || center.dataset.mgDefaultLabel;
+      center.querySelector('[data-mg-center-value]').textContent = name ? value : center.dataset.mgDefaultValue;
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const seg = e.target.closest('[data-mg-seg]');
+    const status = e.target.closest('.mg-status');
+    if (!status) return document.querySelectorAll('.mg-status').forEach((s) => loanRingFocus(s, null));
+    loanRingFocus(status, seg ? seg.dataset.mgSeg : null);
+  });
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const seg = e.target.closest('[data-mg-seg]');
+    if (seg) loanRingFocus(seg.closest('.mg-status'), seg.dataset.mgSeg);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const seg = e.target.closest('[data-mg-seg]');
+    if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
+  });
+
+  // Household spending: register loan payments found in the bank's transactions
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-loan-register]');
+    if (!btn || !demantDb || loanBook.busy) return;
+    const rows = loanBook.unmatched.filter((u) => u.laan_id === btn.dataset.loanRegister);
+    loanBook.busy = true;
+    try {
+      const n = await saveLoanPayments(demantDb, rows);
+      await loadLoans(demantDb);
+      showToast(`Registreret: ${n} betaling${n === 1 ? '' : 'er'} på lånet`);
+    } catch (err) {
+      showToast(err.message);
+    }
+    loanBook.busy = false;
+    rerender();
+  });
 
   // Tax tab: add other share income (the share_income table)
   document.addEventListener('submit', async (e) => {
