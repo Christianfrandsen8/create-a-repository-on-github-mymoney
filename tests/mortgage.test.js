@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OSTERBRO_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear } from '../src/mortgage.js';
+import { HOUSEHOLD_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear } from '../src/mortgage.js';
 import { mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
-  ...OSTERBRO_LOAN,
+  ...HOUSEHOLD_LOAN,
   terms: undefined, // no end date: the fixed payment runs until the loan is repaid
   payment: annuityPayment(8204704, 0.0228496 / 4, 116),
   roundContribution: true,
@@ -72,12 +72,12 @@ test('scheduleByYear sums each calendar year', () => {
 });
 
 test('2026: interest and contribution match what the bank charged', () => {
-  const rows = mortgageSchedule(OSTERBRO_LOAN).filter((r) => r.date.startsWith('2026'));
+  const rows = mortgageSchedule(HOUSEHOLD_LOAN).filter((r) => r.date.startsWith('2026'));
   [60995, 60622.85, 60248.56, 59872.15].forEach((paid, i) => near(rows[i].interestAndContribution, paid, 0.015, rows[i].date));
 });
 
 test('2027: the rate reset matches the bank letter of 24.11.2026 to the øre', () => {
-  const rows = mortgageSchedule(OSTERBRO_LOAN);
+  const rows = mortgageSchedule(HOUSEHOLD_LOAN);
   const t = rows.filter((r) => r.date.startsWith('2027'));
   // Jyske Realkredit: [Ydelse før skat, Renter og bidrag, Afdrag, Restgæld]
   const bank = [
@@ -104,7 +104,7 @@ test('2027: the rate reset matches the bank letter of 24.11.2026 to the øre', (
 });
 
 test('mortgageScheduleCard shows years and every term, in Danish', () => {
-  const html = mortgageScheduleCard(OSTERBRO_LOAN, '2026-12-06');
+  const html = mortgageScheduleCard(HOUSEHOLD_LOAN, '2026-12-06');
   assert.match(html, /betalingsplan/);
   assert.match(html, /<td>12\.2026<\/td>/);
   assert.match(html, /125\.275/);

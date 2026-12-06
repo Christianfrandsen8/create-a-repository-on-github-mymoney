@@ -155,15 +155,15 @@ export function scheduleByYear(rows) {
 }
 
 /**
- * The Østerbro loan (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
+ * The household's mortgage (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
  * spreadsheet "Økonomi ved lejlighedskøb": 8,241,000 paid out 1 Nov 2025, 117 quarterly terms
  * (last 12.2054), contribution 0.6887% a year. Rentetilpasning every 1 January:
  * - 2026: 2.28496% (payment as in the spreadsheet);
  * - 2027: 3.43292% from the bank's letter of 24.11.2026, balance 8,002,741.30 at the reset.
  * Later years assume the 2027 rate stays; add a line here when the bank sends the next letter.
  */
-export const OSTERBRO_LOAN = {
-  id: 'osterbro-f5',
+export const HOUSEHOLD_LOAN = {
+  id: 'realkredit',
   name: 'Realkreditlån',
   principal: 8241000,
   payoutDate: '2025-11-01',

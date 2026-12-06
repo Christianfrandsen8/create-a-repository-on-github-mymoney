@@ -19,7 +19,7 @@ import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPla
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
-import { OSTERBRO_LOAN } from './mortgage.js';
+import { HOUSEHOLD_LOAN } from './mortgage.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -220,7 +220,7 @@ export function renderSpendingView(container, state) {
         ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
       </div>
     </section>
-    ${owner === 'ALL' ? mortgageScheduleCard(OSTERBRO_LOAN) : ''}
+    ${owner === 'ALL' ? mortgageScheduleCard(HOUSEHOLD_LOAN) : ''}
 
     <section class="card">
       <h2 class="card-title">By category</h2>
