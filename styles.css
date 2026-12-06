@@ -5384,3 +5384,16 @@ dl.esp-logic-example dd {
 .ab-storage.is-db::before {
   background: var(--pos-text);
 }
+
+/* The Nørrebro switch sits above the cards, as a filter for the whole tab */
+.ab-filter {
+  margin: 0 4px 12px;
+}
+
+.ab-filter .ab-toggle {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 8px 14px;
+  margin: 0;
+}
