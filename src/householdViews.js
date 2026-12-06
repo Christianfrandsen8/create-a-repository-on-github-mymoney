@@ -64,13 +64,13 @@ const ownerOptions = (selected = 'Joint') =>
   OWNERS.map((o) => `<option value="${o}" ${o === selected ? 'selected' : ''}>${o}</option>`).join('');
 
 /** Pill tabs for the accounts or properties inside a tab, like the earlier platform tabs. */
-function picker(key, items, active) {
+function picker(key, items, active, { breakAfter = -1 } = {}) {
   if (!items.length) return '';
   return `
     <nav class="hh-tabs" aria-label="Choose">
       ${items
         .map(
-          (it) => `<button type="button" class="filter-pill ${it.id === active ? 'active' : ''}" data-subview="${key}:${esc(it.id)}" aria-pressed="${it.id === active}">${
+          (it, i) => `${i === breakAfter + 1 && breakAfter >= 0 ? '<span class="hh-tabs-break" aria-hidden="true"></span>' : ''}<button type="button" class="filter-pill ${it.id === active ? 'active' : ''}" data-subview="${key}:${esc(it.id)}" aria-pressed="${it.id === active}">${
             it.color ? `<span class="pill-dot" style="background:${it.color}"></span>` : ''
           }${esc(it.label)}</button>`
         )
@@ -267,8 +267,8 @@ const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
 /** The household plan: strategy, monthly buys, tax and the PMI signal. */
 const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#c28a3a' };
-/** Everything across the three platforms. */
-const COMBINED_TAB = { id: 'combined', label: 'Combined', owner: '', platform: '', color: '#3f5e78' };
+/** All investments: everything across the three platforms. */
+const COMBINED_TAB = { id: 'combined', label: 'All investments', owner: '', platform: '', color: '#3f5e78' };
 
 
 const ACCOUNT_TYPE_NOTE = {
@@ -682,7 +682,8 @@ export function renderInvestmentsView(container, state, uiState) {
     return;
   }
   const active = accounts.find((a) => a.id === state.investmentsView) || accounts[0];
-  container.innerHTML = `${picker('investments', accounts, active.id)}<div id="hhSubview" class="hh-subview"></div>`;
+  // On a phone the three platforms go on their own row under Plan and All investments.
+  container.innerHTML = `${picker('investments', accounts, active.id, { breakAfter: 1 })}<div id="hhSubview" class="hh-subview"></div>`;
   const sub = container.querySelector('#hhSubview');
   if (active.id === 'combined') renderCombinedView(sub, state);
   else if (active.id === 'plan') renderPlanView(sub, state);

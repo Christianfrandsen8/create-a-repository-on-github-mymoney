@@ -179,34 +179,6 @@ function pmiBars(readings) {
   return `<svg class="ip-pmi" viewBox="0 0 ${W} ${H}" role="img" aria-label="PMI the last 12 months">${line(60, '60 sell')}${line(50, '50')}${line(45, '45 buy')}${bars}</svg>`;
 }
 
-/** Value and money put in over time, from the daily snapshots. */
-function returnChart(snapshots, ccy) {
-  if (snapshots.length < 2) return '';
-  const W = 340;
-  const H = 140;
-  const xs = snapshots.map((s) => new Date(`${s.date}T12:00:00`).getTime());
-  const minX = xs[0];
-  const spanX = Math.max(1, xs[xs.length - 1] - minX);
-  const vals = snapshots.flatMap((s) => [s.value, s.cost]);
-  const minY = Math.min(...vals) * 0.98;
-  const maxY = Math.max(...vals) * 1.02;
-  const px = (t) => ((t - minX) / spanX) * W;
-  const py = (v) => H - 16 - ((v - minY) / Math.max(1, maxY - minY)) * (H - 26);
-  const path = (key) => snapshots.map((s, i) => `${i ? 'L' : 'M'}${px(xs[i]).toFixed(1)},${py(s[key]).toFixed(1)}`).join(' ');
-  const area = `${path('value')} L${W},${H - 16} L0,${H - 16} Z`;
-  const first = snapshots[0].date;
-  const last = snapshots[snapshots.length - 1].date;
-  return `
-    <svg class="ip-return" viewBox="0 0 ${W} ${H}" role="img" aria-label="Value and money invested over time">
-      <path d="${area}" class="ip-return-area"/>
-      <path d="${path('cost')}" class="ip-return-cost"/>
-      <path d="${path('value')}" class="ip-return-value"/>
-      <text x="0" y="${H - 2}" class="ip-wave-tick">${esc(first)}</text>
-      <text x="${W}" y="${H - 2}" text-anchor="end" class="ip-wave-tick">${esc(last)}</text>
-    </svg>
-    <p class="ip-legend"><span class="ip-key value"></span>Value <span class="ip-key cost"></span>Money put in (${esc(ccy)})</p>`;
-}
-
 // ---------- View ----------
 
 export function renderPlanView(container, state) {
@@ -238,23 +210,7 @@ export function renderPlanView(container, state) {
   const gain = value - cost;
   const nextTax = taxYear(year + 1);
   const thisTax = taxYear(year);
-  const snapshots = owner === 'ALL' ? settings.snapshots : [];
 
-  const hero = `
-    <section class="card">
-      <h2 class="card-title">Return</h2>
-      <p class="card-subtitle">Everything in the plan: Saxo Bank and Nordnet.</p>
-      <div class="esp-kpis">
-        ${kpi('Invested now', kpiMoney(value, ccy), `Money put in ${money(cost)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Return', kpiMoney(gain, ccy, { sign: true }), cost > 0 ? esc(formatPercent((gain / cost) * 100)) : '', gain >= 0 ? 'pos' : 'neg')}
-        ${kpi('Each month', kpiMoney(people.reduce((t, p) => t + p.monthly, 0), ccy), people.map((p) => `${esc(p.owner)} ${money(p.monthly)}`).join(' · '))}
-      </div>
-      ${
-        snapshots.length >= 2
-          ? returnChart(snapshots, ccy)
-          : `<p class="esp-empty">The return chart fills in from today: the app saves the value each day you open it.</p>`
-      }
-    </section>`;
 
   const cycle = `
     <section class="card ip-cycle">
@@ -290,26 +246,6 @@ export function renderPlanView(container, state) {
       </details>
     </section>`;
 
-  const strategy = `
-    <section class="card">
-      <h2 class="card-title">Our split</h2>
-      <p class="card-subtitle">What you own now against the long-term target. Employee shares are kept apart.</p>
-      <div class="ip-split">
-        ${donut(alloc)}
-        <ul class="ip-sleeves">
-          ${alloc.sleeves
-            .filter((s) => s.id !== 'other' || s.value > 0)
-            .map(
-              (s) => `<li>
-                <span class="ip-swatch" style="background:${s.color}"></span>
-                <div><strong>${esc(s.label)}</strong><span>${s.id === 'other' ? 'Move into the plan' : `Target ${Math.round(s.target * 100)}%`}</span></div>
-                <div class="esp-activity-right"><strong>${Math.round(s.pct * 100)}%</strong><span>${money(s.value)}</span></div>
-              </li>`
-            )
-            .join('')}
-        </ul>
-      </div>
-    </section>`;
 
   const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   // ---- Now and where the plan takes us in 12 months ----
@@ -535,7 +471,7 @@ export function renderPlanView(container, state) {
       ${settingsForms}
     </details>`;
 
-  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${hero}${strategy}${cycle}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${cycle}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
 }
 
