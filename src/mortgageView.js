@@ -1,13 +1,20 @@
 // Properties → a property's mortgage: the payment schedule from src/mortgage.js.
+// Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
 import { mortgageSchedule, scheduleByYear } from './mortgage.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Whole kroner with thousands separators and a real minus sign; the currency is named once.
+// Whole kroner with Danish thousands dots and a real minus sign; the currency is named once.
 const kr = (v) => {
   const n = Math.round(Number(v) || 0);
-  return (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US');
+  return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+
+// 2025-11-01 → 1.11.2025
+const daDate = (date) => {
+  const [y, m, d] = date.split('-');
+  return `${Number(d)}.${Number(m)}.${y}`;
 };
 
 const kpi = (label, value, sub) =>
@@ -55,22 +62,22 @@ export function mortgageScheduleCard(loan, today = new Date().toISOString().slic
     )
     .join('');
 
-  const head = (first) => `<thead><tr><td>${first}</td><td class="num">Payment</td><td class="num">Interest</td><td class="num">Contrib.</td><td class="num">Repaid</td><td class="num">Left</td></tr></thead>`;
+  const head = (first) => `<thead><tr><td>${first}</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td></tr></thead>`;
 
   return `
     <section class="card">
-      <h2 class="card-title">${esc(loan.name)}: payment schedule</h2>
-      <p class="card-subtitle">${kr(loan.principal)} kr paid out ${esc(loan.payoutDate)} · ${rows.length} quarterly terms · paid off ${esc(termLabel(last.date))} · amounts in kr before tax</p>
+      <h2 class="card-title">${esc(loan.name)}: betalingsplan</h2>
+      <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer (kvartalsvis) · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
       <div class="esp-kpis">
-        ${kpi('Payment a term', kr(regular.total), `${kr(regular.payment)} + contribution ${kr(regular.contribution)}`)}
-        ${kpi('Next term', next ? kr(next.total) : '–', next ? `${esc(termLabel(next.date))} · ${kr(next.repayment)} repaid` : 'Loan paid off')}
-        ${kpi('Interest and contribution in all', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} after ${Math.round((loan.deductionRate || 0) * 1000) / 10}% deduction`)}
+        ${kpi('Ydelse pr. termin', kr(regular.total), `${kr(regular.payment)} + bidrag ${kr(regular.contribution)}`)}
+        ${kpi('Næste termin', next ? kr(next.total) : '–', next ? `${esc(termLabel(next.date))} · afdrag ${kr(next.repayment)}` : 'Lånet er indfriet')}
+        ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter ${String(Math.round((loan.deductionRate || 0) * 1000) / 10).replace('.', ',')} % fradrag`)}
       </div>
-      <div class="table-wrap"><table class="tx-table mg-table">${head('Year')}<tbody>${yearRows}</tbody></table></div>
+      <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       <details class="tx-detail">
-        <summary>Each term</summary>
-        <div class="table-wrap"><table class="tx-table mg-table">${head('Term')}<tbody>${termRows}</tbody></table></div>
-        <p class="card-subtitle">* First term: ${esc(loan.payoutDate)} to ${esc(loan.firstTermEnd)}, part of a quarter. The schedule keeps the payment fixed when the interest rate changes, as the spreadsheet does.</p>
+        <summary>Hver termin</summary>
+        <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${termRows}</tbody></table></div>
+        <p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal. Ydelsen holdes fast, når renten ændres, som i regnearket.</p>
       </details>
     </section>`;
 }

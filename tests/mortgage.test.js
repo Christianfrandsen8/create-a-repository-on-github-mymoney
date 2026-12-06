@@ -62,9 +62,11 @@ test('scheduleByYear sums each calendar year', () => {
   near(y2026.balance, 8002742.04, 0.01);
 });
 
-test('mortgageScheduleCard shows years and every term', () => {
+test('mortgageScheduleCard shows years and every term, in Danish', () => {
   const html = mortgageScheduleCard(OSTERBRO_LOAN, '2026-12-06');
-  assert.match(html, /payment schedule/);
+  assert.match(html, /betalingsplan/);
   assert.match(html, /<td>12\.2026<\/td>/);
-  assert.match(html, /110,794/);
+  assert.match(html, /110\.794/);
+  assert.match(html, /Restgæld/);
+  assert.match(html, /udbetalt 1\.11\.2025/);
 });
