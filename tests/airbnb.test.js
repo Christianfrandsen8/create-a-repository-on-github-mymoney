@@ -5,6 +5,8 @@ import {
   airbnbTaxYear,
   airbnbYears,
   bookingStats,
+  monthlyAverage,
+  manualStay,
   encodeAirbnbLink,
   listingFor,
   parseAirbnbCsv,
@@ -109,4 +111,43 @@ test('the link can carry the Østerbro rating', () => {
   const d = parseAirbnbLink(encodeAirbnbLink({ reviews: [{ date: '2026-12-06', propertyId: 'home', rating: 5, count: 1 }, { date: 'x', rating: 9 }] }));
   assert.deepEqual(d.reviews, [{ date: '2026-12-06', propertyId: 'home', rating: 5, count: 1 }]);
   assert.deepEqual(d.months, []);
+});
+
+test('received vs still to come, by the day Airbnb pays out', () => {
+  const { bookings } = parseAirbnbCsv(CSV);
+  const months = [{ month: '2027-01', propertyId: 'home', gross: 1200, fees: 50, payout: 1150 }];
+  // On 2 May 2027 the March stay is paid out, the July one is not.
+  const y = airbnbYears(bookings, months, { today: '2027-05-02' }).find((r) => r.year === 2027);
+  assert.equal(y.received, 1150 + 806.25);
+  assert.equal(y.coming, 8062.5);
+  assert.equal(y.received + y.coming, y.payout);
+  assert.equal(y.listings.home.coming, 8062.5);
+});
+
+test('average a month counts only what has been paid out', () => {
+  const months = [
+    { month: '2026-01', propertyId: 'home', gross: 1300, fees: 100, payout: 1200 },
+    { month: '2026-06', propertyId: 'home', gross: 2500, fees: 100, payout: 2400 },
+  ];
+  const future = [{ id: 'f', kind: 'booking', payoutDate: '2026-12-20', checkIn: '2026-12-19', propertyId: 'home', gross: 9000, fee: 0, payout: 9000, nights: 3 }];
+  const a = monthlyAverage(future, months, { today: '2026-12-06' });
+  assert.equal(a.last12, 3600 / 12);
+  assert.equal(a.thisYear, 3600 / 12);
+  assert.equal(a.months, 12);
+  assert.equal(a.sinceStart, 3600 / 12);
+  // In June 2026 the January payout is half of this year's months so far... (1200 + 2400) / 6
+  assert.equal(monthlyAverage([], months, { today: '2026-06-30' }).thisYear, 3600 / 6);
+  assert.deepEqual(monthlyAverage([], [], { today: '2026-06-30' }), { last12: 0, thisYear: 0, sinceStart: 0, months: 0 });
+});
+
+test('a stay typed in by hand counts as a booking and replaces the report month', () => {
+  const stay = manualStay({ checkIn: '2026-06-12', nights: '4', listing: 'home', gross: 11250, payout: 10828.11 });
+  assert.deepEqual([stay.id, stay.payoutDate, stay.checkOut, stay.nights, stay.fee], ['abnb-manual-home-2026-06-12', '2026-06-13', '2026-06-16', 4, 421.89]);
+  const months = [{ month: '2026-06', propertyId: 'home', gross: 11250, fees: 421.89, payout: 10828.11 }];
+  const y = airbnbYears([stay], months, { today: '2026-12-06' }).find((r) => r.year === 2026);
+  // Not counted twice: the booking wins over the report month.
+  assert.equal(y.payout, 10828.11);
+  assert.equal(y.bookings, 1);
+  assert.equal(y.nights, 4);
+  assert.equal(manualStay({ checkIn: '2026-12-31', nights: 2, listing: 'norrebro', gross: 1, payout: 1 }).checkOut, '2027-01-02');
 });
