@@ -6,6 +6,7 @@ import {
   airbnbYears,
   bookingStats,
   monthlyAverage,
+  manualStay,
   encodeAirbnbLink,
   listingFor,
   parseAirbnbCsv,
@@ -137,4 +138,16 @@ test('average a month counts only what has been paid out', () => {
   // In June 2026 the January payout is half of this year's months so far... (1200 + 2400) / 6
   assert.equal(monthlyAverage([], months, { today: '2026-06-30' }).thisYear, 3600 / 6);
   assert.deepEqual(monthlyAverage([], [], { today: '2026-06-30' }), { last12: 0, thisYear: 0, sinceStart: 0, months: 0 });
+});
+
+test('a stay typed in by hand counts as a booking and replaces the report month', () => {
+  const stay = manualStay({ checkIn: '2026-06-12', nights: '4', listing: 'home', gross: 11250, payout: 10828.11 });
+  assert.deepEqual([stay.id, stay.payoutDate, stay.checkOut, stay.nights, stay.fee], ['abnb-manual-home-2026-06-12', '2026-06-13', '2026-06-16', 4, 421.89]);
+  const months = [{ month: '2026-06', propertyId: 'home', gross: 11250, fees: 421.89, payout: 10828.11 }];
+  const y = airbnbYears([stay], months, { today: '2026-12-06' }).find((r) => r.year === 2026);
+  // Not counted twice: the booking wins over the report month.
+  assert.equal(y.payout, 10828.11);
+  assert.equal(y.bookings, 1);
+  assert.equal(y.nights, 4);
+  assert.equal(manualStay({ checkIn: '2026-12-31', nights: 2, listing: 'norrebro', gross: 1, payout: 1 }).checkOut, '2027-01-02');
 });

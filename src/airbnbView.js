@@ -48,14 +48,15 @@ function importCard(ccy) {
         <summary>Add Airbnb earnings</summary>
         <p class="esp-empty">In the Airbnb app: Earnings, then the list of paid or upcoming payouts, then "Eksporter CSV". Pick the file here; you see what will be saved before anything is.</p>
         <label class="btn btn-secondary btn-sm ab-file">Choose CSV file<input type="file" accept=".csv,text/csv" data-airbnb-file hidden></label>
-        <h3 class="cb-group">Or add one month from the earnings report</h3>
-        <p class="esp-empty">For a month without booking details, e.g. a stay before you exported. A month that is already there is replaced.</p>
-        <form class="esp-form ip-inline-form" data-airbnb-month>
-          <label>Month<input type="month" name="month" required></label>
+        <h3 class="cb-group">Or add one stay by hand</h3>
+        <p class="esp-empty">For a stay that is not in a CSV, e.g. an older one. It counts as a booking with its nights; the same flat and check-in date is replaced.</p>
+        <form class="esp-form ip-inline-form" data-airbnb-stay>
+          <label>Check-in<input type="date" name="checkIn" required></label>
+          <label>Nights<input type="number" name="nights" min="1" step="1" inputmode="numeric" required></label>
           <label>Flat<select name="listing"><option value="home">Østerbro</option><option value="norrebro">Nørrebro</option></select></label>
           <label>Guests paid<input type="text" name="gross" inputmode="decimal" required placeholder="11250"></label>
           <label>Paid out<input type="text" name="payout" inputmode="decimal" required placeholder="10828,11"></label>
-          <button type="submit" class="btn btn-primary btn-sm">Save month</button>
+          <button type="submit" class="btn btn-primary btn-sm">Save stay</button>
         </form>
       </details>`;
   }
@@ -178,7 +179,6 @@ export function renderAirbnbView(container, state) {
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Received in ${pick}</span><strong class="esp-kpi-value esp-kpi-big">${esc(whole(yr.received))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">paid out to you so far</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Still to come</span><strong class="esp-kpi-value">${esc(whole(yr.coming))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${yr.coming ? 'booked, paid out after check-in' : `nothing booked for the rest of ${pick}`}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Average a month</span><strong class="esp-kpi-value">${esc(whole(avg.last12))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">last 12 months received · ${money(avg.sinceStart)} since the start</span></div>
-        <div class="esp-kpi"><span class="esp-kpi-label">Airbnb's fees</span><strong class="esp-kpi-value neg">${esc(whole(yr.fees))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">${yr.gross ? `${yr.feePct.toFixed(1)}% of ${money(yr.gross)} guests paid` : '–'}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Bookings</span><strong class="esp-kpi-value">${esc(yr.bookings || '–')}</strong><span class="esp-kpi-sub">${yr.nights ? `${yr.nights} nights · ${money(yr.perNight)} a night` : 'details from the CSV'}</span></div>
       </div>
       <p class="tb-note">Tax on the rental income is in the Tax tab.</p>

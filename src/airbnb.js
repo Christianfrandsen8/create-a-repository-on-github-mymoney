@@ -318,3 +318,34 @@ export function encodeAirbnbLink(data) {
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+
+/**
+ * A stay typed in by hand (not from a CSV): counted as a booking with its nights. Airbnb pays
+ * out the day after check-in. The id depends on flat and check-in, so saving it again replaces it.
+ */
+export function manualStay({ checkIn, nights, listing, gross, payout }) {
+  const n = Math.max(1, Math.round(num(nights)));
+  const add = (iso, days) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const propertyId = listing === 'norrebro' ? 'norrebro' : 'home';
+  return {
+    id: `abnb-manual-${propertyId}-${checkIn}`,
+    source: 'manual',
+    kind: 'booking',
+    code: `manual-${propertyId}-${checkIn}`,
+    payoutDate: add(checkIn, 1),
+    bookedOn: '',
+    checkIn,
+    checkOut: add(checkIn, n),
+    nights: n,
+    listing: '',
+    propertyId,
+    gross: round2(gross),
+    fee: round2(Math.max(0, num(gross) - num(payout))),
+    cleaning: 0,
+    payout: round2(payout),
+  };
+}

@@ -32,7 +32,7 @@ import { planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
-import { parseAirbnbLink } from './airbnb.js';
+import { manualStay, parseAirbnbLink } from './airbnb.js';
 import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
@@ -1571,31 +1571,32 @@ function bindEvents() {
       rerender();
     }
   });
-  // Airbnb tab: one month typed in from the earnings report (e.g. a stay without booking details)
+  // Airbnb tab: one stay typed in by hand (e.g. one that is not in a CSV)
   document.addEventListener('submit', (e) => {
-    const form = e.target.closest && e.target.closest('[data-airbnb-month]');
+    const form = e.target.closest && e.target.closest('[data-airbnb-stay]');
     if (!form) return;
     e.preventDefault();
     const fd = new FormData(form);
     const n = (k) => Number(String(fd.get(k) || '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
-    const month = String(fd.get('month') || '');
+    const checkIn = String(fd.get('checkIn') || '');
+    const nights = n('nights');
     const gross = n('gross');
     const payout = n('payout');
-    if (!/^\d{4}-\d{2}$/.test(month) || !(gross > 0) || !(payout > 0) || payout > gross) {
-      showToast('Enter the month, what guests paid and what was paid out (not more than guests paid).');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !(nights >= 1) || !(gross > 0) || !(payout > 0) || payout > gross) {
+      showToast('Enter check-in, nights, what guests paid and what was paid out (not more than guests paid).');
       return;
     }
-    const row = { month, propertyId: fd.get('listing') === 'norrebro' ? 'norrebro' : 'home', gross, fees: Math.round((gross - payout) * 100) / 100, payout };
+    const stay = manualStay({ checkIn, nights, listing: String(fd.get('listing')), gross, payout });
     if (airbnbDb.ready && demantDb) {
-      saveAirbnb(demantDb, { months: [row] })
+      saveAirbnb(demantDb, { bookings: [stay] })
         .then(() => {
-          showToast('Month saved');
+          showToast('Stay saved');
           rerender();
         })
         .catch((err) => showToast(err.message));
     } else {
-      store.importAirbnb({ months: [row] });
-      showToast('Month saved');
+      store.importAirbnb({ bookings: [stay] });
+      showToast('Stay saved');
     }
   });
   document.addEventListener('submit', (e) => {
