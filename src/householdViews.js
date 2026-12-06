@@ -20,6 +20,7 @@ import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
+import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
 import { renderCombinedView } from './combinedView.js';
@@ -222,7 +223,7 @@ export function renderSpendingView(container, state) {
       </div>
     </section>
     ${owner === 'ALL' ? bankImportCard() : ''}
-    ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched)).join('') : ''}
+    ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount] })).join('') : ''}
 
     <section class="card">
       <h2 class="card-title">By category</h2>

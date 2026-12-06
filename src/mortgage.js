@@ -393,3 +393,64 @@ export function matchLoanPayments(loan, bankRows) {
 }
 
 const round2 = (v) => Math.round(v * 100) / 100;
+
+/**
+ * Average monthly husleje: everything under the bank's main category Bolig (the loan, ejerforening
+ * and fællesudgifter, el, ejendomsskat, …) on the loan's account.
+ *   back:  the last 12 whole months the bank's transactions cover, as paid (÷ 12).
+ *   ahead: the next 12 months: the loan from the payment plan (so a coming rate change counts),
+ *          everything else at its average of the last 12 months.
+ * Afdrag is shown on its own: it is savings, not a cost.
+ * schedule: mortgageSchedule(loan); bankRows: [{ dato, beloeb, hovedkategori, kategori, konto_nummer }];
+ * coveredTo: the last day the transactions cover (YYYY-MM-DD).
+ * Returns null without transactions, else
+ * { from, to, aheadFrom, aheadTo, back: { parts: [{ label, perMonth }], total, repayment },
+ *   ahead: { parts, total, repayment } } with parts as kr per month, the loan first.
+ */
+export function averageHousing(loan, schedule, bankRows, coveredTo, mainCategory = 'Bolig') {
+  if (!coveredTo) return null;
+  const rows = (bankRows || []).filter(
+    (r) => r.hovedkategori === mainCategory && (!loan.bankAccount || r.konto_nummer === loan.bankAccount)
+  );
+  if (!rows.length) return null;
+  // The window ends on the last whole month covered.
+  const endOfMonth = monthEndAfter(coveredTo, 0);
+  const to = coveredTo === endOfMonth ? coveredTo : monthEndAfter(coveredTo, -1);
+  const from = addDay(monthEndAfter(to, -12));
+  const inBack = (d) => d >= from && d <= to;
+  const aheadTo = monthEndAfter(to, 12);
+  const inAhead = (d) => d > to && d <= aheadTo;
+  const loanLabel = loan.bankCategory || loan.name;
+
+  const byCategory = new Map();
+  for (const r of rows) {
+    if (!inBack(String(r.dato))) continue;
+    const k = r.kategori || mainCategory;
+    byCategory.set(k, (byCategory.get(k) || 0) - Number(r.beloeb));
+  }
+  const others = [...byCategory]
+    .filter(([k]) => k !== loanLabel)
+    .map(([label, sum]) => ({ label, perMonth: sum / 12 }))
+    .sort((a, b) => b.perMonth - a.perMonth);
+  const sumOf = (list, key) => list.reduce((t, r) => t + r[key], 0);
+
+  const loanBack = (byCategory.get(loanLabel) || 0) / 12;
+  const backTerms = schedule.filter((r) => r.paid && inBack(String(r.paidOn || r.date)));
+  const aheadTerms = schedule.filter((r) => inAhead(r.date));
+  const backParts = [{ label: loanLabel, perMonth: loanBack, loan: true }, ...others];
+  const aheadParts = [{ label: loanLabel, perMonth: sumOf(aheadTerms, 'total') / 12, loan: true }, ...others];
+  return {
+    from,
+    to,
+    aheadFrom: addDay(to),
+    aheadTo,
+    back: { parts: backParts, total: sumOf(backParts, 'perMonth'), repayment: sumOf(backTerms, 'repayment') / 12 },
+    ahead: { parts: aheadParts, total: sumOf(aheadParts, 'perMonth'), repayment: sumOf(aheadTerms, 'repayment') / 12 },
+  };
+}
+
+function addDay(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}

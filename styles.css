@@ -5646,3 +5646,24 @@ dl.esp-logic-example dd {
   line-height: 1.45;
   color: var(--ink-muted);
 }
+
+/* Household spending: average monthly husleje in the loan overview */
+.mg-housing {
+  margin: 4px 0 16px;
+}
+
+.mg-housing-title {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.mg-housing-table tr.mg-housing-total td {
+  font-weight: 700;
+  border-top: 1px solid var(--border-strong);
+}
+
+.mg-housing-table tr.mg-housing-sub td {
+  color: var(--ink-secondary);
+}

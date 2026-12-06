@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_DEDUCTION,
   annuityPayment,
+  averageHousing,
   firstTermShare,
   loanFromDb,
   matchLoanPayments,
@@ -356,4 +357,33 @@ test('loan status: the next term per month (as the bank\'s app shows it) and how
   assert.match(html, /Afdraget<\/span><strong>187\.336 kr/);
   assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter 9\.2026/);
   assert.match(html, /113 terminer tilbage/);
+});
+
+test('averageHousing: last 12 whole months as paid, next 12 with the loan plan', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const acc = LAAN.bank_konto;
+  const bank = (dato, kategori, beloeb, hovedkategori = 'Bolig') => ({ konto_nummer: acc, dato, kategori, beloeb, hovedkategori });
+  const rows = [
+    bank('2025-11-10', 'Ejerforening og fællesudgifter', -12499.65), // before the window
+    ...['2025-12-01', '2026-01-02', '2026-02-02', '2026-03-02', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-03', '2026-09-01', '2026-10-01', '2026-11-02'].map((d) => bank(d, 'Ejerforening og fællesudgifter', -4600)),
+    bank('2026-12-01', 'Ejerforening og fællesudgifter', -4600), // after the window
+    ...BETALINGER.map((b) => bank(b.betalt_dato || b.termin, 'Realkreditlån', -Number(b.ydelse))),
+    bank('2026-05-01', 'Spotify', -99, 'Medier'), // not Bolig
+    { ...bank('2026-05-01', 'El', -999), konto_nummer: 'other' }, // another account
+  ];
+  const h = averageHousing(loan, mortgageSchedule(loan), rows, '2026-12-06');
+  assert.equal(h.from, '2025-12-01');
+  assert.equal(h.to, '2026-11-30');
+  assert.equal(h.aheadTo, '2027-11-30');
+  assert.deepEqual(h.back.parts.map((p) => p.label), ['Realkreditlån', 'Ejerforening og fællesudgifter']);
+  near(h.back.parts[0].perMonth, BETALINGER.reduce((t, b) => t + Number(b.ydelse), 0) / 12);
+  near(h.back.parts[1].perMonth, 4600);
+  near(h.ahead.parts[1].perMonth, 4600);
+  // Next 12 months: terms 12.2026, 3.2027, 6.2027, 9.2027 from the plan (new rate from 1.1.2027).
+  const plan = mortgageSchedule(loan).filter((r) => r.date > '2026-11-30' && r.date <= '2027-11-30');
+  assert.equal(plan.length, 4);
+  near(h.ahead.parts[0].perMonth, plan.reduce((t, r) => t + r.total, 0) / 12);
+  near(h.ahead.repayment, plan.reduce((t, r) => t + r.repayment, 0) / 12);
+  near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 12);
+  assert.equal(averageHousing(loan, [], [], null), null);
 });

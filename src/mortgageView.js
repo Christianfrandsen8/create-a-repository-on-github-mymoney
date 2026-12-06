@@ -1,6 +1,6 @@
 // Household spending (Both only) → the shared mortgage: the payment schedule from src/mortgage.js.
 // Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
-import { loanWithTaxRates, mortgageSchedule, rateOn, scheduleByYear } from './mortgage.js';
+import { averageHousing, loanWithTaxRates, mortgageSchedule, rateOn, scheduleByYear } from './mortgage.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -112,8 +112,32 @@ export function loanStatusBlock(loan, rows, today) {
     </div>`;
 }
 
+const monthLabel = (date) => termLabel(date); // 2026-11-30 → 11.2026
+
+/** Average monthly husleje: the last 12 months as paid, and the next 12 with the loan's plan. */
+export function housingBlock(h) {
+  if (!h) return '';
+  const labels = h.back.parts.map((p) => p.label);
+  const ahead = new Map(h.ahead.parts.map((p) => [p.label, p.perMonth]));
+  const row = (label, a, b, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
+  const coming = h.ahead.parts[0].perMonth - h.back.parts[0].perMonth;
+  return `<div class="mg-housing">
+      <h3 class="mg-housing-title">Gns. husleje pr. måned</h3>
+      <div class="table-wrap"><table class="tx-table mg-table mg-housing-table">
+        <thead><tr><td></td><td class="num">Seneste 12 mdr.</td><td class="num">Næste 12 mdr.</td></tr></thead>
+        <tbody>
+          ${labels.map((l) => row(esc(l), kr(h.back.parts.find((p) => p.label === l).perMonth), kr(ahead.get(l)))).join('')}
+          ${row('I alt', kr(h.back.total), kr(h.ahead.total), 'mg-housing-total')}
+          ${row('heraf afdrag (opsparing)', kr(h.back.repayment), kr(h.ahead.repayment), 'mg-housing-sub')}
+          ${row('Uden afdrag', kr(h.back.total - h.back.repayment), kr(h.ahead.total - h.ahead.repayment), 'mg-housing-sub')}
+        </tbody>
+      </table></div>
+      <p class="mg-status-note">Alt under Bolig på budgetkontoen. Seneste: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, som betalt. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som de seneste 12 måneder.</p>
+    </div>`;
+}
+
 /** The payment schedule card for one loan, by year with every term behind a tap. */
-export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = []) {
+export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null) {
   // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
   const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
   const rows = mortgageSchedule(loan);
@@ -144,18 +168,16 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
     )
     .join('');
 
-  const termRows = rows
-    .map(
-      (r) => `<tr${next && r.n === next.n ? ' class="mg-now"' : ''}>
+  const termRow = (r) => `<tr${next && r.n === next.n ? ' class="mg-now"' : ''}>
         <td>${termLabel(r.date)}${r.stub ? '*' : ''}${r.paid ? ' ✓' : ''}${r.estimate ? ' ≈' : ''}</td>
         <td class="num">${kr(r.total)}</td>
         <td class="num">${kr(r.interest)}</td>
         <td class="num">${kr(r.contribution)}</td>
         <td class="num">${kr(r.repayment)}</td>
         <td class="num">${kr(r.balance)}</td>
-      </tr>`
-    )
-    .join('');
+      </tr>`;
+  const paidRows = rows.filter((r) => r.paid);
+  const comingRows = rows.filter((r) => !r.paid);
 
   const head = (first) => `<thead><tr><td>${first}</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td></tr></thead>`;
 
@@ -166,6 +188,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       <p class="card-subtitle">${[loan.lender, loan.number ? `lånenr. ${loan.number}` : '', loan.owner === 'Fælles' ? 'fælles' : loan.owner].filter(Boolean).map(esc).join(' · ')}</p>
       ${unmatchedBlock(loan, unmatched)}
       ${loanStatusBlock(loan, rows, today)}
+      ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo)) : ''}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
@@ -175,14 +198,17 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       <h2 class="card-title">${esc(loan.name)}: betalingsplan</h2>
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
       <p class="card-subtitle">${anyPaid ? `✓ = betalt, med bankens tal; resten er planen fra restgælden efter ${esc(termLabel(lastPaid.date))}. ` : ''}Ved hver ny sats regnes ydelsen om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? daDate(lastRate.from) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
+      ${paidRows.length ? `<h3 class="mg-housing-title">Betalt (${paidRows.length})</h3>
+      <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${paidRows.map(termRow).join('')}</tbody></table></div>` : ''}
+      ${rows.some((r) => r.stub && r.paid) ? `<p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>` : ''}
+      ${comingRows.length ? `<details class="tx-detail">
+        <summary>Kommende terminer (${comingRows.length})</summary>
+        <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${comingRows.map(termRow).join('')}</tbody></table></div>
+        ${rows.some((r) => r.stub && !r.paid) ? `<p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>` : ''}
+      </details>` : ''}
       <details class="tx-detail">
         <summary>Pr. år</summary>
         <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
-      </details>
-      <details class="tx-detail">
-        <summary>Hver termin</summary>
-        <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${termRows}</tbody></table></div>
-        ${rows.some((r) => r.stub) ? `<p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>` : ''}
       </details>
       ${ratesBlock(loan)}
     </section>`;
