@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
 test('the view modules load', async () => {
-  for (const m of ['taxes', 'taxView', 'mortgage', 'mortgageView', 'bankImport', 'bankBook', 'bankView', 'householdViews', 'investmentPlanView', 'employeeSharesView', 'ui']) {
+  for (const m of ['taxes', 'taxView', 'mortgage', 'mortgageView', 'bankImport', 'bankBook', 'bankView', 'loanBook', 'householdViews', 'investmentPlanView', 'employeeSharesView', 'ui']) {
     await assert.doesNotReject(import(`../src/${m}.js`), m);
   }
 });

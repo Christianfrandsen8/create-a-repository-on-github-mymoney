@@ -38,6 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
+import { loanBook, loadLoans, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -844,6 +845,7 @@ async function reloadTradeBook() {
   }
   try {
     await loadBank(demantDb);
+    await loadLoans(demantDb);
   } catch (err) {
     bankBook.error = err.message;
   }
@@ -1676,11 +1678,32 @@ function bindEvents() {
     rerender();
     try {
       const r = await saveBankUpload(demantDb);
-      showToast(`Gemt: ${r.inserted} nye posteringer${r.duplicates ? `, ${r.duplicates} fandtes allerede` : ''}`);
+      showToast(
+        `Gemt: ${r.inserted} nye posteringer${r.duplicates ? `, ${r.duplicates} fandtes allerede` : ''}${
+          r.loanPayments ? `; ${r.loanPayments} betaling${r.loanPayments > 1 ? 'er' : ''} på lånet` : ''
+        }`
+      );
     } catch (err) {
       showToast(err.message);
     }
     bankBook.busy = false;
+    rerender();
+  });
+
+  // Household spending: register loan payments found in the bank's transactions
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-loan-register]');
+    if (!btn || !demantDb || loanBook.busy) return;
+    const rows = loanBook.unmatched.filter((u) => u.laan_id === btn.dataset.loanRegister);
+    loanBook.busy = true;
+    try {
+      const n = await saveLoanPayments(demantDb, rows);
+      await loadLoans(demantDb);
+      showToast(`Registreret: ${n} betaling${n === 1 ? '' : 'er'} på lånet`);
+    } catch (err) {
+      showToast(err.message);
+    }
+    loanBook.busy = false;
     rerender();
   });
 

@@ -281,7 +281,7 @@ function mortgageCard(state, year, estimated, ccy) {
       <div class="esp-hero-head">
         <div>
           <h2 class="card-title">Mortgage interest (rentefradrag)</h2>
-          <p class="card-subtitle">Realkreditlån, ${m.terms} ${m.terms === 1 ? 'term' : 'terms'} in ${year}${many ? ', half each' : `, ${esc(p0.owner)}'s half`} · ${esc(ccy)}</p>
+          <p class="card-subtitle">${esc(m.loans.join(', '))}, ${m.terms} ${m.terms === 1 ? 'term' : 'terms'} in ${year}${many ? ', half each' : `, ${esc(p0.owner)}'s half`} · ${esc(ccy)}</p>
         </div>
         ${badge(estimated)}
       </div>
@@ -295,8 +295,8 @@ function mortgageCard(state, year, estimated, ccy) {
         </tbody>
       </table>
       <p class="tb-note">The deduction is the tax saved: it lowers the tax on your other income. Each of you deducts half of the interest and bidrag at your own kommune- and kirkeskat (from the årsopgørelse, table tax_rates), plus ${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))} of negative capital income each; other loans would share that limit.${
-        estimated ? ' Until the year ends, the payment plan is used.' : ''
-      }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''}</p>
+        estimated ? ' Terms not paid yet use the payment plan.' : ''
+      }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''} Paid terms use the bank's figures.</p>
     </section>`;
 }
 

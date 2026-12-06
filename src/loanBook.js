@@ -1,0 +1,55 @@
+// Loans from the database (laan, laan_satser, laan_betalinger) and bank payments to them that
+// are not registered yet. Views read `loanBook`; main.js fills it (loadLoans).
+
+import { loanFromDb, matchLoanPayments } from './mortgage.js';
+
+export const loanBook = {
+  ready: false, // false until the tables can be read (e.g. not created yet)
+  loans: [], // loanFromDb(...) per loan
+  unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
+  busy: false,
+};
+
+/** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
+export async function loadLoans(sb) {
+  const [laan, satser, betalinger] = await Promise.all([
+    sb.from('laan').select('*').order('oprettet', { ascending: true }),
+    sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
+    sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
+  ]);
+  loanBook.ready = !laan.error && !satser.error && !betalinger.error;
+  if (!loanBook.ready) {
+    loanBook.loans = [];
+    loanBook.unmatched = [];
+    return loanBook;
+  }
+  loanBook.loans = (laan.data || []).map((l) => loanFromDb(l, satser.data || [], betalinger.data || []));
+  const categories = [...new Set(loanBook.loans.map((l) => l.bankCategory).filter(Boolean))];
+  loanBook.unmatched = [];
+  if (categories.length) {
+    const { data, error } = await sb
+      .from('bank_transaktioner')
+      .select('konto_nummer, noegle, dato, tekst, beloeb, kategori')
+      .in('kategori', categories)
+      .lt('beloeb', 0)
+      .order('dato', { ascending: true });
+    if (!error) loanBook.unmatched = loanBook.loans.flatMap((l) => matchLoanPayments(l, data || []));
+  }
+  return loanBook;
+}
+
+/** The loan payments a set of new bank rows would add (for the upload preview). */
+export function loanPaymentsIn(bankRows) {
+  return loanBook.loans.flatMap((l) => matchLoanPayments(l, bankRows));
+}
+
+/** Saves laan_betalinger rows (skips terms already registered). */
+export async function saveLoanPayments(sb, rows) {
+  if (!rows.length) return 0;
+  const { data, error } = await sb
+    .from('laan_betalinger')
+    .upsert(rows, { onConflict: 'laan_id,termin', ignoreDuplicates: true })
+    .select('id');
+  if (error) throw new Error(`Betalingen på lånet kunne ikke gemmes: ${error.message}`);
+  return (data || []).length;
+}

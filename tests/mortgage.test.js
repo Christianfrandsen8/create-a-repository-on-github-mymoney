@@ -1,6 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSEHOLD_LOAN, annuityPayment, mortgageSchedule, rateOn, scheduleByYear, taxRatesFor } from '../src/mortgage.js';
+import {
+  DEFAULT_DEDUCTION,
+  annuityPayment,
+  loanFromDb,
+  matchLoanPayments,
+  mortgageSchedule,
+  rateOn,
+  scheduleByYear,
+  taxRatesFor,
+  termCount,
+} from '../src/mortgage.js';
+
+// The loan as first set up in code (spreadsheet stub + the bank letter's reset in 2027).
+const HOUSEHOLD_LOAN = {
+  id: 'realkredit',
+  name: 'Realkreditlån',
+  principal: 8241000,
+  payoutDate: '2025-11-01',
+  firstTermEnd: '2025-12-31',
+  terms: 117,
+  termsPerYear: 4,
+  contributionRate: 0.00172175,
+  rates: [
+    { from: '2026-01-01', annualPct: 2.28496 },
+    { from: '2027-01-01', annualPct: 3.43292, reset: true, balance: 8002741.3 },
+  ],
+  stub: { share: 62 / 92, ratePerTerm: 0.018002 / 4, repayment: 36296.1 },
+  deduction: DEFAULT_DEDUCTION,
+};
+
+// The same loan as rows of laan, laan_satser and laan_betalinger.
+const LAAN = {
+  id: 'L1',
+  navn: 'Realkreditlån',
+  laangiver: 'Jyske Realkredit',
+  ejer: 'Fælles',
+  hovedstol: 8241000,
+  udbetalt: '2025-11-01',
+  foerste_termin: '2025-12-31',
+  sidste_termin: '2054-12-31',
+  terminer_pr_aar: 4,
+  laanetype: 'annuitet',
+  bank_konto: '1234 5678901',
+  bank_kategori: 'Realkreditlån',
+};
+const SATSER = [
+  ['2025-11-01', 1.8002],
+  ['2026-01-01', 2.28496],
+  ['2027-01-01', 3.43292],
+].map(([gaelder_fra, rentesats]) => ({ laan_id: 'L1', gaelder_fra, rentesats: String(rentesats), bidragssats: '0.6887' }));
+const BETALINGER = [
+  ['2025-12-31', 70852.72, 24994.51, 9562.11, 36296.1, 8204703.9],
+  ['2026-03-31', 111055.07, 46868.55, 14126.45, 50060.07, 8154643.83],
+  ['2026-06-30', 110968.88, 46582.59, 14040.26, 50346.03, 8104297.8],
+  ['2026-09-30', 110882.19, 46294.99, 13953.57, 50633.63, 8053664.17],
+].map(([termin, ydelse, rente, bidrag, afdrag, restgaeld], i) => ({
+  laan_id: 'L1',
+  termin,
+  ydelse,
+  rente,
+  bidrag,
+  afdrag,
+  restgaeld,
+  bank_konto: '1234 5678901',
+  bank_noegle: `k${i}`,
+}));
+const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
 import { mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
@@ -155,17 +221,101 @@ test('mortgageDeductionYear: half each, own rate, 8% on the first 50,000 each', 
     { owner: 'Christian', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0.8 },
     { owner: 'Janne', year: 2025, kommuneskat_pct: 23.39, kirkeskat_pct: 0 },
   ];
-  const m = mortgageDeductionYear(2027, rows);
-  near(m.cost, 327180.44, 0.02);
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const m = mortgageDeductionYear(2027, rows, [loan]);
+  near(m.cost, 327180.44, 0.5);
   const c = m.people.find((p) => p.owner === 'Christian');
   const j = m.people.find((p) => p.owner === 'Janne');
-  near(c.cost, 163590.22, 0.01);
-  near(c.base, 163590.22 * 0.2419, 0.01);
-  near(j.base, 163590.22 * 0.2339, 0.01);
+  near(c.cost, m.cost / 2, 0.01);
+  near(c.base, (m.cost / 2) * 0.2419, 0.01);
+  near(j.base, (m.cost / 2) * 0.2339, 0.01);
   near(c.extra, 4000, 1e-9);
   assert.equal(c.rateYear, 2025);
-  // Same total as the schedule's own deduction.
-  const loan = { ...HOUSEHOLD_LOAN, deduction: { ...HOUSEHOLD_LOAN.deduction, basePctFor: taxRatesFor(rows).pctFor } };
-  near(m.total, scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === 2027).deduction, 0.01);
-  assert.equal(mortgageDeductionYear(2060, rows), null);
+  assert.deepEqual(m.loans, ['Realkreditlån']);
+  // 2026 uses the bank's figures for the paid terms.
+  const m26 = mortgageDeductionYear(2026, rows, [loan]);
+  near(m26.cost, 60995 + 60622.85 + 60248.56 + 59872.15, 0.5);
+  // A loan in one name is all that person's.
+  const own = loanFromDb({ ...LAAN, id: 'L2', ejer: 'Janne' }, SATSER.map((r) => ({ ...r, laan_id: 'L2' })), []);
+  const both = mortgageDeductionYear(2027, rows, [loan, own]);
+  assert.ok(both.people.find((p) => p.owner === 'Janne').cost > both.people.find((p) => p.owner === 'Christian').cost);
+  assert.equal(mortgageDeductionYear(2060, rows, [loan]), null);
+});
+
+test('loanFromDb: paid terms as the bank charged them, then the plan from the last balance', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  assert.equal(termCount('2025-12-31', '2054-12-31'), 117);
+  const rows = mortgageSchedule(loan);
+  assert.equal(rows.length, 117);
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  assert.equal(rows.at(-1).balance, 0);
+  assert.deepEqual(rows.slice(0, 4).map((r) => r.paid), [true, true, true, true]);
+  assert.equal(rows[4].paid, undefined);
+  near(rows[3].balance, 8053664.17, 1e-6);
+  // 12.2026 from the plan: within a krone of what the bank will charge.
+  near(rows[4].total, 110795.02, 0.5);
+});
+
+test('matchLoanPayments: the bank payment for the next term, split the way the bank does it', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const rows = [
+    bankRow('2026-12-30', -110795.02, 'new'),
+    bankRow('2026-09-30', -110882.19, 'k3'), // already registered
+    bankRow('2026-12-01', -4617.97, 'other', { kategori: 'Ejerforening' }),
+    bankRow('2026-12-30', 500, 'refund'), // money in: not a payment
+  ];
+  const m = matchLoanPayments(loan, rows);
+  assert.equal(m.length, 1);
+  assert.deepEqual(
+    { ...m[0] },
+    {
+      laan_id: 'L1',
+      termin: '2026-12-31',
+      ydelse: 110795.02,
+      rente: 46005.75,
+      bidrag: 13866.4,
+      afdrag: 50922.87,
+      restgaeld: 8002741.3,
+      betalt_dato: '2026-12-30',
+      bank_konto: '1234 5678901',
+      bank_noegle: 'new',
+      kilde: 'Budgetkonto',
+    }
+  );
+  // Another account, or too far from a term end, does not count.
+  assert.equal(matchLoanPayments(loan, [{ ...rows[0], konto_nummer: '9' }]).length, 0);
+  assert.equal(matchLoanPayments(loan, [bankRow('2026-11-01', -110795.02, 'early')]).length, 0);
+});
+
+test('with 12.2026 registered, 2027 matches the bank letter to the øre', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const paid = [...BETALINGER, ...matchLoanPayments(loan, [bankRow('2026-12-30', -110795.02, 'new')])];
+  const rows = mortgageSchedule(loanFromDb(LAAN, SATSER, paid));
+  const y = scheduleByYear(rows).find((x) => x.year === 2027);
+  near(y.total, 500655.17, 0.01);
+  near(y.interestAndContribution, 327180.44, 0.01);
+  near(y.repayment, 173474.73, 0.01);
+  near(y.balance, 7829266.57, 0.01);
+  const t = rows.filter((r) => r.date.startsWith('2027'));
+  assert.equal(t[0].reset, true);
+  near(t[0].total, 125275, 1e-6);
+});
+
+test('a new rate in laan_satser gives a new payment over the terms left; skøn is marked', () => {
+  const satser = [...SATSER, { laan_id: 'L1', gaelder_fra: '2028-01-01', rentesats: '3.0', bidragssats: '0.6887', skoen: true }];
+  const rows = mortgageSchedule(loanFromDb(LAAN, satser, BETALINGER));
+  const t28 = rows.find((r) => r.date === '2028-03-31');
+  assert.equal(t28.reset, true);
+  assert.equal(t28.estimate, true);
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  assert.equal(rows.at(-1).balance, 0);
+});
+
+test('afdragsfri: interest only in the period, then repaid by the end', () => {
+  const satser = [...SATSER, { laan_id: 'L1', gaelder_fra: '2028-01-01', rentesats: '3.43292', bidragssats: '0.6887', afdragsfri: true }, { laan_id: 'L1', gaelder_fra: '2030-01-01', rentesats: '3.43292', bidragssats: '0.6887' }];
+  const rows = mortgageSchedule(loanFromDb(LAAN, satser, BETALINGER));
+  const t = rows.filter((r) => r.date.startsWith('2028') || r.date.startsWith('2029'));
+  assert.ok(t.every((r) => Math.abs(r.repayment) < 1e-6));
+  assert.equal(rows.at(-1).date, '2054-12-31');
+  assert.equal(rows.at(-1).balance, 0);
 });

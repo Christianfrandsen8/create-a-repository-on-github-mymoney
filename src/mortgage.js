@@ -42,6 +42,27 @@ export function annuityPayment(balance, ratePerTerm, terms) {
   return (balance * ratePerTerm) / (1 - (1 + ratePerTerm) ** -terms);
 }
 
+/** The entry of `rates` in force on a date: the latest with `from` on or before it (else the first). */
+export function rateEntryOn(rates, date) {
+  let found = null;
+  for (const r of [...(rates || [])].sort((a, b) => String(a.from).localeCompare(String(b.from)))) {
+    if (String(r.from) <= String(date)) found = r;
+  }
+  return found || (rates || [])[0] || null;
+}
+
+/** Number of terms from the first term end to the last, both included. */
+export function termCount(firstTermEnd, lastTermEnd, termsPerYear = 4) {
+  const a = parseDate(firstTermEnd);
+  const b = parseDate(lastTermEnd);
+  return Math.round((b.y * 12 + b.m - (a.y * 12 + a.m)) / (12 / termsPerYear)) + 1;
+}
+
+/** The term ends of a loan: [firstTermEnd, …, lastTermEnd]. */
+export function termDates(firstTermEnd, terms, termsPerYear = 4) {
+  return Array.from({ length: terms }, (_, i) => monthEndAfter(firstTermEnd, i * (12 / termsPerYear)));
+}
+
 /**
  * Interest rate per term for a date: the latest entry in `rates` whose `from` is on or
  * before it. `rates` = [{ from: 'YYYY-MM-DD', perTerm }] or [{ from, annualPct }].
@@ -64,6 +85,10 @@ export function rateOn(rates, date, termsPerYear = 4) {
  *   rates: [{ from, perTerm | annualPct, reset?, balance? }] (reset: rentetilpasning, a new
  *   payment from that date; balance: the bank's balance at the reset),
  *   stub: { share, ratePerTerm?, repayment } (optional), payment (optional),
+ *   From the database (loanFromDb) instead: lastTermEnd (for terms), type annuitet | serie |
+ *   staaende, autoReset (every change of rate entry gives a new payment, as the bank does),
+ *   rates [{ from, annualPct, contributionPct?, interestOnly? }], paid [{ date, total, interest,
+ *   contribution, repayment, balance, paidOn?, bankKey? }] (terms paid, as the bank charged them),
  *   deduction: { basePct, basePctFor?(year) → [pct per person], extraPct, extraLimit, people }
  *   or deductionRate (default none)
  * }
@@ -83,11 +108,15 @@ export function mortgageSchedule(loan) {
   const extraRate = (Number(d.extraPct) || 0) / 100;
   const extraLimit = (Number(d.extraLimit) || 0) * (Number(d.people) || 1);
   const extraUsed = new Map(); // year → cost already given the extra deduction
-  const bidrag = Number(loan.contributionRate) || 0;
+  const bidragDefault = Number(loan.contributionRate) || 0;
+  const contributionPerTerm = (entry) =>
+    entry && entry.contributionPct != null ? Number(entry.contributionPct) / 100 / perYear : bidragDefault;
   const rows = [];
   let balance = Number(loan.principal) || 0;
   let date = loan.firstTermEnd;
-  let left = Number(loan.terms) || 0;
+  const totalTerms =
+    Number(loan.terms) || (loan.lastTermEnd ? termCount(loan.firstTermEnd, loan.lastTermEnd, perYear) : Infinity);
+  let left = Number(loan.terms) || (Number.isFinite(totalTerms) ? totalTerms : 0);
 
   const push = (row) => {
     const interestAndContribution = row.interest + row.contribution;
@@ -111,14 +140,25 @@ export function mortgageSchedule(loan) {
       costAfterTax: interestAndContribution - deduction,
       ...(row.stub ? { stub: true } : {}),
       ...(row.reset ? { reset: true } : {}),
+      ...(row.paid ? { paid: true, paidOn: row.paidOn || null, bankKey: row.bankKey || null } : {}),
+      ...(row.estimate ? { estimate: true } : {}),
     });
   };
 
-  if (loan.stub) {
+  // Terms already paid, as the bank charged them; the plan goes on from the last balance.
+  const paid = [...(loan.paid || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  for (const p of paid) {
+    push({ ...p, paid: true });
+    balance = Number(p.balance);
+    date = monthEndAfter(p.date, monthsPerTerm);
+    left -= 1;
+  }
+
+  if (loan.stub && !paid.length) {
     const share = Number(loan.stub.share) || 0;
     const rate = loan.stub.ratePerTerm ?? rateOn(loan.rates, date, perYear);
     const interest = balance * rate * share;
-    const contribution = balance * bidrag * share;
+    const contribution = balance * contributionPerTerm(rateEntryOn(loan.rates, date)) * share;
     const repayment = Number(loan.stub.repayment) || 0;
     balance -= repayment;
     push({ date, interest, contribution, total: interest + contribution + repayment, balance, stub: true });
@@ -126,33 +166,48 @@ export function mortgageSchedule(loan) {
     left -= 1;
   }
 
-  let payment =
-    loan.payment ?? annuityPayment(Math.round(balance), rateOn(loan.rates, date, perYear), left);
+  let payment = loan.payment ?? null;
+  if (payment == null) {
+    const start = paid.length || loan.autoReset ? balance : Math.round(balance);
+    payment = annuityPayment(start, rateOn(loan.rates, date, perYear), left);
+  }
   const roundContribution = (v) => (loan.roundContribution ? Math.round(v) : v);
-  const totalTerms = Number(loan.terms) || Infinity;
   const resets = (loan.rates || []).filter((r) => r.reset);
   const used = new Set();
+  const type = loan.type || 'annuitet';
+  let prevEntry = paid.length ? rateEntryOn(loan.rates, paid[paid.length - 1].date) : null;
 
   // Safety stop: a payment below the interest would never pay the loan off.
   for (let guard = 0; balance > 0.005 && guard < 2000; guard += 1) {
+    const entry = rateEntryOn(loan.rates, date);
     const rate = rateOn(loan.rates, date, perYear);
-    // Rate reset (rentetilpasning): start from the bank's balance if given, and spread what is
-    // left over the remaining terms, so the loan still ends on time. Like the bank, the first
-    // payment after a reset is rounded to whole kroner.
-    const reset = resets.find((r) => !used.has(r) && String(r.from) <= date);
+    const bidrag = contributionPerTerm(entry);
+    const termsLeft = totalTerms - rows.length;
+    // Rate reset (rentetilpasning): spread what is left over the remaining terms, so the loan
+    // still ends on time. Like the bank, the first payment after a reset is rounded to whole
+    // kroner. `autoReset`: every new rate entry is a reset; otherwise only entries marked reset.
+    let reset = resets.find((r) => !used.has(r) && String(r.from) <= date) || null;
+    if (reset) used.add(reset);
+    if (!reset && loan.autoReset && prevEntry && entry !== prevEntry) reset = entry;
+    if (!loan.autoReset && reset && reset.balance != null) balance = Number(reset.balance);
     if (reset) {
-      used.add(reset);
-      if (reset.balance != null) balance = Number(reset.balance);
-      const before = annuityPayment(balance, rate, totalTerms - rows.length);
+      const before = annuityPayment(balance, rate, termsLeft);
       const c = roundContribution(balance * bidrag);
       payment = Math.round(before + c) - c;
     }
+    prevEntry = entry;
     const contribution = roundContribution(balance * bidrag);
     const interest = balance * rate;
-    const last = payment >= balance + interest || rows.length + 1 >= totalTerms;
-    const before = last ? balance + interest : payment;
-    balance = last ? 0 : balance - (before - interest);
-    push({ date, interest, contribution, total: before + contribution, balance, ...(reset ? { reset: true } : {}) });
+    const isLast = rows.length + 1 >= totalTerms;
+    let before;
+    if (entry && entry.interestOnly && !isLast) before = interest;
+    else if (type === 'serie') before = interest + balance / Math.max(1, termsLeft);
+    else if (type === 'staaende') before = isLast ? balance + interest : interest;
+    else before = payment >= balance + interest || isLast ? balance + interest : payment;
+    // After an interest-only period the payment is worked out again (autoReset catches the new entry).
+    balance = Math.max(0, balance - (before - interest));
+    if (balance < 0.005) balance = 0;
+    push({ date, interest, contribution, total: before + contribution, balance, estimate: !!(entry && entry.estimate), ...(reset ? { reset: true } : {}) });
     date = monthEndAfter(date, monthsPerTerm);
   }
   return rows;
@@ -191,36 +246,123 @@ export function taxRatesFor(rows, people = ['Christian', 'Janne'], fallbackPct =
 }
 
 /** The loan with each borrower's own kommuneskat + kirkeskat from tax_rates rows (null: the code's). */
-export function loanWithTaxRates(loan, taxRateRows, people = ['Christian', 'Janne']) {
+export function loanWithTaxRates(loan, taxRateRows, people = loan.people || ['Christian', 'Janne']) {
   if (!taxRateRows || !loan.deduction) return { loan, rates: null };
   const rates = taxRatesFor(taxRateRows, people, loan.deduction.basePct);
   return { loan: { ...loan, deduction: { ...loan.deduction, basePctFor: rates.pctFor } }, rates };
 }
 
+/** Tax deduction rules (tax law, not the loan): basePct is only the fallback (Copenhagen 2025). */
+export const DEFAULT_DEDUCTION = { basePct: 23.39 + 0.8, extraPct: 8, extraLimit: 50000, people: 2 };
+
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+/** Borrowers of a loan for the tax deduction: Fælles = both, half each. */
+export const loanPeople = (owner) => (owner === 'Christian' || owner === 'Janne' ? [owner] : ['Janne', 'Christian']);
+
 /**
- * The household's mortgage (Jyske Realkredit, lånnr. 0043-344-118), first set up in the owner's
- * spreadsheet "Økonomi ved lejlighedskøb": 8,241,000 paid out 1 Nov 2025, 117 quarterly terms
- * (last 12.2054), contribution 0.6887% a year. Rentetilpasning every 1 January:
- * - 2026: 2.28496% (payment as in the spreadsheet);
- * - 2027: 3.43292% from the bank's letter of 24.11.2026, balance 8,002,741.30 at the reset.
- * Later years assume the 2027 rate stays; add a line here when the bank sends the next letter.
+ * A loan for mortgageSchedule from the database: laan row + its laan_satser + laan_betalinger.
  */
-export const HOUSEHOLD_LOAN = {
-  id: 'realkredit',
-  name: 'Realkreditlån',
-  principal: 8241000,
-  payoutDate: '2025-11-01',
-  firstTermEnd: '2025-12-31',
-  terms: 117,
-  termsPerYear: 4,
-  contributionRate: 0.00172175,
-  rates: [
-    { from: '2026-01-01', annualPct: 2.28496 },
-    { from: '2027-01-01', annualPct: 3.43292, reset: true, balance: 8002741.3 },
-  ],
-  stub: { share: 62 / 92, ratePerTerm: 0.018002 / 4, repayment: 36296.1 },
-  // Kommuneskat + kirkeskat come from the tax_rates table (mortgageScheduleCard); basePct is the
-  // fallback: Copenhagen 2025, 23.39% + 0.80%. Plus 8% on the first 50,000 kr each (Christian
-  // and Janne are not married, so each has their own 50,000 kr).
-  deduction: { basePct: 23.39 + 0.8, extraPct: 8, extraLimit: 50000, people: 2 },
-};
+export function loanFromDb(laan, satser = [], betalinger = []) {
+  const people = loanPeople(laan.ejer);
+  return {
+    id: laan.id,
+    name: laan.navn,
+    lender: laan.laangiver || '',
+    number: laan.laanenummer || '',
+    owner: laan.ejer || 'Fælles',
+    principal: Number(laan.hovedstol),
+    payoutDate: laan.udbetalt,
+    firstTermEnd: laan.foerste_termin,
+    lastTermEnd: laan.sidste_termin,
+    termsPerYear: Number(laan.terminer_pr_aar) || 4,
+    type: laan.laanetype || 'annuitet',
+    autoReset: true,
+    bankAccount: laan.bank_konto || null,
+    bankCategory: laan.bank_kategori || null,
+    rates: satser
+      .filter((r) => r.laan_id === laan.id)
+      .map((r) => ({
+        from: r.gaelder_fra,
+        annualPct: Number(r.rentesats),
+        contributionPct: num(r.bidragssats) ?? 0,
+        interestOnly: !!r.afdragsfri,
+        estimate: !!r.skoen,
+        source: r.kilde || '',
+      })),
+    paid: betalinger
+      .filter((b) => b.laan_id === laan.id)
+      .map((b) => ({
+        date: b.termin,
+        total: Number(b.ydelse),
+        interest: Number(b.rente),
+        contribution: Number(b.bidrag),
+        repayment: Number(b.afdrag),
+        balance: Number(b.restgaeld),
+        paidOn: b.betalt_dato || null,
+        bankKey: b.bank_konto && b.bank_noegle ? `${b.bank_konto}|${b.bank_noegle}` : null,
+      })),
+    deduction: { ...DEFAULT_DEDUCTION, people: people.length },
+    people,
+  };
+}
+
+/**
+ * Payments to a loan in the bank's transactions that are not registered yet, as laan_betalinger
+ * rows. A transaction counts when it is money out of the loan's account (bank_konto, if set) in
+ * its category (bank_kategori) and falls within 20 days of the next unpaid term end. The bank's
+ * statement only has the amount; it is split the way the bank does it:
+ *   rente = restgæld × rentesats / terms a year, bidrag = restgæld × bidragssats / terms a year,
+ *   afdrag = amount − rente − bidrag (a first, shorter term: by days since the payout).
+ * bankRows: [{ konto_nummer, noegle, dato, beloeb, kategori }]. Returns rows in term order.
+ */
+export function matchLoanPayments(loan, bankRows) {
+  if (!loan.bankCategory) return [];
+  const perYear = loan.termsPerYear || 4;
+  const terms = termDates(loan.firstTermEnd, termCount(loan.firstTermEnd, loan.lastTermEnd, perYear), perYear);
+  const known = new Set(loan.paid.map((p) => p.bankKey).filter(Boolean));
+  const paidDates = new Set(loan.paid.map((p) => p.date));
+  const candidates = (bankRows || [])
+    .filter((r) => r.kategori === loan.bankCategory && Number(r.beloeb) < 0)
+    .filter((r) => !loan.bankAccount || r.konto_nummer === loan.bankAccount)
+    .filter((r) => !known.has(`${r.konto_nummer}|${r.noegle}`))
+    .sort((a, b) => String(a.dato).localeCompare(String(b.dato)));
+  const last = [...loan.paid].sort((a, b) => String(a.date).localeCompare(String(b.date))).at(-1);
+  let balance = last ? last.balance : loan.principal;
+  const out = [];
+  for (const r of candidates) {
+    const next = terms.find((t) => !paidDates.has(t));
+    if (!next) break;
+    const days = Math.abs(Date.parse(r.dato) - Date.parse(next)) / 86400000;
+    if (days > 20) continue;
+    const entry = rateEntryOn(loan.rates, next);
+    const idx = terms.indexOf(next);
+    const termStart = idx === 0 ? monthEndAfter(next, -12 / perYear) : terms[idx - 1];
+    const share =
+      idx === 0 && loan.payoutDate
+        ? Math.min(1, (Date.parse(next) - Date.parse(loan.payoutDate)) / (Date.parse(next) - Date.parse(termStart)))
+        : 1;
+    const rente = round2((balance * (entry ? entry.annualPct : 0)) / 100 / perYear * share);
+    const bidrag = round2((balance * (entry ? entry.contributionPct || 0 : 0)) / 100 / perYear * share);
+    const ydelse = round2(-Number(r.beloeb));
+    const afdrag = round2(ydelse - rente - bidrag);
+    balance = round2(balance - afdrag);
+    paidDates.add(next);
+    out.push({
+      laan_id: loan.id,
+      termin: next,
+      ydelse,
+      rente,
+      bidrag,
+      afdrag,
+      restgaeld: balance,
+      betalt_dato: r.dato,
+      bank_konto: r.konto_nummer,
+      bank_noegle: r.noegle,
+      kilde: 'Budgetkonto',
+    });
+  }
+  return out;
+}
+
+const round2 = (v) => Math.round(v * 100) / 100;

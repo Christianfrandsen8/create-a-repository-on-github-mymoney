@@ -3,6 +3,7 @@
 
 import { decodeCsvBytes } from './csvImport.js';
 import { coverage, missingDays, parseJyskeCsv, splitDuplicates } from './bankImport.js';
+import { loadLoans, loanPaymentsIn, saveLoanPayments } from './loanBook.js';
 
 const BUCKET = 'csv-imports';
 const PAGE = 1000;
@@ -12,7 +13,7 @@ export const bankBook = {
   imports: [], // bank_importer rows, newest first
   covered: {}, // konto_nummer -> last day covered
   accountNames: {}, // konto_nummer -> konto_navn
-  pending: null, // { file, parsed, gaps, fresh, duplicates } waiting for "Gem"
+  pending: null, // { file, parsed, gaps, fresh, duplicates, loanPayments } waiting for "Gem"
   busy: false,
   error: '',
 };
@@ -50,13 +51,15 @@ async function existingKeys(sb, konti, fra, til) {
 /** Reads a chosen file and works out what would be saved; nothing is written yet. */
 export async function prepareBankUpload(sb, file) {
   const parsed = parseJyskeCsv(decodeCsvBytes(await file.arrayBuffer()), file.name);
-  const pending = { file, parsed, gaps: [], fresh: [], duplicates: [] };
+  const pending = { file, parsed, gaps: [], fresh: [], duplicates: [], loanPayments: [] };
   if (!parsed.errors.length && parsed.rows.length) {
     pending.gaps = missingDays(parsed, bankBook.covered);
     const konti = parsed.accounts.map((a) => a.konto_nummer);
     const split = splitDuplicates(parsed.rows, await existingKeys(sb, konti, parsed.period.fra, parsed.period.til));
     pending.fresh = split.fresh;
     pending.duplicates = split.duplicates;
+    // Payments to a loan among the new rows: registered on the loan together with the rows.
+    pending.loanPayments = loanPaymentsIn(split.fresh);
   }
   bankBook.pending = pending;
   return pending;
@@ -98,7 +101,9 @@ export async function saveBankUpload(sb) {
     inserted += (data || []).length;
   }
   await sb.from('bank_importer').update({ nye: inserted, dubletter: p.parsed.rows.length - inserted }).eq('id', id);
+  const loanPayments = await saveLoanPayments(sb, p.loanPayments);
   bankBook.pending = null;
   await loadBank(sb);
-  return { inserted, duplicates: p.parsed.rows.length - inserted };
+  await loadLoans(sb);
+  return { inserted, duplicates: p.parsed.rows.length - inserted, loanPayments };
 }

@@ -41,6 +41,9 @@ function pendingBlock(p) {
     .join('');
   return `<div class="bk-pending">${head}
       <p>${parsed.rows.length} posteringer: <strong>${p.fresh.length} nye</strong>, ${p.duplicates.length} findes allerede og springes over.</p>
+      ${p.loanPayments.length ? `<p><strong>Registreres også på lånet:</strong></p><ul>${p.loanPayments
+        .map((u) => `<li>Termin ${Number(u.termin.slice(5, 7))}.${u.termin.slice(0, 4)}: ${kr(u.ydelse)} → rente ${kr(u.rente)}, bidrag ${kr(u.bidrag)}, afdrag ${kr(u.afdrag)}, restgæld ${kr(u.restgaeld)}</li>`)
+        .join('')}</ul>` : ''}
       ${preview ? `<div class="table-wrap"><table class="tx-table bk-table"><tbody>${preview}</tbody></table></div>${p.fresh.length > 8 ? `<p class="card-subtitle">… og ${p.fresh.length - 8} flere</p>` : ''}` : ''}
       <div class="modal-footer">
         <button type="button" class="btn" data-bank-cancel>Annuller</button>
