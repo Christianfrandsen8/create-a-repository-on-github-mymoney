@@ -2,7 +2,7 @@
 // CSV import. Tax is worked out in airbnb.js and shown only in the Tax tab.
 
 import { formatCurrency } from './calculations.js';
-import { normalizeHousehold } from './household.js';
+import { airbnbSource, airbnbToMove } from './airbnbDb.js';
 import { AIRBNB_LISTINGS, airbnbMonths, airbnbYears, bookingStats, parseAirbnbCsv } from './airbnb.js';
 
 function esc(str) {
@@ -31,7 +31,7 @@ export function pendingAirbnb() {
 export async function readAirbnbFile(file) {
   const text = await file.text();
   const parsed = parseAirbnbCsv(text);
-  pending = { ...parsed, fileName: file.name };
+  pending = { ...parsed, fileName: file.name, file };
   return pending;
 }
 
@@ -103,7 +103,7 @@ export function renderAirbnbView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
   const owner = (state.filters && state.filters.owner) || 'ALL';
-  const h = normalizeHousehold(state.household);
+  const src = airbnbSource(state);
   // One view with every year; Nørrebro (the earlier flat) can be switched off.
   const owned = shownListings(owner);
   const hideOld = Boolean(state.airbnbHideNorrebro);
@@ -113,8 +113,8 @@ export function renderAirbnbView(container, state) {
   const toggle = hasOld
     ? `<label class="ab-toggle"><input type="checkbox" data-airbnb-norrebro ${hideOld ? '' : 'checked'}><span>Include Nørrebro (2022–25)</span></label>`
     : '';
-  const bookings = h.airbnb.filter((b) => ids.has(b.propertyId || 'home'));
-  const months = h.airbnbMonths.filter((m) => ids.has(m.propertyId));
+  const bookings = src.bookings.filter((b) => ids.has(b.propertyId || 'home'));
+  const months = src.months.filter((m) => ids.has(m.propertyId));
   const today = new Date().toISOString().slice(0, 10);
   const years = airbnbYears(bookings, months, { today });
   const thisYear = new Date().getFullYear();
@@ -123,7 +123,7 @@ export function renderAirbnbView(container, state) {
   const stats = bookingStats(bookings, { today });
   const allTime = years.reduce((t, y) => ({ gross: t.gross + y.gross, payout: t.payout + y.payout, fees: t.fees + y.fees }), { gross: 0, payout: 0, fees: 0 });
   // Reviews are followed for Østerbro only; the overall Airbnb rating mixes in the old flat.
-  const reviews = h.airbnbReviews.filter((r) => (r.propertyId || 'home') === 'home');
+  const reviews = src.reviews.filter((r) => (r.propertyId || 'home') === 'home');
   const latestReview = reviews[reviews.length - 1];
 
   // Year bars: what guests paid, split into Airbnb's fee and your payout.
@@ -152,7 +152,18 @@ export function renderAirbnbView(container, state) {
   });
   const maxMonth = Math.max(1, ...perMonth.map((m) => m.gross));
 
+  // Once the tables exist, data still in the app state can be moved over (after Save).
+  const move = src.fromDb ? airbnbToMove(state) : null;
+  const moveCard =
+    move && move.count
+      ? `<section class="card ip-import">
+          <h2 class="card-title">Move the Airbnb data to the shared tables?</h2>
+          <p class="card-subtitle">${move.bookings.length} booking${move.bookings.length === 1 ? '' : 's'}, ${move.months.length} month${move.months.length === 1 ? '' : 's'} and ${move.reviews.length} rating${move.reviews.length === 1 ? '' : 's'} are still stored in the app. Moving them puts them in the database tables, where both phones read the same rows. Same booking code or month = updated, not doubled.</p>
+          <div class="ip-import-actions"><button type="button" class="btn btn-primary" data-airbnb-move>Move</button></div>
+        </section>`
+      : '';
   container.innerHTML = `
+    ${moveCard}
     ${importCard(ccy)}
     <section class="card">
       <h1 class="card-title">Airbnb ${pick}</h1>

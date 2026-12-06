@@ -317,6 +317,15 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** After the Airbnb data has been moved to the database tables. */
+  clearAirbnbLocal() {
+    const h = this.getHousehold();
+    h.airbnb = [];
+    h.airbnbMonths = [];
+    h.airbnbReviews = [];
+    this.notify();
+  }
+
   addAirbnbReview(review) {
     const h = this.getHousehold();
     const same = (r) => r.date === review.date && (r.propertyId || 'home') === (review.propertyId || 'home');

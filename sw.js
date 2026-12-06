@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v74';
+const CACHE_NAME = 'mymoney-cache-v75';
 
 const PRECACHE_ASSETS = [
   './',
@@ -29,6 +29,7 @@ const PRECACHE_ASSETS = [
   './src/combinedView.js',
   './src/airbnb.js',
   './src/airbnbView.js',
+  './src/airbnbDb.js',
   './src/tradeEntry.js',
   './src/positions.js',
   './src/tradeBook.js',

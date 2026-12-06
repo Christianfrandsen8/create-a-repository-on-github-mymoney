@@ -33,6 +33,7 @@ import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccou
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
 import { parseAirbnbLink } from './airbnb.js';
+import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -834,6 +835,12 @@ async function openTradeModal(month, stepId, trade) {
 
 async function reloadTradeBook() {
   if (!demantDb) return;
+  // Airbnb tables (supabase/airbnb.sql); missing tables just mean the app state is used.
+  try {
+    await loadAirbnb(demantDb);
+  } catch {
+    airbnbDb.ready = false;
+  }
   try {
     await loadTradeBook(demantDb);
   } catch (err) {
@@ -1526,10 +1533,34 @@ function bindEvents() {
       const p = pendingAirbnb();
       setPendingAirbnb(null);
       if (imp.dataset.airbnbImport === 'save' && p && !p.errors.length) {
-        store.importAirbnb({ bookings: p.bookings, months: p.months || [] });
-        for (const r of p.reviews || []) store.addAirbnbReview(r);
-        showToast('Airbnb data saved');
+        if (airbnbDb.ready && demantDb) {
+          imp.disabled = true;
+          saveAirbnb(demantDb, { bookings: p.bookings, months: p.months || [], reviews: p.reviews || [], file: p.file || null })
+            .then(() => {
+              showToast('Airbnb data saved');
+              rerender();
+            })
+            .catch((err) => {
+              showToast(err.message);
+              setPendingAirbnb(p);
+              rerender();
+            });
+        } else {
+          store.importAirbnb({ bookings: p.bookings, months: p.months || [] });
+          for (const r of p.reviews || []) store.addAirbnbReview(r);
+          showToast('Airbnb data saved');
+        }
       } else rerender();
+      return;
+    }
+    if (e.target.closest('[data-airbnb-move]')) {
+      const m = airbnbToMove(store.getState());
+      saveAirbnb(demantDb, { bookings: m.bookings, months: m.months, reviews: m.reviews })
+        .then(() => {
+          store.clearAirbnbLocal();
+          showToast('Moved to the shared tables');
+        })
+        .catch((err) => showToast(`Could not move: ${err.message}`));
       return;
     }
     const yr = e.target.closest('[data-airbnb-year]');
@@ -1546,8 +1577,18 @@ function bindEvents() {
     const rating = Number(String(fd.get('rating')).replace(',', '.'));
     const count = Number(fd.get('count'));
     if (!(rating >= 1 && rating <= 5) || !(count >= 0)) return;
-    store.addAirbnbReview({ date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count });
-    showToast('Rating saved');
+    const review = { date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count };
+    if (airbnbDb.ready && demantDb) {
+      saveAirbnb(demantDb, { reviews: [review] })
+        .then(() => {
+          showToast('Rating saved');
+          rerender();
+        })
+        .catch((err) => showToast(err.message));
+    } else {
+      store.addAirbnbReview(review);
+      showToast('Rating saved');
+    }
   });
 
   // Plan tab: keep a losing holding until it is in plus, or switch it now after all

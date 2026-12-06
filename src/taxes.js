@@ -4,8 +4,9 @@
 import { tradeBook } from './tradeBook.js';
 import { askYearGain, depotShareIncome, shareIncomeTax, shareTaxSteps } from './positions.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
-import { INVESTMENT_ACCOUNTS, normalizeHousehold } from './household.js';
+import { INVESTMENT_ACCOUNTS } from './household.js';
 import { airbnbMonths, airbnbTaxYear } from './airbnb.js';
+import { airbnbSource } from './airbnbDb.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
 
@@ -38,8 +39,8 @@ export function taxYears(state, now = new Date()) {
   const years = new Set([now.getFullYear()]);
   for (const r of tradeBook.rows) if (['depot', 'ask'].includes(r.account_type) && yearOf(r.trade_date)) years.add(yearOf(r.trade_date));
   for (const e of otherShareIncome(state)) if (yearOf(e.date)) years.add(yearOf(e.date));
-  const h = normalizeHousehold(state.household);
-  for (const r of airbnbMonths(h.airbnb, h.airbnbMonths)) years.add(Number(r.month.slice(0, 4)));
+  const ab = airbnbSource(state);
+  for (const r of airbnbMonths(ab.bookings, ab.months)) years.add(Number(r.month.slice(0, 4)));
   return [...years].sort((a, b) => b - a);
 }
 
@@ -136,6 +137,6 @@ export function taxSummary(state, year) {
  * basis 'gross' = what guests paid, before Airbnb's fee.
  */
 export function airbnbTax(state, year, { basis = 'gross' } = {}) {
-  const h = normalizeHousehold(state.household);
-  return airbnbTaxYear(h.airbnb, h.airbnbMonths, year, { basis });
+  const ab = airbnbSource(state);
+  return airbnbTaxYear(ab.bookings, ab.months, year, { basis });
 }
