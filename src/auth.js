@@ -128,9 +128,9 @@ function renderGate(mode) {
     <form class="auth-card" novalidate>
       <div class="auth-brand">
         <svg viewBox="0 0 28 28" width="40" height="40" aria-hidden="true">
-          <rect width="28" height="28" rx="14" fill="#3B2F29" />
-          <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#FAF6EF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="21" cy="10" r="2" fill="#D9B99B" />
+          <rect width="28" height="28" rx="14" fill="#EBDDC9" />
+          <path d="M7 19V9l5 6 5-6v10" fill="none" stroke="#3B2F29" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="21" cy="10" r="2" fill="#B8875C" />
         </svg>
         <h1>MyMoney</h1>
         <p>${setup ? 'Create the logins for this device.' : 'Sign in to continue.'}</p>

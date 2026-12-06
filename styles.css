@@ -5702,3 +5702,211 @@ dl.esp-logic-example dd {
   padding: 8px 14px;
   margin: 0;
 }
+
+/* ---------- Navigation on a phone: a button that opens the tabs as a vertical list ---------- */
+.nav-menu-btn {
+  display: none;
+}
+
+.nav-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(59, 47, 41, 0.22);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.nav-sheet[hidden] {
+  display: none;
+}
+
+.nav-sheet-panel {
+  margin: calc(env(safe-area-inset-top, 0px) + 72px) 12px 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 8px;
+  box-shadow: 0 18px 40px -18px rgba(59, 47, 41, 0.45);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-sheet-panel {
+    animation: nav-drop 0.18s ease-out;
+  }
+}
+
+@keyframes nav-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.nav-row {
+  display: grid;
+  grid-template-columns: 40px 1fr 10px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.nav-row + .nav-row {
+  margin-top: 2px;
+}
+
+.nav-row::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.nav-row.active {
+  background: var(--bg-subtle);
+}
+
+.nav-row.active::after {
+  background: var(--ink-primary);
+}
+
+.nav-row:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: -2px;
+}
+
+.nav-row-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #efe5d7;
+  color: #5a4637;
+}
+
+.nav-row.active .nav-row-icon {
+  background: var(--ink-primary);
+  color: #f6ede1;
+}
+
+.nav-row-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nav-row-text strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.nav-row-text small {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+.nav-row .nav-badge {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+
+@media (max-width: 900px) {
+  .main-nav {
+    display: none !important;
+  }
+
+  .topbar-left {
+    flex-wrap: nowrap !important;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .nav-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    max-width: 52%;
+    padding: 9px 12px 9px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--ink-primary);
+    font: 600 14.5px var(--font-sans);
+    cursor: pointer;
+  }
+
+  .nav-menu-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-menu-btn svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.15s ease;
+  }
+
+  .nav-menu-btn[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+
+  .nav-menu-btn:focus-visible {
+    outline: 2px solid var(--ink-primary);
+    outline-offset: 2px;
+  }
+}
+
+body.nav-open {
+  overflow: hidden;
+}
+
+/* A dot on the menu button when something waits (e.g. a Demant trade to approve) */
+.nav-menu-btn.has-badge {
+  position: relative;
+}
+
+.nav-menu-btn.has-badge::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn-text);
+}
