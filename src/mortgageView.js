@@ -119,16 +119,14 @@ export function housingBlock(h) {
   if (!h) return '';
   const row = (label, a, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${a}</td></tr>`;
   return `<div class="mg-housing">
-      <h3 class="mg-housing-title">Gns. husleje pr. måned</h3>
+      <h3 class="mg-housing-title">Gns. husleje pr. måned, hele lånet</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table">
-        <thead><tr><td></td><td class="num">Hele lånet</td></tr></thead>
         <tbody>
           ${h.life.parts.map((p) => row(esc(p.label), kr(p.perMonth))).join('')}
           ${row('I alt', kr(h.life.total), 'mg-housing-total')}
           ${row('Afdrag (opsparing, ikke med)', kr(h.life.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Hele lånet: ${esc(monthLabel(h.lifeFrom))}–${esc(monthLabel(h.lifeTo))} (${h.lifeMonths} måneder), betalte terminer med bankens tal, resten efter betalingsplanen med den seneste kendte rente til enden. Resten er gennemsnittet fra budgetkontoen ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, holdt uændret; ejerskiftegebyret er en engangsudgift og er trukket fra. ${h.life.parts.some((p) => p.fromTable) ? 'Ejendomsskat: fra kortet Ejendomsskat, hvert år for sig: grundskyld og ejendomsværdiskat over lønnen (opgørelsens tal, ellers beregnet) plus ejendomsskattebilletten (budgetkontoen).' : 'Ejendomsskat: kun det, ejendomsskattebilletten opkræver (budgetkontoen). Grundskyld og ejendomsværdiskat trækkes over lønnen: tilføj dem i kortet Ejendomsskat.'}</p>
     </div>`;
 }
 
