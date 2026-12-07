@@ -17,7 +17,8 @@ const CATEGORY_ITEMS = {
 };
 
 /** Items by the bank's main category (hovedkategori), last. */
-const MAIN_ITEMS = { Forsikringer: 'Forsikringer', Transport: 'Bil og transport', Andet: 'Andet' };
+// Andet (Anden udgift) is one-offs, e.g. the lawyer's bill when buying the home; Netflix is matched by its text first.
+const MAIN_ITEMS = { Forsikringer: 'Forsikringer', Transport: 'Bil og transport', Andet: 'Engangsudgifter' };
 
 /** The spending item of a bank posting, or null when it is not spending. */
 export function spendingItem(r) {

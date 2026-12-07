@@ -11,6 +11,7 @@ test('spendingItem: housing buckets, text, category, main category; money in and
   assert.equal(spendingItem(row('2026-01-01', 'Indbo Tryg Forsikring', -1, 'Forsikringer', 'Forsikringer (Andet)')), 'Indboforsikring');
   assert.equal(spendingItem(row('2026-01-01', 'BS TRYG', -1, 'Forsikringer', 'Forsikringer (Andet)')), 'Forsikringer');
   assert.equal(spendingItem(row('2026-01-01', 'Netflix', -89, 'Andet', 'Anden udgift')), 'Streaming');
+  assert.equal(spendingItem(row('2026-01-19', 'Advokatregning', -9825, 'Andet', 'Anden udgift')), 'Engangsudgifter');
   assert.equal(spendingItem(row('2026-01-01', 'Spotify', -149, 'Medier', 'Film, musik, apps og software')), 'Streaming');
   assert.equal(spendingItem(row('2026-01-01', 'BS FASTSPEED APS', -1, 'Medier', 'Telefon, internet, streaming og TV')), 'Internet og telefon');
   assert.equal(spendingItem(row('2026-01-01', 'Faste udgifter CF', 1, 'Indtægter', 'Anden indtægt')), null);
