@@ -102,3 +102,20 @@ test('money moved into a savings account counts as saved by whoever moved it', (
   assert.equal(s.total.invested, 8000);
   assert.equal(s.total.left, 34200);
 });
+
+test('money back and share sales are not counted as income', () => {
+  assert.equal(guessCategory({ beloeb: 35000, tekst: 'Lønoverførsel' }), 'income');
+  assert.equal(guessCategory({ beloeb: 4000, tekst: 'MobilePay Some Friend' }), 'private');
+  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'shared');
+  assert.equal(guessCategory({ beloeb: 79000, tekst: 'COMPUTERSHARE INVESTOR SERVICES' }), 'invest');
+  assert.equal(guessCategory({ beloeb: -79000, tekst: 'Demant Aktier' }), 'invest');
+  assert.equal(guessCategory({ beloeb: 5000, tekst: 'Opsparingskonto' }), 'invest');
+});
+
+test('money one of you pays the other moves what each has left, not the total', () => {
+  const more = [...rows, row('C-1', 'Lønkonto', '2026-11-02', 'CF afbetaling lån', -6000), row('A-1', 'Lønkonto', '2026-11-02', 'CF afbetaling lån', 6000)];
+  const s = monthSummary(classify(more, saved), '2026-11');
+  assert.equal(s.total.left, 34200);
+  assert.equal(s.split.Janne.left, 12000 + 6000);
+  assert.equal(s.split.Christian.left, 22200 - 6000);
+});

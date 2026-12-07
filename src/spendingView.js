@@ -92,6 +92,7 @@ function tableCard(model, mode) {
         <tbody>
           ${row('Income after tax', (c) => c.income, 'sp-income')}
           ${SPEND_CATEGORIES.map((c) => row(esc(c.label), (x) => -x.spend[c.id])).join('')}
+          ${mode === 'plan' ? '' : row('From / to each other', (c) => (c === cols[0] ? 0 : c.fromPartner || 0), 'sp-sub')}
           ${row('Left to put aside', (c) => c.left, 'sp-left')}
           ${mode === 'plan' ? '' : row('of which invested or saved', (c) => c.invested || 0, 'sp-sub')}
         </tbody>

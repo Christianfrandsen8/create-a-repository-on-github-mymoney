@@ -80,7 +80,7 @@ export function matchTransfers(rows = []) {
 
 // Words in Jyske's categories or the posting text that point at one of our categories.
 const RULES = [
-  ['invest', /saxo|nordnet|aktiesparekonto|depot|investering|værdipapir|vaerdipapir|etf\b|opsparing/],
+  ['invest', /saxo|nordnet|aktiesparekonto|depot|investering|værdipapir|vaerdipapir|etf\b|opsparing|aktie|computershare/],
   ['housing', /bolig|realkredit|totalkredit|nykredit|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|vedligehold|byggemarked|bauhaus|silvan|ikea/],
   ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|internet|telia|telenor|3 \(tre\)|sygesikring/],
   ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
@@ -92,7 +92,15 @@ const RULES = [
 export function guessCategory(r, account) {
   const amount = num(r.beloeb);
   const text = `${r.hovedkategori || ''} ${r.kategori || ''} ${r.tekst || ''}`.toLowerCase();
-  if (amount > 0) return /saxo|nordnet|depot/.test(text) ? 'invest' : 'income';
+  if (amount > 0) {
+    // Pay and money from the state are income; money back from a shop, an insurer or a friend
+    // (MobilePay) lowers that category's spending instead; selling shares or taking money out
+    // of savings lowers what was put aside.
+    if (/l(ø|oe)n|pension|feriepenge|skat|overskydende|su\b|dagpenge/.test(text)) return 'income';
+    for (const [cat, re] of RULES) if (re.test(text)) return cat;
+    if (/mobilepay/.test(text)) return 'private';
+    return 'income';
+  }
   for (const [cat, re] of RULES) if (re.test(text)) return cat;
   if (account && account.role === 'budget') return 'shared';
   if (account && account.role === 'food') return 'food';
@@ -146,13 +154,15 @@ const blankSpend = () => Object.fromEntries(SPEND_IDS.map((id) => [id, 0]));
  */
 export function monthSummary(items = [], month) {
   const who = {};
-  for (const o of [...PEOPLE, 'Joint', 'Unknown']) who[o] = { income: 0, spend: blankSpend(), spent: 0, invested: 0, toJoint: 0 };
+  for (const o of [...PEOPLE, 'Joint', 'Unknown']) who[o] = { income: 0, spend: blankSpend(), spent: 0, invested: 0, toJoint: 0, fromPartner: 0 };
   for (const it of items) {
     if (it.month !== month) continue;
     const w = who[it.owner] || who.Unknown;
     const a = num(it.beloeb);
     if (it.category === 'transfer') {
       if (it.flow === 'toJoint' || it.flow === 'fromJoint') w.toJoint -= a;
+      // Money one of you pays the other (e.g. a share of a loan) moves what each has left.
+      if (it.flow === 'toPartner' || it.flow === 'fromPartner') w.fromPartner += a;
       w.invested += it.saved || 0;
       continue;
     }
@@ -179,7 +189,7 @@ export function monthSummary(items = [], month) {
     const spend = Object.fromEntries(SPEND_IDS.map((id) => [id, own.spend[id] + j.spend[id] / 2]));
     const income = own.income + j.income / 2;
     const spent = own.spent + j.spent / 2;
-    split[p] = { income, spend, spent, invested: own.invested + j.invested / 2, left: income - spent, toJoint: own.toJoint };
+    split[p] = { income, spend, spent, invested: own.invested + j.invested / 2, fromPartner: own.fromPartner, left: income - spent + own.fromPartner, toJoint: own.toJoint };
   }
   return { month, who, total, split, unknown: who.Unknown.income !== 0 || who.Unknown.spent !== 0 };
 }
@@ -242,7 +252,8 @@ export function averageMonths(summaries = []) {
   const split = {};
   for (const p of PEOPLE) {
     split[p] = part((s) => s.split[p]);
-    split[p].left = split[p].income - split[p].spent;
+    split[p].fromPartner = avg((s) => s.split[p].fromPartner || 0);
+    split[p].left = split[p].income - split[p].spent + split[p].fromPartner;
     split[p].toJoint = avg((s) => s.split[p].toJoint);
   }
   return { months: summaries.length, total, split };
