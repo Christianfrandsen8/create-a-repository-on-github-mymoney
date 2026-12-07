@@ -1842,6 +1842,24 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
+  // Fælles udgifter: tap Ydelse før skat to show or hide rente, bidrag and afdrag
+  const toggleSharedFold = (row) => {
+    const open = row.getAttribute('aria-expanded') !== 'true';
+    row.setAttribute('aria-expanded', String(open));
+    row.closest('table').querySelectorAll(`[data-sc-part="${CSS.escape(row.dataset.scFold)}"]`).forEach((r) => r.classList.toggle('sc-folded', !open));
+  };
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-sc-fold]');
+    if (row) toggleSharedFold(row);
+  });
+  document.addEventListener('keydown', (e) => {
+    const row = e.target.closest && e.target.closest('[data-sc-fold]');
+    if (row && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      toggleSharedFold(row);
+    }
+  });
+
   // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-period]');

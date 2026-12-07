@@ -25,7 +25,7 @@ export const SHARED_TABLE = [
     title: 'Budgetkonto',
     account: 'budget',
     posts: [
-      { post: 'Ydelse', category: 'loan', loan: true, lines: ['Rente', 'Bidrag', 'Afdrag'].map((line) => ({ line })), match: has(/realkredit|realkreditlån|totalkredit|nykredit/) },
+      { post: 'Ydelse', label: 'Ydelse før skat', category: 'loan', loan: true, fold: true, lines: ['Rente', 'Bidrag', 'Afdrag'].map((line) => ({ line })), match: has(/realkredit|realkreditlån|totalkredit|nykredit/) },
       {
         post: 'Boligudgifter',
         category: 'housing',
@@ -265,7 +265,7 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
           return { label: l.line, budget, actual, diff: b - actual, periodic: total.periodic, gap: total.gap, postings: [] };
         });
         const budget = lineRows.reduce((t, r) => add(t, r.budget), zero());
-        return { post: p.post, label: p.post, loan: true, lines: lineRows, budget, actual: total.actual, diff: budget.total - total.actual, periodic: total.periodic, postings: own };
+        return { post: p.post, label: p.label || p.post, loan: true, fold: !!p.fold, lines: lineRows, budget, actual: total.actual, diff: budget.total - total.actual, periodic: total.periodic, postings: own };
       }
       lineRows = p.lines.map((l) => row(l.line, budgets.get(`${p.post}|${l.line}`) || zero(), own.filter((x) => x.place.line === l.line)));
       // Postings of the post that no line takes, and a budget for the post itself.

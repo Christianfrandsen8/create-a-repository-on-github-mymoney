@@ -51,9 +51,9 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
 const budgetCells = (b) => `<td class="num">${b.total ? kr(b.Janne) : '–'}</td><td class="num">${b.total ? kr(b.Christian) : '–'}</td><td class="num">${b.total ? kr(b.total) : '–'}</td>`;
 
-function rowHtml(label, r, cls) {
+function rowHtml(label, r, cls, attrs = '') {
   const tag = r.periodic ? ` <small class="sc-tag" title="Betales ${r.gap === 12 ? 'en gang om året' : `hver ${r.gap}. måned`}; samme månedlige beløb i alle perioder">${r.gap === 12 ? 'årlig' : `hver ${r.gap}. md.`}</small>` : '';
-  return `<tr class="${cls}"><th scope="row">${label}${tag}</th>${budgetCells(r.budget)}<td class="num">${kr(r.actual)}</td>${diffCell(r.diff)}</tr>`;
+  return `<tr class="${cls}"${attrs}><th scope="row">${label}${tag}</th>${budgetCells(r.budget)}<td class="num">${kr(r.actual)}</td>${diffCell(r.diff)}</tr>`;
 }
 
 /** Where the actual figure comes from: every posting of the post, newest first. */
@@ -110,7 +110,15 @@ export function sharedCostsCard(state) {
       (s) => `
         <tr class="sc-section"><th scope="row" colspan="6">${esc(s.id)} ${esc(s.title)} <small>${esc(span(s))}</small></th></tr>
         ${s.posts
-          .map((p) => `${rowHtml(esc(p.label), p, p.lines.length ? 'sc-post' : 'sc-post sc-single')}${p.lines.map((l) => rowHtml(esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag'), l, 'sc-line')).join('')}`)
+          .map((p) => {
+            // A folding post (Ydelse før skat): its lines are hidden until the row is tapped.
+            const fold = p.fold ? ` data-sc-fold="${esc(p.post)}" aria-expanded="false" tabindex="0" role="button"` : '';
+            const label = p.fold ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
+            const lineCls = p.fold ? `sc-line sc-folded" data-sc-part="${esc(p.post)}` : 'sc-line';
+            return `${rowHtml(label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${p.fold ? ' sc-foldable' : ''}`, fold)}${p.lines
+              .map((l) => rowHtml(esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag'), l, lineCls))
+              .join('')}`;
+          })
           .join('')}
         ${rowHtml(`I alt ${esc(s.id)}`, s, 'sc-subtotal')}`
     )

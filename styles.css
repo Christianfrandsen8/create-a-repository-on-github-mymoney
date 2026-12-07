@@ -6892,3 +6892,27 @@ body.nav-open {
     margin: 2px 0 0;
   }
 }
+
+.sc-table tr.sc-folded {
+  display: none;
+}
+
+.sc-table tr.sc-foldable {
+  cursor: pointer;
+}
+
+.sc-chevron {
+  display: inline-block;
+  width: 1em;
+  margin-left: -2px;
+  transition: transform 0.15s ease;
+}
+
+.sc-table tr.sc-foldable[aria-expanded='true'] .sc-chevron {
+  transform: rotate(90deg);
+}
+
+.sc-table tr.sc-foldable:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: -2px;
+}
