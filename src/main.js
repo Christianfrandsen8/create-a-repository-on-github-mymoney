@@ -40,6 +40,7 @@ import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
+import { restoreForms, snapshotForms } from './keepForm.js';
 import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
@@ -119,7 +120,16 @@ function resolveMarketSymbol(rawSymbol) {
 }
 
 function rerender() {
+  // Keep open sections, half-typed figures and the scroll position (the budget form) across the redraw.
+  const mainEl = document.getElementById('mainContent');
+  const kept = snapshotForms(mainEl);
+  const scrollY = window.scrollY;
   renderApp(store, marketState);
+  if (kept && (kept.open.length || kept.values.length || kept.focus)) {
+    restoreForms(mainEl, kept);
+    refreshBudgetApprove(mainEl);
+    if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
+  }
   // Save today's value once a day for the plan's return chart.
   const snap = planSnapshot(withTradeHoldings(store.getState()));
   if (snap.value > 0) store.recordPlanSnapshot(snap);
@@ -247,6 +257,17 @@ async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe,
         rerenderPreservingSearchInput();
       }
     }
+  }
+}
+
+/** Budget form: ✓ on a line is active while one of its figures differs from the saved budget. */
+function refreshBudgetApprove(root) {
+  if (!root) return;
+  const rows = root.matches && root.matches('[data-budget-row]') ? [root] : root.querySelectorAll('[data-budget-row]');
+  const num = (v) => Math.max(0, Number(String(v).replace(',', '.')) || 0);
+  for (const row of rows) {
+    const btn = row.querySelector('[data-budget-approve]');
+    if (btn) btn.disabled = ![...row.querySelectorAll('input[data-was]')].some((i) => num(i.value) !== num(i.dataset.was));
   }
 }
 
@@ -1933,12 +1954,13 @@ function bindEvents() {
 
   // Budget: add a post or a line with its amount and Janne's %, or delete a line added in the app
   // (a 0 from the first of this month; the history in budget_linjer is kept).
-  const saveBudgetRows = async (rows, message, button) => {
+  const saveBudgetRows = async (rows, message, button, form) => {
     if (!demantDb) return;
     if (button) button.disabled = true;
     try {
       await saveBudgetLines(demantDb, rows);
       showToast(message);
+      if (form) form.reset();
       rerender();
     } catch (err) {
       showToast(err.message);
@@ -1971,7 +1993,8 @@ function bindEvents() {
         { ...base, ejer: 'Christian', beloeb_md: Math.round((total - janne) * 100) / 100 },
       ],
       `${linje} tilføjet`,
-      form.querySelector('button[type="submit"]')
+      form.querySelector('button[type="submit"]'),
+      form
     );
   });
   document.addEventListener('click', (e) => {
@@ -1987,6 +2010,8 @@ function bindEvents() {
   // Budget form: a figure typed over the actual one is no longer marked as a suggestion
   document.addEventListener('input', (e) => {
     if (e.target.classList && e.target.classList.contains('sc-suggest')) e.target.classList.remove('sc-suggest');
+    const row = e.target.closest && e.target.closest('[data-budget-row]');
+    if (row) refreshBudgetApprove(row);
   });
 
   // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
@@ -1998,19 +2023,15 @@ function bindEvents() {
   });
 
   // Budget: Ret budget. Each line's amounts for Janne and Christian (a joint line: its amount split by
-  // Janne's %) become budget_linjer
-  // rows from the date given (the history is kept). A line that had one joint (Fælles) amount
-  // gets both people's amounts and a 0 for Fælles, so nothing is counted twice.
-  document.addEventListener('submit', async (e) => {
-    const form = e.target;
-    if (!form || !form.matches || !form.matches('[data-shared-budget-form]')) return;
-    e.preventDefault();
-    if (!demantDb) return;
+  // Janne's %) become budget_linjer rows from the date given (the history is kept). A line that had
+  // one joint (Fælles) amount gets both people's amounts and a 0 for Fælles, so nothing is counted
+  // twice. "Godkend og gem alle" saves every changed line; ✓ on a line saves that line only.
+  const budgetRowsFrom = (form, scope) => {
     const from = String(new FormData(form).get('gaelder_fra') || '');
     const amount = (v) => Math.max(0, Number(String(v).replace(',', '.')) || 0);
     const inForce = budgetOn(budgetLines(budgetBook.rows), from);
     const byLine = new Map();
-    for (const input of form.querySelectorAll('input[name^="["]')) {
+    for (const input of scope.querySelectorAll('input[name^="["]')) {
       const [post, linje, ejer, kategori, konto] = JSON.parse(input.name);
       const key = `${post}|${linje}`;
       const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, values: {} };
@@ -2033,6 +2054,14 @@ function bindEvents() {
       const joint = inForce.find((x) => x.post === l.post && x.line === l.linje && x.owner === 'Fælles' && x.monthly > 0);
       if (joint) rows.push({ ...base, ejer: 'Fælles', beloeb_md: 0 });
     }
+    return rows;
+  };
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (!form || !form.matches || !form.matches('[data-shared-budget-form]')) return;
+    e.preventDefault();
+    if (!demantDb) return;
+    const rows = budgetRowsFrom(form, form);
     if (!rows.length) return showToast('Intet at gemme');
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
@@ -2044,6 +2073,26 @@ function bindEvents() {
       showToast(err.message);
     } finally {
       if (button) button.disabled = false;
+    }
+  });
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-budget-approve]');
+    if (!btn) return;
+    e.preventDefault();
+    const form = btn.closest('form');
+    const row = btn.closest('[data-budget-row]');
+    if (!form || !row || !demantDb) return;
+    if (!form.querySelector('[name="gaelder_fra"]').value) return showToast('Vælg "Gælder fra" nederst');
+    const rows = budgetRowsFrom(form, row);
+    if (!rows.length) return showToast('Intet at gemme');
+    btn.disabled = true;
+    try {
+      await saveBudgetLines(demantDb, rows);
+      showToast(`${rows[0].linje} godkendt`);
+      rerender();
+    } catch (err) {
+      showToast(err.message);
+      refreshBudgetApprove(form);
     }
   });
 
