@@ -130,7 +130,7 @@ export const budgetOf = (saved) => (saved && typeof saved === 'object' && Object
 
 /**
  * Budget against actual per item, kr a month. overview: spendingOverview(...); budget: { item: kr a month }.
- * Returns { rows: [{ label, budget, actual, diff }] (largest first), budget, actual, diff }
+ * Returns { rows: [{ label, budget, actual, diff }] (largest actual first), budget, actual, diff }
  * with diff = budget − actual (positive: under budget).
  */
 export function budgetVsActual(overview, budget) {
@@ -143,7 +143,7 @@ export function budgetVsActual(overview, budget) {
       return { label, budget: b, actual: a, diff: b - a };
     })
     .filter((r) => Math.abs(r.budget) >= 0.5 || Math.abs(r.actual) >= 0.5)
-    .sort((x, y) => Math.max(y.budget, y.actual) - Math.max(x.budget, x.actual));
+    .sort((x, y) => y.actual - x.actual || y.budget - x.budget);
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
   return { rows, budget: sum('budget'), actual: sum('actual'), diff: sum('diff') };
 }
@@ -182,17 +182,49 @@ export function spendingByMonth(rows, coveredTo, max = 24) {
  */
 export function itemBars(series, label, monthlyBudget, period = 'month') {
   const values = (series && series.byItem[label]) || (series ? series.months.map(() => 0) : []);
-  const b = Number(monthlyBudget) || 0;
   if (!series) return [];
-  if (period !== 'year') return series.months.map((m, i) => ({ key: m, label: m, actual: values[i], budget: b, months: 1 }));
+  const budgetAt = (i) => (Array.isArray(monthlyBudget) ? Number(monthlyBudget[i]) || 0 : Number(monthlyBudget) || 0);
+  if (period !== 'year') return series.months.map((m, i) => ({ key: m, label: m, actual: values[i], budget: budgetAt(i), months: 1 }));
   const years = new Map();
   series.months.forEach((m, i) => {
     const y = m.slice(0, 4);
     const it = years.get(y) || { key: y, label: y, actual: 0, budget: 0, months: 0 };
     it.actual += values[i];
-    it.budget += b;
+    it.budget += budgetAt(i);
     it.months += 1;
     years.set(y, it);
   });
   return [...years.values()];
+}
+
+/** The loans' item in the budget: its ydelse from the payment plan, not a fixed amount. */
+export const LOAN_ITEM = 'Realkreditlån';
+
+const ymAdd = (ym, k) => {
+  const [y, m] = ym.split('-').map(Number);
+  const t = y * 12 + (m - 1) + k;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+};
+
+/**
+ * The loans' budget per month: each term's ydelse (rente, bidrag and afdrag, at the rate that
+ * applies) spread over the months it covers (a quarter; the first term from the payout month).
+ * loans: [{ schedule: mortgageSchedule(loan), payoutDate }]; months: ['YYYY-MM'].
+ * Returns kr per month, aligned with months.
+ */
+export function loanBudgetByMonth(loans, months) {
+  const out = months.map(() => 0);
+  const index = new Map(months.map((m, i) => [m, i]));
+  for (const { schedule, payoutDate } of loans || []) {
+    let start = payoutDate ? String(payoutDate).slice(0, 7) : null;
+    for (const r of schedule || []) {
+      const end = String(r.date).slice(0, 7);
+      const from = start && start <= end ? start : ymAdd(end, -2);
+      const covered = [];
+      for (let m = from; m <= end; m = ymAdd(m, 1)) covered.push(m);
+      for (const m of covered) if (index.has(m)) out[index.get(m)] += r.total / covered.length;
+      start = ymAdd(end, 1);
+    }
+  }
+  return out;
 }

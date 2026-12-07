@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BUDGET, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
+import { DEFAULT_BUDGET, loanBudgetByMonth, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -59,6 +59,7 @@ test('budget: the spreadsheet\'s until one is saved; budget against actual per i
   assert.ok(Math.abs(total - (45006.61 + 666.67 + 250)) < 0.01, `${total}`); // Budgetkonto + el and internet
   const o = { items: [{ label: 'Realkreditlån', perMonth: 33647 }, { label: 'Andet', perMonth: 819 }] };
   const v = budgetVsActual(o, { Realkreditlån: 36975, El: 667 });
+  // Largest actual first.
   assert.deepEqual(v.rows.map((r) => [r.label, r.budget, r.actual, r.diff]), [
     ['Realkreditlån', 36975, 33647, 3328],
     ['Andet', 0, 819, -819],
@@ -86,4 +87,15 @@ test('spendingByMonth and itemBars: per month, or per year with the budget × th
     ['2025', 70000, 37000, 1], ['2026', 111000, 111000, 3],
   ]);
   assert.deepEqual(itemBars(s, 'El', 600).map((b) => b.actual), [0, 0, 0, 0]);
+});
+
+test('loanBudgetByMonth: each term\'s ydelse over the months it covers, the first from the payout', () => {
+  const schedule = [
+    { date: '2025-12-31', total: 70852.72 }, // payout 1.11.2025: November and December
+    { date: '2026-03-31', total: 111055.07 },
+    { date: '2026-06-30', total: 120000 }, // a new rate: a new ydelse
+  ];
+  const b = loanBudgetByMonth([{ schedule, payoutDate: '2025-11-01' }], ['2025-11', '2025-12', '2026-01', '2026-03', '2026-04', '2026-07']);
+  const near = (a, e) => assert.ok(Math.abs(a - e) < 1e-6, `${a} ≠ ${e}`);
+  [70852.72 / 2, 70852.72 / 2, 111055.07 / 3, 111055.07 / 3, 40000, 0].forEach((e, i) => near(b[i], e));
 });

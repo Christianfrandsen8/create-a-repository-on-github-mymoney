@@ -24,7 +24,8 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingOverview } from './spendingOverview.js';
+import { LOAN_ITEM, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, spendingByMonth, spendingOverview } from './spendingOverview.js';
+import { mortgageSchedule } from './mortgage.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -213,15 +214,35 @@ const monthDa = (d) => `${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
  * Card: budget against what the bank accounts paid, per item, kr a month (actual = the average over
  * the last 12 whole months covered). The budget is editable below, folded.
  */
-export function spendingOverviewCard(rows, covered, savedBudget = null) {
+/**
+ * Actual and budget for the spending cards: the last 12 whole months covered. The loans' budget is
+ * their ydelse from the payment plan (the rates in laan_satser), month by month; the rest is the
+ * saved budget (or the spreadsheet's).
+ */
+function spendingBudget(rows, covered, savedBudget, loans) {
   const coveredTo = Object.values(covered || {}).sort().at(-1);
   const o = spendingOverview(rows, coveredTo);
-  if (!o) return '';
-  const budget = budgetOf(savedBudget);
+  if (!o) return null;
+  const series = spendingByMonth(rows, coveredTo, o.months); // the table's months, so the averages match
+  const budget = { ...budgetOf(savedBudget) };
+  const perMonth = {};
+  const fromPlan = (loans || []).length > 0;
+  if (fromPlan) {
+    perMonth[LOAN_ITEM] = loanBudgetByMonth(loans.map((l) => ({ schedule: mortgageSchedule(l), payoutDate: l.payoutDate })), series.months);
+    budget[LOAN_ITEM] = perMonth[LOAN_ITEM].reduce((t, v) => t + v, 0) / series.months.length;
+  }
+  return { o, series, budget, perMonth, fromPlan };
+}
+
+export function spendingOverviewCard(rows, covered, savedBudget = null, loans = []) {
+  const ctx = spendingBudget(rows, covered, savedBudget, loans);
+  if (!ctx) return '';
+  const { o, budget, fromPlan } = ctx;
   const v = budgetVsActual(o, budget);
   const diff = (d) => `<td class="num ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
   const row = (r, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(r.label)}</td><td class="num">${krDa(r.budget)}</td><td class="num">${krDa(r.actual)}</td>${diff(r.diff)}</tr>`;
   const inputs = [...new Set([...Object.keys(budget), ...o.items.map((it) => it.label)])]
+    .filter((label) => !(fromPlan && label === LOAN_ITEM))
     .map((label) => `<div class="form-field"><label>${esc(label)}</label><input name="b:${esc(label)}" type="number" min="0" step="any" inputmode="decimal" value="${budget[label] != null ? Math.round(budget[label] * 100) / 100 : ''}" /></div>`)
     .join('');
   return `
@@ -235,7 +256,7 @@ export function spendingOverviewCard(rows, covered, savedBudget = null) {
           ${row({ label: 'I alt', budget: v.budget, actual: v.actual, diff: v.diff }, 'mg-housing-total')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
+      <p class="mg-status-note">${fromPlan ? 'Realkreditlån: budgettet er ydelsen efter betalingsplanen med de gældende renter. ' : ''}Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
       <details class="tx-detail">
         <summary>Ret budget</summary>
         <form class="modal-form" data-hh-form="budget">
@@ -276,18 +297,16 @@ function itemCard(label, bars, period) {
 }
 
 /** The item cards under the budget card, in the table's order, with one Måned/År switch. */
-export function spendingItemCards(rows, covered, savedBudget = null, period = 'month') {
-  const coveredTo = Object.values(covered || {}).sort().at(-1);
-  const o = spendingOverview(rows, coveredTo);
-  const series = spendingByMonth(rows, coveredTo, o.months); // the table's months, so the averages match
-  if (!o || !series) return '';
-  const budget = budgetOf(savedBudget);
+export function spendingItemCards(rows, covered, savedBudget = null, period = 'month', loans = []) {
+  const ctx = spendingBudget(rows, covered, savedBudget, loans);
+  if (!ctx) return '';
+  const { o, series, budget, perMonth } = ctx;
   const p = period === 'year' ? 'year' : 'month';
   const pills = `<nav class="hh-tabs tx-years si-period" aria-label="Periode">${[['month', 'Pr. måned'], ['year', 'Pr. år']]
     .map(([id, text]) => `<button type="button" class="filter-pill ${id === p ? 'active' : ''}" data-subview="spendperiod:${id}" aria-pressed="${id === p}">${text}</button>`)
     .join('')}</nav>`;
   return `${pills}${budgetVsActual(o, budget)
-    .rows.map((r) => itemCard(r.label, itemBars(series, r.label, budget[r.label], p), p))
+    .rows.map((r) => itemCard(r.label, itemBars(series, r.label, perMonth[r.label] || budget[r.label], p), p))
     .join('')}`;
 }
 
@@ -304,8 +323,8 @@ export function renderSpendingView(container, state) {
     .filter((g) => g.items.length);
 
   container.innerHTML = `
-    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget) : ''}
-    ${owner === 'ALL' ? spendingItemCards(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, state.spendingPeriod) : ''}
+    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, loanBook.loans) : ''}
+    ${owner === 'ALL' ? spendingItemCards(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, state.spendingPeriod, loanBook.loans) : ''}
     <section class="card">
       <h1 class="card-title">Household spending</h1>
       <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
