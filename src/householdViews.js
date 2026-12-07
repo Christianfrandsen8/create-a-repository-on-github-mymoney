@@ -228,10 +228,6 @@ export function spendingOverviewCard(rows, covered, savedBudget = null) {
     <section class="card so-card">
       <h2 class="card-title">Budget og forbrug pr. måned</h2>
       <p class="card-subtitle">Faktisk: gennemsnit ${esc(monthDa(o.from))}–${esc(monthDa(o.to))} · kr</p>
-      <div class="esp-kpis">
-        ${kpi('Budget', krDa(v.budget), '')}
-        ${kpi('Faktisk', krDa(v.actual), `${v.diff >= 0 ? `${krDa(v.diff)} under budget` : `${krDa(-v.diff)} over budget`}`)}
-      </div>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-table">
         <thead><tr><td></td><td class="num">Budget</td><td class="num">Faktisk</td><td class="num">Forskel</td></tr></thead>
         <tbody>
