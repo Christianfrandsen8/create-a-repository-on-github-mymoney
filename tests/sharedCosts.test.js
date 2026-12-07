@@ -95,3 +95,42 @@ test('budget lines the table has no place for count under Øvrige and are named'
   assert.equal(t.sections[0].posts.find((x) => x.post === 'Øvrige').budget.total, 4000);
   assert.equal(t.budget.total, 4000);
 });
+
+// ---------- 2 Privatudgifter, Overførsel til, Rådighedsbeløb, 3 (made-up figures) ----------
+import { PRIVATE_TABLE, disposableRows, leftToInvest, transfersTo } from '../src/sharedCosts.js';
+
+test('PRIVATE_TABLE places diesel, DSB, Claude, Strava and the hairdresser', () => {
+  const s = PRIVATE_TABLE[0];
+  assert.deepEqual(placeOf(s, { tekst: 'Q8 SERVICE - 8017' }), { post: 'Transport', line: 'Diesel' });
+  assert.deepEqual(placeOf(s, { tekst: 'DSB APP' }), { post: 'Transport', line: 'DSB' });
+  assert.deepEqual(placeOf(s, { tekst: 'CLAUDE.AI SUBSCRIPTION' }), { post: 'Abonnementer', line: 'Claude' });
+  assert.deepEqual(placeOf(s, { tekst: 'Strava' }), { post: 'Abonnementer', line: 'Strava' });
+  assert.deepEqual(placeOf(s, { tekst: 'Sygeforsikringen danmark' }), { post: 'Danmark Forsikring', line: '' });
+  assert.deepEqual(placeOf(s, { tekst: 'MobilePay Bødekasse ØIF' }), { post: 'Sport & Fitness', line: 'Fodbold' });
+  assert.deepEqual(placeOf(s, { tekst: 'Zalando' }), { post: 'Øvrige', line: '' });
+});
+
+test('Overførsel til, Rådighedsbeløb and what is left to invest', () => {
+  const shared = {
+    diff: -200,
+    sections: [
+      { id: '1A', budget: { Janne: 12000, Christian: 12000, total: 24000 } },
+      { id: '1B', budget: { Janne: 1500, Christian: 2250, total: 3750 } },
+    ],
+  };
+  const priv = { sections: [{ budget: { Janne: 1000, Christian: 800, total: 1800 }, actualBy: { Janne: 1100, Christian: 800 } }] };
+  assert.deepEqual(transfersTo(shared).map((t) => [t.label, t.total]), [['Budgetkonto', 24000], ['Madkonto', 3750]]);
+  const d = disposableRows(shared, priv, { Janne: 35000, Christian: 40000 });
+  const r = d.at(-1);
+  assert.deepEqual([r.label, r.Janne, r.Christian], ['Rådighedsbeløb', 35000 - 12000 - 1500 - 1000, 40000 - 12000 - 2250 - 800]);
+  const rest = [
+    { owner: 'Janne', category: 'clothes', dato: '2026-11-03', beloeb: -900 },
+    { owner: 'Christian', category: 'private', dato: '2026-11-04', beloeb: -2000 },
+  ];
+  const left = leftToInvest({ disposable: d, rest, allMonths: ['2026-10', '2026-11'], picked: ['2026-11'], shared, priv, labels: { clothes: 'Tøj', private: 'Fornøjelser og andet' } });
+  const end = left.at(-1);
+  assert.equal(end.label, 'Tilbage til at investere');
+  assert.equal(end.Janne, 20500 - 900 - 100 - 100);
+  assert.equal(end.Christian, 24950 - 2000 - 100);
+  assert.ok(left.some((x) => x.label === 'Tøj' && x.Janne === -900));
+});

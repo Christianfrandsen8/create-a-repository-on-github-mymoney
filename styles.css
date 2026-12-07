@@ -6950,3 +6950,20 @@ body.nav-open {
 .sc-sub {
   margin-top: 16px;
 }
+
+.sc-h {
+  margin: 22px 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.sc-each {
+  margin-top: 14px;
+}
+
+.sc-each thead th:first-child {
+  text-align: left;
+  color: var(--ink-primary);
+  font-size: 0.85rem;
+}
