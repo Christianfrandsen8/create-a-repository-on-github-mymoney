@@ -53,6 +53,7 @@ import {
 const store = new PortfolioStore();
 // The app always opens on Overview, like a bank app; an import link below can pick another tab.
 store.getState().activeTab = 'overview';
+store.getState().displayCurrency = 'DKK';
 
 // A one-tap import link (#plan-import=...) is kept until the user saves or dismisses it
 // on the Plan tab; the data is in the link only, never in the repo.
@@ -1062,9 +1063,8 @@ function bindEvents() {
   });
 
   // Topbar currency switcher
-  document.getElementById('currencySelect').addEventListener('change', (e) => {
-    store.setDisplayCurrency(e.target.value);
-  });
+  // Amounts are always shown in DKK (the currency picker is gone).
+  store.getState().displayCurrency = 'DKK';
 
   // Header buttons
   document.getElementById('addHoldingHeaderBtn')?.addEventListener('click', () => openHoldingModal());
