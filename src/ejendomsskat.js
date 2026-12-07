@@ -1,26 +1,50 @@
 // Ejendomsskat on the home (table ejendomsskat): grundskyld to the kommune and ejendomsværdiskat
-// to the state, per year as on the ejendomsskattebillet. Pure helpers; the card is in
-// ejendomsskatView.js and the husleje (mortgage.js averageHousing) uses ejendomsskatPerMonth.
+// to the state, per year and owner. Since 2024 both are collected through each owner's
+// forskudsopgørelse (deducted from the wages); the ejendomsskattebillet only bills the kommune's
+// remaining fees, paid from the budget account. Pure helpers; the card is in ejendomsskatView.js
+// and the husleje (mortgage.js averageHousing) uses ejendomsskatPerMonth.
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
-/** Table rows → { id, property, year, grundskyld, vaerdiskat, total, ejendomsvaerdi, grundvaerdi, estimate, source }, by year. */
+export const EJENDOMSSKAT_OWNERS = ['Christian', 'Janne'];
+
+/**
+ * Table rows → one entry per year, by year: { year, grundskyld, vaerdiskat, total, people, estimate,
+ * sources, ejendomsvaerdi, grundvaerdi, missing }. Since 2024 both taxes are collected through each
+ * owner's forskudsopgørelse (deducted from the wages), so a year with owner rows (Christian, Janne)
+ * is their sum; a year with only a Fælles row (the whole home) uses that. people: [{ owner,
+ * grundskyld, vaerdiskat, total, id }]; missing: owners without a row in a year that has owner rows.
+ */
 export function ejendomsskatYears(rows) {
-  return (rows || [])
-    .map((r) => {
-      const grundskyld = num(r.grundskyld) || 0;
-      const vaerdiskat = num(r.ejendomsvaerdiskat) || 0;
+  const byYear = new Map();
+  for (const r of rows || []) {
+    const year = Number(r.aar);
+    if (!byYear.has(year)) byYear.set(year, []);
+    byYear.get(year).push(r);
+  }
+  return [...byYear]
+    .map(([year, list]) => {
+      const own = list.filter((r) => EJENDOMSSKAT_OWNERS.includes(r.ejer));
+      const use = own.length ? own : list.filter((r) => !EJENDOMSSKAT_OWNERS.includes(r.ejer)).slice(0, 1);
+      const people = use.map((r) => {
+        const grundskyld = num(r.grundskyld) || 0;
+        const vaerdiskat = num(r.ejendomsvaerdiskat) || 0;
+        return { id: r.id, owner: r.ejer || 'Fælles', grundskyld, vaerdiskat, total: grundskyld + vaerdiskat };
+      });
+      const sum = (k) => people.reduce((t, p) => t + p[k], 0);
+      const first = (k) => list.map((r) => num(r[k])).find((v) => v != null) ?? null;
       return {
-        id: r.id,
-        property: r.ejendom || 'Hjem',
-        year: Number(r.aar),
-        grundskyld,
-        vaerdiskat,
-        total: grundskyld + vaerdiskat,
-        ejendomsvaerdi: num(r.ejendomsvaerdi),
-        grundvaerdi: num(r.grundvaerdi),
-        estimate: !!r.skoen,
-        source: r.kilde || '',
+        year,
+        property: list[0].ejendom || 'Hjem',
+        grundskyld: sum('grundskyld'),
+        vaerdiskat: sum('vaerdiskat'),
+        total: sum('total'),
+        people,
+        estimate: use.some((r) => r.skoen),
+        sources: [...new Set(use.map((r) => r.kilde).filter(Boolean))],
+        ejendomsvaerdi: first('ejendomsvaerdi'),
+        grundvaerdi: first('grundvaerdi'),
+        missing: own.length ? EJENDOMSSKAT_OWNERS.filter((o) => !own.some((r) => r.ejer === o)) : [],
       };
     })
     .sort((a, b) => a.year - b.year);
@@ -61,7 +85,7 @@ export function ejendomsskatPerMonth(years, from, to) {
   return months ? sum / months : null;
 }
 
-/** What the budget account paid in the bank's category Ejendomsskat, per year: Map(year → kr). */
+/** What the budget account paid in the bank's category Ejendomsskat (the billet's fees), per year: Map(year → kr). */
 export function ejendomsskatPaidByYear(bankRows, category = 'Ejendomsskat') {
   const out = new Map();
   for (const r of bankRows || []) {

@@ -68,8 +68,8 @@ export async function saveLoanPayments(sb, rows) {
   return (data || []).length;
 }
 
-/** Saves one year of ejendomsskat (a year already there is replaced). */
+/** Saves one year of ejendomsskat for one owner (or Fælles); the same year and owner is replaced. */
 export async function saveEjendomsskat(sb, row) {
-  const { error } = await sb.from('ejendomsskat').upsert(row, { onConflict: 'ejendom,aar' });
+  const { error } = await sb.from('ejendomsskat').upsert(row, { onConflict: 'ejendom,aar,ejer' });
   if (error) throw new Error(`Ejendomsskatten kunne ikke gemmes: ${error.message}`);
 }

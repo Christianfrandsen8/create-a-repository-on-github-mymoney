@@ -1800,18 +1800,19 @@ function bindEvents() {
     const row = {
       ejendom: 'Hjem',
       aar,
+      ejer: ['Christian', 'Janne'].includes(String(f.get('ejer'))) ? String(f.get('ejer')) : 'Fælles',
       grundskyld: Number(f.get('grundskyld')),
       ejendomsvaerdiskat: Number(f.get('ejendomsvaerdiskat')),
       ejendomsvaerdi: opt('ejendomsvaerdi'),
       grundvaerdi: opt('grundvaerdi'),
       skoen: f.get('skoen') === 'on',
-      kilde: String(f.get('kilde') || '').trim() || `Ejendomsskattebillet ${aar}`,
+      kilde: String(f.get('kilde') || '').trim() || `Forskudsopgørelse ${aar}`,
     };
     if (!Number.isInteger(aar) || !Number.isFinite(row.grundskyld) || !Number.isFinite(row.ejendomsvaerdiskat)) return;
     try {
       await saveEjendomsskat(demantDb, row);
       await loadLoans(demantDb);
-      showToast(`Ejendomsskat ${aar} gemt`);
+      showToast(`Ejendomsskat ${aar} gemt (${row.ejer})`);
     } catch (err) {
       showToast(err.message);
     }
