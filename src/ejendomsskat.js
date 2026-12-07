@@ -9,9 +9,10 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 export const EJENDOMSSKAT_OWNERS = ['Christian', 'Janne'];
 
 /**
- * Table rows → one entry per year, by year: { year, from, months, partial, grundskyld, vaerdiskat,
- * total, people, estimate, sources, ejendomsvaerdi, grundvaerdi, missing }. from/months: what part of
- * the year the figures cover (the row's `fra`, e.g. 1.11 in the year the home was taken over). Since 2024 both taxes are collected through each
+ * Table rows → one entry per year, by year: { year, start, end, months, partial, grundskyld, vaerdiskat,
+ * total, people, estimate, sources, ejendomsvaerdi, grundvaerdi, missing }. start/end/months: the period
+ * the figures cover (the rows' start_periode and slut_periode, default 1 January and 31 December; e.g.
+ * from 1.11 in the year the home was taken over), whole months. Since 2024 both taxes are collected through each
  * owner's forskudsopgørelse (deducted from the wages), so a year with owner rows (Christian, Janne)
  * is their sum; a year with only a Fælles row (the whole home) uses that. people: [{ owner,
  * grundskyld, vaerdiskat, total, id }]; missing: owners without a row in a year that has owner rows.
@@ -34,12 +35,14 @@ export function ejendomsskatYears(rows) {
       });
       const sum = (k) => people.reduce((t, p) => t + p[k], 0);
       const first = (k) => list.map((r) => num(r[k])).find((v) => v != null) ?? null;
-      // Part of a year (the year the home was taken over): the figures cover `from` to 31 December.
-      const from = use.map((r) => r.fra).filter(Boolean).sort()[0] || `${year}-01-01`;
-      const months = 12 - Number(from.slice(5, 7)) + 1;
+      // Part of a year (e.g. the year the home was taken over): the figures cover start..end.
+      const start = use.map((r) => r.start_periode).filter(Boolean).sort()[0] || `${year}-01-01`;
+      const end = use.map((r) => r.slut_periode).filter(Boolean).sort().at(-1) || `${year}-12-31`;
+      const months = Number(end.slice(5, 7)) - Number(start.slice(5, 7)) + 1;
       return {
         year,
-        from,
+        start,
+        end,
         months,
         partial: months < 12,
         property: list[0].ejendom || 'Hjem',
@@ -82,7 +85,8 @@ export function ejendomsskatFor(years, year) {
     total: pick.total * k,
     annual: pick.total * k,
     perMonth: (pick.total * k) / 12,
-    from: `${year}-01-01`,
+    start: `${year}-01-01`,
+    end: `${year}-12-31`,
     months: 12,
     partial: false,
   };
@@ -90,7 +94,7 @@ export function ejendomsskatFor(years, year) {
 
 /**
  * Average ejendomsskat per month over the months from..to (YYYY-MM-DD, whole months): each month
- * at its year's figures (ejendomsskatFor), nothing before the first day a part year covers.
+ * at its year's figures (ejendomsskatFor), nothing outside the period a part year covers.
  * null without figures.
  */
 export function ejendomsskatPerMonth(years, from, to) {
@@ -101,7 +105,7 @@ export function ejendomsskatPerMonth(years, from, to) {
   let months = 0;
   while (y < ty || (y === ty && m <= tm)) {
     const f = ejendomsskatFor(years, y);
-    if (m >= Number(f.from.slice(5, 7))) sum += f.perMonth;
+    if (m >= Number(f.start.slice(5, 7)) && m <= Number(f.end.slice(5, 7))) sum += f.perMonth;
     months += 1;
     m += 1;
     if (m > 12) {

@@ -75,7 +75,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `ejendomsskat` (`supabase/ejendomsskat.sql`): one row per property (`ejendom`, 'Hjem'), year (`aar`) and owner
   (`ejer`: Christian/Janne for a share from their forskudsopgørelse, or Fælles for the whole home):
   `grundskyld` and `ejendomsvaerdiskat` in kr for the year, optional `ejendomsvaerdi`/`grundvaerdi`,
-  `skoen` for an estimate, `fra` when the figures cover only part of the year (2025: from the takeover
+  `skoen` for an estimate, `start_periode`/`slut_periode` when the figures cover only part of the year (2025: from the takeover
   on 1.11.2025, from the årsopgørelse). A year with owner rows uses their sum; a year without figures
   uses the latest earlier one, a part year scaled to 12 months. Added from the app's form.
 - `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and

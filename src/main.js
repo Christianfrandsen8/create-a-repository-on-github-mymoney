@@ -1797,11 +1797,14 @@ function bindEvents() {
     const f = new FormData(form);
     const opt = (k) => (String(f.get(k) || '').trim() === '' ? null : Number(f.get(k)));
     const aar = Number(f.get('aar'));
+    // A period date only counts in the row's own year.
+    const inYear = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(String(f.get(k) || '')) && String(f.get(k)).startsWith(String(aar)) ? String(f.get(k)) : null);
     const row = {
       ejendom: 'Hjem',
       aar,
       ejer: ['Christian', 'Janne'].includes(String(f.get('ejer'))) ? String(f.get('ejer')) : 'Fælles',
-      fra: /^\d{4}-\d{2}-\d{2}$/.test(String(f.get('fra') || '')) && String(f.get('fra')).startsWith(String(aar)) ? String(f.get('fra')) : null,
+      start_periode: inYear('start_periode'),
+      slut_periode: inYear('slut_periode'),
       grundskyld: Number(f.get('grundskyld')),
       ejendomsvaerdiskat: Number(f.get('ejendomsvaerdiskat')),
       ejendomsvaerdi: opt('ejendomsvaerdi'),
@@ -1810,6 +1813,7 @@ function bindEvents() {
       kilde: String(f.get('kilde') || '').trim() || `${aar < new Date().getFullYear() ? 'Årsopgørelse' : 'Forskudsopgørelse'} ${aar}`,
     };
     if (!Number.isInteger(aar) || !Number.isFinite(row.grundskyld) || !Number.isFinite(row.ejendomsvaerdiskat)) return;
+    if (row.start_periode && row.slut_periode && row.start_periode > row.slut_periode) return showToast('Start periode skal være før slut periode');
     try {
       await saveEjendomsskat(demantDb, row);
       await loadLoans(demantDb);
