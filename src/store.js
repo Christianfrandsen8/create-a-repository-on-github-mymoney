@@ -336,6 +336,31 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Whose a bank account is and what it is for (Spending tab). */
+  setBankAccount(nr, patch) {
+    const h = this.getHousehold();
+    h.bankAccounts = { ...h.bankAccounts, [nr]: { ...(h.bankAccounts[nr] || {}), ...patch } };
+    this.notify();
+  }
+
+  /** Move one bank posting to another category; '' puts it back to the app's own guess. */
+  setBankOverride(key, category) {
+    const h = this.getHousehold();
+    const next = { ...h.bankOverrides };
+    if (category) next[key] = category;
+    else delete next[key];
+    h.bankOverrides = next;
+    this.notify();
+  }
+
+  /** Add or replace a trip (same id), or remove it with remove: true. */
+  saveTrip(trip, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = h.trips.filter((t) => t.id !== trip.id);
+    h.trips = remove ? rest : [...rest, trip].sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    this.notify();
+  }
+
   addAirbnbReview(review) {
     const h = this.getHousehold();
     const same = (r) => r.date === review.date && (r.propertyId || 'home') === (review.propertyId || 'home');

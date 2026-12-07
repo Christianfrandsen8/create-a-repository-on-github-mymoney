@@ -41,6 +41,9 @@ export function createDefaultHousehold() {
     airbnb: [],
     airbnbMonths: [],
     airbnbReviews: [],
+    bankAccounts: {},
+    bankOverrides: {},
+    trips: [],
   };
 }
 
@@ -76,6 +79,12 @@ export function normalizeHousehold(data) {
     airbnbMonths: Array.isArray(src.airbnbMonths) ? src.airbnbMonths : [],
     // Rating and number of reviews, typed in now and then: [{ date, rating, count }].
     airbnbReviews: Array.isArray(src.airbnbReviews) ? src.airbnbReviews : [],
+    // Bank accounts (Jyske): account number -> { owner: Janne/Christian/Joint, role }.
+    bankAccounts: src.bankAccounts && typeof src.bankAccounts === 'object' ? src.bankAccounts : {},
+    // Postings moved to another category by hand: 'konto|noegle' -> category id.
+    bankOverrides: src.bankOverrides && typeof src.bankOverrides === 'object' ? src.bankOverrides : {},
+    // Trips: spending in the period counts as Holiday: [{ id, name, from, to }].
+    trips: Array.isArray(src.trips) ? src.trips : [],
   };
 }
 

@@ -1670,6 +1670,51 @@ function bindEvents() {
     if (e.target.closest && e.target.closest('[data-airbnb-price]')) e.preventDefault();
   });
 
+  // Spending tab: pick a month or what the table shows; move a posting; whose an account is
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-sp-month]');
+    if (m) {
+      store.getState().spendingMonth = m.dataset.spMonth;
+      rerender();
+      return;
+    }
+    const mode = e.target.closest('[data-sp-mode]');
+    if (mode) {
+      store.getState().spendingMode = mode.dataset.spMode;
+      rerender();
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const move = e.target.closest && e.target.closest('[data-sp-move]');
+    if (move) {
+      store.setBankOverride(move.dataset.spMove, move.value);
+      showToast('Moved. The app remembers it.');
+      return;
+    }
+    const acc = e.target.closest && e.target.closest('[data-sp-account]');
+    if (acc) store.setBankAccount(acc.dataset.spAccount, { [acc.dataset.field]: acc.value });
+  });
+
+  // Spending tab: add or remove a trip (spending while away counts as Holiday)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-sp-trip]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const from = String(fd.get('from') || '');
+    const to = String(fd.get('to') || '');
+    if (!from || !to || to < from) {
+      showToast('Pick a from date and a to date on or after it.');
+      return;
+    }
+    store.saveTrip({ id: `trip-${from}`, name: String(fd.get('name') || '').trim(), from, to });
+    showToast('Trip saved');
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sp-trip-remove]');
+    if (btn) store.saveTrip({ id: btn.dataset.spTripRemove }, { remove: true });
+  });
+
   // Plan tab: keep a losing holding until it is in plus, or switch it now after all
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-plan-wait]');

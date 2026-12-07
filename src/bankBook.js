@@ -13,7 +13,7 @@ export const bankBook = {
   imports: [], // bank_importer rows, newest first
   covered: {}, // konto_nummer -> last day covered
   accountNames: {}, // konto_nummer -> konto_navn
-  rows: [], // every stored posting (konto_nummer, dato, tekst, beloeb, hovedkategori, kategori), oldest first
+  rows: [], // postings of the last 13 months, for the Spending overview and the Budgetkontoen card
   pending: null, // { file, parsed, gaps, fresh, duplicates, loanPayments } waiting for "Gem"
   busy: false,
   error: '',
@@ -29,20 +29,22 @@ export async function loadBank(sb) {
     const { data: names } = await sb.from('bank_transaktioner').select('konto_nummer, konto_navn').order('dato', { ascending: false }).limit(200);
     for (const n of names || []) if (n.konto_navn && !bankBook.accountNames[n.konto_nummer]) bankBook.accountNames[n.konto_nummer] = n.konto_navn;
   }
-  bankBook.rows = !error && bankBook.imports.length ? await allRows(sb) : [];
+  bankBook.rows = !error && bankBook.imports.length ? await loadRows(sb) : [];
   return bankBook;
 }
 
-/** Every stored posting, for the spending overview. */
-async function allRows(sb) {
+/** The postings of the last 13 months (enough for a year of full months). */
+async function loadRows(sb) {
+  const d = new Date();
+  const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 13, 1)).toISOString().slice(0, 10);
   const rows = [];
-  for (let from = 0; ; from += PAGE) {
+  for (let at = 0; ; at += PAGE) {
     const { data, error } = await sb
       .from('bank_transaktioner')
-      .select('konto_nummer, dato, tekst, beloeb, hovedkategori, kategori')
+      .select('konto_nummer, konto_navn, dato, tekst, beloeb, hovedkategori, kategori, noegle')
+      .gte('dato', from)
       .order('dato', { ascending: true })
-      .order('id', { ascending: true })
-      .range(from, from + PAGE - 1);
+      .range(at, at + PAGE - 1);
     if (error) return rows;
     rows.push(...(data || []));
     if (!data || data.length < PAGE) break;

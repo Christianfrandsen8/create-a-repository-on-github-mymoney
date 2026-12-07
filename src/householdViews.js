@@ -26,6 +26,8 @@ import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
 import { BUDGET_SOURCES, DEFAULT_BUDGET, LOAN_ITEM, budgetNeed, nextMonths, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
 import { mortgageSchedule } from './mortgage.js';
+import { spendingOverviewHtml } from './spendingView.js';
+import { accountInfo } from './spending.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -363,23 +365,30 @@ export function renderSpendingView(container, state) {
     .map((c) => ({ c, items: h.spending.filter((x) => (x.category || 'Other') === c) }))
     .filter((g) => g.items.length);
 
+  // Budgetkontoen card: only the budget account's postings (role from the account's name or settings).
+  const h0 = normalizeHousehold(state.household);
+  const budgetRows = (bankBook.rows || []).filter((r) => accountInfo(r.konto_nummer, r.konto_navn, h0.bankAccounts).role === 'budget');
+  const budgetAccounts = new Set(budgetRows.map((r) => r.konto_nummer));
+  const budgetCovered = Object.fromEntries(Object.entries(bankBook.covered || {}).filter(([k]) => budgetAccounts.has(k)));
   container.innerHTML = `
-    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, loanBook.loans) : ''}
-    ${owner === 'ALL' ? spendingItemCards(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, state.spendingPeriod, loanBook.loans) : ''}
-    <section class="card">
-      <h1 class="card-title">Household spending</h1>
-      <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
-      <div class="esp-kpis">
-        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
-      </div>
-    </section>
+    ${spendingOverviewHtml(state, owner)}
+    ${owner === 'ALL' ? spendingOverviewCard(budgetRows, budgetCovered, h0.budget, loanBook.loans) : ''}
+    ${owner === 'ALL' ? spendingItemCards(budgetRows, budgetCovered, h0.budget, state.spendingPeriod, loanBook.loans) : ''}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}
     ${ejendomsskatCard({ ready: loanBook.propertyTaxReady, book: loanBook.propertyTax, year: state.propertyTaxYear, owner, bankRows: loanBook.housing })}
 
+    <section class="card" id="budget">
+      <h2 class="card-title">Budget</h2>
+      <p class="card-subtitle">The planned fixed costs${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}, used for "Planned" above. Yearly and quarterly ones are counted per month.</p>
+      <div class="esp-kpis">
+        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, '', 'esp-kpi-dark')}
+        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
+      </div>
+    </section>
+
     <section class="card">
-      <h2 class="card-title">By category</h2>
+      <h2 class="card-title">Budget by category</h2>
       ${
         s.categories.length
           ? `<ul class="hh-bars">${s.categories
@@ -392,7 +401,7 @@ export function renderSpendingView(container, state) {
     </section>
 
     <section class="card">
-      <h2 class="card-title">Expenses</h2>
+      <h2 class="card-title">Budget lines</h2>
       ${
         byCat.length
           ? byCat
