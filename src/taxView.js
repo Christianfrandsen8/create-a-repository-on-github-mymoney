@@ -27,9 +27,10 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
  * Waterfall left to right, as the profit waterfall in the Saxo view: sources float from the
  * running total, totals are dark bars from zero. Labels wrap at the space onto two lines.
  * Totals show the exact amount, changes a rounded one. `mark` (optional): a dashed line at
- * { value, label }, e.g. where the 27% limit is used up.
+ * { value, label }, e.g. where the 27% limit is used up. `format` (optional): (value, { total, sign })
+ * → text, to write the amounts another way (e.g. Danish).
  */
-export function waterfall(steps, ccy, { mark = null } = {}) {
+export function waterfall(steps, ccy, { mark = null, format = null } = {}) {
   const W = 340;
   const H = 230;
   const top = 24; // room for value labels
@@ -41,7 +42,8 @@ export function waterfall(steps, ccy, { mark = null } = {}) {
   const y = (v) => top + ((max - v) / span) * (H - top - bottom);
   const slot = W / steps.length;
   const bw = Math.min(44, slot * 0.62);
-  const short = (v, sign) => plain(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: sign });
+  const short = (v, sign) => (format ? format(v, { total: false, sign }) : plain(Math.round(v), ccy, { compact: Math.abs(v) >= 10000, showSign: sign }));
+  const whole = (v) => (format ? format(v, { total: true, sign: false }) : plain(Math.round(v), ccy));
   const body = steps
     .map((s, i) => {
       const x = i * slot + (slot - bw) / 2;
@@ -63,7 +65,7 @@ export function waterfall(steps, ccy, { mark = null } = {}) {
       return `
         <rect class="${cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="4"><title>${esc(s.label)} ${esc(formatCurrency(value, ccy, { showSign: s.kind !== 'total' }))}</title></rect>
         ${link}
-        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(s.kind === 'total' ? plain(Math.round(value), ccy) : short(value, true))}</text>
+        <text class="tb-wf-value tx-wf-value" x="${cx}" y="${labelY.toFixed(1)}">${esc(s.kind === 'total' ? whole(value) : short(value, true))}</text>
         <text class="tb-wf-label tx-wf-label${s.kind === 'total' ? ' tx-wf-strong' : ''}" x="${cx}" y="${H - bottom + 16}">${label}</text>`;
     })
     .join('');

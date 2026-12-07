@@ -553,34 +553,42 @@ test('ejendomsskat in the husleje: the facts replace the bank posting, which onl
   near(hb.ahead.total, hb.ahead.parts.reduce((t, p) => t + p.perMonth, 0));
 });
 
-test('ejendomsskatCard: empty state with the forms open; a column per post, the check, owners and valuations', async () => {
+test('ejendomsskatCard: the year picked, a chart building the tax up, the logic in short; forms folded', async () => {
   const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
   const E = await import('../src/ejendomsskat.js');
   const bank = [{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }];
   const empty = ejendomsskatCard({ bankRows: bank, today: '2026-12-07' });
   assert.match(empty, /Ingen tal endnu/);
-  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en linje fra et dokument/);
+  assert.match(empty, /Budgetkontoen har betalt ejendomsskattebilletten: 2026 152 kr/);
+  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj en linje fra et dokument/);
   assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en ejer/);
   assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en vurdering/);
-  assert.match(empty, /2026: 152 kr \(ikke i tabellen endnu\)/);
   const book = E.ejendomsskatBook([...ROWS25, BILLET26], {
     owners: E.ejendomsejere(OWNERS),
     valuations: E.ejendomsvurderinger([{ vurderingsaar: 2022, status: 'endelig', ejendomsvaerdi: 8534000, grundvaerdi: 5991000, skatteaar: 2024 }]),
   });
-  const html = ejendomsskatCard({ book, bankRows: bank, today: '2026-12-07' });
-  assert.match(html, /Grundskyld 2026 ≈/);
-  assert.match(html, /Christian 10\.686, Janne 10\.686 \(beregnet\)/);
-  assert.match(html, /<td class="num">Rotte­bekæmp\. \(billet\)<\/td>/);
-  assert.match(html, /<td>2025<\/td>\s*<td>1\.11<\/td>\s*<td>31\.12<\/td>\s*<td class="num">3\.562<\/td>\s*<td class="num">5\.707<\/td>\s*<td class="num">–<\/td>\s*<td class="num">4\.635<\/td>/);
-  assert.match(html, /<td>2026 ≈<\/td>\s*<td>1\.1<\/td>\s*<td>31\.12<\/td>\s*<td class="num">21\.371<\/td>\s*<td class="num">34\.243<\/td>\s*<td class="num">152<\/td>/);
-  assert.match(html, /2026: 152 kr \(stemmer med tabellen\)/);
-  // The check: four 2025 lines, calculated = assessed.
-  assert.match(html, /Kontrol: beregnet mod opgjort/);
-  assert.equal((html.match(/<td class="num">✓<\/td>/g) || []).length, 4);
-  assert.match(html, /<td>2025 Christian<span class="ejs-sub">Grundskyld<\/span><\/td><td class="num">1\.780,92<\/td><td class="num">1\.780,92<\/td>/);
-  assert.match(html, /Ejere: Christian 50 % fra 1\.11\.2025 · Janne 50 % fra 1\.11\.2025/);
-  assert.match(html, /<td>2022<\/td>\s*<td>endelig<\/td>\s*<td class="num">8\.534\.000<\/td>\s*<td class="num">5\.991\.000<\/td>\s*<td>skat 2024<\/td>/);
-  assert.match(html, /Beregningen for 2026 bruger: ejendomsværdiskat 6\.714\.400 kr × 5,1 ‰ \(grundlag fra årsopgørelse 2025\) · grundskyld 4\.190\.400 kr × 5,1 ‰ \(grundlag fra årsopgørelse 2025\) · satser fra 2025/);
-  assert.doesNotMatch(html, /skoen|Skøn/);
+  // The current year by default: 2026, calculated.
+  const y26 = ejendomsskatCard({ book, bankRows: bank, today: '2026-12-07' });
+  assert.match(y26, /data-subview="ejendomsskat:2025" aria-pressed="false">2025<\/button><button type="button" class="filter-pill active" data-subview="ejendomsskat:2026" aria-pressed="true">2026/);
+  assert.match(y26, /<h2 class="card-title">Ejendomsskat 2026 ≈<\/h2>/);
+  assert.match(y26, /<svg class="tb-wf"/);
+  assert.equal((y26.match(/class="tb-wf-down ejs-wf-est"/g) || []).length, 4); // four calculated bars
+  assert.equal((y26.match(/class="tb-wf-down"/g) || []).length, 1); // the billet, from a document
+  assert.match(y26, /<strong>Grundskyld<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 4\.190\.400 × 5,1 ‰ × 360\/360 × 50 % = <strong>10\.685,52<\/strong> hver\./);
+  assert.match(y26, /<strong>Ejendomsværdiskat<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 6\.714\.400 × 5,1 ‰ × 360\/360 × 50 % = <strong>17\.121,72<\/strong> hver\./);
+  assert.match(y26, /<strong>Rottebekæmpelse<\/strong> 151,83 på ejendomsskattebillet; budgetkontoen betalte 151,83 ✓\./);
+  assert.match(y26, /<strong>I alt 55\.766 kr<\/strong> \(hele 2026\) = 4\.647 kr pr\. måned: 55\.614 over lønnen, 152 fra budgetkontoen\./);
+  // 2025 picked: from the årsopgørelser, checked against the calculation.
+  const y25 = ejendomsskatCard({ book, year: 2025, bankRows: bank, today: '2026-12-07' });
+  assert.match(y25, /<h2 class="card-title">Ejendomsskat 2025<\/h2>/);
+  assert.match(y25, /· 1\.11–31\.12<\/p>/);
+  assert.doesNotMatch(y25, /ejs-wf-est/);
+  assert.match(y25, /<strong>Grundskyld<\/strong> fra årsopgørelse: 4\.190\.400 × 5,1 ‰ × 60\/360 × 50 % = <strong>1\.780,92<\/strong> hver ✓ \(beregningen giver det samme\)\./);
+  assert.match(y25, /<strong>I alt 9\.269 kr<\/strong> \(1\.11\.2025–31\.12\.2025, 2 mdr\.\) = 4\.635 kr pr\. måned: 9\.269 over lønnen\./);
+  assert.match(y25, /Grundlag 2025: ejendomsværdiskat 6\.714\.400 kr \(fra årsopgørelse 2025\)/);
+  assert.match(y25, /<td>2022<\/td><td>endelig<\/td><td class="num">8\.534\.000<\/td><td class="num">5\.991\.000<\/td><td>skat 2024<\/td>/);
+  assert.match(y25, /Ejere: Christian 50 % fra 1\.11\.2025 · Janne 50 % fra 1\.11\.2025/);
+  // A year outside the range falls back to the current year.
+  assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026 ≈/);
   assert.equal(ejendomsskatCard({ ready: false }), '');
 });
