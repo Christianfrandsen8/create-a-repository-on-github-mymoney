@@ -3,7 +3,7 @@
 
 import { formatCurrency } from './calculations.js';
 import { airbnbSource, airbnbToMove } from './airbnbDb.js';
-import { AIRBNB_LISTINGS, airbnbMonths, airbnbYears, bookingStats, monthlyAverage, parseAirbnbCsv } from './airbnb.js';
+import { AIRBNB_HOST_FEE, AIRBNB_LISTINGS, airbnbMonths, airbnbYears, bookingStats, monthlyAverage, nightPrices, parseAirbnbCsv, priceForPayout, yearSpan } from './airbnb.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -109,6 +109,79 @@ function importCard(ccy) {
     </section>`;
 }
 
+/** What a night costs the guest, what Airbnb takes and what you get, and the price to set. */
+function priceCard(prices, ccy) {
+  const money = (v) => esc(formatCurrency(v, ccy));
+  const feePct = (AIRBNB_HOST_FEE * 100).toFixed(1);
+  const { now, before } = prices;
+  if (!now && !before) {
+    return `<section class="card"><h2 class="card-title">Price a night</h2><p class="esp-empty">Add stays with nights (the CSV or by hand) to see what you charge a night and what Airbnb takes.</p></section>`;
+  }
+  const row = (label, a) =>
+    a
+      ? `<li><div><strong>${esc(label)}</strong><span>${a.stays} stay${a.stays === 1 ? '' : 's'} · ${a.nights} nights</span></div>
+        <div class="ab-price-cols"><span><b>${money(a.guestNight)}</b>guests pay</span><span><b>${money(a.feeNight)}</b>Airbnb</span><span><b>${money(a.payoutNight)}</b>you get</span></div></li>`
+      : '';
+  // Default target: keep the payout a night you had before the fee went up; else today's.
+  const target = Math.round((before || now).payoutNight / 50) * 50;
+  return `
+    <section class="card">
+      <h2 class="card-title">Price a night</h2>
+      <p class="card-subtitle">Average a night over the stays saved, cleaning fee left out. Airbnb's fee went from about 3.75% to ${feePct}% (15.5% + VAT) for EU hosts from 13 October 2026; guests pay nothing on top, so the price you set is what they pay.</p>
+      <ul class="esp-activity ab-prices">
+        ${row(`With the ${feePct}% fee`, now)}
+        ${row('Before, about 3.75% fee', before)}
+      </ul>
+      <h3 class="cb-group">What to charge</h3>
+      <form class="esp-form ip-inline-form ab-calc" data-airbnb-price>
+        <label>You want to get a night<input type="text" inputmode="numeric" name="target" value="${target}" data-airbnb-target></label>
+        <p class="ab-calc-out" data-airbnb-price-out data-fee="${AIRBNB_HOST_FEE}" data-ccy="${esc(ccy)}">${priceLine(target, ccy)}</p>
+      </form>
+      <p class="tb-note">${before ? 'Filled in with what you got a night before the fee went up.' : 'Filled in with what you get a night now.'} Change it to see the price. Seasons differ: compare with similar flats in Airbnb for your dates.</p>
+    </section>`;
+}
+
+/** The answer line of the price calculator; also used by main.js while typing. */
+export function priceLine(target, ccy = 'DKK') {
+  const price = priceForPayout(target);
+  if (!price) return 'Type what you want to get a night.';
+  return `Set the price at <strong>${esc(formatCurrency(Math.ceil(price / 10) * 10, ccy))}</strong> a night. Airbnb keeps ${esc(formatCurrency(price - target, ccy))}.`;
+}
+
+/** The Østerbro listing's rating: tap the stars of a new review, or correct it to match Airbnb. */
+function reviewCard(reviews, latest) {
+  const stars = [5, 4, 3, 2, 1].map((n) => `<button type="button" class="btn btn-secondary btn-sm" data-airbnb-stars="${n}">${'★'.repeat(n)}</button>`).join('');
+  return `
+    <section class="card">
+      <h2 class="card-title">Reviews · Østerbro</h2>
+      ${
+        latest
+          ? `<div class="ab-review"><strong>★ ${esc(Number(latest.rating).toFixed(2))}</strong><span>${esc(latest.count)} review${Number(latest.count) === 1 ? '' : 's'} · updated ${esc(fmtDate(latest.date))}</span></div>`
+          : '<p class="esp-empty">No reviews saved yet.</p>'
+      }
+      <h3 class="cb-group">Got a new review?</h3>
+      <p class="esp-empty">Tap the stars the guest gave. The rating and the number of reviews above are worked out for you.</p>
+      <div class="ab-stars">${stars}</div>
+      <details class="esp-details">
+        <summary>Correct it to match Airbnb</summary>
+        <p class="esp-empty">Type what the Østerbro listing shows in the Airbnb app (not your overall host rating). It replaces today's figures.</p>
+        <form class="esp-form ip-inline-form" data-airbnb-review>
+          <label>Rating<input type="number" name="rating" min="1" max="5" step="0.01" inputmode="decimal" required value="${latest ? esc(Number(latest.rating).toFixed(2)) : ''}" placeholder="4.95"></label>
+          <label>Number of reviews<input type="number" name="count" min="0" step="1" inputmode="numeric" required value="${latest ? esc(latest.count) : ''}"></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </details>
+      ${
+        reviews.length > 1
+          ? `<details class="esp-details"><summary>History</summary><ul class="esp-activity">${[...reviews]
+              .reverse()
+              .map((r) => `<li><div><strong>${esc(fmtDate(r.date))}</strong><span>${esc(r.count)} review${Number(r.count) === 1 ? '' : 's'}</span></div><div class="esp-activity-right"><strong>★ ${esc(Number(r.rating).toFixed(2))}</strong></div></li>`)
+              .join('')}</ul></details>`
+          : ''
+      }
+    </section>`;
+}
+
 export function renderAirbnbView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
@@ -123,10 +196,22 @@ export function renderAirbnbView(container, state) {
   const today = new Date().toISOString().slice(0, 10);
   const years = airbnbYears(bookings, months, { today });
   const thisYear = new Date().getFullYear();
-  const pick = (years.some((y) => y.year === Number(state.airbnbYear)) && Number(state.airbnbYear)) || (years.some((y) => y.year === thisYear) ? thisYear : years.length ? years[years.length - 1].year : thisYear);
+  // Every year since the first flat started, also years with nothing saved yet.
+  const span = yearSpan(years, thisYear, listings);
+  const pick = (span.includes(Number(state.airbnbYear)) && Number(state.airbnbYear)) || thisYear;
+  const emptyYears = span.filter((y) => y < thisYear && !years.some((t) => t.year === y));
   const yr = years.find((y) => y.year === pick) || { year: pick, gross: 0, fees: 0, payout: 0, nights: 0, bookings: 0, upcoming: 0, received: 0, coming: 0, feePct: 0, perNight: 0, listings: {} };
   const avg = monthlyAverage(bookings, months, { today });
-  const stats = bookingStats(bookings, { today });
+  // The Bookings card follows the chosen year (stays by check-in); "coming" = check-in after today.
+  const yearBookings = bookings.filter((b) => String(b.checkIn || b.payoutDate || '').startsWith(String(pick)));
+  const stats = bookingStats(yearBookings, { today });
+  const stays = yearBookings.filter((b) => b.kind !== 'adjustment' && Number(b.nights) > 0).sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)));
+  const prices = nightPrices(bookings);
+  // Looking at this year: also the stays already booked for the years after it.
+  const later =
+    pick === thisYear
+      ? bookings.filter((b) => b.kind !== 'adjustment' && Number(b.nights) > 0 && Number(String(b.checkIn).slice(0, 4)) > thisYear).sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)))
+      : [];
   const allTime = years.reduce((t, y) => ({ gross: t.gross + y.gross, payout: t.payout + y.payout, fees: t.fees + y.fees }), { gross: 0, payout: 0, fees: 0 });
   // Reviews are followed for Østerbro only; the overall Airbnb rating mixes in the old flat.
   const reviews = src.reviews.filter((r) => (r.propertyId || 'home') === 'home');
@@ -134,9 +219,13 @@ export function renderAirbnbView(container, state) {
 
   // Year bars: what guests paid, split into Airbnb's fee and your payout.
   const maxYear = Math.max(1, ...years.map((y) => y.gross));
-  const yearBars = years
-    .map(
-      (y) => `<button type="button" class="ab-year ${y.year === pick ? 'is-on' : ''}" data-airbnb-year="${y.year}" aria-pressed="${y.year === pick}" aria-label="${y.year}: ${esc(formatCurrency(y.gross, ccy))}">
+  const yearBars = span
+    .map((n) => years.find((y) => y.year === n) || { year: n, gross: 0, fees: 0, listings: {}, empty: true })
+    .map((y) =>
+      y.empty
+        ? `<button type="button" class="ab-year is-empty ${y.year === pick ? 'is-on' : ''}" data-airbnb-year="${y.year}" aria-pressed="${y.year === pick}" aria-label="${y.year}: nothing saved">
+        <span class="ab-year-val">–</span><span class="ab-year-bar"></span><span class="ab-year-label">${y.year}</span></button>`
+        : `<button type="button" class="ab-year ${y.year === pick ? 'is-on' : ''}" data-airbnb-year="${y.year}" aria-pressed="${y.year === pick}" aria-label="${y.year}: ${esc(formatCurrency(y.gross, ccy))}">
         <span class="ab-year-val">${esc(whole(y.gross / 1000))}k</span>
         <span class="ab-year-bar" style="height:${((y.gross / maxYear) * 100).toFixed(1)}%">
           <i class="ab-fee" style="height:${y.gross ? ((y.fees / y.gross) * 100).toFixed(1) : 0}%"></i>
@@ -184,7 +273,7 @@ export function renderAirbnbView(container, state) {
       <p class="tb-note">Tax on the rental income is in the Tax tab.</p>
       <p class="ab-storage ${src.fromDb ? 'is-db' : ''}">${
         src.fromDb
-          ? 'Saved in the shared tables: both phones see the same rows.'
+          ? `Saved in the shared tables (both phones see the same rows): ${src.bookings.length} booking${src.bookings.length === 1 ? '' : 's'}, ${src.months.length} month${src.months.length === 1 ? '' : 's'} from the earnings report, ${src.reviews.length} rating update${src.reviews.length === 1 ? '' : 's'}.`
           : 'Saved in the app for now. The shared Airbnb tables could not be read yet (not created, or you are offline).'
       }</p>
     </section>
@@ -192,7 +281,12 @@ export function renderAirbnbView(container, state) {
     <section class="card">
       <h2 class="card-title">Every year</h2>
       <p class="card-subtitle">Since the start: guests paid ${money(allTime.gross)}, you got ${money(allTime.payout)}. Faded = still to come. Tap a year.</p>
-      <div class="ab-years" role="group" aria-label="Choose a year">${yearBars || '<p class="esp-empty">No earnings yet. Import from Airbnb below.</p>'}</div>
+      <div class="ab-years" role="group" aria-label="Choose a year">${yearBars}</div>
+      ${
+        emptyYears.length
+          ? `<p class="tb-note ab-missing">Nothing saved for ${esc(emptyYears.length > 1 ? `${emptyYears[0]}–${emptyYears[emptyYears.length - 1]}` : String(emptyYears[0]))} yet. Those years come from Airbnb's earnings report: open the history link and tap Save, or add stays by hand under "Add Airbnb earnings".</p>`
+          : ''
+      }
       <p class="ip-legend">${listings.map((l) => `<span class="ip-key" style="border-top-color:${LISTING_COLORS[l.id]}"></span>${esc(l.label)}`).join(' ')} <span class="ip-key ab-key-fee"></span>Airbnb's fee</p>
     </section>
 
@@ -211,58 +305,45 @@ export function renderAirbnbView(container, state) {
     </section>
 
     <section class="card">
-      <h2 class="card-title">Bookings</h2>
+      <h2 class="card-title">Bookings ${pick}</h2>
+      <p class="card-subtitle">Stays with check-in in ${pick}${pick === thisYear ? ', including the ones still to come' : ''}.</p>
       ${
         stats.count
           ? `<div class="ab-stats">
-              <div><strong>${stats.count}</strong><span>bookings with details</span></div>
+              <div><strong>${stats.count}</strong><span>stays${stats.upcoming.length ? ` · ${stats.upcoming.length} still to come` : ''}</span></div>
               <div><strong>${stats.avgNights.toFixed(1)}</strong><span>nights per stay</span></div>
-              <div><strong>${esc(whole(stats.perNight))}</strong><span>${esc(ccy)} a night</span></div>
-              <div><strong>${Math.round(stats.daysAhead)}</strong><span>days booked ahead</span></div>
-            </div>`
-          : '<p class="esp-empty">Import Airbnb\'s CSV to see bookings, nights and prices.</p>'
+              <div><strong>${esc(whole(stats.perNight))}</strong><span>${esc(ccy)} a night, guests paid</span></div>
+              <div><strong>${stats.daysAhead ? Math.round(stats.daysAhead) : '–'}</strong><span>days booked ahead</span></div>
+            </div>
+            <ul class="esp-activity ab-stays">${stays
+              .map((b) => {
+                const coming = String(b.checkIn) > today;
+                return `<li class="${coming ? 'is-coming' : ''}"><div><strong>${esc(shortDate(b.checkIn))}–${esc(fmtDate(b.checkOut))}${coming ? ' <em class="ab-tag">Coming</em>' : ''}</strong><span>${esc(b.nights)} nights · ${esc(AIRBNB_LISTINGS.find((l) => l.id === b.propertyId)?.label || '')}${b.bookedOn ? ` · booked ${esc(fmtDate(b.bookedOn))}` : ''}</span></div>
+                <div class="esp-activity-right"><strong>${money(b.payout)}</strong><span>guest ${money(b.gross)} · fee ${money(b.fee)}</span></div></li>`;
+              })
+              .join('')}</ul>`
+          : `<p class="esp-empty">${years.some((y) => y.year === pick) ? `Only monthly totals from the earnings report for ${pick}, no single stays.` : `No stays saved for ${pick}.`} A stay that is missing can be added under "Add Airbnb earnings".</p>`
       }
       ${
-        stats.upcoming.length
-          ? `<h3 class="cb-group">Coming up</h3><ul class="esp-activity">${stats.upcoming
+        later.length
+          ? `<h3 class="cb-group">Already booked for ${esc([...new Set(later.map((b) => String(b.checkIn).slice(0, 4)))].join(' and '))}</h3>
+            <ul class="esp-activity ab-stays">${later
               .map(
-                (b) => `<li><div><strong>${esc(shortDate(b.checkIn))}–${esc(fmtDate(b.checkOut))}</strong><span>${esc(b.nights)} nights · ${esc(AIRBNB_LISTINGS.find((l) => l.id === b.propertyId)?.label || '')} · booked ${esc(fmtDate(b.bookedOn))}</span></div>
-                <div class="esp-activity-right"><strong>${money(b.payout)}</strong><span>guest ${money(b.gross)} · fee ${money(b.fee)}</span></div></li>`
+                (b) => `<li class="is-coming"><div><strong>${esc(fmtDate(b.checkIn))} <em class="ab-tag">Coming</em></strong><span>${esc(b.nights)} nights · ${esc(AIRBNB_LISTINGS.find((l) => l.id === b.propertyId)?.label || '')}${b.bookedOn ? ` · booked ${esc(fmtDate(b.bookedOn))}` : ''}</span></div>
+                <div class="esp-activity-right"><strong>${money(b.payout)}</strong><span>guest ${money(b.gross)}</span></div></li>`
               )
               .join('')}</ul>`
           : ''
       }
     </section>
 
-    <section class="card">
-      <h2 class="card-title">Reviews · Østerbro</h2>
-      ${
-        latestReview
-          ? `<div class="ab-review"><strong>★ ${esc(Number(latestReview.rating).toFixed(2))}</strong><span>${esc(latestReview.count)} review${Number(latestReview.count) === 1 ? '' : 's'} · ${esc(fmtDate(latestReview.date))}</span></div>
-            ${
-              reviews.length > 1
-                ? `<ul class="esp-activity">${[...reviews]
-                    .reverse()
-                    .map((r) => `<li><div><strong>${esc(fmtDate(r.date))}</strong><span>${esc(r.count)} reviews</span></div><div class="esp-activity-right"><strong>★ ${esc(Number(r.rating).toFixed(2))}</strong></div></li>`)
-                    .join('')}</ul>`
-                : ''
-            }`
-          : '<p class="esp-empty">Add the listing\'s rating and number of reviews from the Airbnb app now and then to follow them over time. Use the Østerbro listing\'s own rating, not your overall host rating.</p>'
-      }
-      <details class="esp-details">
-        <summary>Add today's rating for Østerbro</summary>
-        <form class="esp-form ip-inline-form" data-airbnb-review>
-          <label>Rating<input type="number" name="rating" min="1" max="5" step="0.01" inputmode="decimal" required placeholder="4.95"></label>
-          <label>Number of reviews<input type="number" name="count" min="0" step="1" inputmode="numeric" required></label>
-          <button type="submit" class="btn btn-primary btn-sm">Save</button>
-        </form>
-      </details>
-    </section>
+    ${priceCard(prices, ccy)}
+
+    ${reviewCard(reviews, latestReview)}
 
     <section class="card">
       <h2 class="card-title">Worth knowing</h2>
       <ul class="ab-notes">
-        <li>Airbnb's fee went from about 3.75% (3% + VAT) to 19.4% (15.5% + VAT) for hosts in the EU from 13 October 2026. Guests no longer pay a fee on top, so raise the price by about 20% to keep the same payout.</li>
         <li>The fee is also taken on a cleaning fee. With the yearly deduction, cleaning and Airbnb's fee cannot be deducted from the income.</li>
         <li>Renting out the whole home is free of VAT, however much you earn.</li>
       </ul>

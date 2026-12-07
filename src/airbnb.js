@@ -8,8 +8,8 @@
  * and the yearly deduction.
  */
 export const AIRBNB_LISTINGS = [
-  { id: 'norrebro', label: 'Nørrebro', match: /n(ø|o|oe)rrebro/i, owners: { Janne: 1 } },
-  { id: 'home', label: 'Østerbro', match: /./, owners: { Janne: 0.5, Christian: 0.5 } },
+  { id: 'norrebro', label: 'Nørrebro', match: /n(ø|o|oe)rrebro/i, owners: { Janne: 1 }, from: 2022 },
+  { id: 'home', label: 'Østerbro', match: /./, owners: { Janne: 0.5, Christian: 0.5 }, from: 2026 },
 ];
 
 /**
@@ -348,4 +348,67 @@ export function manualStay({ checkIn, nights, listing, gross, payout }) {
     cleaning: 0,
     payout: round2(payout),
   };
+}
+
+/**
+ * Airbnb's host-only service fee for hosts in the EU from 13 October 2026: 15.5% + 25% VAT.
+ * Guests pay no fee on top, so the price set in Airbnb is what the guest pays.
+ */
+export const AIRBNB_HOST_FEE = 0.155 * 1.25;
+/** A booking whose fee is above this share of what the guest paid has the new fee. */
+const NEW_FEE_FROM = 0.1;
+
+/** Every year from the first listing's start to this year (or the last year with figures). */
+export function yearSpan(years = [], thisYear = new Date().getFullYear(), listings = AIRBNB_LISTINGS) {
+  const first = Math.min(...listings.map((l) => l.from || thisYear), ...years.map((y) => y.year));
+  const last = Math.max(thisYear, ...years.map((y) => y.year));
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+/**
+ * Price a night per stay: what the guest paid, Airbnb's fee and the payout, each a night
+ * (cleaning fee left out of the night price). Averages are weighted by nights and split into
+ * stays with the new fee (about 19.4%) and stays from before it (about 3.75%).
+ */
+export function nightPrices(bookings = []) {
+  const stays = bookings
+    .filter((b) => b.kind !== 'adjustment' && num(b.nights) > 0 && (num(b.gross) || num(b.payout)) > 0)
+    .map((b) => {
+      const nights = num(b.nights);
+      const gross = num(b.gross) || num(b.payout);
+      const cleaning = num(b.cleaning);
+      const fee = Math.abs(num(b.fee));
+      return {
+        checkIn: b.checkIn,
+        propertyId: b.propertyId || 'home',
+        nights,
+        cleaning,
+        guestNight: (gross - cleaning) / nights,
+        feeNight: fee / nights,
+        payoutNight: num(b.payout) / nights,
+        feePct: gross ? fee / gross : 0,
+        newFee: gross ? fee / gross > NEW_FEE_FROM : false,
+      };
+    })
+    .sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)));
+  const avg = (list) => {
+    const n = list.reduce((t, s) => t + s.nights, 0);
+    if (!n) return null;
+    const w = (k) => list.reduce((t, s) => t + s[k] * s.nights, 0) / n;
+    return { nights: n, stays: list.length, guestNight: w('guestNight'), feeNight: w('feeNight'), payoutNight: w('payoutNight') };
+  };
+  return { stays, now: avg(stays.filter((s) => s.newFee)), before: avg(stays.filter((s) => !s.newFee)) };
+}
+
+/** The price to set a night so that `payout` a night is left after Airbnb's fee. */
+export function priceForPayout(payout, fee = AIRBNB_HOST_FEE) {
+  return num(payout) > 0 ? num(payout) / (1 - fee) : 0;
+}
+
+/** The listing's rating after one more review with `stars`, from the latest rating and count. */
+export function addStarReview(latest, stars) {
+  const count = Math.max(0, Math.round(num(latest && latest.count)));
+  const rating = count ? num(latest.rating) : 0;
+  const next = count + 1;
+  return { rating: Math.round(((rating * count + num(stars)) / next) * 100) / 100, count: next };
 }

@@ -25,6 +25,11 @@
       <header class="topbar">
         <div class="topbar-inner">
           <div class="topbar-left">
+            <!-- The tabs open as a vertical list from this menu button -->
+            <button type="button" class="nav-menu-btn" id="navMenuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="navSheet">
+              <span class="nav-burger" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span id="navMenuLabel" class="sr-only">Overview</span>
+            </button>
             <a href="#overview" class="brand" data-nav="overview">
               <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 28 28" width="26" height="26">
@@ -40,11 +45,6 @@
             </a>
 
 
-            <!-- On a phone the tabs open as a vertical list from this button -->
-            <button type="button" class="nav-menu-btn" id="navMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="navSheet">
-              <span id="navMenuLabel">Overview</span>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
-            </button>
             <nav class="main-nav" aria-label="Primary navigation">
               <button type="button" class="nav-tab active" data-tab="overview">Overview</button>
               <button type="button" class="nav-tab" data-tab="spending">Household spending</button>
