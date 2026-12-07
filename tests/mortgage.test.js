@@ -588,6 +588,21 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   assert.match(y25, /Grundlag 2025: ejendomsværdiskat 6\.714\.400 kr \(fra årsopgørelse 2025\)/);
   assert.match(y25, /<td>2022<\/td><td>endelig<\/td><td class="num">8\.534\.000<\/td><td class="num">5\.991\.000<\/td><td>skat 2024<\/td>/);
   assert.match(y25, /Ejere: Christian 50 % fra 1\.11\.2025 · Janne 50 % fra 1\.11\.2025/);
+  // One person (the person filter): their own lines and half the joint billet, no names on the bars.
+  const E2 = await import('../src/ejendomsskat.js');
+  const janne = E2.ejendomsskatForOwner(book, 2026, 'Janne');
+  near(janne.total, 10685.52 + 17121.72 + 151.83 / 2);
+  assert.deepEqual(janne.people.map((p) => p.owner), ['Janne']);
+  assert.equal(E2.ejendomsskatForOwner(book, 2026, 'ALL').total, E2.ejendomsskatFor(book, 2026).total);
+  const j26 = ejendomsskatCard({ book, owner: 'Janne', bankRows: bank, today: '2026-12-07' });
+  assert.match(j26, /<h2 class="card-title">Ejendomsskat 2026 ≈ · Janne<\/h2>/);
+  assert.doesNotMatch(j26.slice(0, j26.indexOf('<details')), /Christian/);
+  assert.match(j26, /<tspan[^>]*>Grundskyld<\/tspan>/);
+  assert.match(j26, /= <strong>10\.685,52<\/strong>\./);
+  assert.match(j26, /<strong>Rottebekæmpelse<\/strong> 151,83 på ejendomsskattebillet, Jannes andel 50 % = <strong>75,92<\/strong>; budgetkontoen betalte 151,83 ✓\./);
+  assert.match(j26, /<strong>I alt 27\.883 kr<\/strong> \(hele 2026\) = 2\.324 kr pr\. måned: 27\.807 over lønnen, 76 fra budgetkontoen\./);
+  const c25 = ejendomsskatCard({ book, owner: 'Christian', year: 2025, today: '2026-12-07' });
+  assert.match(c25, /<strong>I alt 4\.635 kr<\/strong>/);
   // A year outside the range falls back to the current year.
   assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026 ≈/);
   assert.equal(ejendomsskatCard({ ready: false }), '');

@@ -250,6 +250,26 @@ export function ejendomsskatFor(book, year) {
   return lines.length ? summarize(year, lines) : null;
 }
 
+/**
+ * The year for one person (the app's person filter): their own lines, and their share of the lines
+ * for the whole home (Fælles, e.g. the billet) by their ownership share that year (half each when
+ * no owners are known); each such line keeps `full`, the whole amount. owner 'ALL' (Both) gives
+ * ejendomsskatFor as it is. null when the person has nothing that year.
+ */
+export function ejendomsskatForOwner(book, year, owner) {
+  const all = ejendomsskatFor(book, year);
+  if (!all || !owner || owner === 'ALL') return all;
+  const held = book.owners.filter((o) => o.owner === owner && o.from <= `${year}-12-31` && (!o.to || o.to >= `${year}-01-01`));
+  const share = book.owners.length ? held.reduce((t, o) => Math.max(t, o.share), 0) : 1 / EJENDOMSSKAT_OWNERS.length;
+  const lines = all.lines.flatMap((l) => {
+    if (l.owner === owner) return [l];
+    if (l.owner !== 'Fælles' || !share) return [];
+    const amount = l.amount * share;
+    return [{ ...l, owner, full: l.amount, share, amount, perMonth: amount / l.months, calc: l.calc == null ? null : l.calc * share }];
+  });
+  return lines.length ? summarize(year, lines) : null;
+}
+
 /** The years the card shows: from the first document or ownership to `until` (or the last document). */
 export function ejendomsskatYearRange(book, until) {
   if (!book || book.empty) return [];

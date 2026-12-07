@@ -6,7 +6,7 @@
 // In Danish, like the loan.
 import {
   days360,
-  ejendomsskatFor,
+  ejendomsskatForOwner,
   ejendomsskatPaidByYear,
   ejendomsskatYearRange,
   grundlagFor,
@@ -39,13 +39,14 @@ const dayMonth = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))
 const SHORT = { Grundskyld: 'grundskyld', Ejendomsværdiskat: 'værdiskat', Rottebekæmpelse: 'Rotte- bekæmp.' };
 const postOrder = (a, b) => ((EJENDOMSSKAT_POSTS.indexOf(a) + 1 || 99) - (EJENDOMSSKAT_POSTS.indexOf(b) + 1 || 99)) || a.localeCompare(b, 'da');
 
-/** The year's chart: a bar per owner and post, then the total. */
-function chart(y) {
+/** The year's chart: a bar per owner and post, then the total (one person: their bars, no names). */
+function chart(y, one) {
   const lines = [...y.lines].sort((a, b) => postOrder(a.post, b.post) || a.owner.localeCompare(b.owner, 'da'));
   const steps = [];
   let acc = 0;
   for (const l of lines) {
-    const label = l.owner === 'Fælles' ? SHORT[l.post] || l.post : `${l.owner} ${SHORT[l.post] || l.post}`;
+    const name = SHORT[l.post] || l.post;
+    const label = one || l.owner === 'Fælles' ? name.charAt(0).toUpperCase() + name.slice(1) : `${l.owner} ${name}`;
     steps.push({ label, kind: 'change', from: acc, to: acc + l.amount, cls: `tb-wf-down${l.calculated || l.carried ? ' ejs-wf-est' : ''}` });
     acc += l.amount;
   }
@@ -54,7 +55,7 @@ function chart(y) {
 }
 
 /** The logic, one line per post: where the figure comes from and how it is worked out. */
-function logic(book, y, paid) {
+function logic(book, y, paid, one) {
   const r = ratesFor(y.year);
   const shareOf = (owner) => book.owners.find((o) => o.owner === owner && o.from <= `${y.year}-12-31` && (!o.to || o.to >= `${y.year}-01-01`))?.share;
   const out = [];
@@ -69,7 +70,7 @@ function logic(book, y, paid) {
         groups.get(k).owners.push(l.owner);
       }
       for (const { l, owners } of groups.values()) {
-        const who = owners.length > 1 ? 'hver' : owners[0] === 'Fælles' ? 'hele boligen' : esc(owners[0]);
+        const who = one ? '' : owners.length > 1 ? 'hver' : owners[0] === 'Fælles' ? 'hele boligen' : esc(owners[0]);
         const promille = post === GRUNDSKYLD ? r.grundskyld : r.vaerdiskat;
         const share = owners[0] === 'Fælles' ? null : shareOf(owners[0]);
         const formula = l.grundlag
@@ -77,15 +78,17 @@ function logic(book, y, paid) {
           : '';
         const from = l.calculated ? `beregnet${l.source ? ` (${esc(l.source.replace(/^beregnet af /, ''))})` : ''}` : `fra ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}`;
         const check = !l.calculated && l.calc != null ? (Math.abs(l.amount - l.calc) < 0.005 ? ' ✓ (beregningen giver det samme)' : ` (beregnet ${ore(l.calc)})`) : '';
-        out.push(`<li><strong>${esc(post)}</strong> ${from}: ${formula}<strong>${ore(l.amount)}</strong> ${who}${check}.</li>`);
+        out.push(`<li><strong>${esc(post)}</strong> ${from}: ${formula}<strong>${ore(l.amount)}</strong>${who ? ` ${who}` : ''}${check}.</li>`);
       }
     } else {
       for (const l of lines) {
-        const bank = paid && !l.carried ? (Math.abs(paid - l.amount) < 0.5 ? `; budgetkontoen betalte ${ore(paid)} ✓` : `; budgetkontoen betalte ${ore(paid)}`) : '';
+        const whole = l.full ?? l.amount;
+        const part = l.full != null ? `, ${esc(l.owner)}s andel ${pct(l.share)} % = <strong>${ore(l.amount)}</strong>` : '';
+        const bank = paid && !l.carried ? (Math.abs(paid - whole) < 0.5 ? `; budgetkontoen betalte ${ore(paid)} ✓` : `; budgetkontoen betalte ${ore(paid)}`) : '';
         out.push(
           l.carried
-            ? `<li><strong>${esc(post)}</strong> ≈ ${ore(l.amount)}: som ejendomsskattebilletten ${l.fromYear}${l.scaled ? ' omregnet til et helt år' : ''}.</li>`
-            : `<li><strong>${esc(post)}</strong> ${ore(l.amount)} på ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}${bank}.</li>`,
+            ? `<li><strong>${esc(post)}</strong> ≈ ${ore(whole)}: som ejendomsskattebilletten ${l.fromYear}${l.scaled ? ' omregnet til et helt år' : ''}${part}.</li>`
+            : `<li><strong>${esc(post)}</strong> ${ore(whole)} på ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}${part}${bank}.</li>`,
         );
       }
     }
@@ -119,16 +122,18 @@ function valuationBlock(book, year) {
 /**
  * The Ejendomsskat card. book: ejendomsskatBook(...); year: the year picked (state.propertyTaxYear),
  * else the current year; bankRows: bank transactions (the bank's category Ejendomsskat is the
- * ejendomsskattebillet, checked against the billet lines).
+ * ejendomsskattebillet, checked against the billet lines); owner: the person filter ('ALL' for Both,
+ * else that person's lines and their share of the joint ones).
  */
-export function ejendomsskatCard({ ready = true, book = null, year = null, bankRows = [], today = new Date().toISOString().slice(0, 10) } = {}) {
+export function ejendomsskatCard({ ready = true, book = null, year = null, owner = 'ALL', bankRows = [], today = new Date().toISOString().slice(0, 10) } = {}) {
   if (!ready) return '';
   const b = book || { assessed: [], valuations: [], owners: [], empty: true };
   const thisYear = Number(today.slice(0, 4));
   const paid = ejendomsskatPaidByYear(bankRows);
   const years = ejendomsskatYearRange(b, thisYear);
   const pick = years.includes(Number(year)) ? Number(year) : years.includes(thisYear) ? thisYear : years.at(-1);
-  const y = pick ? ejendomsskatFor(b, pick) : null;
+  const one = owner && owner !== 'ALL';
+  const y = pick ? ejendomsskatForOwner(b, pick, owner) : null;
 
   const pills = years.length > 1
     ? `<nav class="hh-tabs tx-years ejs-years" aria-label="År">${years
@@ -136,8 +141,8 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, bankR
         .join('')}</nav>`
     : '';
   const body = y
-    ? `${chart(y)}
-      <ul class="ejs-logic">${logic(b, y, paid.get(pick))}</ul>
+    ? `${chart(y, one)}
+      <ul class="ejs-logic">${logic(b, y, paid.get(pick), one)}</ul>
       ${y.estimate ? '<p class="mg-status-note">≈ og lyse søjler: beregnet eller ført videre, ikke fra et dokument. Kommer der en opgørelse for året, bruges den i stedet.</p>' : ''}`
     : `<p class="mg-status-note">Ingen tal endnu. Tilføj jeres ejerandele, vurderingen og linjerne fra jeres årsopgørelser (skat.dk → log på med MitID → Ejendomsværdiskat og grundskyld).${
         paid.size ? ` Budgetkontoen har betalt ejendomsskattebilletten: ${[...paid].map(([yr, v]) => `${yr} ${kr(v)} kr`).join(', ')}.` : ''
@@ -151,7 +156,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, bankR
   return `
     <section class="card">
       ${pills}
-      <h2 class="card-title">Ejendomsskat${pick ? ` ${pick}${y && y.estimate ? ' ≈' : ''}` : ''}</h2>
+      <h2 class="card-title">Ejendomsskat${pick ? ` ${pick}${y && y.estimate ? ' ≈' : ''}` : ''}${one ? ` · ${esc(owner)}` : ''}</h2>
       <p class="card-subtitle">Grundskyld og ejendomsværdiskat over lønnen · resten over ejendomsskattebilletten · kr${y && y.partial ? ` · ${esc(dayMonth(y.start))}–${esc(dayMonth(y.end))}` : ''}</p>
       ${body}
       <details class="tx-detail">
