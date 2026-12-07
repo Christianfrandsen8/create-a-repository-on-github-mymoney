@@ -1877,7 +1877,8 @@ function bindEvents() {
     rerender();
   });
 
-  // Fælles udgifter: Ret budget. Each line's amounts for Janne and Christian become budget_linjer
+  // Budget: Ret budget. Each line's amounts for Janne and Christian (a joint line: its amount split by
+  // Janne's %) become budget_linjer
   // rows from the date given (the history is kept). A line that had one joint (Fælles) amount
   // gets both people's amounts and a 0 for Fælles, so nothing is counted twice.
   document.addEventListener('submit', async (e) => {
@@ -1893,9 +1894,16 @@ function bindEvents() {
       const [post, linje, ejer, kategori, konto] = JSON.parse(input.name);
       const key = `${post}|${linje}`;
       const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, values: {} };
-      entry.values[ejer] = amount(input.value);
+      // A joint line comes as its amount ('total') and Janne's part in % ('pct'); a private one per person.
+      entry.values[ejer] = ejer === 'pct' ? Math.min(100, amount(input.value)) : amount(input.value);
       if (amount(input.value) !== amount(input.dataset.was)) entry.changed = true;
       byLine.set(key, entry);
+    }
+    for (const l of byLine.values()) {
+      if (!('total' in l.values)) continue;
+      const pct = 'pct' in l.values ? l.values.pct : 50;
+      const janne = Math.round(l.values.total * pct) / 100;
+      l.values = { Janne: janne, Christian: Math.round((l.values.total - janne) * 100) / 100 };
     }
     const rows = [];
     for (const l of byLine.values()) {
