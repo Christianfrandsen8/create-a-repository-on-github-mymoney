@@ -1,5 +1,6 @@
-// Household spending from the bank: what the budget account paid per item, as an average per month
-// over the last 12 whole months the exports cover. Shown at the top of Household spending (Both).
+// The budget account (Budgetkontoen card): what it paid per item, as an average per month over the
+// last 12 whole months the exports cover, against the budget (budget_linjer, see budgetBook.js;
+// the mortgage's ydelse from its payment plan).
 
 import { HOUSING_BUCKETS } from './mortgage.js';
 
@@ -111,35 +112,6 @@ export function spendingOverview(rows, coveredTo, { months = 12 } = {}) {
   if (!list.length) return null;
   return { from, to, months: n, items: list, total: list.reduce((t, it) => t + it.perMonth, 0), paidIn: paidIn / n };
 }
-
-/**
- * The budget for the budget account per item, kr a month, from the spreadsheet "Økonomi ved
- * lejlighedskøb" (sheets Budgetkonto, Boligudgifter, Andre faste udgifter). Used until a budget is
- * saved in the app (state.household.budget). Boligskat is left out: it is deducted from the wages.
- */
-export const DEFAULT_BUDGET = {
-  Realkreditlån: 36974.98, // ydelse før skat
-  'Ejerforening og fællesudgifter': 6972.92, // ejerforeningsbidrag 3,689.17 + a/c varme 1,133.75 + adm.gebyr fælleslån 2,150
-  El: 666.67,
-  'Internet og telefon': 250,
-  Forsikringer: 528.12, // rejse 308.87 + person 219.25
-  Indboforsikring: 192.59,
-  Streaming: 338, // YouSee og Netflix 189 + Spotify 149
-};
-
-/** Where each spreadsheet budget line comes from (sheet: line, kr a month). */
-export const BUDGET_SOURCES = {
-  Realkreditlån: ['Overblik: Ydelse før skat 36.974,98'],
-  'Ejerforening og fællesudgifter': ['Boligudgifter: Ejerforeningsbidrag 3.689,17', 'Boligudgifter: A/C Varme 1.133,75', 'Boligudgifter: Administrationsgebyr fælleslån 2.150,00'],
-  El: ['Boligudgifter: El 666,67'],
-  'Internet og telefon': ['Boligudgifter: Internet 250,00'],
-  Forsikringer: ['Andre faste udgifter: Rejseforsikring 308,87', 'Andre faste udgifter: Personforsikring 219,25'],
-  Indboforsikring: ['Andre faste udgifter: Indboforsikring 192,59'],
-  Streaming: ['Andre faste udgifter: Streaming (YouSee, Netflix) 189,00', 'Andre faste udgifter: Spotify 149,00'],
-};
-
-/** The budget in use: the saved one, else the spreadsheet's. */
-export const budgetOf = (saved) => (saved && typeof saved === 'object' && Object.keys(saved).length ? saved : DEFAULT_BUDGET);
 
 /**
  * Budget against actual per item, kr a month. overview: spendingOverview(...); budget: { item: kr a month }.

@@ -94,6 +94,29 @@ export function matchTransfers(rows = []) {
 }
 
 /**
+ * Money that went out of an account and the same amount back into it on the same day (not already
+ * matched with another account). Returns the set of keys.
+ */
+export function sameDayBack(rows = [], pairs = new Map()) {
+  const open = new Map();
+  const out = new Set();
+  for (const r of rows) {
+    const key = rowKey(r);
+    const v = Math.round(num(r.beloeb) * 100);
+    if (!v || pairs.has(key)) continue;
+    const list = open.get(`${r.konto_nummer}|${r.dato}|${-v}`);
+    if (list && list.length) {
+      out.add(list.shift());
+      out.add(key);
+      continue;
+    }
+    const k = `${r.konto_nummer}|${r.dato}|${v}`;
+    open.set(k, [...(open.get(k) || []), key]);
+  }
+  return out;
+}
+
+/**
  * Something paid for someone else and paid back by MobilePay: an amount out, then MobilePay
  * payments into the same account within 3 weeks that add up to exactly that amount (one sender's
  * payments together, or up to 4 payments). Returns the set of keys of both sides.
@@ -198,6 +221,7 @@ export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
   const pairs = matchTransfers(rows);
   const paidBack = matchPaidBack(rows, pairs);
   const byKey = new Map(rows.map((r) => [rowKey(r), r]));
+  const back = sameDayBack(rows, pairs);
   return rows.map((r) => {
     const key = rowKey(r);
     const account = accounts.get(r.konto_nummer);
@@ -207,7 +231,12 @@ export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
     let payer = '';
     let category;
     let saved = 0;
-    if (other) {
+    if (back.has(key)) {
+      // Out and back in on the same account the same day (e.g. 10,000 to the Lønkonto and back, a
+      // bill paid from savings that came in that day, a refunded insurance): neither spent nor earned.
+      category = 'transfer';
+      flow = 'own';
+    } else if (other) {
       const otherAccount = accounts.get(byKey.get(other).konto_nummer);
       const o = otherAccount.owner || 'Unknown';
       // Money moved into a savings account counts as saved for whoever moved it; taking it
@@ -384,15 +413,18 @@ const monthlyOf = (it) => {
 };
 
 /**
- * The plan: income as the actual average, spending from the budget list; a category without any
- * budget line uses the actual average instead (marked in `fromActual`). Joint lines are split 50/50.
+ * The plan: income as the actual average, spending from the budget ([{ cat, monthly, owner }]: the
+ * budget lines and the mortgage from its payment plan); a category without any budget line uses
+ * the actual average instead (marked in `fromActual`). Joint lines (Fælles) are split 50/50.
  */
 export function plannedMonth(budget = [], actual) {
   const lines = { total: blankSpend(), Janne: blankSpend(), Christian: blankSpend() };
   const has = new Set();
   for (const it of budget) {
-    const cat = BUDGET_MAP[it.category] || 'other';
-    const m = monthlyOf(it);
+    // A budget line (budget_linjer, via budgetBook.js) has its category and kr a month; an old
+    // budget-list item has a category name, an amount and how often.
+    const cat = it.cat ? RENAMED[it.cat] || it.cat : BUDGET_MAP[it.category] || 'other';
+    const m = it.monthly != null ? Math.max(0, num(it.monthly)) : monthlyOf(it);
     has.add(cat);
     lines.total[cat] += m;
     if (it.owner === 'Janne' || it.owner === 'Christian') lines[it.owner][cat] += m;

@@ -1,10 +1,14 @@
 // Spending tab, top part: what can be put aside each month (planned and actual), the
 // spreadsheet-style table for Janne, Christian and the total, one month at a time with its
 // categories and postings, the trend, and whose each bank account is. Figures come from the
-// Jyske Bank postings (bankBook.rows); the plan from the budget list.
+// Jyske Bank postings (bankBook.rows); the plan from the budget lines (budgetBook) and the loan.
 
 import { formatCurrency } from './calculations.js';
 import { bankBook } from './bankBook.js';
+import { budgetBook, budgetLines, budgetOn } from './budgetBook.js';
+import { loanBook } from './loanBook.js';
+import { mortgageSchedule } from './mortgage.js';
+import { loanBudgetByMonth, nextMonths } from './spendingOverview.js';
 import {
   ACCOUNT_ROLES,
   ALL_CATEGORIES,
@@ -31,6 +35,21 @@ const monthLabel = (m, short = false) => {
 };
 const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)}`;
 
+/**
+ * The budget for "Planned": the budget lines in force today (budget_linjer) and the mortgage's
+ * ydelse from its payment plan, averaged over the next 12 months (as on the Budgetkontoen card).
+ */
+function plannedBudget(today = new Date().toISOString().slice(0, 10)) {
+  const lines = budgetOn(budgetLines(budgetBook.rows), today).map((l) => ({ cat: l.category, monthly: l.monthly, owner: l.owner }));
+  const plans = (loanBook.loans || []).map((l) => ({ schedule: mortgageSchedule(l), payoutDate: l.payoutDate }));
+  if (plans.length) {
+    const ahead = [today.slice(0, 7), ...nextMonths(today.slice(0, 7), 11)];
+    const perMonth = loanBudgetByMonth(plans, ahead);
+    lines.push({ cat: 'loan', monthly: perMonth.reduce((t, v) => t + v, 0) / ahead.length, owner: 'Fælles' });
+  }
+  return lines;
+}
+
 /** Everything the page needs, worked out once per render. */
 export function spendingModel(state) {
   const saved = (state.household && state.household.bankAccounts) || {};
@@ -43,8 +62,7 @@ export function spendingModel(state) {
   const summaries = new Map(months.map((m) => [m.month, monthSummary(items, m.month)]));
   const full = months.filter((m) => m.full).slice(0, 3);
   const avg = averageMonths(full.map((m) => summaries.get(m.month)));
-  const budget = (state.household && state.household.spending) || [];
-  const plan = plannedMonth(budget, avg);
+  const plan = plannedMonth(plannedBudget(), avg);
   const pick = months.some((m) => m.month === state.spendingMonth) ? state.spendingMonth : (full[0] || months[0] || {}).month;
   return { trips, accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known), noSalary: missingSalary(accounts) };
 }

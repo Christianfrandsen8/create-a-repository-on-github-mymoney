@@ -38,6 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
+import { budgetBook, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
@@ -852,6 +853,7 @@ async function reloadTradeBook() {
   try {
     await loadBank(demantDb);
     await loadLoans(demantDb);
+    await loadBudget(demantDb);
   } catch (err) {
     bankBook.error = err.message;
   }
@@ -1840,6 +1842,43 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
+  // Budgetkontoen: Ret budget. A changed amount becomes a new budget_linjer row from the date given
+  // (the history is kept); a filled-in new line is added.
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (!form || !form.matches || !form.matches('[data-budget-form]')) return;
+    e.preventDefault();
+    if (!demantDb) return;
+    const fd = new FormData(form);
+    const from = String(fd.get('gaelder_fra') || '');
+    const amount = (v) => Number(String(v).replace(',', '.'));
+    const rows = [];
+    for (const input of form.querySelectorAll('input[name^="l:"]')) {
+      if (input.value.trim() === '' || amount(input.value) === amount(input.dataset.was)) continue;
+      const [post, linje, ejer, kategori] = JSON.parse(input.name.slice(2));
+      rows.push({ post, linje, ejer, kategori, konto: 'budget', beloeb_md: Math.max(0, amount(input.value)) || 0, gaelder_fra: from, kilde: 'Rettet i appen' });
+    }
+    const post = String(fd.get('post') || '').trim();
+    const linje = String(fd.get('linje') || '').trim();
+    if (post && linje && String(fd.get('beloeb_md') || '').trim() !== '') {
+      // A new line in an item takes the item's category; a new item is Other until changed in the table.
+      const kategori = budgetBook.rows.find((r) => r.post === post)?.kategori || 'other';
+      rows.push({ post, linje, ejer: 'Fælles', kategori, konto: 'budget', beloeb_md: Math.max(0, amount(fd.get('beloeb_md'))) || 0, gaelder_fra: from, kilde: 'Tilføjet i appen' });
+    }
+    if (!rows.length) return showToast('Intet at gemme');
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await saveBudgetLines(demantDb, rows);
+      showToast(`Budget gemt (${rows.length} ${rows.length === 1 ? 'linje' : 'linjer'})`);
+      rerender();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  });
+
   // Household spending: item cards. Tap (or hover) a bar to read its month or year above the chart.
   const itemFocus = (card, col) => {
     if (!card) return;
@@ -2058,16 +2097,6 @@ function bindEvents() {
     const kind = form && form.dataset ? form.dataset.hhForm : '';
     if (!kind) return;
     e.preventDefault();
-    if (kind === 'budget') {
-      const budget = {};
-      for (const [k, v] of new FormData(form).entries()) {
-        const n = Number(String(v).replace(',', '.'));
-        if (k.startsWith('b:') && String(v).trim() !== '' && Number.isFinite(n) && n > 0) budget[k.slice(2)] = n;
-      }
-      store.setBudget(budget);
-      showToast('Budget gemt');
-      return;
-    }
     const data = {};
     for (const [k, v] of new FormData(form).entries()) {
       data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();
