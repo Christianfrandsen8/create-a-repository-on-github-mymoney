@@ -3998,6 +3998,31 @@ dl.esp-logic-example dd {
   background: #c8a46e;
 }
 
+.so-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+
+.so-total strong {
+  font-size: 30px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+}
+
+.so-total span {
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.so-bars strong {
+  font-variant-numeric: tabular-nums;
+}
+
 .hh-months {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));

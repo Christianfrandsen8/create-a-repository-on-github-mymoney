@@ -24,6 +24,7 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
+import { spendingOverview } from './spendingOverview.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -202,6 +203,29 @@ function spendingItemForm(item = {}) {
     </form>`;
 }
 
+const krDa = (v) => {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+const monthDa = (d) => `${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
+
+/** Card: what the bank accounts paid per item, average per month over the last 12 whole months. */
+export function spendingOverviewCard(rows, covered, propertyTax = null) {
+  const coveredTo = Object.values(covered || {}).sort().at(-1);
+  const o = spendingOverview(rows, coveredTo, { propertyTax });
+  if (!o) return '';
+  const top = o.items[0].perMonth || 1;
+  return `
+    <section class="card so-card">
+      <h2 class="card-title">Forbrug pr. måned</h2>
+      <p class="card-subtitle">Gennemsnit ${esc(monthDa(o.from))}–${esc(monthDa(o.to))} · kr</p>
+      <div class="so-total"><strong>${krDa(o.total)}</strong></div>
+      <ul class="hh-bars so-bars">${o.items
+        .map((it) => `<li><span>${esc(it.label)}</span><i style="width:${Math.max(1, (it.perMonth / top) * 100).toFixed(1)}%"></i><strong>${krDa(it.perMonth)}</strong></li>`)
+        .join('')}</ul>
+    </section>`;
+}
+
 export function renderSpendingView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
@@ -215,6 +239,7 @@ export function renderSpendingView(container, state) {
     .filter((g) => g.items.length);
 
   container.innerHTML = `
+    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, loanBook.propertyTax) : ''}
     <section class="card">
       <h1 class="card-title">Household spending</h1>
       <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
