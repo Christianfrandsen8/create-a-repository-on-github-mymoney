@@ -155,3 +155,22 @@ test('spending on a trip counts as Holiday, bills at home do not', () => {
   assert.equal(s.total.spend.shared, 1000);
   assert.equal(s.total.spend.food, 0);
 });
+
+test('money out and back on the same account the same day is neither spent nor earned', () => {
+  const more = [
+    ...rows,
+    row('J-1', 'Fælles budgetkonto', '2026-11-20', 'BILFORSIKRING', -7000),
+    row('J-1', 'Fælles budgetkonto', '2026-11-20', 'BILFORSIKRING RETUR', 7000),
+  ];
+  const items = classify(more, saved);
+  assert.deepEqual(items.slice(-2).map((i) => [i.category, i.flow]), [['transfer', 'own'], ['transfer', 'own']]);
+  assert.equal(monthSummary(items, '2026-11').total.spent, 35800);
+});
+
+test('plannedMonth takes budget lines in kr a month with our own category', () => {
+  const avg = averageMonths([monthSummary(classify(rows, saved), '2026-11')]);
+  const plan = plannedMonth([{ cat: 'housing', monthly: 31000, owner: 'Fælles' }, { cat: 'shared', monthly: 1200, owner: 'Fælles' }], avg);
+  assert.equal(plan.total.spend.housing, 31000);
+  assert.equal(plan.total.spend.shared, 1200);
+  assert.equal(plan.split.Christian.spend.shared, 600);
+});

@@ -24,24 +24,22 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { BUDGET_SOURCES, DEFAULT_BUDGET, LOAN_ITEM, budgetNeed, nextMonths, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
+import { LOAN_ITEM, budgetNeed, nextMonths, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
 import { mortgageSchedule } from './mortgage.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { accountInfo } from './spending.js';
+import { budgetBook, budgetByPost, budgetLines } from './budgetBook.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
   INVESTMENT_ACCOUNTS,
   OWNERS,
-  SPENDING_CATEGORIES,
   airbnbSummary,
   filterHousehold,
   householdOverview,
-  monthlyAmount,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
-  spendingSummary,
 } from './household.js';
 
 function esc(str) {
@@ -186,26 +184,6 @@ export function renderHouseholdOverview(container, state) {
 
 // ---------- Household spending ----------
 
-function spendingItemForm(item = {}) {
-  const cats = SPENDING_CATEGORIES.map((c) => `<option ${c === item.category ? 'selected' : ''}>${c}</option>`).join('');
-  return `
-    <form class="modal-form esp-form" data-hh-form="spending">
-      <input type="hidden" name="id" value="${esc(item.id || '')}" />
-      <div class="form-grid">
-        <div class="form-field"><label>What</label><input name="name" required value="${esc(item.name || '')}" placeholder="e.g. Groceries, Netflix" /></div>
-        <div class="form-field"><label>Category</label><select name="category">${cats}</select></div>
-        <div class="form-field"><label>Amount</label><input name="amount" type="number" min="0" step="any" inputmode="decimal" required value="${esc(item.amount ?? '')}" /></div>
-        <div class="form-field"><label>How often</label><select name="frequency">
-          <option value="monthly" ${item.frequency !== 'yearly' && item.frequency !== 'quarterly' ? 'selected' : ''}>Every month</option>
-          <option value="quarterly" ${item.frequency === 'quarterly' ? 'selected' : ''}>Every quarter</option>
-          <option value="yearly" ${item.frequency === 'yearly' ? 'selected' : ''}>Once a year</option>
-        </select></div>
-        <div class="form-field"><label>Paid by</label><select name="owner">${ownerOptions(item.owner || 'Joint')}</select></div>
-      </div>
-      <div class="modal-footer"><button type="submit" class="btn btn-primary">${item.id ? 'Save' : 'Add expense'}</button></div>
-    </form>`;
-}
-
 const krDa = (v) => {
   const n = Math.round(Number(v) || 0);
   return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -213,16 +191,12 @@ const krDa = (v) => {
 const monthDa = (d) => `${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
 
 /**
- * Card: budget against what the bank accounts paid, per item, kr a month (actual = the average over
- * the last 12 whole months covered). The budget is editable below, folded.
- */
-/**
  * Budget and actual for the spending cards, kr a month. Actual: the last 12 whole months covered.
  * Budget: the next 12 months, so it is what to pay into the budget account now; the loan at the
- * payment plan's coming terms (the latest rates in laan_satser), the rest as saved (or the
- * spreadsheet's). Every item with a budget is part of the monthly payment.
+ * payment plan's coming terms (the latest rates in laan_satser), the rest from budget_linjer (the
+ * lines paid from the budget account). Every item with a budget is part of the monthly payment.
  */
-function spendingBudget(rows, covered, savedBudget, loans) {
+function spendingBudget(rows, covered, lines, loans) {
   const coveredTo = Object.values(covered || {}).sort().at(-1);
   const o = spendingOverview(rows, coveredTo);
   if (!o) return null;
@@ -230,23 +204,32 @@ function spendingBudget(rows, covered, savedBudget, loans) {
   const ahead = nextMonths(o.to.slice(0, 7));
   const plans = (loans || []).map((l) => ({ schedule: mortgageSchedule(l), payoutDate: l.payoutDate }));
   const fromPlan = plans.length > 0;
-  const need = budgetNeed(budgetOf(savedBudget), fromPlan ? loanBudgetByMonth(plans, ahead) : null, ahead);
+  const planned = budgetByPost(lines, ahead, 'budget');
+  const need = budgetNeed(planned.byPost, fromPlan ? loanBudgetByMonth(plans, ahead) : null, ahead);
   const budget = Object.fromEntries(need.items.map((it) => [it.label, it.total / ahead.length]));
-  const saved = budgetOf(savedBudget) !== DEFAULT_BUDGET;
-  return { o, series, budget, fromPlan, plans, saved, ahead, need };
+  return { o, series, budget, fromPlan, plans, ahead, need, active: planned.lines };
 }
 
-export function spendingOverviewCard(rows, covered, savedBudget = null, loans = []) {
-  const ctx = spendingBudget(rows, covered, savedBudget, loans);
+/**
+ * Card: budget against what the bank accounts paid, per item, kr a month (actual = the average over
+ * the last 12 whole months covered). The budget is editable below, folded.
+ */
+export function spendingOverviewCard(rows, covered, lines = [], loans = [], ready = true) {
+  const ctx = spendingBudget(rows, covered, lines, loans);
   if (!ctx) return '';
-  const { o, budget, fromPlan, ahead } = ctx;
+  const { o, budget, ahead, active } = ctx;
   const v = budgetVsActual(o, budget);
   const diff = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
   const row = (r, cls = '') =>
     `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(r.label)}</td><td class="num">${r.budget >= 0.5 ? krDa(r.budget) : '–'}</td><td class="num">${krDa(r.actual)}</td>${diff(r.diff)}</tr>`;
-  const inputs = [...new Set([...Object.keys(budget), ...o.items.map((it) => it.label)])]
-    .filter((label) => !(fromPlan && label === LOAN_ITEM))
-    .map((label) => `<div class="form-field"><label>${esc(label)}</label><input name="b:${esc(label)}" type="number" min="0" step="any" inputmode="decimal" value="${budget[label] != null ? Math.round(budget[label] * 100) / 100 : ''}" /></div>`)
+  // Ret budget: every line in force (budget_linjer); a changed amount is saved as a new row from the date given.
+  const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
+  const posts = [...new Set([...active.map((l) => l.post), ...o.items.map((it) => it.label)])].filter((x) => x !== LOAN_ITEM);
+  const inputs = active
+    .sort((a, b) => a.post.localeCompare(b.post, 'da') || a.line.localeCompare(b.line, 'da'))
+    .map(
+      (l) => `<div class="form-field"><label>${esc(l.post)}: ${esc(l.line)}${l.owner !== 'Fælles' ? ` (${esc(l.owner)})` : ''}</label><input name="l:${esc(JSON.stringify([l.post, l.line, l.owner, l.category]))}" type="number" min="0" step="any" inputmode="decimal" value="${Math.round(l.monthly * 100) / 100}" data-was="${Math.round(l.monthly * 100) / 100}" /></div>`
+    )
     .join('');
   const period = (from, to) => `${esc(monthDa(`${from}-01`))}–${esc(monthDa(`${to}-01`))}`;
   return `
@@ -264,11 +247,21 @@ export function spendingOverviewCard(rows, covered, savedBudget = null, loans = 
         <thead><tr><td></td><td class="num">I alt</td><td class="num">Hver</td></tr></thead>
         <tbody><tr class="mg-housing-total"><td>Indbetaling pr. måned</td><td class="num">${krDa(v.budget)}</td><td class="num">${krDa(v.budget / 2)}</td></tr></tbody>
       </table></div>
+      ${ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       <p class="mg-status-note">Realkreditlån efter betalingsplanen med de seneste renter. Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
       <details class="tx-detail">
         <summary>Ret budget</summary>
-        <form class="modal-form" data-hh-form="budget">
+        <form class="modal-form" data-budget-form>
           <div class="form-grid">${inputs}</div>
+          <p class="esp-subhead">Ny linje</p>
+          <div class="form-grid">
+            <div class="form-field"><label>Post</label><input name="post" list="budget-posts" placeholder="fx Streaming" /><datalist id="budget-posts">${posts.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist></div>
+            <div class="form-field"><label>Linje</label><input name="linje" placeholder="fx Netflix" /></div>
+            <div class="form-field"><label>Kr pr. md.</label><input name="beloeb_md" type="number" min="0" step="any" inputmode="decimal" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="form-field"><label>Gælder fra</label><input name="gaelder_fra" type="date" value="${firstOfMonth}" required /></div>
+          </div>
           <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem budget</button></div>
         </form>
       </details>
@@ -309,7 +302,7 @@ const dayDa = (d) => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.${d.sli
 
 /** Folded under each item card: where the budget and the actual come from, posting by posting. */
 function itemOrigin(r, item, ctx) {
-  const { o, fromPlan, plans, ahead, saved } = ctx;
+  const { o, fromPlan, plans, ahead, active } = ctx;
   let budget;
   if (r.label === LOAN_ITEM && fromPlan) {
     const terms = loanBudgetTerms(plans, ahead);
@@ -320,12 +313,12 @@ function itemOrigin(r, item, ctx) {
       <p>${krDa(terms.reduce((t, x) => t + (x.total / x.covered) * x.shown, 0))} ÷ ${ahead.length} mdr. = <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
   } else if (!r.budget) {
     budget = '<p>Budget: intet.</p>';
-  } else if (saved) {
-    budget = `<p>Budget: dit eget, gemt under Ret budget: <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
   } else {
-    const src = BUDGET_SOURCES[r.label] || [];
-    budget = `<p>Budget fra regnearket Økonomi ved lejlighedskøb, pr. md.:</p>
-      <ul class="si-src">${src.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ul>
+    const src = active.filter((l) => l.post === r.label && l.monthly > 0);
+    budget = `<p>Budget fra budgetlinjerne, pr. md.:</p>
+      <ul class="si-src">${src
+        .map((l) => `<li><span>${esc(l.line)}<span class="ejs-sub">fra ${esc(dayDa(l.from))}${l.source ? ` · ${esc(l.source)}` : ''}</span></span><strong>${krDa(l.monthly)}</strong></li>`)
+        .join('')}</ul>
       <p>I alt <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
   }
   const rows = item ? item.rows : [];
@@ -339,8 +332,8 @@ function itemOrigin(r, item, ctx) {
 }
 
 /** The item cards under the budget card, in the table's order, with one Måned/År switch. */
-export function spendingItemCards(rows, covered, savedBudget = null, period = 'month', loans = []) {
-  const ctx = spendingBudget(rows, covered, savedBudget, loans);
+export function spendingItemCards(rows, covered, lines = [], period = 'month', loans = []) {
+  const ctx = spendingBudget(rows, covered, lines, loans);
   if (!ctx) return '';
   const { o, series, budget } = ctx;
   const itemsBy = new Map(o.items.map((it) => [it.label, it]));
@@ -354,79 +347,20 @@ export function spendingItemCards(rows, covered, savedBudget = null, period = 'm
 }
 
 export function renderSpendingView(container, state) {
-  const ccy = state.displayCurrency || 'DKK';
-  const money = (v) => esc(formatCurrency(v, ccy));
   const owner = ownerFilter(state);
-  const h = filterHousehold(normalizeHousehold(state.household), owner);
-  const s = spendingSummary(h.spending);
-  const top = s.categories[0] ? s.categories[0].amount : 1;
-  const byCat = SPENDING_CATEGORIES.concat(Object.keys(s.categories.reduce((a, c) => ({ ...a, [c.category]: 1 }), {})))
-    .filter((c, i, arr) => arr.indexOf(c) === i)
-    .map((c) => ({ c, items: h.spending.filter((x) => (x.category || 'Other') === c) }))
-    .filter((g) => g.items.length);
-
   // Budgetkontoen card: only the budget account's postings (role from the account's name or settings).
   const h0 = normalizeHousehold(state.household);
   const budgetRows = (bankBook.rows || []).filter((r) => accountInfo(r.konto_nummer, r.konto_navn, h0.bankAccounts).role === 'budget');
   const budgetAccounts = new Set(budgetRows.map((r) => r.konto_nummer));
   const budgetCovered = Object.fromEntries(Object.entries(bankBook.covered || {}).filter(([k]) => budgetAccounts.has(k)));
+  const lines = budgetLines(budgetBook.rows);
   container.innerHTML = `
     ${spendingOverviewHtml(state, owner)}
-    ${owner === 'ALL' ? spendingOverviewCard(budgetRows, budgetCovered, h0.budget, loanBook.loans) : ''}
-    ${owner === 'ALL' ? spendingItemCards(budgetRows, budgetCovered, h0.budget, state.spendingPeriod, loanBook.loans) : ''}
+    ${owner === 'ALL' ? spendingOverviewCard(budgetRows, budgetCovered, lines, loanBook.loans, budgetBook.ready) : ''}
+    ${owner === 'ALL' ? spendingItemCards(budgetRows, budgetCovered, lines, state.spendingPeriod, loanBook.loans) : ''}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}
-    ${ejendomsskatCard({ ready: loanBook.propertyTaxReady, book: loanBook.propertyTax, year: state.propertyTaxYear, owner, bankRows: loanBook.housing })}
-
-    <section class="card" id="budget">
-      <h2 class="card-title">Budget</h2>
-      <p class="card-subtitle">The planned fixed costs${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}, used for "Planned" above. Yearly and quarterly ones are counted per month.</p>
-      <div class="esp-kpis">
-        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, '', 'esp-kpi-dark')}
-        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">Budget by category</h2>
-      ${
-        s.categories.length
-          ? `<ul class="hh-bars">${s.categories
-              .map(
-                (c) => `<li><span>${esc(c.category)}</span><i style="width:${((c.amount / top) * 100).toFixed(1)}%"></i><strong>${money(c.amount)}</strong></li>`
-              )
-              .join('')}</ul>`
-          : '<p class="esp-empty">No expenses yet. Add your first one below.</p>'
-      }
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">Budget lines</h2>
-      ${
-        byCat.length
-          ? byCat
-              .map(
-                (g) => `
-            <p class="esp-subhead">${esc(g.c)}</p>
-            <ul class="esp-activity">${g.items
-              .map(
-                (it) => `<li>
-                  <div><strong>${esc(it.name || it.category)}</strong><span>${esc(it.owner || 'Joint')} · ${it.frequency === 'yearly' ? `${money(it.amount)} a year` : it.frequency === 'quarterly' ? `${money(it.amount)} a quarter` : 'monthly'}</span></div>
-                  <div class="esp-activity-right"><strong>${money(monthlyAmount(it))}</strong><span>a month</span></div>
-                  <button type="button" class="icon-btn danger" data-hh-delete="spending:${esc(it.id)}" aria-label="Delete ${esc(it.name || '')}">×</button>
-                  <details class="hh-edit"><summary>Edit</summary>${spendingItemForm(it)}</details>
-                </li>`
-              )
-              .join('')}</ul>`
-              )
-              .join('')
-          : '<p class="esp-empty">Nothing here yet.</p>'
-      }
-      <details class="esp-details" ${h.spending.length ? '' : 'open'}>
-        <summary>Add an expense</summary>
-        ${spendingItemForm({ owner: owner === 'ALL' ? 'Joint' : owner })}
-      </details>
-    </section>`;
+    ${ejendomsskatCard({ ready: loanBook.propertyTaxReady, book: loanBook.propertyTax, year: state.propertyTaxYear, owner, bankRows: loanBook.housing })}`;
 }
 
 // ---------- Investments ----------

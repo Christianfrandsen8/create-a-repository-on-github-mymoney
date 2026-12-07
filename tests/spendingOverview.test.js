@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BUDGET, BUDGET_SOURCES, budgetNeed, nextMonths, paidInMonth, loanBudgetByMonth, loanBudgetTerms, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
+import { budgetNeed, nextMonths, paidInMonth, loanBudgetByMonth, loanBudgetTerms, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -52,11 +52,7 @@ test('spendingOverview: the last 12 whole months, per item a month, largest firs
   assert.equal(spendingOverview([], '2026-12-06'), null);
 });
 
-test('budget: the spreadsheet\'s until one is saved; budget against actual per item', () => {
-  assert.equal(budgetOf({}), DEFAULT_BUDGET);
-  assert.deepEqual(budgetOf({ El: 700 }), { El: 700 });
-  const total = Object.values(DEFAULT_BUDGET).reduce((t, v) => t + v, 0);
-  assert.ok(Math.abs(total - (45006.61 + 666.67 + 250)) < 0.01, `${total}`); // Budgetkonto + el and internet
+test('budgetVsActual: budget against actual per item', () => {
   const o = { items: [{ label: 'Realkreditlån', perMonth: 33647 }, { label: 'Andet', perMonth: 819 }] };
   const v = budgetVsActual(o, { Realkreditlån: 36975, El: 667 });
   // Largest actual first.
@@ -100,11 +96,7 @@ test('loanBudgetByMonth: each term\'s ydelse over the months it covers, the firs
   [70852.72 / 2, 70852.72 / 2, 111055.07 / 3, 111055.07 / 3, 40000, 0].forEach((e, i) => near(b[i], e));
 });
 
-test('the sources: every spreadsheet budget line is named; the loan terms behind the budget; postings per item', () => {
-  for (const [label, v] of Object.entries(DEFAULT_BUDGET)) {
-    const sum = BUDGET_SOURCES[label].reduce((t, x) => t + Number(x.match(/([\d.]+,\d{2})$/)[1].replace(/\./g, '').replace(',', '.')), 0);
-    assert.ok(Math.abs(sum - v) < 0.01, `${label}: ${sum} ≠ ${v}`);
-  }
+test('the sources: the loan terms behind the budget; postings per item', () => {
   const schedule = [{ date: '2025-12-31', total: 70852.72, paid: true }, { date: '2026-03-31', total: 111055.07 }];
   assert.deepEqual(loanBudgetTerms([{ schedule, payoutDate: '2025-11-01' }], ['2025-12', '2026-01']), [
     { date: '2025-12-31', total: 70852.72, covered: 2, shown: 1, paid: true },
