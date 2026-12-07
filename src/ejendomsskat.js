@@ -9,8 +9,9 @@ const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v)
 export const EJENDOMSSKAT_OWNERS = ['Christian', 'Janne'];
 
 /**
- * Table rows → one entry per year, by year: { year, grundskyld, vaerdiskat, total, people, estimate,
- * sources, ejendomsvaerdi, grundvaerdi, missing }. Since 2024 both taxes are collected through each
+ * Table rows → one entry per year, by year: { year, from, months, partial, grundskyld, vaerdiskat,
+ * total, people, estimate, sources, ejendomsvaerdi, grundvaerdi, missing }. from/months: what part of
+ * the year the figures cover (the row's `fra`, e.g. 1.11 in the year the home was taken over). Since 2024 both taxes are collected through each
  * owner's forskudsopgørelse (deducted from the wages), so a year with owner rows (Christian, Janne)
  * is their sum; a year with only a Fælles row (the whole home) uses that. people: [{ owner,
  * grundskyld, vaerdiskat, total, id }]; missing: owners without a row in a year that has owner rows.
@@ -33,8 +34,14 @@ export function ejendomsskatYears(rows) {
       });
       const sum = (k) => people.reduce((t, p) => t + p[k], 0);
       const first = (k) => list.map((r) => num(r[k])).find((v) => v != null) ?? null;
+      // Part of a year (the year the home was taken over): the figures cover `from` to 31 December.
+      const from = use.map((r) => r.fra).filter(Boolean).sort()[0] || `${year}-01-01`;
+      const months = 12 - Number(from.slice(5, 7)) + 1;
       return {
         year,
+        from,
+        months,
+        partial: months < 12,
         property: list[0].ejendom || 'Hjem',
         grundskyld: sum('grundskyld'),
         vaerdiskat: sum('vaerdiskat'),
@@ -52,20 +59,39 @@ export function ejendomsskatYears(rows) {
 
 /**
  * The figures in force for a year: that year's row, else the latest earlier year, else the
- * earliest later one. Returns { ...row, forYear, carried } (carried: taken from another year), or null.
+ * earliest later one. Figures carried from another year are for a whole year: a part year is scaled
+ * up (× 12 ÷ its months). Returns { ...row, forYear, carried, scaled, perMonth, annual } or null;
+ * perMonth is the tax a month in the months covered (for a carried year: annual ÷ 12).
  */
 export function ejendomsskatFor(years, year) {
   if (!years.length) return null;
   const exact = years.find((y) => y.year === year);
-  if (exact) return { ...exact, forYear: year, carried: false };
+  if (exact) return { ...exact, forYear: year, carried: false, scaled: false, perMonth: exact.total / exact.months, annual: (exact.total * 12) / exact.months };
   const earlier = years.filter((y) => y.year < year).at(-1);
-  const pick = earlier || years[0];
-  return { ...pick, forYear: year, carried: true };
+  const later = years.filter((y) => y.year > year);
+  // Prefer a whole year to scale from.
+  const pick = earlier || later.find((y) => !y.partial) || later[0];
+  const k = 12 / pick.months;
+  return {
+    ...pick,
+    forYear: year,
+    carried: true,
+    scaled: pick.partial,
+    grundskyld: pick.grundskyld * k,
+    vaerdiskat: pick.vaerdiskat * k,
+    total: pick.total * k,
+    annual: pick.total * k,
+    perMonth: (pick.total * k) / 12,
+    from: `${year}-01-01`,
+    months: 12,
+    partial: false,
+  };
 }
 
 /**
- * Average ejendomsskat per month over the months from..to (YYYY-MM-DD, whole months), each month
- * at its year's figures ÷ 12 (see ejendomsskatFor). null without figures.
+ * Average ejendomsskat per month over the months from..to (YYYY-MM-DD, whole months): each month
+ * at its year's figures (ejendomsskatFor), nothing before the first day a part year covers.
+ * null without figures.
  */
 export function ejendomsskatPerMonth(years, from, to) {
   if (!years.length || !from || !to || from > to) return null;
@@ -74,7 +100,8 @@ export function ejendomsskatPerMonth(years, from, to) {
   let sum = 0;
   let months = 0;
   while (y < ty || (y === ty && m <= tm)) {
-    sum += ejendomsskatFor(years, y).total / 12;
+    const f = ejendomsskatFor(years, y);
+    if (m >= Number(f.from.slice(5, 7))) sum += f.perMonth;
     months += 1;
     m += 1;
     if (m > 12) {

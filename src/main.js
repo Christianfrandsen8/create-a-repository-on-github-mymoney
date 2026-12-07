@@ -1801,12 +1801,13 @@ function bindEvents() {
       ejendom: 'Hjem',
       aar,
       ejer: ['Christian', 'Janne'].includes(String(f.get('ejer'))) ? String(f.get('ejer')) : 'Fælles',
+      fra: /^\d{4}-\d{2}-\d{2}$/.test(String(f.get('fra') || '')) && String(f.get('fra')).startsWith(String(aar)) ? String(f.get('fra')) : null,
       grundskyld: Number(f.get('grundskyld')),
       ejendomsvaerdiskat: Number(f.get('ejendomsvaerdiskat')),
       ejendomsvaerdi: opt('ejendomsvaerdi'),
       grundvaerdi: opt('grundvaerdi'),
       skoen: f.get('skoen') === 'on',
-      kilde: String(f.get('kilde') || '').trim() || `Forskudsopgørelse ${aar}`,
+      kilde: String(f.get('kilde') || '').trim() || `${aar < new Date().getFullYear() ? 'Årsopgørelse' : 'Forskudsopgørelse'} ${aar}`,
     };
     if (!Number.isInteger(aar) || !Number.isFinite(row.grundskyld) || !Number.isFinite(row.ejendomsvaerdiskat)) return;
     try {

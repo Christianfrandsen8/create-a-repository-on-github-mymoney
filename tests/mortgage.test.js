@@ -497,3 +497,40 @@ test('ejendomsskatCard: empty state with the form open, then per person over the
   assert.match(half, /Mangler Christians andel for 2026/);
   assert.equal(ejendomsskatCard({ ready: false }), '');
 });
+
+test('ejendomsskat: the takeover year covers only from the takeover; later years scale it to 12 months', async () => {
+  const { ejendomsskatYears, ejendomsskatFor, ejendomsskatPerMonth } = await import('../src/ejendomsskat.js');
+  const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
+  // Taken over 1.11.2025: the 2025 årsopgørelse has November and December.
+  const years = ejendomsskatYears([
+    { aar: 2025, ejer: 'Christian', fra: '2025-11-01', grundskyld: 200, ejendomsvaerdiskat: 1000 },
+    { aar: 2025, ejer: 'Janne', fra: '2025-11-01', grundskyld: 200, ejendomsvaerdiskat: 1000 },
+  ]);
+  assert.equal(years[0].months, 2);
+  assert.equal(years[0].partial, true);
+  const y25 = ejendomsskatFor(years, 2025);
+  assert.equal(y25.perMonth, 1200); // 2.400 over 2 months
+  const y26 = ejendomsskatFor(years, 2026);
+  assert.equal(y26.carried, true);
+  assert.equal(y26.scaled, true);
+  assert.equal(y26.total, 14400); // 2.400 × 12 ÷ 2
+  assert.equal(y26.perMonth, 1200);
+  // Nothing before the takeover: January–October 2025 count as 0.
+  assert.equal(ejendomsskatPerMonth(years, '2025-01-01', '2025-12-31'), (2 * 1200) / 12);
+  assert.equal(ejendomsskatPerMonth(years, '2025-11-01', '2026-10-31'), 1200);
+  // A whole year later replaces the scaled figures from then on.
+  const both = ejendomsskatYears([
+    { aar: 2025, ejer: 'Fælles', fra: '2025-11-01', grundskyld: 400, ejendomsvaerdiskat: 2000 },
+    { aar: 2026, ejer: 'Fælles', grundskyld: 3000, ejendomsvaerdiskat: 15000 },
+  ]);
+  assert.equal(ejendomsskatFor(both, 2027).total, 18000);
+  assert.equal(ejendomsskatPerMonth(both, '2025-11-01', '2026-12-31'), (2 * 1200 + 12 * 1500) / 14);
+  // The card: 2025 from 1.11.2025, a month = the amount ÷ 2; 2026 an estimate from 2025.
+  const html = ejendomsskatCard({ years, today: '2026-12-07' });
+  assert.match(html, /<td>2025<span class="ejs-from">fra 1\.11\.2025<\/span><\/td>/);
+  assert.match(html, /<td class="num">400<\/td>\s*<td class="num">2\.000<\/td>\s*<td class="num">–<\/td>\s*<td class="num">1\.200<\/td>/);
+  assert.match(html, /Grundskyld 2026 ≈/);
+  assert.match(html, /2025 omregnet til et helt år/);
+  assert.match(html, /Christian 1\.200, Janne 1\.200/); // grundskyld 200 each × 6
+  assert.match(html, /restskat/);
+});

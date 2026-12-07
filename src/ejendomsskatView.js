@@ -24,31 +24,35 @@ export function ejendomsskatCard({ ready = true, years = [], bankRows = [], toda
   const now = ejendomsskatFor(years, thisYear);
   const paid = ejendomsskatPaidByYear(bankRows);
   const allYears = [...new Set([...years.map((y) => y.year), ...paid.keys()])].sort((a, b) => a - b);
-  const mark = (y) => (y && y.estimate ? ' ≈' : '');
-  const from = (y) => (y && y.carried ? ` (tal fra ${y.year})` : '');
-  const perPerson = (y, k) =>
-    y.people.length > 1 || (y.people[0] && y.people[0].owner !== 'Fælles')
-      ? ` · ${y.people.map((p) => `${esc(p.owner)} ${kr(p[k])}`).join(', ')}`
+  const mark = (y) => (y && (y.estimate || y.carried) ? ' ≈' : '');
+  const from = (y) => (y && y.carried ? (y.scaled ? ` (skøn: ${y.year} omregnet til et helt år)` : ` (tal fra ${y.year})`) : '');
+  const daDate = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}`;
+  const perPerson = (y, k) => {
+    const scale = y.carried && y.scaled ? 12 / years.find((x) => x.year === y.year).months : 1;
+    return y.people.length > 1 || (y.people[0] && y.people[0].owner !== 'Fælles')
+      ? ` · ${y.people.map((p) => `${esc(p.owner)} ${kr(p[k] * scale)}`).join(', ')}`
       : '';
+  };
 
   const kpis = now
     ? `<div class="esp-kpis">
-        ${kpi(`Grundskyld ${thisYear}${mark(now)}`, kr(now.grundskyld), `${kr(now.grundskyld / 12)} pr. måned, trukket over lønnen${perPerson(now, 'grundskyld')}${from(now)}`)}
-        ${kpi(`Ejendomsværdiskat ${thisYear}${mark(now)}`, kr(now.vaerdiskat), `${kr(now.vaerdiskat / 12)} pr. måned, trukket over lønnen${perPerson(now, 'vaerdiskat')}${from(now)}`)}
+        ${kpi(`Grundskyld ${thisYear}${mark(now) || (now.scaled ? ' ≈' : '')}`, kr(now.grundskyld), `${kr(now.grundskyld / 12)} pr. måned, trukket over lønnen${perPerson(now, 'grundskyld')}${from(now)}`)}
+        ${kpi(`Ejendomsværdiskat ${thisYear}${mark(now) || (now.scaled ? ' ≈' : '')}`, kr(now.vaerdiskat), `${kr(now.vaerdiskat / 12)} pr. måned, trukket over lønnen${perPerson(now, 'vaerdiskat')}${from(now)}`)}
       </div>
       ${now.missing.length && !now.carried ? `<p class="mg-status-note">Mangler ${now.missing.map(esc).join(' og ')}s andel for ${now.year}: tilføj den herunder.</p>` : ''}`
     : `<p class="mg-status-note">Ingen tal endnu. Grundskyld og ejendomsværdiskat står på hver jeres forskudsopgørelse (skat.dk → log på med MitID → Forskudsopgørelse → Ejendomsværdiskat og grundskyld). Tilføj hver jeres andel herunder.</p>`;
 
   const rows = allYears
     .map((year) => {
-      const y = years.find((x) => x.year === year);
+      // A year without figures shows the estimate the card uses (another year's, scaled to 12 months).
+      const y = years.find((x) => x.year === year) || (years.length ? ejendomsskatFor(years, year) : null);
       const p = paid.get(year);
       return `<tr${year === thisYear ? ' class="mg-now"' : ''}>
-        <td>${year}${mark(y)}</td>
+        <td>${year}${mark(y)}${y && y.partial ? `<span class="ejs-from">fra ${esc(daDate(y.from))}</span>` : ''}</td>
         <td class="num">${y ? kr(y.grundskyld) : '–'}</td>
         <td class="num">${y ? kr(y.vaerdiskat) : '–'}</td>
         <td class="num">${p ? kr(p) : '–'}</td>
-        <td class="num">${y || p ? kr(((y ? y.total : 0) + (p || 0)) / 12) : '–'}</td>
+        <td class="num">${y || p ? kr(((y ? y.total : 0) + (p || 0)) / (y ? y.months : 12)) : '–'}</td>
       </tr>`;
     })
     .join('');
@@ -67,7 +71,8 @@ export function ejendomsskatCard({ ready = true, years = [], bankRows = [], toda
       ${
         allYears.length
           ? `<div class="table-wrap"><table class="tx-table mg-table ejs-table"><thead><tr><td>År</td><td class="num">Grund­skyld</td><td class="num">Værdi­skat</td><td class="num">Gebyrer (budget­konto)</td><td class="num">I alt pr. md.</td></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="mg-status-note">Grundskyld og værdiskat (ejendomsværdiskat): fra jeres forskudsopgørelser, trukket over lønnen. Gebyrer: det, ejendomsskattebilletten stadig opkræver (kommunens gebyrer, fx rottebekæmpelse), betalt fra budgetkontoen. ≈ = skøn.</p>`
+      <p class="mg-status-note">Grundskyld og værdiskat (ejendomsværdiskat): fra jeres forskudsopgørelser, trukket over lønnen. Gebyrer: det, ejendomsskattebilletten stadig opkræver (kommunens gebyrer, fx rottebekæmpelse), betalt fra budgetkontoen. I alt pr. md. = årets beløb ÷ de måneder, det dækker. ≈ = skøn.</p>
+      ${years.some((y) => y.partial) ? `<p class="mg-status-note">Overtagelsesåret dækker kun fra overtagelsen (fx ${esc(daDate(years.find((y) => y.partial).from))}): årsopgørelsen har skatten for de måneder. Var boligen ikke med i forskudsopgørelsen, blev skatten ikke trukket i lønnen det år, men kommer med på årsopgørelsen (restskat). Indtil et helt år er tilføjet, regnes de følgende år som overtagelsesåret omregnet til 12 måneder.</p>` : ''}`
           : ''
       }
       ${valuation}
@@ -86,15 +91,16 @@ export function ejendomsskatCard({ ready = true, years = [], bankRows = [], toda
         <form class="tb-limit-form" data-ejendomsskat-form>
           <div class="form-field"><label>Hvem</label><select name="ejer"><option>Christian</option><option>Janne</option><option value="Fælles">Hele boligen (begge)</option></select></div>
           <div class="form-field"><label>År</label><input name="aar" type="number" required min="2000" max="2100" value="${thisYear}" inputmode="numeric" /></div>
-          <div class="form-field"><label>Grundskyld (kr pr. år)</label><input name="grundskyld" type="number" step="0.01" min="0" required inputmode="decimal" /></div>
-          <div class="form-field"><label>Ejendomsværdiskat (kr pr. år)</label><input name="ejendomsvaerdiskat" type="number" step="0.01" min="0" required inputmode="decimal" /></div>
+          <div class="form-field"><label>Fra (kun hvis tallene dækker en del af året, fx 1.11.2025)</label><input name="fra" type="date" /></div>
+          <div class="form-field"><label>Grundskyld (kr for året)</label><input name="grundskyld" type="number" step="0.01" min="0" required inputmode="decimal" /></div>
+          <div class="form-field"><label>Ejendomsværdiskat (kr for året)</label><input name="ejendomsvaerdiskat" type="number" step="0.01" min="0" required inputmode="decimal" /></div>
           <div class="form-field"><label>Ejendomsværdi (valgfri)</label><input name="ejendomsvaerdi" type="number" step="1" min="0" inputmode="numeric" /></div>
           <div class="form-field"><label>Grundværdi (valgfri)</label><input name="grundvaerdi" type="number" step="1" min="0" inputmode="numeric" /></div>
           <div class="form-field"><label>Kilde</label><input name="kilde" placeholder="fx Forskudsopgørelse ${thisYear}" /></div>
           <label class="ejs-check"><input type="checkbox" name="skoen" /> Skøn</label>
           <button type="submit" class="btn btn-primary btn-sm">Gem</button>
         </form>
-        <p class="mg-status-note">Hver jeres andel står på jeres forskudsopgørelse under Ejendomsværdiskat og grundskyld. Det samme år og den samme person igen retter tallene.</p>
+        <p class="mg-status-note">Hver jeres andel står på jeres forskudsopgørelse (eller årsopgørelse for et afsluttet år) under Ejendomsværdiskat og grundskyld. Det samme år og den samme person igen retter tallene.</p>
       </details>
     </section>`;
 }
