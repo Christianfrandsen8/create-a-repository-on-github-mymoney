@@ -1984,6 +1984,11 @@ function bindEvents() {
     saveBudgetRows(['Janne', 'Christian', 'Fælles'].map((ejer) => ({ ...base, ejer })), `${linje} slettet`, btn);
   });
 
+  // Budget form: a figure typed over the actual one is no longer marked as a suggestion
+  document.addEventListener('input', (e) => {
+    if (e.target.classList && e.target.classList.contains('sc-suggest')) e.target.classList.remove('sc-suggest');
+  });
+
   // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-period]');

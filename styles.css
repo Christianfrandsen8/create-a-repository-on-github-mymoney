@@ -7007,3 +7007,14 @@ body.nav-open {
   padding-top: 12px;
   border-top: 1px solid var(--border);
 }
+
+/* Budget form: a figure filled in from what was actually spent, until it is saved */
+.sc-form-row input.sc-suggest,
+.sc-suggest-key {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.sc-form-row input.sc-suggest {
+  background: var(--bg-subtle);
+}
