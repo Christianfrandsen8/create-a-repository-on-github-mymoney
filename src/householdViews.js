@@ -246,16 +246,15 @@ export function spendingOverviewCard(rows, covered, savedBudget = null, loans = 
   const { o, budget, fromPlan, ahead, need, paidNow } = ctx;
   const v = budgetVsActual(o, budget);
   const gap = paidNow - need.perMonth;
-  const needRow = (label, year, month, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${year}</td><td class="num">${month}</td></tr>`;
+  const needRow = (label, total, cls = '', tone = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num ${tone}">${krDa(total)}</td><td class="num ${tone}">${krDa(total / 2)}</td></tr>`;
   const needTable = `
-      <h3 class="mg-housing-title so-need-title">Indbetaling til budgetkontoen</h3>
+      <h3 class="mg-housing-title so-need-title">Indbetaling til budgetkontoen pr. måned</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-need">
-        <thead><tr><td></td><td class="num">Om året</td><td class="num">Pr. md.</td></tr></thead>
+        <thead><tr><td></td><td class="num">I alt</td><td class="num">Hver</td></tr></thead>
         <tbody>
-          ${needRow(`Behov ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}`, krDa(need.year), krDa(need.perMonth), 'mg-housing-total')}
-          ${needRow('Hver af jer', krDa(need.year / 2), krDa(need.perMonth / 2))}
-          ${paidNow > 0 ? `${needRow(`Indbetalt ${esc(monthDa(o.to))}`, krDa(paidNow * 12), krDa(paidNow))}
-          <tr><td>${gap >= 0 ? 'Overskud' : 'Mangler'}</td><td class="num ${gap >= 0 ? 'pos' : 'neg'}">${krDa(Math.abs(gap) * 12)}</td><td class="num ${gap >= 0 ? 'pos' : 'neg'}">${krDa(Math.abs(gap))}</td></tr>` : ''}
+          ${needRow(`Behov ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}`, need.perMonth, 'mg-housing-total')}
+          ${paidNow > 0 ? `${needRow(`Indbetalt ${esc(monthDa(o.to))}`, paidNow)}
+          ${needRow(gap >= 0 ? 'Overskud' : 'Mangler', Math.abs(gap), '', gap >= 0 ? 'pos' : 'neg')}` : ''}
         </tbody>
       </table></div>`;
   const diff = (d) => `<td class="num ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
