@@ -198,17 +198,17 @@ export function budgetByLine(lines = [], date) {
 }
 
 /**
- * The loan's rente, bidrag and afdrag a month from the payment plan, always looking ahead: the next
- * 12 months after this one, each term spread over the months it covers (the first term from the
- * payout), as the loan card's husleje does (loanBudgetByMonth). Paid terms are in the plan as the
- * bank charged them. loans: [{ owner, payoutDate, schedule: mortgageSchedule(loan) }] with schedule
+ * The loan's rente, bidrag and afdrag for next month from the payment plan: what goes into the
+ * budget account for it, the term it belongs to spread over the months that term covers (the first
+ * term from the payout), as the loan card's husleje does (loanBudgetByMonth). A new rate in
+ * laan_satser shows from the first month it applies to. loans: [{ owner, payoutDate, schedule: mortgageSchedule(loan) }] with schedule
  * rows { date, interest, contribution, repayment }. Returns { budget: { Rente, Bidrag, Afdrag },
  * owner, months } or null without loans.
  */
-export function loanParts(loans = [], today) {
+export function loanParts(loans = [], today, n = 1) {
   if (!loans || !loans.length) return null;
   const ym = String(today).slice(0, 7);
-  const ahead = Array.from({ length: 12 }, (_, i) => ymAdd(ym, i + 1));
+  const ahead = Array.from({ length: n }, (_, i) => ymAdd(ym, i + 1));
   const inAhead = new Set(ahead);
   const budget = { Rente: 0, Bidrag: 0, Afdrag: 0 };
   let owner = 'Fælles';
@@ -221,7 +221,7 @@ export function loanParts(loans = [], today) {
       const covered = monthsFrom(from, end);
       const shown = covered.filter((m) => inAhead.has(m)).length;
       if (shown) {
-        const f = shown / covered.length / 12;
+        const f = shown / covered.length / n;
         budget.Rente += num(r.interest) * f;
         budget.Bidrag += num(r.contribution) * f;
         budget.Afdrag += num(r.repayment) * f;
@@ -272,8 +272,8 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
       const own = mine.filter((x) => x.place.post === p.post);
       let lineRows;
       if (p.loan) {
-        // The ydelse from the payment plan, always the next 12 months whatever the period: budget
-        // and faktisk are the plan (the bank charges what the plan says), split rente/bidrag/afdrag.
+        // The ydelse from the payment plan for next month, whatever the period: budget and faktisk
+        // are the plan (the bank charges what the plan says), split rente/bidrag/afdrag.
         const sh = shareOf(loan ? loan.owner : 'Fælles');
         lineRows = p.lines.map((l) => {
           const b = loan ? loan.budget[l.line] : 0;

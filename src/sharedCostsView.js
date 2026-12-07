@@ -235,7 +235,7 @@ export function sharedCostsCard(state) {
       ${budgetTable(table, 'I alt fælles', { split: false })}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
-      <p class="mg-status-note">Ydelse før skat: betalingsplanen for de næste 12 måneder.</p>
+      <p class="mg-status-note">Ydelse før skat: betalingsplanen for næste måned.</p>
 
       <h3 class="sc-h">2 Privatudgifter</h3>
       ${model.noSalary.length ? `<p class="esp-notice">${esc(model.noSalary.join(' og '))}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}

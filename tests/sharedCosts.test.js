@@ -44,11 +44,15 @@ test('budgetByLine splits Fælles 50/50 and adds per-person lines', () => {
 test('loanParts: the next 12 months of the payment plan, each term spread over its months', () => {
   const term = (date, paid) => ({ date, interest: 6000, contribution: 1000, repayment: 3000, ...(paid ? { paid: true } : {}) });
   const schedule = ['2026-09-30', '2026-12-31', '2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31'].map((d, i) => term(d, i === 0));
+  // Next month (January 2027): a third of the March term.
   const l = loanParts([{ owner: 'Fælles', payoutDate: '2026-07-01', schedule }], '2026-12-07');
-  // January to December 2027: the four terms of 2027, 6,000 rente each.
   assert.equal(l.budget.Rente, 2000);
-  assert.equal(l.budget.Afdrag, 1000);
-  assert.deepEqual([l.months[0], l.months.at(-1)], ['2027-01', '2027-12']);
+  assert.deepEqual(l.months, ['2027-01']);
+  // A new rate from April: the June term is higher, and May shows it.
+  const higher = schedule.map((r) => (r.date === '2027-06-30' ? { ...r, interest: 7500 } : r));
+  assert.equal(loanParts([{ owner: 'Fælles', payoutDate: '2026-07-01', schedule: higher }], '2027-04-15').budget.Rente, 2500);
+  // Over 12 months: the four terms of 2027.
+  assert.equal(loanParts([{ owner: 'Fælles', payoutDate: '2026-07-01', schedule }], '2026-12-07', 12).budget.Afdrag, 1000);
 });
 
 test('sharedCostsTable adds up per post and section', () => {
