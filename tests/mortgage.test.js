@@ -177,7 +177,7 @@ test('2027: the rate reset matches the bank letter of 24.11.2026 to the øre', (
 
 test('mortgageScheduleCard shows years and every term, in Danish', () => {
   const html = mortgageScheduleCard(HOUSEHOLD_LOAN, '2026-12-06');
-  assert.match(html, /betalingsplan/);
+  assert.match(html, /<summary>Betalingsplan<\/summary>/);
   assert.match(html, /<td>12\.2026<\/td>/);
   assert.match(html, /125\.275/);
   assert.match(html, /Restgæld/);

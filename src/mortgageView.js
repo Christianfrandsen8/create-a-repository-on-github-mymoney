@@ -183,7 +183,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
 
   const head = (first) => `<thead><tr><td>${first}</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td></tr></thead>`;
 
-  // Two cards: the loan's status (short, on top) and its payment plan (tables folded away).
+  // One card: the loan's status, then its payment plan folded away.
   return `
     <section class="card mg-overview">
       <h2 class="card-title">${esc(loan.name)}</h2>
@@ -195,9 +195,8 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
       </div>
-    </section>
-    <section class="card">
-      <h2 class="card-title">${esc(loan.name)}: betalingsplan</h2>
+      <details class="tx-detail mg-plan">
+      <summary>Betalingsplan</summary>
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
       <p class="card-subtitle">${anyPaid ? `✓ = betalt, med bankens tal; resten er planen fra restgælden efter ${esc(termLabel(lastPaid.date))}. ` : ''}Ved hver ny sats regnes ydelsen om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? daDate(lastRate.from) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
       ${paidRows.length ? `<h3 class="mg-housing-title">Betalt (${paidRows.length})</h3>
@@ -213,5 +212,6 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
         <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       </details>
       ${ratesBlock(loan)}
+      </details>
     </section>`;
 }
