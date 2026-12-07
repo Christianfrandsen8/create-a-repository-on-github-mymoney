@@ -1860,6 +1860,15 @@ function bindEvents() {
     }
   });
 
+  // Fælles udgifter: the "Ret budget" button opens the budget form under the table and goes to it
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-shared-edit]')) return;
+    const box = document.getElementById('sharedBudgetEdit');
+    if (!box) return;
+    box.open = true;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
   // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-period]');

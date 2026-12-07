@@ -87,7 +87,7 @@ function budgetForm(model) {
       }
     }
   }
-  return `<details class="tx-detail">
+  return `<details class="tx-detail sc-edit" id="sharedBudgetEdit">
       <summary>Ret budget</summary>
       <form class="modal-form sc-form" data-shared-budget-form>
         <p class="mg-status-note">Kr. pr. måned for Janne og Christian. En årlig regning: skriv beløbet ÷ 12. Ydelsen kommer fra lånets betalingsplan.</p>
@@ -129,7 +129,10 @@ export function sharedCostsCard(state) {
     <section class="card sc-card">
       <h2 class="card-title">1 Fælles udgifter</h2>
       <p class="card-subtitle">Kr. pr. måned. Faktisk er gennemsnittet i perioden; en årlig eller kvartalsvis regning er det samme månedlige beløb i alle tre.</p>
-      <div class="hh-tabs sc-periods" role="group" aria-label="Periode">${tabs}</div>
+      <div class="sc-toolbar">
+        <div class="hh-tabs sc-periods" role="group" aria-label="Periode">${tabs}</div>
+        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit>✎ Ret budget</button>
+      </div>
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       <div class="table-wrap"><table class="tx-table sc-table">
@@ -143,7 +146,8 @@ export function sharedCostsCard(state) {
         </tbody>
       </table></div>
       <p class="mg-status-note">Forskel = budget − faktisk (plus: under budget). ${esc(OTHER_POST)} er det, budgetkontoen betalte, som ingen post fanger. Overførsler mellem jeres egne konti er ikke med.</p>
-      ${table.sections.map((s) => s.posts.map(postingsList).join('')).join('')}
       ${budgetForm(model)}
+      <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
+      ${table.sections.map((s) => s.posts.map(postingsList).join('')).join('')}
     </section>`;
 }

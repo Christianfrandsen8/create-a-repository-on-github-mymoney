@@ -6916,3 +6916,37 @@ body.nav-open {
   outline: 2px solid var(--ink-primary);
   outline-offset: -2px;
 }
+
+.sc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+
+.sc-toolbar .sc-periods {
+  margin: 0;
+}
+
+.sc-edit > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  font-weight: 600;
+  cursor: pointer;
+  scroll-margin-top: 90px;
+}
+
+.sc-edit {
+  scroll-margin-top: 90px;
+}
+
+.sc-sub {
+  margin-top: 16px;
+}
