@@ -6714,3 +6714,25 @@ body.nav-open {
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
 }
+
+/* Budget table: category rows bold, its lines indented */
+.bd-table .bd-group th,
+.bd-table .bd-group td {
+  font-weight: 600;
+  padding-top: 12px;
+}
+
+.bd-table .bd-line th {
+  padding-left: 14px;
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+
+.bd-table .bd-line td {
+  color: var(--ink-secondary);
+}
+
+.bd-table tbody tr.bd-line th,
+.bd-table tbody tr.bd-line td {
+  border-top: 0;
+}

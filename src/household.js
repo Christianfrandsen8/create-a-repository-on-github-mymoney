@@ -9,14 +9,14 @@ export const SPENDING_CATEGORIES = [
   'Mortgage',
   'Housing',
   'Utilities',
+  'Insurance',
+  'Subscriptions',
   'Food & groceries',
   'Transport',
   'Car',
   'Sports',
   'Beauty',
   'Clothes',
-  'Insurance',
-  'Subscriptions',
   'Children',
   'Leisure',
   'Travel',
@@ -141,6 +141,39 @@ export function monthlyAmount(item) {
   if (item.frequency === 'yearly') return amount / 12;
   if (item.frequency === 'quarterly') return amount / 3;
   return amount;
+}
+
+/** How a budget line is split, like the spreadsheet: { Janne, Christian } as fractions. Joint
+ *  lines use janneSharePct (Janne's part in %, default 50). */
+export function budgetShares(item = {}) {
+  if (item.owner === 'Janne') return { Janne: 1, Christian: 0 };
+  if (item.owner === 'Christian') return { Janne: 0, Christian: 1 };
+  const pct = Number(item.janneSharePct);
+  const j = Number.isFinite(pct) && pct >= 0 && pct <= 100 && String(item.janneSharePct ?? '') !== '' ? pct / 100 : 0.5;
+  return { Janne: j, Christian: 1 - j };
+}
+
+/** The budget as the spreadsheet shows it: per category and line, kr a month for Total, Janne, Christian. */
+export function budgetTable(items = []) {
+  const groups = new Map();
+  const total = { total: 0, Janne: 0, Christian: 0 };
+  for (const it of items) {
+    const m = monthlyAmount(it);
+    const sh = budgetShares(it);
+    const line = { item: it, total: m, Janne: m * sh.Janne, Christian: m * sh.Christian };
+    const cat = it.category || 'Other';
+    const g = groups.get(cat) || { category: cat, lines: [], total: 0, Janne: 0, Christian: 0 };
+    g.lines.push(line);
+    for (const k of ['total', 'Janne', 'Christian']) {
+      g[k] += line[k];
+      total[k] += line[k];
+    }
+    groups.set(cat, g);
+  }
+  const order = (c) => (SPENDING_CATEGORIES.indexOf(c) < 0 ? 99 : SPENDING_CATEGORIES.indexOf(c));
+  const list = [...groups.values()].sort((a, b) => order(a.category) - order(b.category));
+  for (const g of list) g.lines.sort((a, b) => b.total - a.total);
+  return { groups: list, total };
 }
 
 export function spendingSummary(items = []) {

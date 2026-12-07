@@ -133,3 +133,17 @@ test('owner filter keeps only that person, Airbnb follows the property', () => {
   assert.deepEqual(o.people.map((p) => p.owner), ['Janne']);
   assert.equal(o.investments, 10);
 });
+
+test('budgetTable splits each line between Janne and Christian like the spreadsheet', async () => {
+  const { budgetTable, budgetShares } = await import('../src/household.js');
+  const t = budgetTable([
+    { name: 'Food', category: 'Food & groceries', amount: 3750, frequency: 'monthly', owner: 'Joint', janneSharePct: '40' },
+    { name: 'Insurance', category: 'Insurance', amount: 2400, frequency: 'yearly', owner: 'Joint', janneSharePct: '' },
+    { name: 'Phone', category: 'Subscriptions', amount: 90, frequency: 'monthly', owner: 'Christian' },
+  ]);
+  assert.equal(t.total.total, 3750 + 200 + 90);
+  assert.equal(t.total.Janne, 1500 + 100);
+  assert.equal(t.total.Christian, 2250 + 100 + 90);
+  assert.deepEqual(t.groups.map((g) => g.category), ['Insurance', 'Subscriptions', 'Food & groceries']);
+  assert.deepEqual(budgetShares({ owner: 'Joint' }), { Janne: 0.5, Christian: 0.5 });
+});

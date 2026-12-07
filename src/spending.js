@@ -3,6 +3,8 @@
 // spent and what is left to put aside, for Janne, Christian and the household.
 // Pure functions (no DOM, no network) so they can be tested in Node.
 
+import { budgetShares } from './household.js';
+
 export const PEOPLE = ['Janne', 'Christian'];
 
 /** Our categories. Spending ones count as spent; invest and transfer do not. */
@@ -395,8 +397,8 @@ export function plannedMonth(budget = [], actual) {
     const m = monthlyOf(it);
     has.add(cat);
     lines.total[cat] += m;
-    if (it.owner === 'Janne' || it.owner === 'Christian') lines[it.owner][cat] += m;
-    else for (const p of PEOPLE) lines[p][cat] += m / 2;
+    const sh = budgetShares(it);
+    for (const p of PEOPLE) lines[p][cat] += m * sh[p];
   }
   const fromActual = SPEND_IDS.filter((id) => !has.has(id));
   const build = (spendPlan, act) => {

@@ -35,6 +35,8 @@ import {
   OWNERS,
   SPENDING_CATEGORIES,
   airbnbSummary,
+  budgetShares,
+  budgetTable,
   filterHousehold,
   householdOverview,
   monthlyAmount,
@@ -186,6 +188,31 @@ export function renderHouseholdOverview(container, state) {
 
 // ---------- Household spending ----------
 
+/** The budget like the spreadsheet: one row per line, grouped by category, Total | Janne | Christian. */
+function budgetTableCard(items, ccy) {
+  const t = budgetTable(items);
+  const n = (v) => esc(whole(v));
+  if (!t.groups.length) {
+    return `<section class="card" id="budget"><h2 class="card-title">Budget</h2><p class="esp-empty">No budget lines yet. Add them under "Budget lines" below; each line is split between Janne and Christian.</p></section>`;
+  }
+  const row = (label, r, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td class="num">${n(r.total)}</td><td class="num">${n(r.Janne)}</td><td class="num">${n(r.Christian)}</td></tr>`;
+  return `
+    <section class="card" id="budget">
+      <h2 class="card-title">Budget</h2>
+      <p class="card-subtitle">Kr. a month, like the spreadsheet. Joint lines are split 50/50 unless a line says otherwise; yearly and quarterly ones are counted per month. Used for "Planned" above.</p>
+      <div class="table-wrap"><table class="tx-table sp-table bd-table">
+        <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
+        <tbody>
+          ${t.groups
+            .map((g) => `${row(esc(g.category), g, 'bd-group')}${g.lines.map((l) => row(esc(l.item.name || g.category), l, 'bd-line')).join('')}`)
+            .join('')}
+          ${row('Budget a month', t.total, 'sp-left')}
+          ${row('A year', { total: t.total.total * 12, Janne: t.total.Janne * 12, Christian: t.total.Christian * 12 }, 'sp-sub')}
+        </tbody>
+      </table></div>
+    </section>`;
+}
+
 function spendingItemForm(item = {}) {
   const cats = SPENDING_CATEGORIES.map((c) => `<option ${c === item.category ? 'selected' : ''}>${c}</option>`).join('');
   return `
@@ -201,6 +228,7 @@ function spendingItemForm(item = {}) {
           <option value="yearly" ${item.frequency === 'yearly' ? 'selected' : ''}>Once a year</option>
         </select></div>
         <div class="form-field"><label>Paid by</label><select name="owner">${ownerOptions(item.owner || 'Joint')}</select></div>
+        <div class="form-field"><label>Janne's part if joint, %</label><input name="janneSharePct" type="number" min="0" max="100" step="any" inputmode="decimal" value="${esc(item.janneSharePct ?? '')}" placeholder="50" /></div>
       </div>
       <div class="modal-footer"><button type="submit" class="btn btn-primary">${item.id ? 'Save' : 'Add expense'}</button></div>
     </form>`;
@@ -378,27 +406,7 @@ export function renderSpendingView(container, state) {
     ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}
     ${ejendomsskatCard({ ready: loanBook.propertyTaxReady, book: loanBook.propertyTax, year: state.propertyTaxYear, owner, bankRows: loanBook.housing })}
 
-    <section class="card" id="budget">
-      <h2 class="card-title">Budget</h2>
-      <p class="card-subtitle">The planned fixed costs${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}, used for "Planned" above. Yearly and quarterly ones are counted per month.</p>
-      <div class="esp-kpis">
-        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, '', 'esp-kpi-dark')}
-        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">Budget by category</h2>
-      ${
-        s.categories.length
-          ? `<ul class="hh-bars">${s.categories
-              .map(
-                (c) => `<li><span>${esc(c.category)}</span><i style="width:${((c.amount / top) * 100).toFixed(1)}%"></i><strong>${money(c.amount)}</strong></li>`
-              )
-              .join('')}</ul>`
-          : '<p class="esp-empty">No expenses yet. Add your first one below.</p>'
-      }
-    </section>
+    ${budgetTableCard(h0.spending, ccy)}
 
     <section class="card">
       <h2 class="card-title">Budget lines</h2>
@@ -411,7 +419,7 @@ export function renderSpendingView(container, state) {
             <ul class="esp-activity">${g.items
               .map(
                 (it) => `<li>
-                  <div><strong>${esc(it.name || it.category)}</strong><span>${esc(it.owner || 'Joint')} · ${it.frequency === 'yearly' ? `${money(it.amount)} a year` : it.frequency === 'quarterly' ? `${money(it.amount)} a quarter` : 'monthly'}</span></div>
+                  <div><strong>${esc(it.name || it.category)}</strong><span>${esc(it.owner || 'Joint')}${(it.owner || 'Joint') === 'Joint' ? ` · ${Math.round(budgetShares(it).Janne * 100)}/${Math.round(budgetShares(it).Christian * 100)}` : ''} · ${it.frequency === 'yearly' ? `${money(it.amount)} a year` : it.frequency === 'quarterly' ? `${money(it.amount)} a quarter` : 'monthly'}</span></div>
                   <div class="esp-activity-right"><strong>${money(monthlyAmount(it))}</strong><span>a month</span></div>
                   <button type="button" class="icon-btn danger" data-hh-delete="spending:${esc(it.id)}" aria-label="Delete ${esc(it.name || '')}">×</button>
                   <details class="hh-edit"><summary>Edit</summary>${spendingItemForm(it)}</details>
