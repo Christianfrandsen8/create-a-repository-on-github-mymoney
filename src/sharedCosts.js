@@ -241,12 +241,12 @@ export function loanParts(loans = [], today) {
  * ...total } where a row is { label, budget: { Janne, Christian, total }, actual, diff, periodic,
  * postings } and diff = budget.total − actual (positive: under budget).
  */
-export function sharedCostsTable({ postings = [], months = {}, period = '12', lines = [], loans = [], today }) {
+export function sharedCostsTable({ postings = [], months = {}, period = '12', lines = [], loans = [], today, structure = SHARED_TABLE }) {
   const date = `${String(today).slice(0, 7)}-01`;
   const budgets = budgetByLine(lines, date);
   // Budget lines whose post and line the table does not have: counted under Øvrige, and named.
   const known = new Set();
-  for (const section of SHARED_TABLE)
+  for (const section of structure)
     for (const p of section.posts) {
       known.add(`${p.post}|`);
       for (const l of p.lines) known.add(`${p.post}|${l.line}`);
@@ -257,13 +257,16 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
   const loan = loanParts(loans, today);
   const zero = () => ({ Janne: 0, Christian: 0, total: 0 });
   const add = (a, b) => ({ Janne: a.Janne + b.Janne, Christian: a.Christian + b.Christian, total: a.total + b.total });
-  const sections = SHARED_TABLE.map((section) => {
+  const sections = structure.map((section) => {
     const all = months[section.id] || [];
     const picked = periodMonths(all, period);
     const mine = postings.filter((p) => p.section === section.id).map((p) => ({ ...p, place: placeOf(section, p) }));
     const row = (label, budget, rows) => {
       const a = actualPerMonth(rows, all, picked);
-      return { label, budget, actual: a.perMonth, diff: budget.total - a.perMonth, periodic: a.periodic, gap: a.gap, postings: rows };
+      // Per person too (postings on Janne's or Christian's own accounts; joint accounts give 0).
+      const by = (who) => actualPerMonth(rows.filter((x) => x.owner === who), all, picked).perMonth;
+      const actualBy = { Janne: by('Janne'), Christian: by('Christian') };
+      return { label, budget, actual: a.perMonth, actualBy, diff: budget.total - a.perMonth, periodic: a.periodic, gap: a.gap, postings: rows };
     };
     const posts = [...section.posts, ...(section.id === '1A' ? [{ post: OTHER_POST, lines: [] }] : [])].map((p) => {
       const own = mine.filter((x) => x.place.post === p.post);
@@ -280,7 +283,7 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
           return { label: l.line, budget, actual, diff: b - actual, periodic: total.periodic, gap: total.gap, postings: [] };
         });
         const budget = lineRows.reduce((t, r) => add(t, r.budget), zero());
-        return { post: p.post, label: p.label || p.post, loan: true, fold: !!p.fold, lines: lineRows, budget, actual: total.actual, diff: budget.total - total.actual, periodic: total.periodic, postings: own };
+        return { post: p.post, label: p.label || p.post, loan: true, fold: !!p.fold, actualBy: { Janne: 0, Christian: 0 }, lines: lineRows, budget, actual: total.actual, diff: budget.total - total.actual, periodic: total.periodic, postings: own };
       }
       lineRows = p.lines.map((l) => row(l.line, budgets.get(`${p.post}|${l.line}`) || zero(), own.filter((x) => x.place.line === l.line)));
       // Postings of the post that no line takes, and a budget for the post itself.
@@ -288,16 +291,127 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
       const restBudget = budgets.get(`${p.post}|`) || zero();
       if (p.lines.length && (rest.length || restBudget.total)) lineRows.push(row('Andet', restBudget, rest));
       const budget = p.lines.length ? lineRows.reduce((t, r) => add(t, r.budget), zero()) : restBudget;
-      const actual = p.lines.length ? lineRows.reduce((t, r) => t + r.actual, 0) : row(p.post, restBudget, rest).actual;
-      const periodic = !p.lines.length && row(p.post, restBudget, rest).periodic;
-      return { post: p.post, label: p.post, lines: lineRows, budget, actual, diff: budget.total - actual, periodic, postings: own };
+      const single = p.lines.length ? null : row(p.post, restBudget, rest);
+      const actual = single ? single.actual : lineRows.reduce((t, r) => t + r.actual, 0);
+      const actualBy = single
+        ? single.actualBy
+        : { Janne: lineRows.reduce((t, r) => t + r.actualBy.Janne, 0), Christian: lineRows.reduce((t, r) => t + r.actualBy.Christian, 0) };
+      return { post: p.post, label: p.label || p.post, lines: lineRows, budget, actual, actualBy, diff: budget.total - actual, periodic: single ? single.periodic : false, gap: single ? single.gap : 1, postings: own };
     });
     const shown = posts.filter((p) => p.post !== OTHER_POST || Math.abs(p.actual) >= 0.5 || p.budget.total);
     const budget = shown.reduce((t, p) => add(t, p.budget), zero());
     const actual = shown.reduce((t, p) => t + p.actual, 0);
-    return { id: section.id, title: section.title, months: picked, allMonths: all, posts: shown, budget, actual, diff: budget.total - actual };
+    const actualBy = { Janne: shown.reduce((t, p) => t + p.actualBy.Janne, 0), Christian: shown.reduce((t, p) => t + p.actualBy.Christian, 0) };
+    return { id: section.id, title: section.title, account: section.account, months: picked, allMonths: all, posts: shown, budget, actual, actualBy, diff: budget.total - actual };
   });
   const budget = sections.reduce((t, s) => add(t, s.budget), zero());
   const actual = sections.reduce((t, s) => t + s.actual, 0);
   return { sections, budget, actual, diff: budget.total - actual, strayLines: stray.map(([k]) => k.replace(/\|$/, '').replace('|', ': ')) };
+}
+
+/**
+ * 2 Privatudgifter: 2A Budgetterede, paid from Janne's and Christian's own salary accounts.
+ * What these do not take is the rådighedsbeløb's spending (table 3).
+ */
+export const PRIVATE_TABLE = [
+  {
+    id: '2A',
+    title: 'Budgetterede',
+    account: 'salary',
+    posts: [
+      {
+        post: 'Sport & Fitness',
+        category: 'sports',
+        lines: [
+          { line: 'Fodbold', match: has(/fodbold|boldklub|boldspil|\bdbu\b|b(ø|oe)dekasse|øif\b/) },
+          { line: 'Fitness', match: has(/fitness|\bsats\b|puregym|crossfit|yoga|padel|fitnessworld/) },
+        ],
+      },
+      { post: 'Telefon', category: 'subscriptions', lines: [], match: has(/telefon|telia|telenor|3 \(tre\)|\blebara\b|\bcbb\b|oister|callme|greentel|mobilabonnement/) },
+      { post: 'Danmark Forsikring', category: 'insurance', lines: [], match: has(/sygeforsikring|sygesikring|\bdanmark\b/) },
+      {
+        post: 'Transport',
+        category: 'transport',
+        lines: [
+          { line: 'Diesel', match: has(/diesel|benzin|br(æ|ae)ndstof|\bq8\b|circle k|shell|ok plus|\bingo\b|uno-x|\bf24\b/) },
+          { line: 'DSB', match: has(/\bdsb\b|rejsekort|metro|movia/) },
+        ],
+      },
+      {
+        post: 'Abonnementer',
+        category: 'subscriptions',
+        lines: [
+          { line: 'Strava', match: has(/strava/) },
+          { line: 'Claude', match: has(/claude|anthropic/) },
+          { line: 'iCloud+', match: has(/icloud|apple\.com\/bill/) },
+          { line: 'Podimo', match: has(/podimo/) },
+          { line: 'Microsoft 365', match: has(/microsoft|office 365|m365/) },
+          { line: 'Valdemarsro', match: has(/valdemarsro/) },
+        ],
+      },
+      { post: 'Frisør', category: 'beauty', lines: [], match: has(/fris(ø|oe)r|salon|hair|barber/) },
+    ],
+    matchOrder: ['Sport & Fitness', 'Telefon', 'Danmark Forsikring', 'Transport', 'Abonnementer', 'Frisør'],
+  },
+];
+
+export const PEOPLE = ['Janne', 'Christian'];
+
+/** Overførsel til: what goes into the budget account and the food account a month (the budget). */
+export function transfersTo(shared) {
+  const of = (id) => (shared.sections.find((s) => s.id === id) || { budget: { Janne: 0, Christian: 0, total: 0 } }).budget;
+  return [
+    { label: 'Budgetkonto', ...of('1A') },
+    { label: 'Madkonto', ...of('1B') },
+  ];
+}
+
+/**
+ * Rådighedsbeløb: income after tax minus the transfers to the joint accounts and the budgeted
+ * private costs, per person (all from the budget, the income as paid in the period).
+ * income: { Janne, Christian } kr a month. Returns rows [{ label, Janne, Christian, total }].
+ */
+export function disposableRows(shared, priv, income) {
+  const t = transfersTo(shared);
+  const p = priv.sections.reduce((a, s) => ({ Janne: a.Janne + s.budget.Janne, Christian: a.Christian + s.budget.Christian }), { Janne: 0, Christian: 0 });
+  const row = (label, j, c) => ({ label, Janne: j, Christian: c, total: j + c });
+  const rows = [
+    row('Indkomst efter skat', income.Janne, income.Christian),
+    row('Overførsel til budgetkonto', -t[0].Janne, -t[0].Christian),
+    row('Overførsel til madkonto', -t[1].Janne, -t[1].Christian),
+    row('Budgetterede privatudgifter', -p.Janne, -p.Christian),
+  ];
+  rows.push(row('Rådighedsbeløb', ...PEOPLE.map((who) => rows.reduce((a, r) => a + r[who], 0))));
+  return rows;
+}
+
+/**
+ * 3 Rådighedsbeløb: the rådighedsbeløb, minus what was actually spent outside the budget (per
+ * category, from the person's own accounts), minus what the budgeted posts went over (table 1
+ * split 50/50, table 2 per person), = what is left to invest.
+ * rest: [{ owner, category, label }] postings with dato/beloeb; months/picked as for the tables.
+ */
+export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [], shared, priv, labels = {} }) {
+  const out = [];
+  const base = disposable.at(-1);
+  out.push({ label: 'Rådighedsbeløb', Janne: base.Janne, Christian: base.Christian, total: base.total, kind: 'base' });
+  const cats = [...new Set(rest.map((r) => r.category))];
+  const rows = cats
+    .map((cat) => {
+      const v = (who) => actualPerMonth(rest.filter((r) => r.category === cat && r.owner === who), allMonths, picked).perMonth;
+      const j = v('Janne');
+      const c = v('Christian');
+      return { label: labels[cat] || cat, Janne: -j, Christian: -c, total: -(j + c), kind: 'spend', category: cat };
+    })
+    .filter((r) => Math.abs(r.total) >= 0.5 || Math.abs(r.Janne) >= 0.5)
+    .sort((a, b) => a.total - b.total);
+  out.push(...rows);
+  const sharedDiff = shared.diff / 2;
+  const privDiff = (who) => priv.sections.reduce((t, s) => t + s.budget[who] - s.actualBy[who], 0);
+  const j = sharedDiff + privDiff('Janne');
+  const c = sharedDiff + privDiff('Christian');
+  out.push({ label: 'Over/under budget i 1 og 2', Janne: j, Christian: c, total: j + c, kind: 'diff' });
+  const sum = (who) => out.reduce((t, r) => t + r[who], 0);
+  out.push({ label: 'Tilbage til at investere', Janne: sum('Janne'), Christian: sum('Christian'), total: sum('Janne') + sum('Christian'), kind: 'left' });
+  return out;
 }
