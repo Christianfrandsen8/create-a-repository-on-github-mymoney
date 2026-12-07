@@ -24,7 +24,7 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { BUDGET_SOURCES, DEFAULT_BUDGET, LOAN_ITEM, budgetNeed, nextMonths, paidInMonth, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
+import { BUDGET_SOURCES, DEFAULT_BUDGET, LOAN_ITEM, budgetNeed, nextMonths, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
 import { mortgageSchedule } from './mortgage.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -236,25 +236,21 @@ function spendingBudget(rows, covered, savedBudget, loans) {
   // What to pay in over the next 12 months: the loan at the plan's coming terms (new rates included).
   const ahead = nextMonths(o.to.slice(0, 7));
   const need = budgetNeed(budgetOf(savedBudget), fromPlan ? loanBudgetByMonth(plans, ahead) : null, ahead);
-  const paidNow = paidInMonth(rows, o.to.slice(0, 7));
-  return { o, series, budget, perMonth, fromPlan, plans, saved, ahead, need, paidNow };
+  return { o, series, budget, perMonth, fromPlan, plans, saved, ahead, need };
 }
 
 export function spendingOverviewCard(rows, covered, savedBudget = null, loans = []) {
   const ctx = spendingBudget(rows, covered, savedBudget, loans);
   if (!ctx) return '';
-  const { o, budget, fromPlan, ahead, need, paidNow } = ctx;
+  const { o, budget, fromPlan, ahead, need } = ctx;
   const v = budgetVsActual(o, budget);
-  const gap = paidNow - need.perMonth;
-  const needRow = (label, total, cls = '', tone = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num ${tone}">${krDa(total)}</td><td class="num ${tone}">${krDa(total / 2)}</td></tr>`;
+  const needRow = (label, total) => `<tr><td>${label}</td><td class="num">${krDa(total)}</td><td class="num">${krDa(total / 2)}</td></tr>`;
   const needTable = `
       <h3 class="mg-housing-title so-need-title">Indbetaling til budgetkontoen pr. måned</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-need">
         <thead><tr><td></td><td class="num">I alt</td><td class="num">Hver</td></tr></thead>
         <tbody>
-          ${needRow(`Behov ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}`, need.perMonth, 'mg-housing-total')}
-          ${paidNow > 0 ? `${needRow(`Indbetalt ${esc(monthDa(o.to))}`, paidNow)}
-          ${needRow(gap >= 0 ? 'Overskud' : 'Mangler', Math.abs(gap), '', gap >= 0 ? 'pos' : 'neg')}` : ''}
+          ${needRow(`Budget ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}`, need.perMonth)}
         </tbody>
       </table></div>`;
   const diff = (d) => `<td class="num ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
