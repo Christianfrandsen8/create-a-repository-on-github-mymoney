@@ -157,6 +157,9 @@ export function guessCategory(r, account) {
     if (/mobilepay/.test(text)) return 'private';
     return 'income';
   }
+  // Money put into the food account: groceries are bought from there. When that account is
+  // uploaded the two sides are matched as a move; until then the payment in counts as food.
+  if (/madkonto/.test(text)) return 'food';
   for (const [cat, re] of RULES) if (re.test(text)) return cat;
   if (account && account.role === 'budget') return 'shared';
   if (account && account.role === 'food') return 'food';

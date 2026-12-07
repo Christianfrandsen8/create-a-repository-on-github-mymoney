@@ -171,3 +171,10 @@ test('something paid for a friend and paid back by MobilePay is left out', () =>
   assert.equal(s.total.spend.private, 500 - 250);
   assert.equal(s.total.income, 70000);
 });
+
+test('money put into the food account counts as food until that account is uploaded', () => {
+  assert.equal(guessCategory({ beloeb: -1500, tekst: 'Fælles Madkonto' }, { role: 'salary' }), 'food');
+  const both = [row('A-1', 'Lønkonto', '2026-11-02', 'Fælles Madkonto', -1500), row('M-1', 'Fælles Madkonto', '2026-11-02', 'Fra Janne', 1500), row('M-1', 'Fælles Madkonto', '2026-11-05', 'NETTO', -400)];
+  const s = monthSummary(classify(both, saved), '2026-11');
+  assert.equal(s.total.spend.food, 400);
+});
