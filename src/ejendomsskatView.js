@@ -37,18 +37,18 @@ const dayMonth = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))
 
 /** Short names for the chart's bars (two words → two lines). */
 const SHORT = { Grundskyld: 'grundskyld', Ejendomsværdiskat: 'værdiskat', Rottebekæmpelse: 'Rotte- bekæmp.' };
-const postOrder = (a, b) => ((EJENDOMSSKAT_POSTS.indexOf(a) + 1 || 99) - (EJENDOMSSKAT_POSTS.indexOf(b) + 1 || 99)) || a.localeCompare(b, 'da');
 
-/** The year's chart: a bar per owner and post, then the total (one person: their bars, no names). */
-function chart(y, one) {
-  const lines = [...y.lines].sort((a, b) => postOrder(a.post, b.post) || a.owner.localeCompare(b.owner, 'da'));
+/** The year's chart: a bar per post (the household's lines added up, or one person's), then the total. */
+function chart(y) {
   const steps = [];
   let acc = 0;
-  for (const l of lines) {
-    const name = SHORT[l.post] || l.post;
-    const label = one || l.owner === 'Fælles' ? name.charAt(0).toUpperCase() + name.slice(1) : `${l.owner} ${name}`;
-    steps.push({ label, kind: 'change', from: acc, to: acc + l.amount, cls: `tb-wf-down${l.calculated || l.carried ? ' ejs-wf-est' : ''}` });
-    acc += l.amount;
+  for (const post of y.posts) {
+    const lines = y.lines.filter((l) => l.post === post);
+    const amount = lines.reduce((t, l) => t + l.amount, 0);
+    const name = SHORT[post] || post;
+    const label = name.charAt(0).toUpperCase() + name.slice(1);
+    steps.push({ label, kind: 'change', from: acc, to: acc + amount, cls: `tb-wf-down${lines.some((l) => l.calculated || l.carried) ? ' ejs-wf-est' : ''}` });
+    acc += amount;
   }
   steps.push({ label: 'I\u00a0alt', kind: 'total', from: 0, to: acc });
   return waterfall(steps, 'DKK', { format: (v, { sign }) => `${sign && v >= 0 ? '+' : ''}${kr(v)}` });
@@ -62,6 +62,22 @@ function logic(book, y, paid, one) {
   for (const post of y.posts) {
     const lines = y.lines.filter((l) => l.post === post);
     if (post === GRUNDSKYLD || post === VAERDISKAT) {
+      const promille = post === GRUNDSKYLD ? r.grundskyld : r.vaerdiskat;
+      const from = (l) => (l.calculated ? `beregnet${l.source ? ` (${esc(l.source.replace(/^beregnet af /, ''))})` : ''}` : `fra ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}`);
+      // Both: the household's lines joined in one sentence when they are worked out alike.
+      const f = lines[0];
+      const alike = lines.every((l) => l.kind === f.kind && l.grundlag === f.grundlag && l.start === f.start && l.end === f.end && l.calculated === f.calculated);
+      if (!one && lines.length > 1 && alike && f.grundlag) {
+        const total = lines.reduce((t, l) => t + l.amount, 0);
+        const shares = lines.reduce((t, l) => t + (shareOf(l.owner) || 0), 0);
+        const each = lines.every((l) => Math.abs(l.amount - f.amount) < 0.005) ? `${ore(f.amount)} hver` : lines.map((l) => `${esc(l.owner)} ${ore(l.amount)}`).join(', ');
+        const checked = lines.every((l) => l.calc != null);
+        const ok = checked && lines.every((l) => Math.abs(l.amount - l.calc) < 0.005);
+        const check = f.calculated || !checked ? '' : ok ? ' ✓ (beregningen giver det samme)' : ` (beregnet ${ore(lines.reduce((t, l) => t + l.calc, 0))})`;
+        const formula = `${kr(f.grundlag)} × ${daNum(promille)} ‰ × ${days360(f.start, f.end)}/360${shares && Math.abs(shares - 1) > 0.0001 ? ` × ${pct(shares)} %` : ''} = `;
+        out.push(`<li><strong>${esc(post)}</strong> ${from(f)}: ${formula}<strong>${ore(total)}</strong> (${each})${check}.</li>`);
+        continue;
+      }
       // Owners with the same figures share one sentence.
       const groups = new Map();
       for (const l of lines) {
@@ -71,14 +87,12 @@ function logic(book, y, paid, one) {
       }
       for (const { l, owners } of groups.values()) {
         const who = one ? '' : owners.length > 1 ? 'hver' : owners[0] === 'Fælles' ? 'hele boligen' : esc(owners[0]);
-        const promille = post === GRUNDSKYLD ? r.grundskyld : r.vaerdiskat;
         const share = owners[0] === 'Fælles' ? null : shareOf(owners[0]);
         const formula = l.grundlag
           ? `${kr(l.grundlag)} × ${daNum(promille)} ‰ × ${days360(l.start, l.end)}/360${share ? ` × ${pct(share)} %` : ''} = `
           : '';
-        const from = l.calculated ? `beregnet${l.source ? ` (${esc(l.source.replace(/^beregnet af /, ''))})` : ''}` : `fra ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}`;
         const check = !l.calculated && l.calc != null ? (Math.abs(l.amount - l.calc) < 0.005 ? ' ✓ (beregningen giver det samme)' : ` (beregnet ${ore(l.calc)})`) : '';
-        out.push(`<li><strong>${esc(post)}</strong> ${from}: ${formula}<strong>${ore(l.amount)}</strong>${who ? ` ${who}` : ''}${check}.</li>`);
+        out.push(`<li><strong>${esc(post)}</strong> ${from(l)}: ${formula}<strong>${ore(l.amount)}</strong>${who ? ` ${who}` : ''}${check}.</li>`);
       }
     } else {
       for (const l of lines) {
@@ -141,7 +155,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, owner
         .join('')}</nav>`
     : '';
   const body = y
-    ? `${chart(y, one)}
+    ? `${chart(y)}
       <ul class="ejs-logic">${logic(b, y, paid.get(pick), one)}</ul>
       ${y.estimate ? '<p class="mg-status-note">≈ og lyse søjler: beregnet eller ført videre, ikke fra et dokument. Kommer der en opgørelse for året, bruges den i stedet.</p>' : ''}`
     : `<p class="mg-status-note">Ingen tal endnu. Tilføj jeres ejerandele, vurderingen og linjerne fra jeres årsopgørelser (skat.dk → log på med MitID → Ejendomsværdiskat og grundskyld).${

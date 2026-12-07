@@ -572,10 +572,13 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   assert.match(y26, /data-subview="ejendomsskat:2025" aria-pressed="false">2025<\/button><button type="button" class="filter-pill active" data-subview="ejendomsskat:2026" aria-pressed="true">2026/);
   assert.match(y26, /<h2 class="card-title">Ejendomsskat 2026 ≈<\/h2>/);
   assert.match(y26, /<svg class="tb-wf"/);
-  assert.equal((y26.match(/class="tb-wf-down ejs-wf-est"/g) || []).length, 4); // four calculated bars
+  // Both: one bar per post, the household's lines joined.
+  assert.equal((y26.match(/class="tb-wf-down ejs-wf-est"/g) || []).length, 2); // grundskyld and værdiskat, calculated
   assert.equal((y26.match(/class="tb-wf-down"/g) || []).length, 1); // the billet, from a document
-  assert.match(y26, /<strong>Grundskyld<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 4\.190\.400 × 5,1 ‰ × 360\/360 × 50 % = <strong>10\.685,52<\/strong> hver\./);
-  assert.match(y26, /<strong>Ejendomsværdiskat<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 6\.714\.400 × 5,1 ‰ × 360\/360 × 50 % = <strong>17\.121,72<\/strong> hver\./);
+  assert.doesNotMatch(y26, /<tspan[^>]*>(Christian|Janne)<\/tspan>/);
+  assert.match(y26, />\+21\.371<\/text>/);
+  assert.match(y26, /<strong>Grundskyld<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 4\.190\.400 × 5,1 ‰ × 360\/360 = <strong>21\.371,04<\/strong> \(10\.685,52 hver\)\./);
+  assert.match(y26, /<strong>Ejendomsværdiskat<\/strong> beregnet \(grundlag fra årsopgørelse 2025\): 6\.714\.400 × 5,1 ‰ × 360\/360 = <strong>34\.243,44<\/strong> \(17\.121,72 hver\)\./);
   assert.match(y26, /<strong>Rottebekæmpelse<\/strong> 151,83 på ejendomsskattebillet; budgetkontoen betalte 151,83 ✓\./);
   assert.match(y26, /<strong>I alt 55\.766 kr<\/strong> \(hele 2026\) = 4\.647 kr pr\. måned: 55\.614 over lønnen, 152 fra budgetkontoen\./);
   // 2025 picked: from the årsopgørelser, checked against the calculation.
@@ -583,7 +586,7 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   assert.match(y25, /<h2 class="card-title">Ejendomsskat 2025<\/h2>/);
   assert.match(y25, /· 1\.11–31\.12<\/p>/);
   assert.doesNotMatch(y25, /ejs-wf-est/);
-  assert.match(y25, /<strong>Grundskyld<\/strong> fra årsopgørelse: 4\.190\.400 × 5,1 ‰ × 60\/360 × 50 % = <strong>1\.780,92<\/strong> hver ✓ \(beregningen giver det samme\)\./);
+  assert.match(y25, /<strong>Grundskyld<\/strong> fra årsopgørelse: 4\.190\.400 × 5,1 ‰ × 60\/360 = <strong>3\.561,84<\/strong> \(1\.780,92 hver\) ✓ \(beregningen giver det samme\)\./);
   assert.match(y25, /<strong>I alt 9\.269 kr<\/strong> \(1\.11\.2025–31\.12\.2025, 2 mdr\.\) = 4\.635 kr pr\. måned: 9\.269 over lønnen\./);
   assert.match(y25, /Grundlag 2025: ejendomsværdiskat 6\.714\.400 kr \(fra årsopgørelse 2025\)/);
   assert.match(y25, /<td>2022<\/td><td>endelig<\/td><td class="num">8\.534\.000<\/td><td class="num">5\.991\.000<\/td><td>skat 2024<\/td>/);
