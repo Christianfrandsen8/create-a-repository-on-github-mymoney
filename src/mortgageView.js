@@ -91,13 +91,22 @@ export function loanStatusBlock(loan, rows, today) {
     const legend = PARTS.map(
       (p) => `<li data-mg-seg="${p.label}" data-mg-value="${kr(next[p.key] / months)}"><i class="mg-dot mg-seg-${p.cls}"></i><span>${p.label}</span><strong>${kr(next[p.key] / months)}</strong><em>${kr(next[p.key])}</em></li>`
     ).join('');
+    // Rentefradrag on the term: the year's average rate, so the 8 % on the first 50,000 is spread
+    // over the year's terms rather than given to the first ones.
+    const yearRows = rows.filter((r) => r.date.slice(0, 4) === next.date.slice(0, 4));
+    const yearCost = yearRows.reduce((t, r) => t + (r.interestAndContribution || 0), 0);
+    const yearDed = yearRows.reduce((t, r) => t + (r.deduction || 0), 0);
+    const ded = yearCost > 0 ? ((next.interest + next.contribution) * yearDed) / yearCost : 0;
+    const dedRows = ded > 0
+      ? `<li class="mg-legend-sub"><i></i><span>Rentefradrag</span><strong>−${kr(ded / months)}</strong><em>−${kr(ded)}</em></li><li class="mg-legend-total"><i></i><span>Efter rentefradrag</span><strong>${kr((next.total - ded) / months)}</strong><em>${kr(next.total - ded)}</em></li>`
+      : '';
     ring = `<div class="mg-ring-wrap">
         <svg class="mg-ring" viewBox="0 0 140 140" role="img" aria-label="Næste termin pr. måned: afdrag ${kr(next.repayment / months)}, bidrag ${kr(next.contribution / months)}, rente ${kr(next.interest / months)} kr">
           <g transform="rotate(-90 70 70)">${segs}</g>
         </svg>
         <div class="mg-ring-center" data-mg-center data-mg-default-label="Pr. måned" data-mg-default-value="${kr(next.total / months)}"><span data-mg-center-label>Pr. måned</span><strong data-mg-center-value>${kr(next.total / months)}</strong><small>kr før skat</small></div>
       </div>
-      <ul class="mg-legend"><li class="mg-legend-head"><i></i><span></span><span>Pr. måned</span><span>Termin</span></li>${legend}<li class="mg-legend-total"><i></i><span>Ydelse</span><strong>${kr(next.total / months)}</strong><em>${kr(next.total)}</em></li></ul>
+      <ul class="mg-legend"><li class="mg-legend-head"><i></i><span></span><span>Pr. måned</span><span>Termin</span></li>${legend}<li class="mg-legend-total"><i></i><span>Ydelse</span><strong>${kr(next.total / months)}</strong><em>${kr(next.total)}</em></li>${dedRows}</ul>
       <p class="mg-status-note">Termin ${esc(termLabel(next.date))}${next.paid ? '' : next.estimate ? ' (skøn)' : ' (plan)'}, betales ${esc(daDate(next.date))}. Terminen dækker ${months} måneder; pr. måned = terminen ÷ ${months}.</p>`;
   }
 
@@ -114,25 +123,18 @@ export function loanStatusBlock(loan, rows, today) {
 
 const monthLabel = (date) => termLabel(date); // 2026-11-30 → 11.2026
 
-/** Average monthly husleje: the last 12 months as paid, and the next 12 with the loan's plan. */
+/** Average monthly husleje: the next 12 months, and the loan's whole term (30 years). */
 export function housingBlock(h) {
   if (!h) return '';
-  const labels = h.back.parts.map((p) => p.label);
-  const ahead = new Map(h.ahead.parts.map((p) => [p.label, p.perMonth]));
-  const row = (label, a, b, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
-  const coming = h.ahead.parts[0].perMonth - h.back.parts[0].perMonth;
+  const row = (label, a, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${a}</td></tr>`;
   return `<div class="mg-housing">
-      <h3 class="mg-housing-title">Gns. husleje pr. måned</h3>
+      <h3 class="mg-housing-title">Gns. husleje pr. måned, hele lånet</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table">
-        <thead><tr><td></td><td class="num">Seneste 12 mdr.</td><td class="num">Næste 12 mdr.</td></tr></thead>
         <tbody>
-          ${labels.map((l) => row(esc(l), kr(h.back.parts.find((p) => p.label === l).perMonth), kr(ahead.get(l)))).join('')}
-          ${row('I alt', kr(h.back.total), kr(h.ahead.total), 'mg-housing-total')}
-          ${row('heraf afdrag (opsparing)', kr(h.back.repayment), kr(h.ahead.repayment), 'mg-housing-sub')}
-          ${row('Uden afdrag', kr(h.back.total - h.back.repayment), kr(h.ahead.total - h.ahead.repayment), 'mg-housing-sub')}
+          ${h.life.parts.map((p) => row(esc(p.label), kr(p.perMonth))).join('')}
+          ${row('I alt', kr(h.life.total), 'mg-housing-total')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Alt under Bolig på budgetkontoen. Seneste: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, som betalt. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som de seneste 12 måneder.</p>
     </div>`;
 }
 
@@ -188,7 +190,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       <p class="card-subtitle">${[loan.lender, loan.number ? `lånenr. ${loan.number}` : '', loan.owner === 'Fælles' ? 'fælles' : loan.owner].filter(Boolean).map(esc).join(' · ')}</p>
       ${unmatchedBlock(loan, unmatched)}
       ${loanStatusBlock(loan, rows, today)}
-      ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo)) : ''}
+      ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null })) : ''}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}

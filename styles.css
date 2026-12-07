@@ -2543,8 +2543,7 @@ body.locked #app {
 }
 
 
-/* ==========================================================================
-   Sand & linen theme
+/* ===================================================================   Sand & linen theme
    Warm beige surfaces, espresso ink, a serif voice for numbers and titles,
    and household members shown as story circles.
    ========================================================================== */
@@ -5586,6 +5585,21 @@ dl.esp-logic-example dd {
   font-weight: 600;
 }
 
+.mg-legend .mg-legend-sub {
+  cursor: default;
+  border-bottom: 0;
+}
+
+.mg-legend .mg-legend-sub span,
+.mg-legend .mg-legend-sub strong {
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+.mg-legend .mg-legend-total + .mg-legend-sub {
+  border-top: 1px solid #ece3d6;
+}
+
 .mg-dot {
   width: 10px;
   height: 10px;
@@ -5962,6 +5976,68 @@ body.nav-open {
   min-height: 0;
 }
 
+/* The husleje table's labels wrap, so both columns fit on a phone */
+.mg-housing-table td:first-child {
+  white-space: normal;
+  min-width: 0;
+}
+
+.mg-housing-table td.num {
+  width: 1%;
+}
+
+/* Household spending: Ejendomsskat card */
+.ejs-years {
+  margin-bottom: 10px;
+}
+
+.tb-wf .ejs-wf-est {
+  opacity: 0.45;
+}
+
+.ejs-logic {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ejs-logic li {
+  margin-bottom: 6px;
+}
+
+.ejs-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.ejs-explain {
+  margin: 8px 0 4px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.ejs-explain li + li {
+  margin-top: 6px;
+}
+
+.ejs-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.ejs-table thead td {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+=======
 /* Airbnb: years with nothing saved, the chosen year's stays, price a night, star reviews */
 .ab-year.is-empty .ab-year-bar {
   min-height: 3px;

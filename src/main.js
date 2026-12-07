@@ -38,7 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
-import { loanBook, loadLoans, saveLoanPayments } from './loanBook.js';
+import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -1834,6 +1834,72 @@ function bindEvents() {
       showToast(err.message);
     }
     loanBook.busy = false;
+    rerender();
+  });
+
+  // Household spending: add or correct a document's ejendomsskat line, a valuation or an owner
+  // (tables ejendomsskat, ejendomsvurdering, ejendomsejer: facts only; estimates are calculated)
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-ejendomsskat-form], [data-ejendomsvurdering-form], [data-ejendomsejer-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (!demantDb) return;
+    const f = new FormData(form);
+    const text = (k) => String(f.get(k) || '').trim();
+    const opt = (k) => (text(k) === '' ? null : Number(text(k)));
+    const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+    try {
+      if (form.matches('[data-ejendomsvurdering-form]')) {
+        const row = {
+          ejendom: 'Hjem',
+          vurderingsaar: Number(f.get('vurderingsaar')),
+          status: text('status') === 'foreløbig' ? 'foreløbig' : 'endelig',
+          ejendomsvaerdi: opt('ejendomsvaerdi'),
+          grundvaerdi: opt('grundvaerdi'),
+          skatteaar: opt('skatteaar'),
+          kilde: text('kilde') || 'Vurderingsportalen',
+        };
+        if (!Number.isInteger(row.vurderingsaar) || (row.ejendomsvaerdi == null && row.grundvaerdi == null)) return showToast('Skriv mindst én af de to værdier');
+        await saveEjendomsvurdering(demantDb, row);
+        showToast(`Vurdering ${row.vurderingsaar} gemt (${row.status})`);
+      } else if (form.matches('[data-ejendomsejer-form]')) {
+        const row = {
+          ejendom: 'Hjem',
+          ejer: text('ejer') === 'Janne' ? 'Janne' : 'Christian',
+          andel: Number(f.get('andel')) / 100,
+          fra: text('fra'),
+          til: isDate(text('til')) ? text('til') : null,
+        };
+        if (!(row.andel > 0 && row.andel <= 1) || !isDate(row.fra)) return showToast('Skriv ejerandel og fra-dato');
+        if (row.til && row.til < row.fra) return showToast('Til skal være efter fra');
+        await saveEjendomsejer(demantDb, row);
+        showToast(`${row.ejer} gemt som ejer`);
+      } else {
+        const aar = Number(f.get('aar'));
+        // A period date only counts in the row's own year.
+        const inYear = (k) => (isDate(text(k)) && text(k).startsWith(String(aar)) ? text(k) : null);
+        const kildeType = ['årsopgørelse', 'forskudsopgørelse', 'billet'].includes(text('kilde_type')) ? text('kilde_type') : 'årsopgørelse';
+        const row = {
+          ejendom: 'Hjem',
+          aar,
+          ejer: ['Christian', 'Janne'].includes(text('ejer')) ? text('ejer') : 'Fælles',
+          post: text('post'),
+          kilde_type: kildeType,
+          start_periode: inYear('start_periode'),
+          slut_periode: inYear('slut_periode'),
+          beloeb: Number(f.get('beloeb')),
+          grundlag: opt('grundlag'),
+          kilde: text('kilde') || `${{ årsopgørelse: 'Årsopgørelse', forskudsopgørelse: 'Forskudsopgørelse', billet: 'Ejendomsskattebillet' }[kildeType]} ${aar}`,
+        };
+        if (!Number.isInteger(aar) || !row.post || !Number.isFinite(row.beloeb)) return;
+        if (row.start_periode && row.slut_periode && row.start_periode > row.slut_periode) return showToast('Start periode skal være før slut periode');
+        await saveEjendomsskat(demantDb, row);
+        showToast(`${row.post} ${aar} gemt (${row.ejer})`);
+      }
+      await loadLoans(demantDb);
+    } catch (err) {
+      showToast(err.message);
+    }
     rerender();
   });
 
