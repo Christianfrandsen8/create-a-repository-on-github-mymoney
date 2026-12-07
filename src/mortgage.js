@@ -17,6 +17,8 @@
 // evenly between `deduction.people` borrowers. `deduction.basePctFor(year)` can give each
 // borrower's own kommuneskat + kirkeskat (see taxRatesFor). A plain `deductionRate` also works.
 
+import { ejendomsskatPerMonth, hasBilletLines } from './ejendomsskat.js';
+
 function parseDate(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
   return { y, m, d };
@@ -406,57 +408,107 @@ export function matchLoanPayments(loan, bankRows) {
 const round2 = (v) => Math.round(v * 100) / 100;
 
 /**
- * Average monthly husleje: everything under the bank's main category Bolig (the loan, ejerforening
- * and fællesudgifter, el, ejendomsskat, …) on the loan's account.
- *   back:  the last 12 whole months the bank's transactions cover, as paid (÷ 12).
- *   ahead: the next 12 months: the loan from the payment plan (so a coming rate change counts),
- *          everything else at its average of the last 12 months.
- * Afdrag is shown on its own: it is savings, not a cost.
- * schedule: mortgageSchedule(loan); bankRows: [{ dato, beloeb, hovedkategori, kategori, konto_nummer }];
+ * What counts as husleje in the bank's transactions, bucket by bucket. The bank's categories are
+ * mostly right, with two fixes: the ejerskiftegebyr paid with the first fællesudgift is a one-off,
+ * so the deposits that covered it (text "Ejerskiftegebyr", filed under Lån og gæld) are netted off
+ * in the same bucket; and the indboforsikring (filed under Forsikringer) is a housing cost.
+ * Anything else under the main category Bolig gets a bucket of its own, by its category.
+ */
+export const HOUSING_BUCKETS = [
+  { label: 'Ejerforening og fællesudgifter', match: (r) => r.kategori === 'Ejerforening og fællesudgifter' || /ejerskift/i.test(r.tekst || '') },
+  { label: 'Ejendomsskat', match: (r) => r.kategori === 'Ejendomsskat' },
+  { label: 'El', match: (r) => r.kategori === 'El' },
+  { label: 'Indboforsikring', match: (r) => /indbo/i.test(r.tekst || '') },
+];
+
+/** The husleje bucket of a bank transaction, or null when it is not a housing cost. */
+export function housingBucket(r, loan, mainCategory = 'Bolig') {
+  if (loan && loan.bankCategory && r.kategori === loan.bankCategory) return loan.bankCategory;
+  const b = HOUSING_BUCKETS.find((x) => x.match(r));
+  if (b) return b.label;
+  return r.hovedkategori === mainCategory ? r.kategori || mainCategory : null;
+}
+
+/** The loan's line in the husleje: its rente and bidrag after rentefradrag (afdrag is savings). */
+export const LOAN_HOUSING_LABEL = 'Rente og bidrag efter rentefradrag';
+
+const monthsBetween = (from, to) => {
+  const [fy, fm] = from.split('-').map(Number);
+  const [ty, tm] = to.split('-').map(Number);
+  return (ty - fy) * 12 + (tm - fm) + 1;
+};
+
+/**
+ * Average monthly husleje (see HOUSING_BUCKETS) on the loan's account.
+ *   ahead: the next 12 months, after the last whole month the transactions cover.
+ *   life:  the loan's whole term, from the month of the payout to the last term (30 years).
+ * The loan counts only with rente and bidrag after rentefradrag (each row's costAfterTax, so the
+ * schedule needs the tax rates: loanWithTaxRates): paid terms as the bank charged them, the rest
+ * from the plan (the last known rate kept to the end). Afdrag is savings, given on its own as
+ * `repayment`. Ejendomsskat comes from the ejendomsskat facts when there are any (propertyTax:
+ * ejendomsskatBook(...); each month at its year's figures: documents, else calculated). Everything else is its monthly average so far (from the payout month to the last
+ * paid term, or to the last whole month covered), kept as it is.
+ * schedule: mortgageSchedule(loan); bankRows: [{ dato, tekst, beloeb, hovedkategori, kategori, konto_nummer }];
  * coveredTo: the last day the transactions cover (YYYY-MM-DD).
  * Returns null without transactions, else
- * { from, to, aheadFrom, aheadTo, back: { parts: [{ label, perMonth }], total, repayment },
- *   ahead: { parts, total, repayment } } with parts as kr per month, the loan first.
+ * { from, to, months, aheadFrom, aheadTo, lifeFrom, lifeTo, lifeMonths,
+ *   ahead: { parts: [{ label, perMonth }], total, repayment }, life: { parts, total, repayment } }
+ * with parts as kr per month, the loan first.
  */
-export function averageHousing(loan, schedule, bankRows, coveredTo, mainCategory = 'Bolig') {
-  if (!coveredTo) return null;
-  const rows = (bankRows || []).filter(
-    (r) => r.hovedkategori === mainCategory && (!loan.bankAccount || r.konto_nummer === loan.bankAccount)
-  );
-  if (!rows.length) return null;
-  // The window ends on the last whole month covered.
-  const endOfMonth = monthEndAfter(coveredTo, 0);
-  const to = coveredTo === endOfMonth ? coveredTo : monthEndAfter(coveredTo, -1);
-  const from = addDay(monthEndAfter(to, -12));
-  const inBack = (d) => d >= from && d <= to;
-  const aheadTo = monthEndAfter(to, 12);
-  const inAhead = (d) => d > to && d <= aheadTo;
-  const loanLabel = loan.bankCategory || loan.name;
+export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCategory = 'Bolig', propertyTax = null } = {}) {
+  if (!coveredTo || !schedule.length) return null;
+  const rows = (bankRows || []).filter((r) => !loan.bankAccount || r.konto_nummer === loan.bankAccount);
+  if (!rows.some((r) => housingBucket(r, loan, mainCategory))) return null;
+  const lastWhole = coveredTo === monthEndAfter(coveredTo, 0) ? coveredTo : monthEndAfter(coveredTo, -1);
+  const lastPaid = [...schedule].reverse().find((r) => r.paid);
+  // The months so far, for the average of everything but the loan.
+  const to = lastPaid && lastPaid.date <= lastWhole ? lastPaid.date : lastWhole;
+  const first = loan.payoutDate || rows.map((r) => String(r.dato)).sort()[0];
+  const from = `${first.slice(0, 7)}-01`;
+  if (from > to) return null;
+  const months = monthsBetween(from, to);
+  const aheadTo = monthEndAfter(lastWhole, 12);
+  const lifeTo = schedule[schedule.length - 1].date;
+  const lifeMonths = monthsBetween(from, lifeTo);
 
-  const byCategory = new Map();
+  const byBucket = new Map();
   for (const r of rows) {
-    if (!inBack(String(r.dato))) continue;
-    const k = r.kategori || mainCategory;
-    byCategory.set(k, (byCategory.get(k) || 0) - Number(r.beloeb));
+    const d = String(r.dato);
+    if (d < from || d > to) continue;
+    const k = housingBucket(r, loan, mainCategory);
+    if (k) byBucket.set(k, (byBucket.get(k) || 0) - Number(r.beloeb));
   }
-  const others = [...byCategory]
+  const loanLabel = loan.bankCategory || loan.name;
+  const others = [...byBucket]
     .filter(([k]) => k !== loanLabel)
-    .map(([label, sum]) => ({ label, perMonth: sum / 12 }))
+    .map(([label, sum]) => ({ label, perMonth: sum / months }))
     .sort((a, b) => b.perMonth - a.perMonth);
-  const sumOf = (list, key) => list.reduce((t, r) => t + r[key], 0);
 
-  const loanBack = (byCategory.get(loanLabel) || 0) / 12;
-  const backTerms = schedule.filter((r) => r.paid && inBack(String(r.paidOn || r.date)));
-  const aheadTerms = schedule.filter((r) => inAhead(r.date));
-  const backParts = [{ label: loanLabel, perMonth: loanBack, loan: true }, ...others];
-  const aheadParts = [{ label: loanLabel, perMonth: sumOf(aheadTerms, 'total') / 12, loan: true }, ...others];
+  // The loan counts with its rente and bidrag after rentefradrag; afdrag is savings and stays out.
+  const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
+  const sum = (terms, f) => terms.reduce((t, r) => t + f(r), 0);
+  // With ejendomsskat facts, their figures replace the bank's Ejendomsskat postings; the bank's
+  // postings (the ejendomsskattebillet) are only added while the table has no billet lines.
+  const taxLabel = 'Ejendomsskat';
+  const period = (terms, n, pFrom, pTo) => {
+    const tax = ejendomsskatPerMonth(propertyTax, pFrom, pTo);
+    const fees = hasBilletLines(propertyTax) ? 0 : others.find((o) => o.label === taxLabel)?.perMonth || 0; // the ejendomsskattebillet, from the budget account
+    const rest = tax == null ? [...others] : [...others.filter((o) => o.label !== taxLabel), { label: taxLabel, perMonth: tax + fees, fromTable: true }];
+    rest.sort((a, b) => b.perMonth - a.perMonth);
+    const parts = [{ label: LOAN_HOUSING_LABEL, perMonth: sum(terms, cost) / n, loan: true }, ...rest];
+    return { parts, total: parts.reduce((t, p) => t + p.perMonth, 0), repayment: sum(terms, (r) => r.repayment) / n };
+  };
   return {
     from,
     to,
-    aheadFrom: addDay(to),
+    months,
+    aheadFrom: addDay(lastWhole),
     aheadTo,
-    back: { parts: backParts, total: sumOf(backParts, 'perMonth'), repayment: sumOf(backTerms, 'repayment') / 12 },
-    ahead: { parts: aheadParts, total: sumOf(aheadParts, 'perMonth'), repayment: sumOf(aheadTerms, 'repayment') / 12 },
+    lifeFrom: from,
+    lifeTo,
+    lifeMonths,
+    ahead: period(schedule.filter((r) => r.date > lastWhole && r.date <= aheadTo), 12, addDay(lastWhole), aheadTo),
+    life: period(schedule, lifeMonths, from, lifeTo),
   };
 }
 
