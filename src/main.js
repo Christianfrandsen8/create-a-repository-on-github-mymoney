@@ -38,7 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
-import { loanBook, loadLoans, saveEjendomsskat, saveLoanPayments } from './loanBook.js';
+import { loanBook, loadLoans, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -1788,36 +1788,54 @@ function bindEvents() {
     rerender();
   });
 
-  // Household spending: add or correct a year of ejendomsskat (the ejendomsskat table)
+  // Household spending: add or correct one ejendomsskat line, or a valuation (tables ejendomsskat, ejendomsvurdering)
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-ejendomsskat-form]');
+    const form = e.target.closest('[data-ejendomsskat-form], [data-ejendomsvurdering-form]');
     if (!form) return;
     e.preventDefault();
     if (!demantDb) return;
     const f = new FormData(form);
-    const opt = (k) => (String(f.get(k) || '').trim() === '' ? null : Number(f.get(k)));
-    const aar = Number(f.get('aar'));
-    // A period date only counts in the row's own year.
-    const inYear = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(String(f.get(k) || '')) && String(f.get(k)).startsWith(String(aar)) ? String(f.get(k)) : null);
-    const row = {
-      ejendom: 'Hjem',
-      aar,
-      ejer: ['Christian', 'Janne'].includes(String(f.get('ejer'))) ? String(f.get('ejer')) : 'Fælles',
-      start_periode: inYear('start_periode'),
-      slut_periode: inYear('slut_periode'),
-      grundskyld: Number(f.get('grundskyld')),
-      ejendomsvaerdiskat: Number(f.get('ejendomsvaerdiskat')),
-      ejendomsvaerdi: opt('ejendomsvaerdi'),
-      grundvaerdi: opt('grundvaerdi'),
-      skoen: f.get('skoen') === 'on',
-      kilde: String(f.get('kilde') || '').trim() || `${aar < new Date().getFullYear() ? 'Årsopgørelse' : 'Forskudsopgørelse'} ${aar}`,
-    };
-    if (!Number.isInteger(aar) || !Number.isFinite(row.grundskyld) || !Number.isFinite(row.ejendomsvaerdiskat)) return;
-    if (row.start_periode && row.slut_periode && row.start_periode > row.slut_periode) return showToast('Start periode skal være før slut periode');
+    const text = (k) => String(f.get(k) || '').trim();
+    const opt = (k) => (text(k) === '' ? null : Number(text(k)));
     try {
-      await saveEjendomsskat(demantDb, row);
+      if (form.matches('[data-ejendomsvurdering-form]')) {
+        const row = {
+          ejendom: 'Hjem',
+          vurderingsaar: Number(f.get('vurderingsaar')),
+          status: text('status') === 'foreløbig' ? 'foreløbig' : 'endelig',
+          ejendomsvaerdi: opt('ejendomsvaerdi'),
+          grundvaerdi: opt('grundvaerdi'),
+          skatteaar: opt('skatteaar'),
+          skoen: f.get('skoen') === 'on',
+          kilde: text('kilde') || 'Vurderingsportalen',
+        };
+        if (!Number.isInteger(row.vurderingsaar) || (row.ejendomsvaerdi == null && row.grundvaerdi == null)) return showToast('Skriv mindst én af de to værdier');
+        await saveEjendomsvurdering(demantDb, row);
+        showToast(`Vurdering ${row.vurderingsaar} gemt (${row.status})`);
+      } else {
+        const aar = Number(f.get('aar'));
+        // A period date only counts in the row's own year.
+        const inYear = (k) => (/^\d{4}-\d{2}-\d{2}$/.test(text(k)) && text(k).startsWith(String(aar)) ? text(k) : null);
+        const opkraeves = text('opkraeves') === 'billet' ? 'billet' : 'loen';
+        const row = {
+          ejendom: 'Hjem',
+          aar,
+          ejer: ['Christian', 'Janne'].includes(text('ejer')) ? text('ejer') : 'Fælles',
+          post: text('post'),
+          opkraeves,
+          start_periode: inYear('start_periode'),
+          slut_periode: inYear('slut_periode'),
+          beloeb: Number(f.get('beloeb')),
+          grundlag: opt('grundlag'),
+          skoen: f.get('skoen') === 'on',
+          kilde: text('kilde') || (opkraeves === 'billet' ? `Ejendomsskattebillet ${aar}` : `${aar < new Date().getFullYear() ? 'Årsopgørelse' : 'Forskudsopgørelse'} ${aar}`),
+        };
+        if (!Number.isInteger(aar) || !row.post || !Number.isFinite(row.beloeb)) return;
+        if (row.start_periode && row.slut_periode && row.start_periode > row.slut_periode) return showToast('Start periode skal være før slut periode');
+        await saveEjendomsskat(demantDb, row);
+        showToast(`${row.post} ${aar} gemt (${row.ejer})`);
+      }
       await loadLoans(demantDb);
-      showToast(`Ejendomsskat ${aar} gemt (${row.ejer})`);
     } catch (err) {
       showToast(err.message);
     }

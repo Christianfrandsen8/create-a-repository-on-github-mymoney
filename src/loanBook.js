@@ -2,7 +2,7 @@
 // are not registered yet. Views read `loanBook`; main.js fills it (loadLoans).
 
 import { loanFromDb, matchLoanPayments } from './mortgage.js';
-import { ejendomsskatYears } from './ejendomsskat.js';
+import { ejendomsskatYears, ejendomsvurderinger } from './ejendomsskat.js';
 
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
@@ -10,18 +10,21 @@ export const loanBook = {
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
   propertyTaxReady: false, // false until the ejendomsskat table can be read
-  propertyTax: [], // ejendomsskatYears(...): grundskyld and ejendomsværdiskat per year
+  propertyTax: [], // ejendomsskatYears(...): the ejendomsskat lines per year
+  valuations: [], // ejendomsvurderinger(...): ejendomsværdi and grundværdi per valuation
   busy: false,
 };
 
 /** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
 export async function loadLoans(sb) {
-  const [laan, satser, betalinger, ejendomsskat] = await Promise.all([
+  const [laan, satser, betalinger, ejendomsskat, vurdering] = await Promise.all([
     sb.from('laan').select('*').order('oprettet', { ascending: true }),
     sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
     sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
     sb.from('ejendomsskat').select('*').order('aar', { ascending: true }),
+    sb.from('ejendomsvurdering').select('*').order('vurderingsaar', { ascending: true }),
   ]);
+  loanBook.valuations = vurdering.error ? [] : ejendomsvurderinger(vurdering.data || []);
   loanBook.propertyTaxReady = !ejendomsskat.error;
   loanBook.propertyTax = ejendomsskat.error ? [] : ejendomsskatYears(ejendomsskat.data || []);
   loanBook.ready = !laan.error && !satser.error && !betalinger.error;
@@ -68,8 +71,14 @@ export async function saveLoanPayments(sb, rows) {
   return (data || []).length;
 }
 
-/** Saves one year of ejendomsskat for one owner (or Fælles); the same year and owner is replaced. */
+/** Saves one ejendomsskat line; the same property, year, owner and post is replaced. */
 export async function saveEjendomsskat(sb, row) {
-  const { error } = await sb.from('ejendomsskat').upsert(row, { onConflict: 'ejendom,aar,ejer' });
+  const { error } = await sb.from('ejendomsskat').upsert(row, { onConflict: 'ejendom,aar,ejer,post' });
   if (error) throw new Error(`Ejendomsskatten kunne ikke gemmes: ${error.message}`);
+}
+
+/** Saves one valuation; the same property, year and status is replaced. */
+export async function saveEjendomsvurdering(sb, row) {
+  const { error } = await sb.from('ejendomsvurdering').upsert(row, { onConflict: 'ejendom,vurderingsaar,status' });
+  if (error) throw new Error(`Vurderingen kunne ikke gemmes: ${error.message}`);
 }

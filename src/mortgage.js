@@ -17,7 +17,7 @@
 // evenly between `deduction.people` borrowers. `deduction.basePctFor(year)` can give each
 // borrower's own kommuneskat + kirkeskat (see taxRatesFor). A plain `deductionRate` also works.
 
-import { ejendomsskatPerMonth } from './ejendomsskat.js';
+import { ejendomsskatPerMonth, hasBilletLines } from './ejendomsskat.js';
 
 function parseDate(iso) {
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -487,12 +487,12 @@ export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCatego
   // The loan counts with its rente and bidrag after rentefradrag; afdrag is savings and stays out.
   const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
   const sum = (terms, f) => terms.reduce((t, r) => t + f(r), 0);
-  // With figures in the ejendomsskat table, grundskyld and ejendomsværdiskat (deducted from the
-  // wages since 2024) count on top of the bank's Ejendomsskat postings (what the ejendomsskattebillet still charges).
+  // With lines in the ejendomsskat table, they replace the bank's Ejendomsskat postings; the bank's
+  // postings (the ejendomsskattebillet) are only added while the table has no billet lines.
   const taxLabel = 'Ejendomsskat';
   const period = (terms, n, pFrom, pTo) => {
     const tax = propertyTax.length ? ejendomsskatPerMonth(propertyTax, pFrom, pTo) : null;
-    const fees = others.find((o) => o.label === taxLabel)?.perMonth || 0; // the ejendomsskattebillet, from the budget account
+    const fees = hasBilletLines(propertyTax) ? 0 : others.find((o) => o.label === taxLabel)?.perMonth || 0; // the ejendomsskattebillet, from the budget account
     const rest = tax == null ? [...others] : [...others.filter((o) => o.label !== taxLabel), { label: taxLabel, perMonth: tax + fees, fromTable: true }];
     rest.sort((a, b) => b.perMonth - a.perMonth);
     const parts = [{ label: LOAN_HOUSING_LABEL, perMonth: sum(terms, cost) / n, loan: true }, ...rest];
