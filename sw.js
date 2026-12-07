@@ -1,4 +1,8 @@
-const CACHE_NAME = 'mymoney-cache-v92';
+const CACHE_NAME = 'mymoney-cache-v93';
+
+// Always ask the server whether a file changed (a cheap 304 when it has not), instead of using
+// the browser's copy, which GitHub Pages lets phones keep for 10 minutes after an update.
+const FRESH = { cache: 'no-cache' };
 
 const PRECACHE_ASSETS = [
   './',
@@ -81,7 +85,8 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      // A navigation request cannot be copied with options, so the page is fetched by its URL.
+      fetch(request.url, { ...FRESH, credentials: 'same-origin' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -101,7 +106,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(request)
+    fetch(request, FRESH)
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           const copy = response.clone();
