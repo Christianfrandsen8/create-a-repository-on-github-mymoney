@@ -38,7 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
-import { budgetBook, loadBudget, saveBudgetLines } from './budgetBook.js';
+import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
@@ -1842,65 +1842,54 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
-  // Budgetkontoen: Ret budget. A changed amount becomes a new budget_linjer row from the date given
-  // (the history is kept); a filled-in new line is added.
+  // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-shared-period]');
+    if (!btn) return;
+    store.getState().sharedPeriod = btn.dataset.sharedPeriod;
+    rerender();
+  });
+
+  // Fælles udgifter: Ret budget. Each line's amounts for Janne and Christian become budget_linjer
+  // rows from the date given (the history is kept). A line that had one joint (Fælles) amount
+  // gets both people's amounts and a 0 for Fælles, so nothing is counted twice.
   document.addEventListener('submit', async (e) => {
     const form = e.target;
-    if (!form || !form.matches || !form.matches('[data-budget-form]')) return;
+    if (!form || !form.matches || !form.matches('[data-shared-budget-form]')) return;
     e.preventDefault();
     if (!demantDb) return;
-    const fd = new FormData(form);
-    const from = String(fd.get('gaelder_fra') || '');
-    const amount = (v) => Number(String(v).replace(',', '.'));
-    const rows = [];
-    for (const input of form.querySelectorAll('input[name^="l:"]')) {
-      if (input.value.trim() === '' || amount(input.value) === amount(input.dataset.was)) continue;
-      const [post, linje, ejer, kategori] = JSON.parse(input.name.slice(2));
-      rows.push({ post, linje, ejer, kategori, konto: 'budget', beloeb_md: Math.max(0, amount(input.value)) || 0, gaelder_fra: from, kilde: 'Rettet i appen' });
+    const from = String(new FormData(form).get('gaelder_fra') || '');
+    const amount = (v) => Math.max(0, Number(String(v).replace(',', '.')) || 0);
+    const inForce = budgetOn(budgetLines(budgetBook.rows), from);
+    const byLine = new Map();
+    for (const input of form.querySelectorAll('input[name^="["]')) {
+      const [post, linje, ejer, kategori, konto] = JSON.parse(input.name);
+      const key = `${post}|${linje}`;
+      const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, values: {} };
+      entry.values[ejer] = amount(input.value);
+      if (amount(input.value) !== amount(input.dataset.was)) entry.changed = true;
+      byLine.set(key, entry);
     }
-    const post = String(fd.get('post') || '').trim();
-    const linje = String(fd.get('linje') || '').trim();
-    if (post && linje && String(fd.get('beloeb_md') || '').trim() !== '') {
-      // A new line in an item takes the item's category; a new item is Other until changed in the table.
-      const kategori = budgetBook.rows.find((r) => r.post === post)?.kategori || 'other';
-      rows.push({ post, linje, ejer: 'Fælles', kategori, konto: 'budget', beloeb_md: Math.max(0, amount(fd.get('beloeb_md'))) || 0, gaelder_fra: from, kilde: 'Tilføjet i appen' });
+    const rows = [];
+    for (const l of byLine.values()) {
+      if (!l.changed) continue;
+      const base = { post: l.post, linje: l.linje, kategori: l.kategori, konto: l.konto, gaelder_fra: from, kilde: 'Rettet i appen' };
+      for (const ejer of ['Janne', 'Christian']) rows.push({ ...base, ejer, beloeb_md: l.values[ejer] || 0 });
+      const joint = inForce.find((x) => x.post === l.post && x.line === l.linje && x.owner === 'Fælles' && x.monthly > 0);
+      if (joint) rows.push({ ...base, ejer: 'Fælles', beloeb_md: 0 });
     }
     if (!rows.length) return showToast('Intet at gemme');
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = true;
     try {
       await saveBudgetLines(demantDb, rows);
-      showToast(`Budget gemt (${rows.length} ${rows.length === 1 ? 'linje' : 'linjer'})`);
+      showToast('Budget gemt');
       rerender();
     } catch (err) {
       showToast(err.message);
     } finally {
       if (button) button.disabled = false;
     }
-  });
-
-  // Household spending: item cards. Tap (or hover) a bar to read its month or year above the chart.
-  const itemFocus = (card, col) => {
-    if (!card) return;
-    const read = card.querySelector('[data-si-read]');
-    card.querySelectorAll('[data-si-col]').forEach((el) => el.classList.toggle('is-on', el === col));
-    if (read) read.textContent = col ? col.dataset.siCol : read.dataset.siDefault;
-  };
-  document.addEventListener('click', (e) => {
-    const col = e.target.closest('[data-si-col]');
-    const card = e.target.closest('.si-card');
-    document.querySelectorAll('.si-card').forEach((c) => c !== card && itemFocus(c, null));
-    if (card) itemFocus(card, col && !col.classList.contains('is-on') ? col : null);
-  });
-  document.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'mouse') return;
-    const col = e.target.closest('[data-si-col]');
-    if (col) itemFocus(col.closest('.si-card'), col);
-  });
-  document.addEventListener('pointerout', (e) => {
-    if (e.pointerType !== 'mouse') return;
-    const col = e.target.closest('[data-si-col]');
-    if (col && !col.contains(e.relatedTarget)) itemFocus(col.closest('.si-card'), null);
   });
 
   // Household spending: register loan payments found in the bank's transactions

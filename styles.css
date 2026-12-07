@@ -6714,3 +6714,181 @@ body.nav-open {
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
 }
+
+/* ---------- 1 Fælles udgifter: the table as drawn ---------- */
+.sc-periods {
+  margin: 6px 0 12px;
+  flex-wrap: wrap;
+}
+
+.sc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-table th,
+.sc-table td {
+  padding: 6px 4px;
+}
+
+.sc-table thead th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sc-table thead .sc-group {
+  text-align: center;
+  color: var(--ink-primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.sc-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sc-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+}
+
+.sc-table .sc-section th {
+  padding-top: 16px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  border-bottom: 2px solid var(--ink-primary);
+}
+
+.sc-table .sc-section small {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  margin-left: 6px;
+}
+
+.sc-table .sc-post th,
+.sc-table .sc-post td {
+  font-weight: 600;
+  padding-top: 10px;
+}
+
+.sc-table .sc-line th {
+  padding-left: 16px;
+  font-weight: 400;
+  color: var(--ink-secondary);
+}
+
+.sc-table .sc-line td {
+  color: var(--ink-secondary);
+}
+
+.sc-table .sc-subtotal th,
+.sc-table .sc-subtotal td {
+  font-weight: 600;
+  border-top: 1px solid var(--border-strong);
+}
+
+.sc-table .sc-total th,
+.sc-table .sc-total td {
+  font-weight: 700;
+  border-top: 2px solid var(--ink-primary);
+  padding-top: 10px;
+}
+
+.sc-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.sc-postings summary {
+  font-size: 0.88rem;
+}
+
+.sc-form-head,
+.sc-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 88px;
+  gap: 8px;
+  align-items: center;
+}
+
+.sc-form-head span {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  text-align: right;
+}
+
+.sc-form-row {
+  padding: 4px 0;
+  font-size: 0.9rem;
+}
+
+.sc-form-row input {
+  width: 100%;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  text-align: right;
+}
+
+/* First column stays put if the table must scroll sideways */
+.sc-table th[scope='row'] {
+  position: sticky;
+  left: 0;
+  background: var(--bg-card);
+  z-index: 1;
+}
+
+@media (max-width: 480px) {
+  .sc-card {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .sc-card .sc-table,
+  .sc-card .sc-table th,
+  .sc-card .sc-table td {
+    font-size: 11px !important;
+    padding: 5px 2px !important;
+  }
+
+  .sc-card .sc-table .sc-section th {
+    font-size: 15px !important;
+    padding-top: 14px !important;
+  }
+
+  .sc-table th[scope='row'] {
+    max-width: 92px;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .sc-card .sc-table .sc-line th {
+    padding-left: 10px !important;
+  }
+
+  .sc-table thead th {
+    font-size: 0.68rem;
+  }
+
+  .sc-tag {
+    display: block;
+    width: max-content;
+    margin: 2px 0 0;
+  }
+}
