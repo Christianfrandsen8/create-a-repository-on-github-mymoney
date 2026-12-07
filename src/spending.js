@@ -11,15 +11,19 @@ export const SPEND_CATEGORIES = [
   { id: 'housing', label: 'Housing costs' },
   { id: 'shared', label: 'Shared fixed costs' },
   { id: 'food', label: 'Food & groceries' },
-  { id: 'private', label: 'Private' },
+  { id: 'transport', label: 'Transport' },
   { id: 'car', label: 'Car' },
+  { id: 'sports', label: 'Sports' },
+  { id: 'beauty', label: 'Beauty' },
+  { id: 'clothes', label: 'Clothes' },
+  { id: 'private', label: 'Other private' },
   { id: 'holiday', label: 'Holiday' },
   { id: 'other', label: 'Other' },
 ];
 /** On a trip, these become Holiday; bills at home (mortgage, housing, shared, car) stay where they are. */
-const TRIP_CATEGORIES = ['food', 'private', 'other'];
+const TRIP_CATEGORIES = ['food', 'transport', 'sports', 'beauty', 'clothes', 'private', 'other'];
 /** Categories from earlier versions, as they are called now. */
-const RENAMED = { transport: 'private' };
+const RENAMED = {};
 const SPEND_IDS = SPEND_CATEGORIES.map((c) => c.id);
 /** Every category a posting can be moved to. */
 export const ALL_CATEGORIES = [
@@ -138,7 +142,11 @@ const RULES = [
   ['housing', /bolig|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|\bel\b|vand|internet|vedligehold|byggemarked|bauhaus|silvan|ikea/],
   ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|telia|telenor|3 \(tre\)/],
   ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
-  ['private', /transport|dsb|rejsekort|taxa|uber|bolt|metro|tog\b|lime\*|donkeyrepublic|voi\b|sygesikring|fritid|restaurant|café|cafe|bar\b|tøj|toej|sko|frisør|frisoer|fitness|sport|personlig|pleje|apotek|matas|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
+  ['transport', /transport|dsb|rejsekort|taxa|uber|bolt|metro|tog\b|lime\*|donkeyrepublic|voi\b|movia|flixbus/],
+  ['sports', /fitness|sport|fodbold|boldspil|boldklub|b(ø|oe)dekasse|padel|tennis|golf|sv(ø|oe)mm|puregym|sats\b|fitness world|strava|crossfit|yoga|pilates|fysioterap|outdooradventure|l(ø|oe)b\b/],
+  ['beauty', /fris(ø|oe)r|matas|normal\b|lyko|kosmetik|beauty|salon|negle|parfume|apotek|sygesikring|personlig|pleje|spa\b/],
+  ['clothes', /t(ø|oe)j|\bsko\b|zalando|boozt|hummel|h&m|\bcos\b|arket|zara|magasin|nike|adidas|weekday|mango|uniqlo|jack & jones|vero moda|only\b|sportmaster/],
+  ['private', /fritid|restaurant|café|cafe|bar\b|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
 ];
 
 /** Our category for a posting, before any move by hand. */
@@ -359,9 +367,12 @@ const BUDGET_MAP = {
   Insurance: 'shared',
   Subscriptions: 'shared',
   'Food & groceries': 'food',
-  Transport: 'private',
+  Transport: 'transport',
   Children: 'private',
   Leisure: 'private',
+  Sports: 'sports',
+  Beauty: 'beauty',
+  Clothes: 'clothes',
   Travel: 'holiday',
   Other: 'other',
 };

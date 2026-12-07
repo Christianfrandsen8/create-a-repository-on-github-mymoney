@@ -47,7 +47,12 @@ test('guessCategory uses Jyske categories, text and the account', () => {
   assert.equal(guessCategory({ beloeb: -10, tekst: 'JYSKE REALKREDIT' }), 'loan');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Q8 SERVICE - 8017' }), 'car');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Bilforsikring Tryg' }), 'car');
-  assert.equal(guessCategory({ beloeb: -10, tekst: 'DSB APP' }), 'private');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'DSB APP' }), 'transport');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Dansk Boldspil Union' }), 'sports');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'MobilePay Bødekasse ØIF' }), 'sports');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'VD 00582 NORMAL KBH.' }), 'beauty');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'VD 00570 Boozt' }), 'clothes');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'SUGO APS' }, { role: 'salary' }), 'private');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'REMA 1000' }), 'food');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'shared');
   assert.equal(guessCategory({ beloeb: 10, tekst: 'Refund' }), 'income');
@@ -71,7 +76,7 @@ test('monthSummary gives what each person and the household could put aside', ()
 
 test('a posting moved by hand keeps its new category', () => {
   const items = classify(rows, saved, { 'C-1|2026-11-12|DSB|-300': 'private' });
-  assert.equal(monthSummary(items, '2026-11').total.spend.private, 800);
+  assert.equal(monthSummary(items, '2026-11').total.spend.private, 300);
 });
 
 test('monthsCovered marks months that every account covers in full', () => {
@@ -172,7 +177,8 @@ test('something paid for a friend and paid back by MobilePay is left out', () =>
   const items = classify(more, saved);
   assert.equal(items.filter((i) => i.category === 'paidback').length, 4);
   const s = monthSummary(items, '2026-11');
-  assert.equal(s.total.spend.private, 500 + 300 - 250);
+  assert.equal(s.total.spend.beauty, 500);
+  assert.equal(s.total.spend.private, -250);
   assert.equal(s.total.income, 70000);
 });
 
