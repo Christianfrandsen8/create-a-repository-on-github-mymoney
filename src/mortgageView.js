@@ -124,7 +124,6 @@ export function housingBlock(h) {
         <tbody>
           ${h.life.parts.map((p) => row(esc(p.label), kr(p.perMonth))).join('')}
           ${row('I alt', kr(h.life.total), 'mg-housing-total')}
-          ${row('Afdrag (opsparing, ikke med)', kr(h.life.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
     </div>`;
