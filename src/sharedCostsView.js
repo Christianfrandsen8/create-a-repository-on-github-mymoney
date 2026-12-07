@@ -150,7 +150,7 @@ function budgetForm(model) {
   return `<details class="tx-detail sc-edit" id="sharedBudgetEdit">
       <summary>Ret budget</summary>
       <form class="modal-form sc-form" data-shared-budget-form>
-        <p class="mg-status-note">Fælles udgifter: beløbet pr. måned og Jannes andel i procent (fx 40 giver 40/60; resten er Christians). Privatudgifter: beløbet for hver. En årlig regning: skriv beløbet ÷ 12. Ydelsen kommer fra lånets betalingsplan.</p>
+        <p class="mg-status-note">Fælles: kr./md. og Jannes andel i %. En årlig regning: beløbet ÷ 12.</p>
         ${fields.join('')}
         <div class="form-grid"><div class="form-field"><label>Gælder fra</label><input name="gaelder_fra" type="date" value="${firstOfMonth}" required /></div></div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem budget</button></div>
@@ -223,7 +223,7 @@ export function sharedCostsCard(state) {
   return `
     <section class="card sc-card">
       <h2 class="card-title">Budget</h2>
-      <p class="card-subtitle">Kr. pr. måned. Faktisk er gennemsnittet i perioden; en årlig eller kvartalsvis regning er det samme månedlige beløb i alle tre.</p>
+      <p class="card-subtitle">Kr. pr. måned. Årlige regninger er fordelt på 12 måneder.</p>
       <div class="sc-toolbar">
         <div class="hh-tabs sc-periods" role="group" aria-label="Periode">${tabs}</div>
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit>✎ Ret budget</button>
@@ -235,13 +235,13 @@ export function sharedCostsCard(state) {
       ${budgetTable(table, 'I alt fælles', { split: false })}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
-      <p class="mg-status-note">Ydelse før skat er fra lånets betalingsplan for de næste 12 måneder, i alle perioder. Det I hver skal overføre om måneden efter budgettet, med jeres andel af hver linje. Forskel = budget − faktisk (plus: under budget). ${esc(OTHER_POST)} er det, budgetkontoen betalte, som ingen post fanger.</p>
+      <p class="mg-status-note">Ydelse før skat: betalingsplanen for de næste 12 måneder.</p>
 
       <h3 class="sc-h">2 Privatudgifter</h3>
       ${model.noSalary.length ? `<p class="esp-notice">${esc(model.noSalary.join(' og '))}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
       ${budgetTable(priv, 'I alt privat')}
       ${eachTable('Rådighedsbeløb', model.disposable, { strong: ['Rådighedsbeløb'] })}
-      <p class="mg-status-note">Indkomsten er det, der kom ind på lønkontoen i perioden. Rådighedsbeløbet er det, I ikke har budgetteret: tøj, koncerter, gaver og fornøjelser.</p>
+      
 
       ${budgetForm(model)}
       <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
@@ -250,8 +250,8 @@ export function sharedCostsCard(state) {
 
     <section class="card sc-card">
       <h2 class="card-title">3 Rådighedsbeløb</h2>
-      <p class="card-subtitle">Kr. pr. måned (${esc(span(model.privMonths))}). Rådighedsbeløbet minus det, I faktisk har brugt uden for budgettet, og det de budgetterede poster gik over eller under. Det, der er tilbage, kan I investere.</p>
+      <p class="card-subtitle">Kr. pr. måned, ${esc(span(model.privMonths))}.</p>
       ${eachTable('Faktisk forbrug', model.left)}
-      <p class="mg-status-note">Forbruget er fra jeres egne lønkonti (tøj, fornøjelser, ferie …). Over/under budget: fælles udgifter deles 50/50, privatudgifter er hver jeres.</p>
+      <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
     </section>`;
 }
