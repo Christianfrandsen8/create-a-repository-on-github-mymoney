@@ -151,3 +151,39 @@ test('a stay typed in by hand counts as a booking and replaces the report month'
   assert.equal(y.nights, 4);
   assert.equal(manualStay({ checkIn: '2026-12-31', nights: 2, listing: 'norrebro', gross: 1, payout: 1 }).checkOut, '2027-01-02');
 });
+
+// ---------- Years, price a night, star reviews (made-up figures) ----------
+import { addStarReview, nightPrices, priceForPayout, yearSpan } from '../src/airbnb.js';
+
+test('yearSpan runs from the first flat to this year, also without figures', () => {
+  assert.deepEqual(yearSpan([{ year: 2026 }], 2026), [2022, 2023, 2024, 2025, 2026]);
+  assert.deepEqual(yearSpan([{ year: 2027 }], 2026).at(-1), 2027);
+});
+
+test('nightPrices splits stays by the old and the new fee, weighted by nights', () => {
+  const p = nightPrices([
+    { kind: 'booking', checkIn: '2026-06-01', nights: 2, gross: 2000, fee: 75, payout: 1925 },
+    { kind: 'booking', checkIn: '2026-11-01', nights: 4, gross: 4000, fee: 775, payout: 3225 },
+    { kind: 'adjustment', checkIn: '2026-11-02', nights: 0, gross: -100, fee: 0, payout: -100 },
+  ]);
+  assert.equal(p.stays.length, 2);
+  assert.equal(p.before.guestNight, 1000);
+  assert.equal(p.now.payoutNight, 806.25);
+  assert.equal(p.now.stays, 1);
+});
+
+test('priceForPayout grosses up for the 19.375% host fee', () => {
+  assert.equal(Math.round(priceForPayout(806.25)), 1000);
+  assert.equal(priceForPayout(0), 0);
+});
+
+test('addStarReview adds one review to the average', () => {
+  assert.deepEqual(addStarReview({ rating: 5, count: 1 }, 4), { rating: 4.5, count: 2 });
+  assert.deepEqual(addStarReview(undefined, 5), { rating: 5, count: 1 });
+});
+
+test('bookingStats gives what was earned a night after the fee', () => {
+  const s = bookingStats([{ kind: 'booking', checkIn: '2026-01-01', nights: 4, gross: 4000, fee: 400, payout: 3600 }], { today: '2026-02-01' });
+  assert.equal(s.payoutPerNight, 900);
+  assert.equal(s.perNight, 1000);
+});

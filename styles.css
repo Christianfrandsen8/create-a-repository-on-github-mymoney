@@ -2543,8 +2543,7 @@ body.locked #app {
 }
 
 
-/* ==========================================================================
-   Sand & linen theme
+/* ===================================================================   Sand & linen theme
    Warm beige surfaces, espresso ink, a serif voice for numbers and titles,
    and household members shown as story circles.
    ========================================================================== */
@@ -5851,58 +5850,81 @@ dl.esp-logic-example dd {
   vertical-align: 2px;
 }
 
-@media (max-width: 900px) {
-  .main-nav {
-    display: none !important;
-  }
+/* The tabs live behind the three-line menu button on every screen size */
+.main-nav {
+  display: none !important;
+}
 
-  .topbar-left {
-    flex-wrap: nowrap !important;
-    width: 100%;
-    justify-content: space-between;
-    align-items: center;
-  }
+.topbar-left {
+  flex-wrap: nowrap !important;
+  justify-content: flex-start !important;
+  align-items: center;
+  gap: 10px;
+}
 
-  .nav-menu-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex: none;
-    max-width: 52%;
-    padding: 9px 12px 9px 16px;
-    border-radius: 999px;
-    border: 1px solid var(--border-strong);
-    background: var(--bg-card);
-    color: var(--ink-primary);
-    font: 600 14.5px var(--font-sans);
-    cursor: pointer;
-  }
+.nav-menu-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
 
-  .nav-menu-btn span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+.nav-menu-btn:hover {
+  background: var(--bg-subtle);
+}
 
-  .nav-menu-btn svg {
-    width: 18px;
-    height: 18px;
-    flex: none;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: transform 0.15s ease;
-  }
+.nav-burger {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 22px;
+  height: 16px;
+}
 
-  .nav-menu-btn[aria-expanded='true'] svg {
-    transform: rotate(180deg);
-  }
+.nav-burger i {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
 
-  .nav-menu-btn:focus-visible {
-    outline: 2px solid var(--ink-primary);
-    outline-offset: 2px;
+/* Open: the three lines turn into a cross */
+.nav-menu-btn[aria-expanded='true'] .nav-burger i:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.nav-menu-btn[aria-expanded='true'] .nav-burger i:nth-child(2) {
+  opacity: 0;
+}
+
+.nav-menu-btn[aria-expanded='true'] .nav-burger i:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.nav-menu-btn:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+@media (min-width: 640px) {
+  .nav-sheet-panel {
+    max-width: 380px;
+    margin-left: max(12px, calc((100vw - 1360px) / 2 + 12px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-burger i {
+    transition: none;
   }
 }
 
@@ -6015,3 +6037,246 @@ body.nav-open {
   vertical-align: bottom;
 }
 
+=======
+/* Airbnb: years with nothing saved, the chosen year's stays, price a night, star reviews */
+.ab-year.is-empty .ab-year-bar {
+  min-height: 3px;
+  background: var(--border-strong);
+}
+
+.ab-missing {
+  margin-top: 8px;
+}
+
+.ab-stays li.is-coming {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.ab-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--ink-primary);
+  color: var(--bg-card);
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+
+.ab-prices li {
+  display: block;
+}
+
+.ab-prices li > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ab-price-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.ab-price-cols span {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.ab-price-cols b {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.ab-calc-out {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+}
+
+.ab-stars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+
+.ab-stars .btn {
+  letter-spacing: 1px;
+  color: #b8875c;
+}
+
+/* ---------- App frame like a bank app: big section title on top, four items at the bottom ---------- */
+.topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  background: rgba(236, 227, 214, 0.88);
+  border-bottom: 0;
+}
+
+.topbar-inner {
+  min-height: 64px;
+  padding: 10px 20px 6px !important;
+  flex-wrap: nowrap !important;
+}
+
+.topbar-left {
+  width: auto !important;
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-right {
+  width: auto !important;
+  flex: none;
+  overflow: visible !important;
+  padding: 0 !important;
+  gap: 10px;
+}
+
+.topbar .brand-mark svg {
+  display: block;
+}
+
+.main-content {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-content: center;
+  padding: 6px max(8px, calc((100vw - 560px) / 2)) calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(250, 246, 239, 0.94);
+  -webkit-backdrop-filter: saturate(1.2) blur(14px);
+  backdrop-filter: saturate(1.2) blur(14px);
+  border-top: 1px solid var(--border);
+}
+
+.tabbar-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: 500 11.5px var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabbar-item svg {
+  width: 26px;
+  height: 26px;
+  padding: 3px 14px;
+  box-sizing: content-box;
+  border-radius: 999px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: background-color 0.15s ease;
+}
+
+.tabbar-item.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.tabbar-item.active svg {
+  background: #e6d6c1;
+}
+
+.tabbar-item:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+/* A waiting Demant trade: a small count on the item, a dot on Menu */
+.tabbar-item .nav-badge {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 10px);
+  margin: 0;
+}
+
+.tabbar-item.has-badge::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 12px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn-text);
+}
+
+/* The menu rises from the bottom bar */
+.nav-sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  margin: 0 auto !important;
+  width: min(560px, calc(100% - 24px));
+  max-width: none !important;
+  max-height: calc(100dvh - 150px);
+}
+
+@keyframes nav-drop {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.nav-sheet-sep {
+  height: 1px;
+  margin: 6px 12px;
+  background: var(--border);
+}
+
+.nav-row-plain .nav-row-text strong {
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+}
+
+.nav-row-plain .nav-row-icon {
+  background: transparent;
+}
