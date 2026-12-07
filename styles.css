@@ -6045,3 +6045,162 @@ body.nav-open {
   letter-spacing: 1px;
   color: #b8875c;
 }
+
+/* ---------- App frame like a bank app: big section title on top, four items at the bottom ---------- */
+.topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  background: rgba(236, 227, 214, 0.88);
+  border-bottom: 0;
+}
+
+.topbar-inner {
+  min-height: 64px;
+  padding: 10px 20px 6px !important;
+  flex-wrap: nowrap !important;
+}
+
+.topbar-left {
+  width: auto !important;
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-right {
+  width: auto !important;
+  flex: none;
+  overflow: visible !important;
+  padding: 0 !important;
+  gap: 10px;
+}
+
+.topbar .brand-mark svg {
+  display: block;
+}
+
+.main-content {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  justify-content: center;
+  padding: 6px max(8px, calc((100vw - 560px) / 2)) calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(250, 246, 239, 0.94);
+  -webkit-backdrop-filter: saturate(1.2) blur(14px);
+  backdrop-filter: saturate(1.2) blur(14px);
+  border-top: 1px solid var(--border);
+}
+
+.tabbar-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--ink-muted);
+  font: 500 11.5px var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabbar-item svg {
+  width: 26px;
+  height: 26px;
+  padding: 3px 14px;
+  box-sizing: content-box;
+  border-radius: 999px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: background-color 0.15s ease;
+}
+
+.tabbar-item.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.tabbar-item.active svg {
+  background: #e6d6c1;
+}
+
+.tabbar-item:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+
+/* A waiting Demant trade: a small count on the item, a dot on Menu */
+.tabbar-item .nav-badge {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 10px);
+  margin: 0;
+}
+
+.tabbar-item.has-badge::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 12px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn-text);
+}
+
+/* The menu rises from the bottom bar */
+.nav-sheet-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  margin: 0 auto !important;
+  width: min(560px, calc(100% - 24px));
+  max-width: none !important;
+  max-height: calc(100dvh - 150px);
+}
+
+@keyframes nav-drop {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.nav-sheet-sep {
+  height: 1px;
+  margin: 6px 12px;
+  background: var(--border);
+}
+
+.nav-row-plain .nav-row-text strong {
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+}
+
+.nav-row-plain .nav-row-icon {
+  background: transparent;
+}

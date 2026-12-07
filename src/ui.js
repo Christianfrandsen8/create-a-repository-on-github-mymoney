@@ -87,8 +87,18 @@ export function renderApp(store) {
       current = row.querySelector('strong')?.textContent || '';
     } else row.removeAttribute('aria-current');
   });
-  const menuLabel = document.getElementById('navMenuLabel');
-  if (menuLabel && current) menuLabel.textContent = current;
+  const title = document.getElementById('pageTitle');
+  if (title && current) title.textContent = current;
+  // Bottom bar: its own sections, or Menu for a section that lives in the menu.
+  let inBar = false;
+  document.querySelectorAll('.tabbar-item[data-tab]').forEach((item) => {
+    const on = item.dataset.tab === state.activeTab;
+    inBar = inBar || on;
+    item.classList.toggle('active', on);
+    if (on) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
+  document.getElementById('navMenuBtn')?.classList.toggle('active', !inBar);
 
   renderContextBars(store);
 
