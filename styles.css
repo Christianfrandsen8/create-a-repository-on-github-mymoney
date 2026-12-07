@@ -4023,44 +4023,8 @@ dl.esp-logic-example dd {
   font-variant-numeric: tabular-nums;
 }
 
-.so-pay {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin: 16px 0 4px;
-}
-
-.so-pay div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--bg-subtle);
-}
-
-.so-pay div:first-child {
-  background: var(--ink-primary);
-}
-
-.so-pay span {
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
-
-.so-pay strong {
-  font-size: 22px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-primary);
-}
-
-.so-pay div:first-child span {
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.so-pay div:first-child strong {
-  color: #fff;
+.so-need {
+  margin-top: 14px;
 }
 
 .so-table thead td {

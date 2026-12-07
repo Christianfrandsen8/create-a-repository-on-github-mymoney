@@ -258,10 +258,10 @@ export function spendingOverviewCard(rows, covered, savedBudget = null, loans = 
           ${row({ label: 'I alt', budget: v.budget, actual: v.actual, diff: v.diff }, 'mg-housing-total')}
         </tbody>
       </table></div>
-      <div class="so-pay">
-        <div><span>Indbetaling pr. måned</span><strong>${krDa(v.budget)} kr</strong></div>
-        <div><span>Hver af jer</span><strong>${krDa(v.budget / 2)} kr</strong></div>
-      </div>
+      <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-need">
+        <thead><tr><td></td><td class="num">I alt</td><td class="num">Hver</td></tr></thead>
+        <tbody><tr class="mg-housing-total"><td>Indbetaling pr. måned</td><td class="num">${krDa(v.budget)}</td><td class="num">${krDa(v.budget / 2)}</td></tr></tbody>
+      </table></div>
       <p class="mg-status-note">Realkreditlån efter betalingsplanen med de seneste renter. Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
       <details class="tx-detail">
         <summary>Ret budget</summary>
