@@ -59,7 +59,7 @@ function heroCard(model, owner) {
   return `
     <section class="card sp-hero">
       <h1 class="card-title">${person ? `${esc(person)} can put aside` : 'You can put aside'}</h1>
-      <p class="card-subtitle">A month, after housing, the loan, shared costs and private spending${person ? ', with joint costs split 50/50' : ''}.</p>
+      <p class="card-subtitle">A month, after the mortgage, housing, insurance, subscriptions, food and your own spending${person ? ', with joint costs split 50/50' : ''}.</p>
       ${noSalary.length ? `<p class="esp-notice">${esc(noSalary.join(' and '))}'s Lønkonto is not uploaded yet, so ${noSalary.length > 1 ? 'their' : noSalary[0] === 'Janne' ? 'her' : 'his'} income and private spending are missing and the split is not right. Upload it under "Jyske Bank: posteringer" below and pick the owner under "Our bank accounts".</p>` : ''}
       ${unknown.length ? `<p class="esp-notice">Tell the app whose ${unknown.map((a) => `<strong>${esc(a.name || a.nr)}</strong> (${esc(a.nr)})`).join(', ')} is under "Our bank accounts" below; until then it is left out of Janne and Christian.</p>` : ''}
       <div class="esp-kpis">
@@ -151,7 +151,7 @@ function monthCard(model) {
       </div>
       <p class="ip-legend"><span class="ip-key"></span>${esc(monthLabel(pick, true))} <span class="ip-key sp-key-avg"></span>average</p>
       ${cats}
-      ${other('income', 'Income')}${other('invest', 'Invested or saved')}${other('transfer', 'Between our accounts')}
+      ${other('income', 'Income')}${other('invest', 'Invested or saved')}${other('paidback', 'Paid for someone, got it back')}${other('transfer', 'Between our accounts')}
       <p class="tb-note">Wrong category? Pick another one next to the posting; it is remembered.</p>
     </section>`;
 }
@@ -208,7 +208,7 @@ function tripsCard(model) {
   return `
     <section class="card">
       <h2 class="card-title">Trips</h2>
-      <p class="card-subtitle">Food, transport, private and other spending while you are away counts as Holiday. Bills at home stay where they are.</p>
+      <p class="card-subtitle">Everyday spending while you are away (food, transport, sports, beauty, clothes, other private, other) counts as Holiday. Bills at home (mortgage, housing, insurance, subscriptions, car) stay where they are.</p>
       ${
         model.trips.length
           ? `<ul class="esp-activity">${model.trips

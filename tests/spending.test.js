@@ -44,8 +44,19 @@ test('matchTransfers pairs money moved between our accounts within 3 days', () =
 
 test('guessCategory uses Jyske categories, text and the account', () => {
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Something', hovedkategori: 'Bolig' }), 'housing');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'JYSKE REALKREDIT' }), 'loan');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Q8 SERVICE - 8017' }), 'car');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Bilforsikring Tryg' }), 'car');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'DSB APP' }), 'transport');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Dansk Boldspil Union' }), 'sports');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'MobilePay Bødekasse ØIF' }), 'sports');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'VD 00582 NORMAL KBH.' }), 'beauty');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'VD 00570 Boozt' }), 'clothes');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'SUGO APS' }, { role: 'salary' }), 'private');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'REMA 1000' }), 'food');
-  assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'shared');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'other');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'NETFLIX' }), 'subscriptions');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'SYGEFORSIKRINGEN DANMARK' }), 'insurance');
   assert.equal(guessCategory({ beloeb: 10, tekst: 'Refund' }), 'income');
 });
 
@@ -56,7 +67,7 @@ test('monthSummary gives what each person and the household could put aside', ()
   assert.equal(s.total.spent, 35800);
   assert.equal(s.total.invested, 5000);
   assert.equal(s.total.left, 34200);
-  assert.equal(s.total.spend.housing, 30000);
+  assert.equal(s.total.spend.loan, 30000);
   assert.equal(s.total.spend.food, 4000);
   // Joint costs (35,000) split 50/50.
   assert.equal(s.split.Janne.left, 30000 - 500 - 17500);
@@ -67,7 +78,7 @@ test('monthSummary gives what each person and the household could put aside', ()
 
 test('a posting moved by hand keeps its new category', () => {
   const items = classify(rows, saved, { 'C-1|2026-11-12|DSB|-300': 'private' });
-  assert.equal(monthSummary(items, '2026-11').total.spend.private, 800);
+  assert.equal(monthSummary(items, '2026-11').total.spend.private, 300);
 });
 
 test('monthsCovered marks months that every account covers in full', () => {
@@ -83,12 +94,12 @@ test('monthsCovered marks months that every account covers in full', () => {
 test('plannedMonth uses the budget list and the actual average where there is no line', () => {
   const s = monthSummary(classify(rows, saved), '2026-11');
   const avg = averageMonths([s]);
-  const plan = plannedMonth([{ category: 'Housing', amount: 31000, frequency: 'monthly', owner: 'Joint' }], avg);
-  assert.equal(plan.total.spend.housing, 31000);
+  const plan = plannedMonth([{ category: 'Mortgage', amount: 31000, frequency: 'monthly', owner: 'Joint' }], avg);
+  assert.equal(plan.total.spend.loan, 31000);
   assert.equal(plan.total.spend.food, 4000);
   assert.ok(plan.fromActual.includes('food'));
   assert.equal(plan.total.left, 70000 - (31000 + 1000 + 4000 + 300 + 500));
-  assert.equal(plan.split.Janne.spend.housing, 15500);
+  assert.equal(plan.split.Janne.spend.loan, 15500);
 });
 
 test('money moved into a savings account counts as saved by whoever moved it', () => {
@@ -106,7 +117,7 @@ test('money moved into a savings account counts as saved by whoever moved it', (
 test('money back and share sales are not counted as income', () => {
   assert.equal(guessCategory({ beloeb: 35000, tekst: 'Lønoverførsel' }), 'income');
   assert.equal(guessCategory({ beloeb: 4000, tekst: 'MobilePay Some Friend' }), 'private');
-  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'shared');
+  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'insurance');
   assert.equal(guessCategory({ beloeb: 79000, tekst: 'COMPUTERSHARE INVESTOR SERVICES' }), 'invest');
   assert.equal(guessCategory({ beloeb: -79000, tekst: 'Demant Aktier' }), 'invest');
   assert.equal(guessCategory({ beloeb: 5000, tekst: 'Opsparingskonto' }), 'invest');
@@ -131,7 +142,7 @@ test('money paid into a joint account from an account that is not uploaded is no
   ];
   const s = monthSummary(classify(only, saved), '2026-11');
   assert.equal(s.total.income, 30000);
-  assert.equal(s.total.spend.shared, -100);
+  assert.equal(s.total.spend.insurance, -100);
   assert.equal(s.split.Christian.toJoint, 22000);
   assert.equal(s.split.Janne.toJoint, 20000);
 });
@@ -152,6 +163,30 @@ test('spending on a trip counts as Holiday, bills at home do not', () => {
   const trip = [{ id: 't', from: '2026-11-07', to: '2026-11-12' }];
   const s = monthSummary(classify(rows, saved, {}, trip), '2026-11');
   assert.equal(s.total.spend.holiday, 4000 + 500 + 300);
-  assert.equal(s.total.spend.shared, 1000);
+  assert.equal(s.total.spend.insurance, 1000);
   assert.equal(s.total.spend.food, 0);
+});
+
+test('something paid for a friend and paid back by MobilePay is left out', () => {
+  const more = [
+    ...rows,
+    row('A-1', 'Lønkonto', '2026-11-09', 'VD 00583 Bar X', -11170),
+    row('A-1', 'Lønkonto', '2026-11-09', 'MobilePay Friend A', 4000, { noegle: 'm1' }),
+    row('A-1', 'Lønkonto', '2026-11-09', 'MobilePay Friend A', 4000, { noegle: 'm2' }),
+    row('A-1', 'Lønkonto', '2026-11-10', 'MobilePay Friend A', 3170),
+    row('A-1', 'Lønkonto', '2026-11-12', 'MobilePay Other Friend', 250),
+  ];
+  const items = classify(more, saved);
+  assert.equal(items.filter((i) => i.category === 'paidback').length, 4);
+  const s = monthSummary(items, '2026-11');
+  assert.equal(s.total.spend.beauty, 500);
+  assert.equal(s.total.spend.private, -250);
+  assert.equal(s.total.income, 70000);
+});
+
+test('money put into the food account counts as food until that account is uploaded', () => {
+  assert.equal(guessCategory({ beloeb: -1500, tekst: 'Fælles Madkonto' }, { role: 'salary' }), 'food');
+  const both = [row('A-1', 'Lønkonto', '2026-11-02', 'Fælles Madkonto', -1500), row('M-1', 'Fælles Madkonto', '2026-11-02', 'Fra Janne', 1500), row('M-1', 'Fælles Madkonto', '2026-11-05', 'NETTO', -400)];
+  const s = monthSummary(classify(both, saved), '2026-11');
+  assert.equal(s.total.spend.food, 400);
 });
