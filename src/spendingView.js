@@ -15,6 +15,7 @@ import {
   classify,
   coverageRanges,
   monthSummary,
+  missingSalary,
   monthsCovered,
   plannedMonth,
 } from './spending.js';
@@ -36,7 +37,8 @@ export function spendingModel(state) {
   const overrides = (state.household && state.household.bankOverrides) || {};
   const rows = bankBook.rows || [];
   const accounts = accountsIn(rows, saved);
-  const items = classify(rows, saved, overrides);
+  const trips = (state.household && state.household.trips) || [];
+  const items = classify(rows, saved, overrides, trips);
   const months = monthsCovered(coverageRanges(bankBook.imports), accounts);
   const summaries = new Map(months.map((m) => [m.month, monthSummary(items, m.month)]));
   const full = months.filter((m) => m.full).slice(0, 3);
@@ -44,11 +46,11 @@ export function spendingModel(state) {
   const budget = (state.household && state.household.spending) || [];
   const plan = plannedMonth(budget, avg);
   const pick = months.some((m) => m.month === state.spendingMonth) ? state.spendingMonth : (full[0] || months[0] || {}).month;
-  return { accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known) };
+  return { trips, accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known), noSalary: missingSalary(accounts) };
 }
 
 function heroCard(model, owner) {
-  const { avg, plan, full, unknown } = model;
+  const { avg, plan, full, unknown, noSalary } = model;
   const person = PEOPLE.includes(owner) ? owner : null;
   const planned = person ? plan.split[person].left : plan.total.left;
   const actual = person ? avg.split[person].left : avg.total.left;
@@ -58,6 +60,7 @@ function heroCard(model, owner) {
     <section class="card sp-hero">
       <h1 class="card-title">${person ? `${esc(person)} can put aside` : 'You can put aside'}</h1>
       <p class="card-subtitle">A month, after housing, the loan, shared costs and private spending${person ? ', with joint costs split 50/50' : ''}.</p>
+      ${noSalary.length ? `<p class="esp-notice">${esc(noSalary.join(' and '))}'s Lønkonto is not uploaded yet, so ${noSalary.length > 1 ? 'their' : noSalary[0] === 'Janne' ? 'her' : 'his'} income and private spending are missing and the split is not right. Upload it under "Jyske Bank: posteringer" below and pick the owner under "Our bank accounts".</p>` : ''}
       ${unknown.length ? `<p class="esp-notice">Tell the app whose ${unknown.map((a) => `<strong>${esc(a.name || a.nr)}</strong> (${esc(a.nr)})`).join(', ')} is under "Our bank accounts" below; until then it is left out of Janne and Christian.</p>` : ''}
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Planned</span><strong class="esp-kpi-value esp-kpi-big">${esc(signed(planned))}<small>DKK</small></strong><span class="esp-kpi-sub">income minus the budget${plan.fromActual.length ? '; categories without a budget line use the actual average' : ''}</span></div>
@@ -198,6 +201,37 @@ function accountsCard(model) {
     </details>`;
 }
 
+/** Trips: spending while away counts as Holiday. */
+function tripsCard(model) {
+  const shortD = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)} ${iso.slice(0, 4)}`;
+  const spent = (t) => model.items.filter((it) => it.category === 'holiday' && it.dato >= t.from && it.dato <= t.to).reduce((sum, it) => sum - it.beloeb, 0);
+  return `
+    <section class="card">
+      <h2 class="card-title">Trips</h2>
+      <p class="card-subtitle">Food, transport, private and other spending while you are away counts as Holiday. Bills at home stay where they are.</p>
+      ${
+        model.trips.length
+          ? `<ul class="esp-activity">${model.trips
+              .map(
+                (t) => `<li><div><strong>${esc(t.name || 'Trip')}</strong><span>${esc(shortD(t.from))} – ${esc(shortD(t.to))}</span></div>
+                <div class="esp-activity-right"><strong>${esc(whole(spent(t)))} kr.</strong><span>so far</span></div>
+                <button type="button" class="icon-btn danger" data-sp-trip-remove="${esc(t.id)}" aria-label="Remove ${esc(t.name || 'trip')}">×</button></li>`
+              )
+              .join('')}</ul>`
+          : ''
+      }
+      <details class="esp-details" ${model.trips.length ? '' : 'open'}>
+        <summary>Add a trip</summary>
+        <form class="esp-form ip-inline-form" data-sp-trip>
+          <label>Name<input type="text" name="name" placeholder="Summer holiday" required></label>
+          <label>From<input type="date" name="from" required></label>
+          <label>To<input type="date" name="to" required></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save trip</button>
+        </form>
+      </details>
+    </section>`;
+}
+
 /** The top of the Spending tab; empty until bank postings exist. */
 export function spendingOverviewHtml(state, owner = 'ALL') {
   if (!bankBook.ready || !(bankBook.rows || []).length) {
@@ -205,5 +239,5 @@ export function spendingOverviewHtml(state, owner = 'ALL') {
   }
   const model = spendingModel(state);
   const mode = ['avg', 'plan', 'month'].includes(state.spendingMode) ? state.spendingMode : 'avg';
-  return `${heroCard(model, owner)}${tableCard(model, mode)}${monthCard(model)}${trendCard(model)}${accountsCard(model)}`;
+  return `${heroCard(model, owner)}${tableCard(model, mode)}${monthCard(model)}${trendCard(model)}${tripsCard(model)}${accountsCard(model)}`;
 }

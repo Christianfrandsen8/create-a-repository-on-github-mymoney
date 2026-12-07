@@ -344,6 +344,14 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Add or replace a trip (same id), or remove it with remove: true. */
+  saveTrip(trip, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = h.trips.filter((t) => t.id !== trip.id);
+    h.trips = remove ? rest : [...rest, trip].sort((a, b) => String(a.from).localeCompare(String(b.from)));
+    this.notify();
+  }
+
   addAirbnbReview(review) {
     const h = this.getHousehold();
     const same = (r) => r.date === review.date && (r.propertyId || 'home') === (review.propertyId || 'home');
