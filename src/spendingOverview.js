@@ -65,7 +65,8 @@ const monthEnd = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10
  * Average spending per month and item over the last `months` whole months up to coveredTo.
  * rows: [{ konto_nummer, dato, tekst, beloeb, hovedkategori, kategori }]
  * Returns null without postings in the period, else
- * { from, to, months, items: [{ label, perMonth, total, count }] (largest first), total, paidIn }
+ * { from, to, months, items: [{ label, perMonth, total, count, rows }] (largest first), total, paidIn }
+ * with rows the item's bank postings.
  * with paidIn the money put in per month (Indtægter). Only what the accounts paid: grundskyld and
  * ejendomsværdiskat are deducted from the wages and are not in it (the billet is).
  */
@@ -97,9 +98,10 @@ export function spendingOverview(rows, coveredTo, { months = 12 } = {}) {
     }
     const label = spendingItem(r);
     if (!label) continue;
-    const it = items.get(label) || { label, total: 0, count: 0 };
+    const it = items.get(label) || { label, total: 0, count: 0, rows: [] };
     it.total -= v;
     it.count += 1;
+    it.rows.push(r);
     items.set(label, it);
   }
   const list = [...items.values()]
@@ -123,6 +125,17 @@ export const DEFAULT_BUDGET = {
   Forsikringer: 528.12, // rejse 308.87 + person 219.25
   Indboforsikring: 192.59,
   Streaming: 338, // YouSee og Netflix 189 + Spotify 149
+};
+
+/** Where each spreadsheet budget line comes from (sheet: line, kr a month). */
+export const BUDGET_SOURCES = {
+  Realkreditlån: ['Overblik: Ydelse før skat 36.974,98'],
+  'Ejerforening og fællesudgifter': ['Boligudgifter: Ejerforeningsbidrag 3.689,17', 'Boligudgifter: A/C Varme 1.133,75', 'Boligudgifter: Administrationsgebyr fælleslån 2.150,00'],
+  El: ['Boligudgifter: El 666,67'],
+  'Internet og telefon': ['Boligudgifter: Internet 250,00'],
+  Forsikringer: ['Andre faste udgifter: Rejseforsikring 308,87', 'Andre faste udgifter: Personforsikring 219,25'],
+  Indboforsikring: ['Andre faste udgifter: Indboforsikring 192,59'],
+  Streaming: ['Andre faste udgifter: Streaming (YouSee, Netflix) 189,00', 'Andre faste udgifter: Spotify 149,00'],
 };
 
 /** The budget in use: the saved one, else the spreadsheet's. */
@@ -223,6 +236,31 @@ export function loanBudgetByMonth(loans, months) {
       const covered = [];
       for (let m = from; m <= end; m = ymAdd(m, 1)) covered.push(m);
       for (const m of covered) if (index.has(m)) out[index.get(m)] += r.total / covered.length;
+      start = ymAdd(end, 1);
+    }
+  }
+  return out;
+}
+
+/**
+ * The terms behind the loans' budget in the given months: [{ date, total, covered, shown }] with
+ * covered the months the term covers and shown how many of them are in `months`.
+ */
+export function loanBudgetTerms(loans, months) {
+  const shownSet = new Set(months);
+  const out = [];
+  for (const { schedule, payoutDate } of loans || []) {
+    let start = payoutDate ? String(payoutDate).slice(0, 7) : null;
+    for (const r of schedule || []) {
+      const end = String(r.date).slice(0, 7);
+      const from = start && start <= end ? start : ymAdd(end, -2);
+      let covered = 0;
+      let shown = 0;
+      for (let m = from; m <= end; m = ymAdd(m, 1)) {
+        covered += 1;
+        if (shownSet.has(m)) shown += 1;
+      }
+      if (shown) out.push({ date: r.date, total: r.total, covered, shown, paid: !!r.paid });
       start = ymAdd(end, 1);
     }
   }

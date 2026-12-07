@@ -24,7 +24,7 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { LOAN_ITEM, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, spendingByMonth, spendingOverview } from './spendingOverview.js';
+import { BUDGET_SOURCES, DEFAULT_BUDGET, LOAN_ITEM, budgetOf, budgetVsActual, itemBars, loanBudgetByMonth, loanBudgetTerms, spendingByMonth, spendingOverview } from './spendingOverview.js';
 import { mortgageSchedule } from './mortgage.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -227,11 +227,13 @@ function spendingBudget(rows, covered, savedBudget, loans) {
   const budget = { ...budgetOf(savedBudget) };
   const perMonth = {};
   const fromPlan = (loans || []).length > 0;
+  const plans = (loans || []).map((l) => ({ schedule: mortgageSchedule(l), payoutDate: l.payoutDate }));
   if (fromPlan) {
-    perMonth[LOAN_ITEM] = loanBudgetByMonth(loans.map((l) => ({ schedule: mortgageSchedule(l), payoutDate: l.payoutDate })), series.months);
+    perMonth[LOAN_ITEM] = loanBudgetByMonth(plans, series.months);
     budget[LOAN_ITEM] = perMonth[LOAN_ITEM].reduce((t, v) => t + v, 0) / series.months.length;
   }
-  return { o, series, budget, perMonth, fromPlan };
+  const saved = budgetOf(savedBudget) !== DEFAULT_BUDGET;
+  return { o, series, budget, perMonth, fromPlan, plans, saved };
 }
 
 export function spendingOverviewCard(rows, covered, savedBudget = null, loans = []) {
@@ -271,7 +273,7 @@ const MONTHS_DA = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep'
 const monthName = (ym) => MONTHS_DA[Number(ym.slice(5, 7)) - 1];
 
 /** One item's card: actual bars per month or year, the budget as a line across each bar. */
-function itemCard(label, bars, period) {
+function itemCard(label, bars, period, origin = '') {
   const top = Math.max(1, ...bars.map((b) => Math.max(b.actual, b.budget)));
   const pct = (v) => Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1);
   const name = (b) => (period === 'year' ? `${b.label}${b.months < 12 ? ` (${b.months} mdr.)` : ''}` : `${monthName(b.label)} ${b.label.slice(0, 4)}`);
@@ -293,7 +295,41 @@ function itemCard(label, bars, period) {
           .join('')}
       </div>
       <p class="si-legend"><span><i class="si-key-bar"></i>Faktisk</span><span><i class="si-key-budget"></i>Budget</span></p>
+      ${origin}
     </section>`;
+}
+
+const dayDa = (d) => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
+
+/** Folded under each item card: where the budget and the actual come from, posting by posting. */
+function itemOrigin(r, item, ctx) {
+  const { o, fromPlan, plans, series, saved } = ctx;
+  let budget;
+  if (r.label === LOAN_ITEM && fromPlan) {
+    const terms = loanBudgetTerms(plans, series.months);
+    budget = `<p>Budget: ydelsen efter betalingsplanen (rente, bidrag og afdrag med de gældende satser), hver termin fordelt på de måneder, den dækker:</p>
+      <ul class="si-src">${terms
+        .map((t) => `<li><span>Termin ${esc(dayDa(t.date))}${t.paid ? ' ✓' : ''}: ${krDa(t.total)} ÷ ${t.covered} mdr.${t.shown < t.covered ? `, ${t.shown} af dem med her` : ''}</span><strong>${krDa((t.total / t.covered) * t.shown)}</strong></li>`)
+        .join('')}</ul>
+      <p>${krDa(terms.reduce((t, x) => t + (x.total / x.covered) * x.shown, 0))} ÷ ${o.months} mdr. = <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
+  } else if (!r.budget) {
+    budget = '<p>Budget: intet.</p>';
+  } else if (saved) {
+    budget = `<p>Budget: dit eget, gemt under Ret budget: <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
+  } else {
+    const src = BUDGET_SOURCES[r.label] || [];
+    budget = `<p>Budget fra regnearket Økonomi ved lejlighedskøb, pr. md.:</p>
+      <ul class="si-src">${src.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ul>
+      <p>I alt <strong>${krDa(r.budget)}</strong> pr. md.</p>`;
+  }
+  const rows = item ? item.rows : [];
+  const actual = rows.length
+    ? `<p>Faktisk: ${rows.length} ${rows.length === 1 ? 'postering' : 'posteringer'} på budgetkontoen ${esc(monthDa(o.from))}–${esc(monthDa(o.to))}, i alt ${krDa(-rows.reduce((t, x) => t + Number(x.beloeb), 0))} ÷ ${o.months} mdr. = <strong>${krDa(r.actual)}</strong> pr. md.</p>
+      <div class="table-wrap"><table class="tx-table mg-table si-rows"><tbody>${rows
+        .map((x) => `<tr><td>${esc(dayDa(String(x.dato)))}</td><td>${esc(x.tekst || '')}<span class="ejs-sub">${esc(x.kategori || x.hovedkategori || '')}</span></td><td class="num">${krDa(-Number(x.beloeb))}</td></tr>`)
+        .join('')}</tbody></table></div>`
+    : '<p>Faktisk: ingen posteringer i perioden.</p>';
+  return `<details class="tx-detail si-origin"><summary>Hvor kommer tallene fra?</summary>${budget}${actual}</details>`;
 }
 
 /** The item cards under the budget card, in the table's order, with one Måned/År switch. */
@@ -301,12 +337,13 @@ export function spendingItemCards(rows, covered, savedBudget = null, period = 'm
   const ctx = spendingBudget(rows, covered, savedBudget, loans);
   if (!ctx) return '';
   const { o, series, budget, perMonth } = ctx;
+  const itemsBy = new Map(o.items.map((it) => [it.label, it]));
   const p = period === 'year' ? 'year' : 'month';
   const pills = `<nav class="hh-tabs tx-years si-period" aria-label="Periode">${[['month', 'Pr. måned'], ['year', 'Pr. år']]
     .map(([id, text]) => `<button type="button" class="filter-pill ${id === p ? 'active' : ''}" data-subview="spendperiod:${id}" aria-pressed="${id === p}">${text}</button>`)
     .join('')}</nav>`;
   return `${pills}${budgetVsActual(o, budget)
-    .rows.map((r) => itemCard(r.label, itemBars(series, r.label, perMonth[r.label] || budget[r.label], p), p))
+    .rows.map((r) => itemCard(r.label, itemBars(series, r.label, perMonth[r.label] || budget[r.label], p), p, itemOrigin(r, itemsBy.get(r.label), ctx)))
     .join('')}`;
 }
 

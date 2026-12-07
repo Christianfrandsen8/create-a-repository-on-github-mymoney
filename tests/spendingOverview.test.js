@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BUDGET, loanBudgetByMonth, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
+import { DEFAULT_BUDGET, BUDGET_SOURCES, loanBudgetByMonth, loanBudgetTerms, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -98,4 +98,18 @@ test('loanBudgetByMonth: each term\'s ydelse over the months it covers, the firs
   const b = loanBudgetByMonth([{ schedule, payoutDate: '2025-11-01' }], ['2025-11', '2025-12', '2026-01', '2026-03', '2026-04', '2026-07']);
   const near = (a, e) => assert.ok(Math.abs(a - e) < 1e-6, `${a} ≠ ${e}`);
   [70852.72 / 2, 70852.72 / 2, 111055.07 / 3, 111055.07 / 3, 40000, 0].forEach((e, i) => near(b[i], e));
+});
+
+test('the sources: every spreadsheet budget line is named; the loan terms behind the budget; postings per item', () => {
+  for (const [label, v] of Object.entries(DEFAULT_BUDGET)) {
+    const sum = BUDGET_SOURCES[label].reduce((t, x) => t + Number(x.match(/([\d.]+,\d{2})$/)[1].replace(/\./g, '').replace(',', '.')), 0);
+    assert.ok(Math.abs(sum - v) < 0.01, `${label}: ${sum} ≠ ${v}`);
+  }
+  const schedule = [{ date: '2025-12-31', total: 70852.72, paid: true }, { date: '2026-03-31', total: 111055.07 }];
+  assert.deepEqual(loanBudgetTerms([{ schedule, payoutDate: '2025-11-01' }], ['2025-12', '2026-01']), [
+    { date: '2025-12-31', total: 70852.72, covered: 2, shown: 1, paid: true },
+    { date: '2026-03-31', total: 111055.07, covered: 3, shown: 1, paid: false },
+  ]);
+  const o = spendingOverview([row('2026-01-19', 'Advokatregning', -9825, 'Andet', 'Anden udgift')], '2026-01-31');
+  assert.deepEqual(o.items[0].rows.map((r) => r.tekst), ['Advokatregning']);
 });
