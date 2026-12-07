@@ -378,6 +378,67 @@ function initPWA() {
       });
     });
   }
+  watchForNewVersion();
+}
+
+/**
+ * New versions show up at once: the version (CACHE_NAME in sw.js) is read when the app starts, and
+ * again whenever the app comes back to the screen and every 2 minutes while it is open. When it
+ * has changed, the app reloads by itself on coming back (nothing is being typed then); while in
+ * use it shows a button to reload. A phone otherwise keeps the old app in memory until it is
+ * really closed.
+ */
+function watchForNewVersion() {
+  const readVersion = async () => {
+    try {
+      const res = await fetch(`./sw.js?v=${Date.now()}`, { cache: 'no-store' });
+      const m = /CACHE_NAME\s*=\s*'([^']+)'/.exec(await res.text());
+      return m ? m[1] : null;
+    } catch {
+      return null; // offline: try again later
+    }
+  };
+  let running = null;
+  let offered = false;
+  readVersion().then((v) => {
+    running = v;
+  });
+  const reload = async () => {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      await reg?.update();
+    } catch {
+      /* the page itself is fetched fresh anyway */
+    }
+    location.reload();
+  };
+  const check = async (comingBack) => {
+    const v = await readVersion();
+    if (!v) return;
+    if (!running) {
+      running = v;
+      return;
+    }
+    if (v === running) return;
+    if (comingBack) return reload();
+    if (offered) return;
+    offered = true;
+    const bar = document.createElement('div');
+    bar.className = 'update-bar';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>Der er en ny version af appen.</span><button type="button" class="btn btn-primary btn-sm">Opdatér nu</button>';
+    bar.querySelector('button').addEventListener('click', reload);
+    document.body.appendChild(bar);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') check(true);
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) check(true);
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') check(false);
+  }, 120000);
 }
 
 function showToast(message) {
