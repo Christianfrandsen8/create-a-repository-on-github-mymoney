@@ -1670,6 +1670,31 @@ function bindEvents() {
     if (e.target.closest && e.target.closest('[data-airbnb-price]')) e.preventDefault();
   });
 
+  // Spending tab: pick a month or what the table shows; move a posting; whose an account is
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-sp-month]');
+    if (m) {
+      store.getState().spendingMonth = m.dataset.spMonth;
+      rerender();
+      return;
+    }
+    const mode = e.target.closest('[data-sp-mode]');
+    if (mode) {
+      store.getState().spendingMode = mode.dataset.spMode;
+      rerender();
+    }
+  });
+  document.addEventListener('change', (e) => {
+    const move = e.target.closest && e.target.closest('[data-sp-move]');
+    if (move) {
+      store.setBankOverride(move.dataset.spMove, move.value);
+      showToast('Moved. The app remembers it.');
+      return;
+    }
+    const acc = e.target.closest && e.target.closest('[data-sp-account]');
+    if (acc) store.setBankAccount(acc.dataset.spAccount, { [acc.dataset.field]: acc.value });
+  });
+
   // Plan tab: keep a losing holding until it is in plus, or switch it now after all
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-plan-wait]');

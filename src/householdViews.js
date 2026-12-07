@@ -23,6 +23,7 @@ import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
+import { spendingOverviewHtml } from './spendingView.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -214,19 +215,21 @@ export function renderSpendingView(container, state) {
     .filter((g) => g.items.length);
 
   container.innerHTML = `
-    <section class="card">
-      <h1 class="card-title">Household spending</h1>
-      <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
-      <div class="esp-kpis">
-        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
-      </div>
-    </section>
+    ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount] })).join('') : ''}
 
+    <section class="card" id="budget">
+      <h2 class="card-title">Budget</h2>
+      <p class="card-subtitle">The planned fixed costs${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}, used for "Planned" above. Yearly and quarterly ones are counted per month.</p>
+      <div class="esp-kpis">
+        ${kpi('Every month', kpiMoney(s.monthly, ccy), `${money(s.yearly)} a year`, '', 'esp-kpi-dark')}
+        ${owner === 'ALL' ? OWNERS.map((o) => kpi(`Paid by ${o}`, kpiMoney(s.byOwner[o] || 0, ccy), '', '', o === 'Joint' ? 'esp-kpi-wide' : '')).join('') : ''}
+      </div>
+    </section>
+
     <section class="card">
-      <h2 class="card-title">By category</h2>
+      <h2 class="card-title">Budget by category</h2>
       ${
         s.categories.length
           ? `<ul class="hh-bars">${s.categories
@@ -239,7 +242,7 @@ export function renderSpendingView(container, state) {
     </section>
 
     <section class="card">
-      <h2 class="card-title">Expenses</h2>
+      <h2 class="card-title">Budget lines</h2>
       ${
         byCat.length
           ? byCat

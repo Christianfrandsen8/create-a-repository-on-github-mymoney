@@ -6204,3 +6204,263 @@ body.nav-open {
 .nav-row-plain .nav-row-icon {
   background: transparent;
 }
+
+/* ---------- Spending: put aside, the spreadsheet table, one month, the trend ---------- */
+.sp-people {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.sp-people div {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.sp-people span {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.sp-people strong {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sp-people small {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.sp-modes,
+.sp-months {
+  margin: 8px 0 12px;
+  flex-wrap: wrap;
+}
+
+.sp-months {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.sp-months .filter-pill {
+  flex: none;
+}
+
+.sp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-table th[scope='row'] {
+  text-align: left;
+  font-weight: 500;
+}
+
+.sp-table td.num,
+.sp-table thead th {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.sp-table tbody tr + tr th,
+.sp-table tbody tr + tr td {
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 420px) {
+  .sp-table {
+    font-size: 13px;
+  }
+
+  .sp-table td,
+  .sp-table th {
+    padding: 7px 3px;
+  }
+}
+
+.sp-table td,
+.sp-table th {
+  padding: 8px 6px;
+}
+
+.sp-table .sp-income th,
+.sp-table .sp-income td {
+  font-weight: 600;
+}
+
+.sp-table .sp-left th,
+.sp-table .sp-left td {
+  font-weight: 700;
+  border-top: 2px solid var(--ink-primary);
+}
+
+.sp-table .sp-sub th,
+.sp-table .sp-sub td {
+  color: var(--ink-muted);
+  font-size: 0.85em;
+}
+
+.sp-month-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.sp-cat {
+  border-top: 1px solid var(--border);
+}
+
+.sp-cat summary {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5em) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sp-cat summary::-webkit-details-marker {
+  display: none;
+}
+
+.sp-cat-name {
+  font-size: 0.92rem;
+}
+
+.sp-cat-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+
+.sp-cat-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--nordnet-blue);
+}
+
+.sp-cat-bar b {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  background: var(--warn-text);
+}
+
+.sp-key-avg {
+  border-top-color: var(--warn-text) !important;
+}
+
+.sp-cat summary strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-cat[open] summary {
+  padding-bottom: 4px;
+}
+
+.sp-move select {
+  margin-top: 4px;
+  max-width: 150px;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+}
+
+.sp-trend {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 160px;
+  margin-top: 10px;
+}
+
+.sp-trend-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+
+.sp-trend-val {
+  font-size: 0.66rem;
+  white-space: nowrap;
+}
+
+.sp-trend-area {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sp-trend-area i {
+  width: 70%;
+  max-width: 34px;
+  min-height: 2px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--pos-text);
+  opacity: 0.55;
+}
+
+.sp-trend-area i.neg {
+  background: var(--neg-text);
+}
+
+.sp-trend-col.is-on {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.sp-trend-col.is-on i {
+  opacity: 1;
+}
+
+.sp-trend-col.is-partial i {
+  background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0 3px, transparent 3px 6px);
+}
+
+.sp-trend-label {
+  font-size: 0.7rem;
+}
+
+.sp-account-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.sp-account-pick select {
+  font: inherit;
+  font-size: 0.82rem;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+}
