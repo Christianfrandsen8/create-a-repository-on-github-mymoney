@@ -1,5 +1,5 @@
 // Household spending (Both) → Ejendomsskat: grundskyld and ejendomsværdiskat per year and owner
-// (table ejendomsskat), deducted from the wages since 2024, and the billet's remaining fees paid
+// (table ejendomsskat), deducted from the wages since 2024, and what the ejendomsskattebillet still charges, paid
 // from the budget account. In Danish, like the loan.
 import { ejendomsskatFor, ejendomsskatPaidByYear } from './ejendomsskat.js';
 
@@ -16,7 +16,7 @@ const kpi = (label, value, sub) =>
 
 /**
  * The Ejendomsskat card. years: ejendomsskatYears(...); bankRows: bank transactions (those in the
- * bank's category Ejendomsskat, the billet's remaining fees, are shown per year).
+ * bank's category Ejendomsskat, what the ejendomsskattebillet still charges, are shown per year).
  */
 export function ejendomsskatCard({ ready = true, years = [], bankRows = [], today = new Date().toISOString().slice(0, 10) } = {}) {
   if (!ready) return '';
@@ -73,8 +73,8 @@ export function ejendomsskatCard({ ready = true, years = [], bankRows = [], toda
       ${kpis}
       ${
         allYears.length
-          ? `<div class="table-wrap"><table class="tx-table mg-table ejs-table"><thead><tr><td>År</td><td>Start</td><td>Slut</td><td class="num">Grund­skyld</td><td class="num">Værdi­skat</td><td class="num">Gebyrer (budget­konto)</td><td class="num">I alt pr. md.</td></tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="mg-status-note">Grundskyld og værdiskat (ejendomsværdiskat): fra jeres forskudsopgørelser, trukket over lønnen. Gebyrer: det, ejendomsskattebilletten stadig opkræver (kommunens gebyrer, fx rottebekæmpelse), betalt fra budgetkontoen. Start og slut: den periode, tallene dækker. I alt pr. md. = årets beløb ÷ periodens måneder. ≈ = skøn.</p>
+          ? `<div class="table-wrap"><table class="tx-table mg-table ejs-table"><thead><tr><td>År</td><td>Start</td><td>Slut</td><td class="num">Grund­skyld</td><td class="num">Værdi­skat</td><td class="num">Billet (budget­konto)</td><td class="num">I alt pr. md.</td></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="mg-status-note">Grundskyld og værdiskat (ejendomsværdiskat): fra jeres forskudsopgørelser, trukket over lønnen. Billet: den del af ejendomsskatten, der stadig opkræves over ejendomsskattebilletten, betalt fra budgetkontoen. Start og slut: den periode, tallene dækker. I alt pr. md. = årets beløb ÷ periodens måneder. ≈ = skøn.</p>
       ${years.some((y) => y.partial) ? `<p class="mg-status-note">Overtagelsesåret dækker kun fra overtagelsen (fx ${esc(daDate(years.find((y) => y.partial).start))}): årsopgørelsen har skatten for de måneder. Var boligen ikke med i forskudsopgørelsen, blev skatten ikke trukket i lønnen det år, men kommer med på årsopgørelsen (restskat). Indtil et helt år er tilføjet, regnes de følgende år som overtagelsesåret omregnet til 12 måneder.</p>` : ''}`
           : ''
       }
@@ -85,7 +85,7 @@ export function ejendomsskatCard({ ready = true, years = [], bankRows = [], toda
           <li><strong>Grundskyld</strong> er kommunens skat af grundværdien; for en ejerlejlighed af lejlighedens andel af grunden.</li>
           <li><strong>Ejendomsværdiskat</strong> er statens skat af ejendomsværdien.</li>
           <li>Siden 2024 opkræves begge over forskudsopgørelsen: de trækkes i lønnen som A-skat, og hver ejer betaler sin andel. Derfor ses de ikke på budgetkontoen. Hver jeres andel står på jeres egen forskudsopgørelse og årsopgørelse.</li>
-          <li>Ejendomsskattebilletten opkræver kun kommunens resterende gebyrer (fx rottebekæmpelse); dem betaler budgetkontoen.</li>
+          <li>Resten af ejendomsskatten opkræves stadig over ejendomsskattebilletten; den betaler budgetkontoen (kolonnen Billet).</li>
           <li>Begge skatter regnes af den offentlige vurdering. I købsåret deles skatten med sælger i refusionsopgørelsen.</li>
         </ul>
       </details>

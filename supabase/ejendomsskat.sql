@@ -1,7 +1,7 @@
 -- Ejendomsskat on the home, per property, year and owner. Since 2024 both taxes on an owner-occupied
 -- home are collected through each owner's forskudsopgørelse, i.e. deducted from the wages (A-skat),
--- each owner paying their share; the ejendomsskattebillet only bills the kommune's remaining fees
--- (e.g. rottebekæmpelse), which the budget account pays. Shown in the Ejendomsskat card under
+-- each owner paying their share; the rest of the ejendomsskat is still charged through the
+-- ejendomsskattebillet, which the budget account pays. Shown in the Ejendomsskat card under
 -- Household spending, and counted in the average monthly husleje (src/ejendomsskat.js).
 --
 --   ejendom             which home, e.g. 'Hjem' (one name per property)

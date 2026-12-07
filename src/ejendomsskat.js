@@ -1,7 +1,7 @@
 // Ejendomsskat on the home (table ejendomsskat): grundskyld to the kommune and ejendomsværdiskat
 // to the state, per year and owner. Since 2024 both are collected through each owner's
-// forskudsopgørelse (deducted from the wages); the ejendomsskattebillet only bills the kommune's
-// remaining fees, paid from the budget account. Pure helpers; the card is in ejendomsskatView.js
+// forskudsopgørelse (deducted from the wages); the rest of the ejendomsskat is still charged through
+// the ejendomsskattebillet, paid from the budget account. Pure helpers; the card is in ejendomsskatView.js
 // and the husleje (mortgage.js averageHousing) uses ejendomsskatPerMonth.
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -116,7 +116,7 @@ export function ejendomsskatPerMonth(years, from, to) {
   return months ? sum / months : null;
 }
 
-/** What the budget account paid in the bank's category Ejendomsskat (the billet's fees), per year: Map(year → kr). */
+/** What the budget account paid in the bank's category Ejendomsskat (what the ejendomsskattebillet charges), per year: Map(year → kr). */
 export function ejendomsskatPaidByYear(bankRows, category = 'Ejendomsskat') {
   const out = new Map();
   for (const r of bankRows || []) {

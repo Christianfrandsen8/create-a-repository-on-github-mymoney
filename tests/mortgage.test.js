@@ -452,7 +452,7 @@ test('ejendomsskat: per owner from the forskudsopgørelse, carried to years with
   const paid = ejendomsskatPaidByYear([{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }, { dato: '2026-02-02', kategori: 'El', beloeb: -10 }]);
   near(paid.get(2026), 151.83);
 
-  // In the husleje the wage-deducted taxes come on top of the billet's fees from the budget account.
+  // In the husleje the wage-deducted taxes come on top of what the ejendomsskattebillet charges (budget account).
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const acc = LAAN.bank_konto;
   const rows = [
@@ -474,7 +474,7 @@ test('ejendomsskat: per owner from the forskudsopgørelse, carried to years with
   near(h.ahead.total, h.ahead.parts.reduce((t, p) => t + p.perMonth, 0));
 });
 
-test('ejendomsskatCard: empty state with the form open, then per person over the wages and the billet fees', async () => {
+test('ejendomsskatCard: empty state with the form open, then per person over the wages and the billet', async () => {
   const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
   const { ejendomsskatYears } = await import('../src/ejendomsskat.js');
   const bank = [{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }];

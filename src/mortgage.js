@@ -488,11 +488,11 @@ export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCatego
   const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
   const sum = (terms, f) => terms.reduce((t, r) => t + f(r), 0);
   // With figures in the ejendomsskat table, grundskyld and ejendomsværdiskat (deducted from the
-  // wages since 2024) count on top of the bank's Ejendomsskat postings (the billet's remaining fees).
+  // wages since 2024) count on top of the bank's Ejendomsskat postings (what the ejendomsskattebillet still charges).
   const taxLabel = 'Ejendomsskat';
   const period = (terms, n, pFrom, pTo) => {
     const tax = propertyTax.length ? ejendomsskatPerMonth(propertyTax, pFrom, pTo) : null;
-    const fees = others.find((o) => o.label === taxLabel)?.perMonth || 0; // the billet's fees, from the budget account
+    const fees = others.find((o) => o.label === taxLabel)?.perMonth || 0; // the ejendomsskattebillet, from the budget account
     const rest = tax == null ? [...others] : [...others.filter((o) => o.label !== taxLabel), { label: taxLabel, perMonth: tax + fees, fromTable: true }];
     rest.sort((a, b) => b.perMonth - a.perMonth);
     const parts = [{ label: LOAN_HOUSING_LABEL, perMonth: sum(terms, cost) / n, loan: true }, ...rest];
