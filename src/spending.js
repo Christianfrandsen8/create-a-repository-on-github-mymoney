@@ -9,7 +9,8 @@ export const PEOPLE = ['Janne', 'Christian'];
 export const SPEND_CATEGORIES = [
   { id: 'loan', label: 'Mortgage' },
   { id: 'housing', label: 'Housing costs' },
-  { id: 'shared', label: 'Shared fixed costs' },
+  { id: 'insurance', label: 'Insurance' },
+  { id: 'subscriptions', label: 'Subscriptions' },
   { id: 'food', label: 'Food & groceries' },
   { id: 'transport', label: 'Transport' },
   { id: 'car', label: 'Car' },
@@ -23,7 +24,7 @@ export const SPEND_CATEGORIES = [
 /** On a trip, these become Holiday; bills at home (mortgage, housing, shared, car) stay where they are. */
 const TRIP_CATEGORIES = ['food', 'transport', 'sports', 'beauty', 'clothes', 'private', 'other'];
 /** Categories from earlier versions, as they are called now. */
-const RENAMED = {};
+const RENAMED = { shared: 'subscriptions' };
 const SPEND_IDS = SPEND_CATEGORIES.map((c) => c.id);
 /** Every category a posting can be moved to. */
 export const ALL_CATEGORIES = [
@@ -140,11 +141,12 @@ const RULES = [
   ['loan', /realkredit|totalkredit|nykredit|boligl(å|aa)n|terminsydelse|ydelse/],
   ['car', /benzin|br(æ|ae)ndstof|circle k|q8|shell|ok plus|ingo|uno-x|f24|parkering|easypark|apcoa|parkman|v(æ|ae)rksted|bilforsikring|v(æ|ae)gtafgift|ejerafgift|brobizz|bilvask|leasing|d(æ|ae)k\b|synshal|bil\b|biler|storeb(æ|ae)lt/],
   ['housing', /bolig|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|\bel\b|vand|internet|vedligehold|byggemarked|bauhaus|silvan|ikea/],
-  ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|telia|telenor|3 \(tre\)/],
+  ['insurance', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|sygeforsikring|sygesikring|danica/],
+  ['subscriptions', /netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|telia|telenor|3 \(tre\)|apple\.com|icloud|podimo|microsoft|claude|anthropic|google|youtube|mofibo|storytel|audible|chatgpt|openai/],
   ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
   ['transport', /transport|dsb|rejsekort|taxa|uber|bolt|metro|tog\b|lime\*|donkeyrepublic|voi\b|movia|flixbus/],
   ['sports', /fitness|sport|fodbold|boldspil|boldklub|b(ø|oe)dekasse|padel|tennis|golf|sv(ø|oe)mm|puregym|sats\b|fitness world|strava|crossfit|yoga|pilates|fysioterap|outdooradventure|l(ø|oe)b\b/],
-  ['beauty', /fris(ø|oe)r|matas|normal\b|lyko|kosmetik|beauty|salon|negle|parfume|apotek|sygesikring|personlig|pleje|spa\b/],
+  ['beauty', /fris(ø|oe)r|matas|normal\b|lyko|kosmetik|beauty|salon|negle|parfume|apotek|personlig|pleje|spa\b/],
   ['clothes', /t(ø|oe)j|\bsko\b|zalando|boozt|hummel|h&m|\bcos\b|arket|zara|magasin|nike|adidas|weekday|mango|uniqlo|jack & jones|vero moda|only\b|sportmaster/],
   ['private', /fritid|restaurant|café|cafe|bar\b|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
 ];
@@ -173,7 +175,7 @@ export function guessCategory(r, account) {
   // uploaded the two sides are matched as a move; until then the payment in counts as food.
   if (/madkonto/.test(text)) return 'food';
   for (const [cat, re] of RULES) if (re.test(text)) return cat;
-  if (account && account.role === 'budget') return 'shared';
+  if (account && account.role === 'budget') return 'other';
   if (account && account.role === 'food') return 'food';
   if (account && account.role === 'salary') return 'private';
   return 'other';
@@ -364,8 +366,8 @@ const BUDGET_MAP = {
   Housing: 'housing',
   Utilities: 'housing',
   Car: 'car',
-  Insurance: 'shared',
-  Subscriptions: 'shared',
+  Insurance: 'insurance',
+  Subscriptions: 'subscriptions',
   'Food & groceries': 'food',
   Transport: 'transport',
   Children: 'private',

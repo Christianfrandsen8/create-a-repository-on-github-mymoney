@@ -54,7 +54,9 @@ test('guessCategory uses Jyske categories, text and the account', () => {
   assert.equal(guessCategory({ beloeb: -10, tekst: 'VD 00570 Boozt' }), 'clothes');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'SUGO APS' }, { role: 'salary' }), 'private');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'REMA 1000' }), 'food');
-  assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'shared');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'other');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'NETFLIX' }), 'subscriptions');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'SYGEFORSIKRINGEN DANMARK' }), 'insurance');
   assert.equal(guessCategory({ beloeb: 10, tekst: 'Refund' }), 'income');
 });
 
@@ -115,7 +117,7 @@ test('money moved into a savings account counts as saved by whoever moved it', (
 test('money back and share sales are not counted as income', () => {
   assert.equal(guessCategory({ beloeb: 35000, tekst: 'Lønoverførsel' }), 'income');
   assert.equal(guessCategory({ beloeb: 4000, tekst: 'MobilePay Some Friend' }), 'private');
-  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'shared');
+  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'insurance');
   assert.equal(guessCategory({ beloeb: 79000, tekst: 'COMPUTERSHARE INVESTOR SERVICES' }), 'invest');
   assert.equal(guessCategory({ beloeb: -79000, tekst: 'Demant Aktier' }), 'invest');
   assert.equal(guessCategory({ beloeb: 5000, tekst: 'Opsparingskonto' }), 'invest');
@@ -140,7 +142,7 @@ test('money paid into a joint account from an account that is not uploaded is no
   ];
   const s = monthSummary(classify(only, saved), '2026-11');
   assert.equal(s.total.income, 30000);
-  assert.equal(s.total.spend.shared, -100);
+  assert.equal(s.total.spend.insurance, -100);
   assert.equal(s.split.Christian.toJoint, 22000);
   assert.equal(s.split.Janne.toJoint, 20000);
 });
@@ -161,7 +163,7 @@ test('spending on a trip counts as Holiday, bills at home do not', () => {
   const trip = [{ id: 't', from: '2026-11-07', to: '2026-11-12' }];
   const s = monthSummary(classify(rows, saved, {}, trip), '2026-11');
   assert.equal(s.total.spend.holiday, 4000 + 500 + 300);
-  assert.equal(s.total.spend.shared, 1000);
+  assert.equal(s.total.spend.insurance, 1000);
   assert.equal(s.total.spend.food, 0);
 });
 
