@@ -145,6 +145,7 @@ export function sharedCostsCard(state) {
           ${rowHtml('I alt', table, 'sc-total')}
         </tbody>
       </table></div>
+      ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       <p class="mg-status-note">Forskel = budget − faktisk (plus: under budget). ${esc(OTHER_POST)} er det, budgetkontoen betalte, som ingen post fanger. Overførsler mellem jeres egne konti er ikke med.</p>
       ${budgetForm(model)}
       <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>

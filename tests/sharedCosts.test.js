@@ -75,3 +75,23 @@ test('sharedCostsTable adds up per post and section', () => {
   assert.deepEqual([food.budget.Janne, food.budget.Christian, food.budget.total, food.actual], [1500, 2250, 3750, 3000]);
   assert.equal(t.actual, 189 + 100 + 3000);
 });
+
+test('review fixes: Netflix filed under internet by the bank, petrol, bank fees, a new subscription', () => {
+  const a = SHARED_TABLE[0];
+  assert.deepEqual(placeOf(a, { tekst: 'NETFLIX.COM', kategori: 'Telefon, internet, streaming og TV' }), { post: 'Streaming', line: 'Netflix' });
+  assert.deepEqual(placeOf(a, { tekst: 'Q8 SERVICE - 8017' }), { post: 'Bil', line: '' });
+  assert.deepEqual(placeOf(a, { tekst: 'Gebyr overførsel' }), { post: 'Øvrige', line: '' });
+  assert.deepEqual(placeOf(a, { tekst: 'Administrationsgebyr E/F' }), { post: 'Boligudgifter', line: 'Admin gebyr' });
+  // Paid for the first time last month: not taken for a yearly bill.
+  const fresh = actualPerMonth([p('2026-11-03', 'New thing', -100)], months, ['2026-11']);
+  assert.equal(fresh.periodic, false);
+  assert.equal(fresh.perMonth, 100);
+});
+
+test('budget lines the table has no place for count under Øvrige and are named', () => {
+  const lines = [{ post: 'Ejerforening og fællesudgifter', line: 'Fællesudgifter', owner: 'Fælles', monthly: 4000, from: '2026-01-01' }];
+  const t = sharedCostsTable({ postings: [], months: { '1A': months, '1B': months }, lines, today: '2026-12-07' });
+  assert.deepEqual(t.strayLines, ['Ejerforening og fællesudgifter: Fællesudgifter']);
+  assert.equal(t.sections[0].posts.find((x) => x.post === 'Øvrige').budget.total, 4000);
+  assert.equal(t.budget.total, 4000);
+});

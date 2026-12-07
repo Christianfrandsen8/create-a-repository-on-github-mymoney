@@ -33,7 +33,8 @@ export const SHARED_TABLE = [
           { line: 'Ejerforeningsbidrag', match: has(/ejerforening|e\/f |\be\/f\b|fællesudgift|faellesudgift/) },
           { line: 'A/C varme', match: has(/varme|a\/c|aconto|a conto|fjernvarme/) },
           { line: 'Fælleslån', match: has(/fællesl(å|aa)n|faellesl(å|aa)n/) },
-          { line: 'Admin gebyr', match: has(/admin|administration|gebyr/) },
+          // "gebyr" alone is too wide (bank fees): only with the ejerforening named.
+          { line: 'Admin gebyr', match: (r) => /admin/i.test(r.tekst || '') || (/gebyr/i.test(r.tekst || '') && /e\/f|ejerforening/i.test(r.tekst || '')) },
         ],
         match: (r) => r.kategori === 'Ejerforening og fællesudgifter' || /ejerskift|ejerforening/i.test(r.tekst || ''),
         // The ejerforening's own payment names E/F too: the specific lines are tried first.
@@ -68,13 +69,15 @@ export const SHARED_TABLE = [
           { line: 'Forsikring', match: has(/bilforsikring|forsikring.*bil|bil.*forsikring|motorforsikring/) },
           { line: 'Parkering', match: has(/parkering|easypark|apcoa|parkman|parkzone|p-tilladelse|beboerlicens/) },
           { line: 'Ejerafgift', match: has(/ejerafgift|vægtafgift|vaegtafgift|motorstyrelsen/) },
-          { line: 'Service', match: has(/værksted|vaerksted|service|syn\b|synshal|dæk|daek|autoværksted/) },
+          // Not "service" alone: petrol stations are called e.g. "Q8 SERVICE".
+          { line: 'Service', match: has(/værksted|vaerksted|autoservice|bilservice|service ?eftersyn|serviceeftersyn|\bsyn\b|synshal|dæk|daek/) },
         ],
         match: (r) => r.hovedkategori === 'Transport' || /benzin|q8|circle k|shell|ok plus|ingo|brobizz|storebælt/i.test(r.tekst || ''),
       },
     ],
     // Car first (a car insurance is not a home insurance), then the rest as shown.
-    matchOrder: ['Ydelse', 'Bil', 'Boligudgifter', 'Forsikringer', 'El', 'Internet', 'Streaming'],
+    // Streaming before Internet: Jyske files Netflix under "Telefon, internet, streaming og TV".
+    matchOrder: ['Ydelse', 'Bil', 'Boligudgifter', 'Forsikringer', 'El', 'Streaming', 'Internet'],
   },
   {
     id: '1B',
@@ -154,7 +157,9 @@ export function actualPerMonth(rows = [], allMonths = [], months = []) {
   }
   const paid = [...byMonth.keys()].filter((m) => Math.abs(byMonth.get(m)) >= 0.5).sort();
   const n = allMonths.length;
-  if (paid.length && n >= 2 && paid.length <= n / 2) {
+  // One payment only counts as yearly when the months after it show it did not come back.
+  const tooNew = paid.length === 1 && paid[0] >= allMonths.at(-2);
+  if (paid.length && n >= 2 && paid.length <= n / 2 && !tooNew) {
     const gaps = paid.slice(1).map((m, i) => monthsFrom(paid[i], m).length - 1);
     const gap = gaps.length ? gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] : 12;
     if (gap >= 2) {
@@ -239,6 +244,16 @@ export function loanParts(loans = [], today) {
 export function sharedCostsTable({ postings = [], months = {}, period = '12', lines = [], loans = [], today }) {
   const date = `${String(today).slice(0, 7)}-01`;
   const budgets = budgetByLine(lines, date);
+  // Budget lines whose post and line the table does not have: counted under Øvrige, and named.
+  const known = new Set();
+  for (const section of SHARED_TABLE)
+    for (const p of section.posts) {
+      known.add(`${p.post}|`);
+      for (const l of p.lines) known.add(`${p.post}|${l.line}`);
+    }
+  const stray = [...budgets.entries()].filter(([k]) => !known.has(k));
+  const strayBudget = stray.reduce((t, [, b]) => ({ Janne: t.Janne + b.Janne, Christian: t.Christian + b.Christian, total: t.total + b.total }), { Janne: 0, Christian: 0, total: 0 });
+  if (strayBudget.total) budgets.set(`${OTHER_POST}|`, strayBudget);
   const loan = loanParts(loans, today);
   const zero = () => ({ Janne: 0, Christian: 0, total: 0 });
   const add = (a, b) => ({ Janne: a.Janne + b.Janne, Christian: a.Christian + b.Christian, total: a.total + b.total });
@@ -284,5 +299,5 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
   });
   const budget = sections.reduce((t, s) => add(t, s.budget), zero());
   const actual = sections.reduce((t, s) => t + s.actual, 0);
-  return { sections, budget, actual, diff: budget.total - actual };
+  return { sections, budget, actual, diff: budget.total - actual, strayLines: stray.map(([k]) => k.replace(/\|$/, '').replace('|', ': ')) };
 }
