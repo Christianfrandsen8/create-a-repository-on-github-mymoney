@@ -7,6 +7,7 @@ import {
   averageHousing,
   firstTermShare,
   loanFromDb,
+  loanWithTaxRates,
   matchLoanPayments,
   mortgageSchedule,
   rateOn,
@@ -373,6 +374,19 @@ test('loan status: the next term per month (as the bank\'s app shows it) and how
   assert.match(html, /Afdraget<\/span><strong>187\.336 kr/);
   assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter 9\.2026/);
   assert.match(html, /113 terminer tilbage/);
+});
+
+test('loan status: rentefradrag on the next term at the year\'s average rate', () => {
+  const { loan } = loanWithTaxRates(loanFromDb(LAAN, SATSER, BETALINGER), ['Christian', 'Janne'].map((owner) => ({ owner, year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8 })));
+  const rows = mortgageSchedule(loan);
+  const html = loanStatusBlock(loan, rows, '2026-12-06');
+  const y = rows.filter((r) => r.date.startsWith('2026'));
+  const sum = (k) => y.reduce((t, r) => t + r[k], 0);
+  const next = rows.find((r) => r.date === '2026-12-31');
+  const ded = ((next.interest + next.contribution) * sum('deduction')) / sum('interestAndContribution');
+  const kr0 = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  assert.ok(html.includes(`<span>Rentefradrag</span><strong>−${kr0(ded / 3)}</strong>`));
+  assert.ok(html.includes(`<span>Efter rentefradrag</span><strong>${kr0((next.total - ded) / 3)}</strong>`));
 });
 
 test('averageHousing: the next 12 months and the whole loan, the loan after rentefradrag without afdrag', () => {

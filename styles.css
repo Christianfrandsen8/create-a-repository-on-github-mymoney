@@ -5586,6 +5586,21 @@ dl.esp-logic-example dd {
   font-weight: 600;
 }
 
+.mg-legend .mg-legend-sub {
+  cursor: default;
+  border-bottom: 0;
+}
+
+.mg-legend .mg-legend-sub span,
+.mg-legend .mg-legend-sub strong {
+  color: var(--ink-secondary);
+  font-weight: 400;
+}
+
+.mg-legend .mg-legend-total + .mg-legend-sub {
+  border-top: 1px solid #ece3d6;
+}
+
 .mg-dot {
   width: 10px;
   height: 10px;

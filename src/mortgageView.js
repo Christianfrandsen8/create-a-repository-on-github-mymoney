@@ -91,13 +91,22 @@ export function loanStatusBlock(loan, rows, today) {
     const legend = PARTS.map(
       (p) => `<li data-mg-seg="${p.label}" data-mg-value="${kr(next[p.key] / months)}"><i class="mg-dot mg-seg-${p.cls}"></i><span>${p.label}</span><strong>${kr(next[p.key] / months)}</strong><em>${kr(next[p.key])}</em></li>`
     ).join('');
+    // Rentefradrag on the term: the year's average rate, so the 8 % on the first 50,000 is spread
+    // over the year's terms rather than given to the first ones.
+    const yearRows = rows.filter((r) => r.date.slice(0, 4) === next.date.slice(0, 4));
+    const yearCost = yearRows.reduce((t, r) => t + (r.interestAndContribution || 0), 0);
+    const yearDed = yearRows.reduce((t, r) => t + (r.deduction || 0), 0);
+    const ded = yearCost > 0 ? ((next.interest + next.contribution) * yearDed) / yearCost : 0;
+    const dedRows = ded > 0
+      ? `<li class="mg-legend-sub"><i></i><span>Rentefradrag</span><strong>−${kr(ded / months)}</strong><em>−${kr(ded)}</em></li><li class="mg-legend-total"><i></i><span>Efter rentefradrag</span><strong>${kr((next.total - ded) / months)}</strong><em>${kr(next.total - ded)}</em></li>`
+      : '';
     ring = `<div class="mg-ring-wrap">
         <svg class="mg-ring" viewBox="0 0 140 140" role="img" aria-label="Næste termin pr. måned: afdrag ${kr(next.repayment / months)}, bidrag ${kr(next.contribution / months)}, rente ${kr(next.interest / months)} kr">
           <g transform="rotate(-90 70 70)">${segs}</g>
         </svg>
         <div class="mg-ring-center" data-mg-center data-mg-default-label="Pr. måned" data-mg-default-value="${kr(next.total / months)}"><span data-mg-center-label>Pr. måned</span><strong data-mg-center-value>${kr(next.total / months)}</strong><small>kr før skat</small></div>
       </div>
-      <ul class="mg-legend"><li class="mg-legend-head"><i></i><span></span><span>Pr. måned</span><span>Termin</span></li>${legend}<li class="mg-legend-total"><i></i><span>Ydelse</span><strong>${kr(next.total / months)}</strong><em>${kr(next.total)}</em></li></ul>
+      <ul class="mg-legend"><li class="mg-legend-head"><i></i><span></span><span>Pr. måned</span><span>Termin</span></li>${legend}<li class="mg-legend-total"><i></i><span>Ydelse</span><strong>${kr(next.total / months)}</strong><em>${kr(next.total)}</em></li>${dedRows}</ul>
       <p class="mg-status-note">Termin ${esc(termLabel(next.date))}${next.paid ? '' : next.estimate ? ' (skøn)' : ' (plan)'}, betales ${esc(daDate(next.date))}. Terminen dækker ${months} måneder; pr. måned = terminen ÷ ${months}.</p>`;
   }
 
