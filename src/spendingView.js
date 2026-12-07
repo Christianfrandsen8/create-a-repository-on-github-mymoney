@@ -77,13 +77,13 @@ function heroCard(model, owner) {
   return `
     <section class="card sp-hero">
       <h1 class="card-title">${person ? `${esc(person)} can put aside` : 'You can put aside'}</h1>
-      <p class="card-subtitle">A month, after the mortgage, housing, insurance, subscriptions, food and your own spending${person ? ', with joint costs split 50/50' : ''}.</p>
+      ${person ? '<p class="card-subtitle">Joint costs split 50/50.</p>' : ''}
       ${noSalary.length ? `<p class="esp-notice">${esc(noSalary.join(' and '))}'s Lønkonto is not uploaded yet, so ${noSalary.length > 1 ? 'their' : noSalary[0] === 'Janne' ? 'her' : 'his'} income and private spending are missing and the split is not right. Upload it under "Jyske Bank: posteringer" below and pick the owner under "Our bank accounts".</p>` : ''}
       ${unknown.length ? `<p class="esp-notice">Tell the app whose ${unknown.map((a) => `<strong>${esc(a.name || a.nr)}</strong> (${esc(a.nr)})`).join(', ')} is under "Our bank accounts" below; until then it is left out of Janne and Christian.</p>` : ''}
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Planned</span><strong class="esp-kpi-value esp-kpi-big">${esc(signed(planned))}<small>DKK</small></strong><span class="esp-kpi-sub">income minus the budget${plan.fromActual.length ? '; categories without a budget line use the actual average' : ''}</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Actual</span><strong class="esp-kpi-value">${esc(signed(actual))}<small>DKK</small></strong><span class="esp-kpi-sub">${full.length ? `average of ${full.length} full month${full.length === 1 ? '' : 's'}, ${esc(range)}` : 'needs a full month from the bank'}</span></div>
-        <div class="esp-kpi"><span class="esp-kpi-label">Invested or saved</span><strong class="esp-kpi-value">${esc(whole(invested))}<small>DKK</small></strong><span class="esp-kpi-sub">a month on average, already part of "Actual"</span></div>
+        <div class="esp-kpi"><span class="esp-kpi-label">Invested or saved</span><strong class="esp-kpi-value">${esc(whole(invested))}<small>DKK</small></strong><span class="esp-kpi-sub">part of "Actual"</span></div>
       </div>
       ${
         person
@@ -106,7 +106,7 @@ function tableCard(model, mode) {
   return `
     <section class="card">
       <h2 class="card-title">Every month</h2>
-      <p class="card-subtitle">Like the spreadsheet: joint income and costs are split 50/50 between you.</p>
+      <p class="card-subtitle">Joint money split 50/50.</p>
       <div class="hh-tabs sp-modes">${tab('avg', full.length ? `Average, ${full.length} mo.` : 'Average')}${tab('plan', 'Planned')}${pick ? tab('month', esc(monthLabel(pick, true))) : ''}</div>
       <div class="table-wrap"><table class="tx-table sp-table">
         <thead><tr><th></th><th class="num">Total</th>${PEOPLE.map((p) => `<th class="num">${esc(p)}</th>`).join('')}</tr></thead>
@@ -121,7 +121,7 @@ function tableCard(model, mode) {
       ${
         mode !== 'plan'
           ? `<p class="tb-note">Moved to the joint accounts: ${PEOPLE.map((p) => `${esc(p)} ${esc(whole(s.split[p].toJoint || 0))}`).join(', ')} kr.</p>`
-          : `<p class="tb-note">${plan.fromActual.length ? `No budget line for ${esc(plan.fromActual.map((id) => SPEND_CATEGORIES.find((c) => c.id === id).label.toLowerCase()).join(', '))}: the actual average is used. ` : ''}Edit the budget under "Budget" below.</p>`
+          : `<p class="tb-note">${plan.fromActual.length ? `No budget line for ${esc(plan.fromActual.map((id) => SPEND_CATEGORIES.find((c) => c.id === id).label.toLowerCase()).join(', '))}: the actual average is used.` : ''}</p>`
       }
     </section>`;
 }
@@ -170,7 +170,6 @@ function monthCard(model) {
       <p class="ip-legend"><span class="ip-key"></span>${esc(monthLabel(pick, true))} <span class="ip-key sp-key-avg"></span>average</p>
       ${cats}
       ${other('income', 'Income')}${other('invest', 'Invested or saved')}${other('paidback', 'Paid for someone, got it back')}${other('transfer', 'Between our accounts')}
-      <p class="tb-note">Wrong category? Pick another one next to the posting; it is remembered.</p>
     </section>`;
 }
 
@@ -183,7 +182,7 @@ function trendCard(model) {
   return `
     <section class="card">
       <h2 class="card-title">Left each month</h2>
-      <p class="card-subtitle">What came in minus what was spent, for the household. * = not a full month.</p>
+      <p class="card-subtitle">* = not a full month.</p>
       <div class="sp-trend">${list
         .map((m, i) => {
           const v = vals[i];
@@ -204,7 +203,7 @@ function accountsCard(model) {
   return `
     <details class="card esp-details" ${model.unknown.length ? 'open' : ''}>
       <summary>Our bank accounts</summary>
-      <p class="esp-empty">Whose each account is decides whose income and spending it is. Joint accounts are split 50/50.</p>
+      
       <ul class="esp-activity sp-accounts">${model.accounts
         .map(
           (a) => `<li><div><strong>${esc(a.name || 'Account')}</strong><span>${esc(a.nr)}</span></div>
@@ -226,7 +225,7 @@ function tripsCard(model) {
   return `
     <section class="card">
       <h2 class="card-title">Trips</h2>
-      <p class="card-subtitle">Everyday spending while you are away (food, transport, sports, beauty, clothes, other private, other) counts as Holiday. Bills at home (mortgage, housing, insurance, subscriptions, car) stay where they are.</p>
+      <p class="card-subtitle">Everyday spending in the period counts as Holiday; bills at home do not.</p>
       ${
         model.trips.length
           ? `<ul class="esp-activity">${model.trips
