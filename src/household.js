@@ -42,6 +42,7 @@ export function createDefaultHousehold() {
     properties: createDefaultProperties(),
     pensions: [],
     spending: [],
+    budget: {},
     airbnb: [],
     airbnbMonths: [],
     airbnbReviews: [],
@@ -76,6 +77,8 @@ export function normalizeHousehold(data) {
     properties,
     pensions: Array.isArray(src.pensions) ? src.pensions : [],
     spending: Array.isArray(src.spending) ? src.spending : [],
+    // Budget for the budget account: { item: kr a month } (empty: the spreadsheet's, see spendingOverview.js).
+    budget: src.budget && typeof src.budget === 'object' && !Array.isArray(src.budget) ? src.budget : {},
     airbnb: Array.isArray(src.airbnb) ? src.airbnb : [],
     // Airbnb's earnings report per month and listing (older years without booking details).
     airbnbMonths: Array.isArray(src.airbnbMonths) ? src.airbnbMonths : [],

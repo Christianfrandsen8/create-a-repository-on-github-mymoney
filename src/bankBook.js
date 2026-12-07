@@ -13,7 +13,7 @@ export const bankBook = {
   imports: [], // bank_importer rows, newest first
   covered: {}, // konto_nummer -> last day covered
   accountNames: {}, // konto_nummer -> konto_navn
-  rows: [], // postings of the last 13 months, for the Spending overview
+  rows: [], // postings of the last 13 months, for the Spending overview and the Budgetkontoen card
   pending: null, // { file, parsed, gaps, fresh, duplicates, loanPayments } waiting for "Gem"
   busy: false,
   error: '',

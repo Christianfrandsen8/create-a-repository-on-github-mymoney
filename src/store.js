@@ -196,6 +196,7 @@ export class PortfolioStore {
     if (key === 'properties') this.state.propertyView = id;
     if (key === 'tax') this.state.taxYear = Number(id);
     if (key === 'ejendomsskat') this.state.propertyTaxYear = Number(id);
+    if (key === 'spendperiod') this.state.spendingPeriod = id;
     this.notify();
   }
 
@@ -291,6 +292,14 @@ export class PortfolioStore {
   getHousehold() {
     this.state.household = normalizeHousehold(this.state.household);
     return this.state.household;
+  }
+
+  /** Replace the budget for the budget account: { item: kr a month }. */
+  setBudget(budget) {
+    const h = this.getHousehold();
+    h.budget = { ...budget };
+    this.notify();
+    return h.budget;
   }
 
   /** Add or update an item in 'spending', 'pensions' or 'airbnb'. */
