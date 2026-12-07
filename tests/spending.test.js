@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  accountInfo,
+  averageMonths,
+  classify,
+  coverageRanges,
+  guessCategory,
+  matchTransfers,
+  monthSummary,
+  monthsCovered,
+  plannedMonth,
+} from '../src/spending.js';
+
+// Made-up accounts and amounts.
+const row = (konto_nummer, konto_navn, dato, tekst, beloeb, extra = {}) => ({ konto_nummer, konto_navn, dato, tekst, beloeb, noegle: `${dato}|${tekst}|${beloeb}`, ...extra });
+const saved = { 'A-1': { owner: 'Janne', role: 'salary' }, 'C-1': { owner: 'Christian', role: 'salary' } };
+const rows = [
+  row('A-1', 'Lønkonto', '2026-11-01', 'LØN FIRMA A', 30000),
+  row('C-1', 'Lønkonto', '2026-11-01', 'LØN FIRMA B', 40000),
+  row('A-1', 'Lønkonto', '2026-11-02', 'Overførsel budget', -20000),
+  row('C-1', 'Lønkonto', '2026-11-02', 'Overførsel budget', -22000),
+  row('J-1', 'Fælles budgetkonto', '2026-11-02', 'Fra Janne', 20000),
+  row('J-1', 'Fælles budgetkonto', '2026-11-03', 'Fra Christian', 22000),
+  row('J-1', 'Fælles budgetkonto', '2026-11-05', 'JYSKE REALKREDIT', -30000, { hovedkategori: 'Bolig' }),
+  row('J-1', 'Fælles budgetkonto', '2026-11-06', 'TRYG FORSIKRING', -1000),
+  row('J-1', 'Fælles budgetkonto', '2026-11-07', 'NETTO', -4000),
+  row('A-1', 'Lønkonto', '2026-11-10', 'FRISØR', -500),
+  row('C-1', 'Lønkonto', '2026-11-11', 'SAXO BANK', -5000),
+  row('C-1', 'Lønkonto', '2026-11-12', 'DSB', -300),
+];
+
+test('accountInfo guesses joint accounts and roles from the name', () => {
+  assert.deepEqual(accountInfo('1', 'Fælles Madkonto'), { nr: '1', name: 'Fælles Madkonto', owner: 'Joint', role: 'food', known: true });
+  assert.equal(accountInfo('2', 'Lønkonto').known, false);
+  assert.equal(accountInfo('2', 'Lønkonto', { 2: { owner: 'Janne' } }).owner, 'Janne');
+});
+
+test('matchTransfers pairs money moved between our accounts within 3 days', () => {
+  const pairs = matchTransfers(rows);
+  assert.equal(pairs.size, 4);
+  assert.equal(pairs.get('A-1|2026-11-02|Overførsel budget|-20000'), 'J-1|2026-11-02|Fra Janne|20000');
+});
+
+test('guessCategory uses Jyske categories, text and the account', () => {
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Something', hovedkategori: 'Bolig' }), 'housing');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'REMA 1000' }), 'food');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'shared');
+  assert.equal(guessCategory({ beloeb: 10, tekst: 'Refund' }), 'income');
+});
+
+test('monthSummary gives what each person and the household could put aside', () => {
+  const items = classify(rows, saved);
+  const s = monthSummary(items, '2026-11');
+  assert.equal(s.total.income, 70000);
+  assert.equal(s.total.spent, 35800);
+  assert.equal(s.total.invested, 5000);
+  assert.equal(s.total.left, 34200);
+  assert.equal(s.total.spend.housing, 30000);
+  assert.equal(s.total.spend.food, 4000);
+  // Joint costs (35,000) split 50/50.
+  assert.equal(s.split.Janne.left, 30000 - 500 - 17500);
+  assert.equal(s.split.Christian.left, 40000 - 300 - 17500);
+  assert.equal(s.split.Janne.toJoint, 20000);
+  assert.equal(s.split.Janne.left + s.split.Christian.left, s.total.left);
+});
+
+test('a posting moved by hand keeps its new category', () => {
+  const items = classify(rows, saved, { 'C-1|2026-11-12|DSB|-300': 'private' });
+  assert.equal(monthSummary(items, '2026-11').total.spend.private, 800);
+});
+
+test('monthsCovered marks months that every account covers in full', () => {
+  const ranges = coverageRanges([
+    { konti: ['A-1', 'J-1'], fra: '2026-09-15', til: '2026-11-30' },
+    { konti: ['C-1'], fra: '2026-11-01', til: '2026-12-06' },
+  ]);
+  const m = monthsCovered(ranges, [{ nr: 'C-1', name: 'Christian løn' }]);
+  assert.deepEqual(m.map((x) => [x.month, x.full]), [['2026-12', false], ['2026-11', true], ['2026-10', false], ['2026-09', false]]);
+  assert.deepEqual(m[2].missing, ['Christian løn']);
+});
+
+test('plannedMonth uses the budget list and the actual average where there is no line', () => {
+  const s = monthSummary(classify(rows, saved), '2026-11');
+  const avg = averageMonths([s]);
+  const plan = plannedMonth([{ category: 'Housing', amount: 31000, frequency: 'monthly', owner: 'Joint' }], avg);
+  assert.equal(plan.total.spend.housing, 31000);
+  assert.equal(plan.total.spend.food, 4000);
+  assert.ok(plan.fromActual.includes('food'));
+  assert.equal(plan.total.left, 70000 - (31000 + 1000 + 4000 + 300 + 500));
+  assert.equal(plan.split.Janne.spend.housing, 15500);
+});
+
+test('money moved into a savings account counts as saved by whoever moved it', () => {
+  const more = [
+    ...rows,
+    row('A-1', 'Lønkonto', '2026-11-15', 'Til opsparing', -3000),
+    row('S-1', 'Fælles opsparing', '2026-11-15', 'Fra Janne', 3000),
+  ];
+  const s = monthSummary(classify(more, saved), '2026-11');
+  assert.equal(s.who.Janne.invested, 3000);
+  assert.equal(s.total.invested, 8000);
+  assert.equal(s.total.left, 34200);
+});
+
+test('money back and share sales are not counted as income', () => {
+  assert.equal(guessCategory({ beloeb: 35000, tekst: 'Lønoverførsel' }), 'income');
+  assert.equal(guessCategory({ beloeb: 4000, tekst: 'MobilePay Some Friend' }), 'private');
+  assert.equal(guessCategory({ beloeb: 85, tekst: 'Tryg' }), 'shared');
+  assert.equal(guessCategory({ beloeb: 79000, tekst: 'COMPUTERSHARE INVESTOR SERVICES' }), 'invest');
+  assert.equal(guessCategory({ beloeb: -79000, tekst: 'Demant Aktier' }), 'invest');
+  assert.equal(guessCategory({ beloeb: 5000, tekst: 'Opsparingskonto' }), 'invest');
+});
+
+test('money one of you pays the other moves what each has left, not the total', () => {
+  const more = [...rows, row('C-1', 'Lønkonto', '2026-11-02', 'CF afbetaling lån', -6000), row('A-1', 'Lønkonto', '2026-11-02', 'CF afbetaling lån', 6000)];
+  const s = monthSummary(classify(more, saved), '2026-11');
+  assert.equal(s.total.left, 34200);
+  assert.equal(s.split.Janne.left, 12000 + 6000);
+  assert.equal(s.split.Christian.left, 22200 - 6000);
+});

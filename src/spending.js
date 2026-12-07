@@ -1,0 +1,306 @@
+// Spending from the Jyske Bank postings: whose account is whose, money moved between your own
+// accounts, our own categories (like the old spreadsheet), and per month what came in, what was
+// spent and what is left to put aside, for Janne, Christian and the household.
+// Pure functions (no DOM, no network) so they can be tested in Node.
+
+export const PEOPLE = ['Janne', 'Christian'];
+
+/** Our categories. Spending ones count as spent; invest and transfer do not. */
+export const SPEND_CATEGORIES = [
+  { id: 'housing', label: 'Housing & loan' },
+  { id: 'shared', label: 'Shared fixed costs' },
+  { id: 'food', label: 'Food & groceries' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'private', label: 'Private' },
+  { id: 'other', label: 'Other' },
+];
+const SPEND_IDS = SPEND_CATEGORIES.map((c) => c.id);
+/** Every category a posting can be moved to. */
+export const ALL_CATEGORIES = [
+  { id: 'income', label: 'Income' },
+  ...SPEND_CATEGORIES,
+  { id: 'invest', label: 'Invested or saved' },
+  { id: 'transfer', label: 'Between our accounts (ignored)' },
+];
+
+export const ACCOUNT_ROLES = [
+  { id: 'salary', label: 'Salary account' },
+  { id: 'budget', label: 'Budget account' },
+  { id: 'food', label: 'Food account' },
+  { id: 'savings', label: 'Savings' },
+  { id: 'other', label: 'Other' },
+];
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+export const rowKey = (r) => `${r.konto_nummer}|${r.noegle}`;
+const DAY = 86400000;
+const dayDiff = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY);
+
+/** Guess an account's owner and role from its name; saved settings win. */
+export function accountInfo(nr, name = '', saved = {}) {
+  const s = saved[nr] || {};
+  const n = String(name || '').toLowerCase();
+  const joint = /f(æ|ae)lles/.test(n);
+  const role = s.role || (/mad/.test(n) ? 'food' : /budget/.test(n) ? 'budget' : /opspar/.test(n) ? 'savings' : /l(ø|oe)n/.test(n) ? 'salary' : 'other');
+  const owner = s.owner || (joint ? 'Joint' : '');
+  return { nr, name, owner, role, known: Boolean(owner) };
+}
+
+/** The accounts in the postings, with owner and role. */
+export function accountsIn(rows = [], saved = {}) {
+  const names = new Map();
+  for (const r of rows) if (!names.has(r.konto_nummer) || (!names.get(r.konto_nummer) && r.konto_navn)) names.set(r.konto_nummer, r.konto_navn || '');
+  return [...names.entries()].map(([nr, name]) => accountInfo(nr, name, saved)).sort((a, b) => a.nr.localeCompare(b.nr));
+}
+
+/**
+ * Money moved between two of our own accounts: an amount out of one account and the same amount
+ * into another within 3 days. Returns Map key -> key of the other side.
+ */
+export function matchTransfers(rows = []) {
+  const ins = new Map();
+  for (const r of rows) {
+    if (num(r.beloeb) <= 0) continue;
+    const k = num(r.beloeb).toFixed(2);
+    if (!ins.has(k)) ins.set(k, []);
+    ins.get(k).push(r);
+  }
+  const pairs = new Map();
+  const outs = rows.filter((r) => num(r.beloeb) < 0).sort((a, b) => String(a.dato).localeCompare(String(b.dato)));
+  for (const o of outs) {
+    const list = ins.get(Math.abs(num(o.beloeb)).toFixed(2)) || [];
+    const hit = list.find((i) => i.konto_nummer !== o.konto_nummer && !pairs.has(rowKey(i)) && Math.abs(dayDiff(o.dato, i.dato)) <= 3);
+    if (hit) {
+      pairs.set(rowKey(o), rowKey(hit));
+      pairs.set(rowKey(hit), rowKey(o));
+    }
+  }
+  return pairs;
+}
+
+// Words in Jyske's categories or the posting text that point at one of our categories.
+const RULES = [
+  ['invest', /saxo|nordnet|aktiesparekonto|depot|investering|værdipapir|vaerdipapir|etf\b|opsparing|aktie|computershare/],
+  ['housing', /bolig|realkredit|totalkredit|nykredit|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|vedligehold|byggemarked|bauhaus|silvan|ikea/],
+  ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|internet|telia|telenor|3 \(tre\)|sygesikring/],
+  ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
+  ['transport', /transport|dsb|rejsekort|benzin|brændstof|circle k|q8|shell|ok plus|ingo|parkering|easypark|taxa|uber|bolt|metro|brobizz|tog\b|bil\b|biler|værksted|vaerksted/],
+  ['private', /fritid|restaurant|café|cafe|bar\b|tøj|toej|sko|frisør|frisoer|fitness|sport|personlig|pleje|apotek|matas|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
+];
+
+/** Our category for a posting, before any move by hand. */
+export function guessCategory(r, account) {
+  const amount = num(r.beloeb);
+  const text = `${r.hovedkategori || ''} ${r.kategori || ''} ${r.tekst || ''}`.toLowerCase();
+  if (amount > 0) {
+    // Pay and money from the state are income; money back from a shop, an insurer or a friend
+    // (MobilePay) lowers that category's spending instead; selling shares or taking money out
+    // of savings lowers what was put aside.
+    if (/l(ø|oe)n|pension|feriepenge|skat|overskydende|su\b|dagpenge/.test(text)) return 'income';
+    for (const [cat, re] of RULES) if (re.test(text)) return cat;
+    if (/mobilepay/.test(text)) return 'private';
+    return 'income';
+  }
+  for (const [cat, re] of RULES) if (re.test(text)) return cat;
+  if (account && account.role === 'budget') return 'shared';
+  if (account && account.role === 'food') return 'food';
+  if (account && account.role === 'salary') return 'private';
+  return 'other';
+}
+
+/**
+ * Every posting with its owner (Janne, Christian, Joint) and category. Money moved between our
+ * own accounts is 'transfer'; `flow` says where it went: 'own' (same owner), 'toJoint',
+ * 'fromJoint', 'toPartner', 'fromPartner'. A posting moved by hand (overrides) keeps that category.
+ */
+export function classify(rows = [], saved = {}, overrides = {}) {
+  const accounts = new Map(accountsIn(rows, saved).map((a) => [a.nr, a]));
+  const pairs = matchTransfers(rows);
+  const byKey = new Map(rows.map((r) => [rowKey(r), r]));
+  return rows.map((r) => {
+    const key = rowKey(r);
+    const account = accounts.get(r.konto_nummer);
+    const owner = account.owner || 'Unknown';
+    const other = pairs.get(key);
+    let flow = '';
+    let category;
+    let saved = 0;
+    if (other) {
+      const otherAccount = accounts.get(byKey.get(other).konto_nummer);
+      const o = otherAccount.owner || 'Unknown';
+      // Money moved into a savings account counts as saved for whoever moved it; taking it
+      // back out of savings counts against them.
+      const amount = num(r.beloeb);
+      if (amount < 0 && otherAccount.role === 'savings' && account.role !== 'savings') saved = -amount;
+      if (amount < 0 && account.role === 'savings' && otherAccount.role !== 'savings') saved = amount;
+      category = 'transfer';
+      const out = num(r.beloeb) < 0;
+      if (o === owner) flow = 'own';
+      else if (o === 'Joint') flow = out ? 'toJoint' : 'fromJoint';
+      else if (owner === 'Joint') flow = out ? 'toPerson' : 'fromPerson';
+      else flow = out ? 'toPartner' : 'fromPartner';
+    } else category = guessCategory(r, account);
+    if (overrides[key]) category = overrides[key];
+    return { ...r, key, owner, account, category, flow, saved: category === 'transfer' ? saved : 0, month: String(r.dato).slice(0, 7) };
+  });
+}
+
+const blankSpend = () => Object.fromEntries(SPEND_IDS.map((id) => [id, 0]));
+
+/**
+ * One month: income, spending per category, invested and left, for Janne, Christian and Joint,
+ * and the household. Joint money is split 50/50 in `split` (like the spreadsheet); `toJoint`
+ * is what each person moved to the joint accounts (net).
+ */
+export function monthSummary(items = [], month) {
+  const who = {};
+  for (const o of [...PEOPLE, 'Joint', 'Unknown']) who[o] = { income: 0, spend: blankSpend(), spent: 0, invested: 0, toJoint: 0, fromPartner: 0 };
+  for (const it of items) {
+    if (it.month !== month) continue;
+    const w = who[it.owner] || who.Unknown;
+    const a = num(it.beloeb);
+    if (it.category === 'transfer') {
+      if (it.flow === 'toJoint' || it.flow === 'fromJoint') w.toJoint -= a;
+      // Money one of you pays the other (e.g. a share of a loan) moves what each has left.
+      if (it.flow === 'toPartner' || it.flow === 'fromPartner') w.fromPartner += a;
+      w.invested += it.saved || 0;
+      continue;
+    }
+    if (it.category === 'income') w.income += a;
+    else if (it.category === 'invest') w.invested -= a;
+    else {
+      w.spend[it.category] = (w.spend[it.category] || 0) - a;
+      w.spent -= a;
+    }
+  }
+  const total = { income: 0, spend: blankSpend(), spent: 0, invested: 0 };
+  for (const w of Object.values(who)) {
+    total.income += w.income;
+    total.spent += w.spent;
+    total.invested += w.invested;
+    for (const id of SPEND_IDS) total.spend[id] += w.spend[id];
+  }
+  total.left = total.income - total.spent;
+  // Per person like the spreadsheet: own money plus half of everything joint.
+  const split = {};
+  for (const p of PEOPLE) {
+    const own = who[p];
+    const j = who.Joint;
+    const spend = Object.fromEntries(SPEND_IDS.map((id) => [id, own.spend[id] + j.spend[id] / 2]));
+    const income = own.income + j.income / 2;
+    const spent = own.spent + j.spent / 2;
+    split[p] = { income, spend, spent, invested: own.invested + j.invested / 2, fromPartner: own.fromPartner, left: income - spent + own.fromPartner, toJoint: own.toJoint };
+  }
+  return { month, who, total, split, unknown: who.Unknown.income !== 0 || who.Unknown.spent !== 0 };
+}
+
+const lastDay = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+const addMonths = (month, n) => {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
+
+/** From the uploads: for each account the first and last day covered. */
+export function coverageRanges(imports = []) {
+  const out = {};
+  for (const imp of imports) {
+    for (const nr of imp.konti || []) {
+      const c = out[nr] || { fra: imp.fra, til: imp.til };
+      if (imp.fra < c.fra) c.fra = imp.fra;
+      if (imp.til > c.til) c.til = imp.til;
+      out[nr] = c;
+    }
+  }
+  return out;
+}
+
+/**
+ * The months to show, newest first: { month, full, missing } where full means every account
+ * covers the whole month (only full months go into averages) and missing names the accounts
+ * that do not.
+ */
+export function monthsCovered(ranges = {}, accounts = [], { max = 12 } = {}) {
+  const nrs = Object.keys(ranges);
+  if (!nrs.length) return [];
+  const first = nrs.map((n) => ranges[n].fra).sort()[0].slice(0, 7);
+  const last = nrs.map((n) => ranges[n].til).sort().at(-1).slice(0, 7);
+  const out = [];
+  for (let m = last; m >= first && out.length < max; m = addMonths(m, -1)) {
+    const start = `${m}-01`;
+    const end = lastDay(m);
+    const missing = nrs.filter((n) => !(ranges[n].fra <= start && ranges[n].til >= end));
+    out.push({ month: m, full: !missing.length, missing: missing.map((n) => accounts.find((a) => a.nr === n)?.name || n) });
+  }
+  return out;
+}
+
+/** Averages of monthSummary over months (newest first), e.g. the last 3 full months. */
+export function averageMonths(summaries = []) {
+  const n = summaries.length || 1;
+  const avg = (get) => summaries.reduce((t, s) => t + get(s), 0) / n;
+  const part = (get) => ({
+    income: avg((s) => get(s).income),
+    spent: avg((s) => get(s).spent),
+    invested: avg((s) => get(s).invested),
+    spend: Object.fromEntries(SPEND_IDS.map((id) => [id, avg((s) => get(s).spend[id])])),
+  });
+  const total = part((s) => s.total);
+  total.left = total.income - total.spent;
+  const split = {};
+  for (const p of PEOPLE) {
+    split[p] = part((s) => s.split[p]);
+    split[p].fromPartner = avg((s) => s.split[p].fromPartner || 0);
+    split[p].left = split[p].income - split[p].spent + split[p].fromPartner;
+    split[p].toJoint = avg((s) => s.split[p].toJoint);
+  }
+  return { months: summaries.length, total, split };
+}
+
+// The budget list's categories (household.spending) mapped to ours.
+const BUDGET_MAP = {
+  Housing: 'housing',
+  Utilities: 'housing',
+  Insurance: 'shared',
+  Subscriptions: 'shared',
+  'Food & groceries': 'food',
+  Transport: 'transport',
+  Children: 'private',
+  Leisure: 'private',
+  Travel: 'private',
+  Other: 'other',
+};
+const monthlyOf = (it) => {
+  const a = Math.max(0, num(it.amount));
+  return it.frequency === 'yearly' ? a / 12 : it.frequency === 'quarterly' ? a / 3 : a;
+};
+
+/**
+ * The plan: income as the actual average, spending from the budget list; a category without any
+ * budget line uses the actual average instead (marked in `fromActual`). Joint lines are split 50/50.
+ */
+export function plannedMonth(budget = [], actual) {
+  const lines = { total: blankSpend(), Janne: blankSpend(), Christian: blankSpend() };
+  const has = new Set();
+  for (const it of budget) {
+    const cat = BUDGET_MAP[it.category] || 'other';
+    const m = monthlyOf(it);
+    has.add(cat);
+    lines.total[cat] += m;
+    if (it.owner === 'Janne' || it.owner === 'Christian') lines[it.owner][cat] += m;
+    else for (const p of PEOPLE) lines[p][cat] += m / 2;
+  }
+  const fromActual = SPEND_IDS.filter((id) => !has.has(id));
+  const build = (spendPlan, act) => {
+    const spend = Object.fromEntries(SPEND_IDS.map((id) => [id, has.has(id) ? spendPlan[id] : act.spend[id]]));
+    const spent = SPEND_IDS.reduce((t, id) => t + spend[id], 0);
+    return { income: act.income, spend, spent, left: act.income - spent };
+  };
+  return {
+    total: build(lines.total, actual.total),
+    split: Object.fromEntries(PEOPLE.map((p) => [p, build(lines[p], actual.split[p])])),
+    fromActual,
+  };
+}
