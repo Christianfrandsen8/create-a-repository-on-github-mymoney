@@ -1842,7 +1842,7 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
-  // Fælles udgifter: tap Ydelse før skat to show or hide rente, bidrag and afdrag
+  // Fælles udgifter: tap a post (Ydelse før skat, Boligudgifter, ...) to show or hide its lines
   const toggleSharedFold = (row) => {
     const open = row.getAttribute('aria-expanded') !== 'true';
     row.setAttribute('aria-expanded', String(open));

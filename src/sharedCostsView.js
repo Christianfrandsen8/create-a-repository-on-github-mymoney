@@ -111,11 +111,12 @@ export function sharedCostsCard(state) {
         <tr class="sc-section"><th scope="row" colspan="6">${esc(s.id)} ${esc(s.title)} <small>${esc(span(s))}</small></th></tr>
         ${s.posts
           .map((p) => {
-            // A folding post (Ydelse før skat): its lines are hidden until the row is tapped.
-            const fold = p.fold ? ` data-sc-fold="${esc(p.post)}" aria-expanded="false" tabindex="0" role="button"` : '';
-            const label = p.fold ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
-            const lineCls = p.fold ? `sc-line sc-folded" data-sc-part="${esc(p.post)}` : 'sc-line';
-            return `${rowHtml(label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${p.fold ? ' sc-foldable' : ''}`, fold)}${p.lines
+            // Every post with lines folds: its lines are hidden until the row is tapped.
+            const folds = p.lines.length > 0;
+            const fold = folds ? ` data-sc-fold="${esc(p.post)}" aria-expanded="false" tabindex="0" role="button"` : '';
+            const label = folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
+            const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(p.post)}` : 'sc-line';
+            return `${rowHtml(label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${folds ? ' sc-foldable' : ''}`, fold)}${p.lines
               .map((l) => rowHtml(esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag'), l, lineCls))
               .join('')}`;
           })
