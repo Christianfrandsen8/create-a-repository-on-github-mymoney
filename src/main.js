@@ -31,9 +31,9 @@ import * as demant from './demantTransactions.js';
 import { planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
-import { pendingAirbnb, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
-import { manualStay, parseAirbnbLink } from './airbnb.js';
-import { airbnbDb, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
+import { pendingAirbnb, priceLine, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
+import { addStarReview, manualStay, parseAirbnbLink } from './airbnb.js';
+import { airbnbDb, airbnbSource, airbnbToMove, loadAirbnb, saveAirbnb } from './airbnbDb.js';
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
@@ -51,6 +51,8 @@ import {
 } from './tradeBook.js';
 
 const store = new PortfolioStore();
+// The app always opens on Overview, like a bank app; an import link below can pick another tab.
+store.getState().activeTab = 'overview';
 
 // A one-tap import link (#plan-import=...) is kept until the user saves or dismisses it
 // on the Plan tab; the data is in the link only, never in the repo.
@@ -1632,18 +1634,40 @@ function bindEvents() {
     const rating = Number(String(fd.get('rating')).replace(',', '.'));
     const count = Number(fd.get('count'));
     if (!(rating >= 1 && rating <= 5) || !(count >= 0)) return;
-    const review = { date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count };
+    saveAirbnbReview({ date: new Date().toISOString().slice(0, 10), propertyId: 'home', rating, count }, 'Rating saved');
+  });
+  function saveAirbnbReview(review, message) {
     if (airbnbDb.ready && demantDb) {
       saveAirbnb(demantDb, { reviews: [review] })
         .then(() => {
-          showToast('Rating saved');
+          showToast(message);
           rerender();
         })
         .catch((err) => showToast(err.message));
     } else {
       store.addAirbnbReview(review);
-      showToast('Rating saved');
+      showToast(message);
     }
+  }
+  // Reviews: tap the stars of a new review; the rating and count are worked out from the latest
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-airbnb-stars]');
+    if (!btn) return;
+    const stars = Number(btn.dataset.airbnbStars);
+    const list = airbnbSource(store.getState()).reviews.filter((r) => (r.propertyId || 'home') === 'home');
+    const next = addStarReview(list[list.length - 1], stars);
+    saveAirbnbReview({ date: new Date().toISOString().slice(0, 10), propertyId: 'home', ...next }, `${stars}-star review added: ★ ${next.rating.toFixed(2)}, ${next.count} reviews`);
+  });
+  // Price a night: the price to set for the payout typed in, while typing
+  document.addEventListener('input', (e) => {
+    const input = e.target.closest && e.target.closest('[data-airbnb-target]');
+    if (!input) return;
+    const out = input.closest('form').querySelector('[data-airbnb-price-out]');
+    const target = Number(String(input.value).replace(/[\s.]/g, '').replace(',', '.'));
+    out.innerHTML = priceLine(target, out.dataset.ccy || 'DKK');
+  });
+  document.addEventListener('submit', (e) => {
+    if (e.target.closest && e.target.closest('[data-airbnb-price]')) e.preventDefault();
   });
 
   // Plan tab: keep a losing holding until it is in plus, or switch it now after all
