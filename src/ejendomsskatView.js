@@ -107,10 +107,6 @@ function logic(book, y, paid, one) {
       }
     }
   }
-  const period = y.partial ? `${daDate(y.start)}–${daDate(y.end)}, ${y.months} mdr.` : `hele ${y.year}`;
-  out.push(
-    `<li><strong>I alt ${kr(y.total)} kr</strong> (${period}) = ${kr(y.perMonth)} kr pr. måned: ${kr(y.wages)} over lønnen${y.billet ? `, ${kr(y.billet)} fra budgetkontoen` : ''}.</li>`,
-  );
   return out.join('');
 }
 
