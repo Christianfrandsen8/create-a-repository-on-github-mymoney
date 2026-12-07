@@ -427,6 +427,9 @@ export function housingBucket(r, loan, mainCategory = 'Bolig') {
   return r.hovedkategori === mainCategory ? r.kategori || mainCategory : null;
 }
 
+/** The loan's line in the husleje: its rente and bidrag after rentefradrag (afdrag is savings). */
+export const LOAN_HOUSING_LABEL = 'Rente og bidrag efter rentefradrag';
+
 const monthsBetween = (from, to) => {
   const [fy, fm] = from.split('-').map(Number);
   const [ty, tm] = to.split('-').map(Number);
@@ -441,7 +444,8 @@ const monthsBetween = (from, to) => {
  *          Without a paid term: to the last whole month the transactions cover.
  *   ahead: the next 12 months, after the last whole month covered: the loan from the payment plan (so a coming rate change
  *          counts), everything else at its average over the whole period.
- * Afdrag is shown on its own: it is savings, not a cost.
+ * The loan counts only with rente and bidrag after rentefradrag (each row's costAfterTax, so the
+ * schedule needs the tax rates: loanWithTaxRates); afdrag is savings, given on its own as `repayment`.
  * schedule: mortgageSchedule(loan); bankRows: [{ dato, tekst, beloeb, hovedkategori, kategori, konto_nummer }];
  * coveredTo: the last day the transactions cover (YYYY-MM-DD).
  * Returns null without transactions, else
@@ -478,8 +482,11 @@ export function averageHousing(loan, schedule, bankRows, coveredTo, mainCategory
 
   const backTerms = schedule.filter((r) => r.paid && inBack(r.date));
   const aheadTerms = schedule.filter((r) => inAhead(r.date));
-  const backParts = [{ label: loanLabel, perMonth: sumOf(backTerms, 'total') / months, loan: true }, ...others];
-  const aheadParts = [{ label: loanLabel, perMonth: sumOf(aheadTerms, 'total') / 12, loan: true }, ...others];
+  // The loan counts with its rente and bidrag after rentefradrag; afdrag is savings and stays out.
+  const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
+  const loanCost = (terms) => terms.reduce((t, r) => t + cost(r), 0);
+  const backParts = [{ label: LOAN_HOUSING_LABEL, perMonth: loanCost(backTerms) / months, loan: true }, ...others];
+  const aheadParts = [{ label: LOAN_HOUSING_LABEL, perMonth: loanCost(aheadTerms) / 12, loan: true }, ...others];
   return {
     from,
     to,

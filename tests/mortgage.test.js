@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_DEDUCTION,
   annuityPayment,
+  LOAN_HOUSING_LABEL,
   averageHousing,
   firstTermShare,
   loanFromDb,
@@ -382,8 +383,12 @@ test('averageHousing: the whole period as paid, the next 12 months with the loan
   assert.equal(h.from, '2025-11-01');
   assert.equal(h.to, '2026-09-30');
   assert.equal(h.months, 11);
-  assert.deepEqual(h.back.parts.map((p) => p.label), ['Realkreditlån', 'Ejerforening og fællesudgifter', 'Indboforsikring']);
-  near(h.back.parts[0].perMonth, BETALINGER.reduce((t, b) => t + Number(b.ydelse), 0) / 11);
+  assert.deepEqual(h.back.parts.map((p) => p.label), [LOAN_HOUSING_LABEL, 'Ejerforening og fællesudgifter', 'Indboforsikring']);
+  // The loan: rente and bidrag after rentefradrag, no afdrag.
+  const sched = mortgageSchedule(loan);
+  const paid = sched.filter((r) => r.paid);
+  near(h.back.parts[0].perMonth, paid.reduce((t, r) => t + r.costAfterTax, 0) / 11);
+  assert.ok(h.back.parts[0].perMonth < BETALINGER.reduce((t, b) => t + Number(b.rente) + Number(b.bidrag), 0) / 11);
   near(h.back.parts[1].perMonth, 4549.65); // the ejerskiftegebyr netted off
   near(h.back.parts[2].perMonth, 2311.05 / 11);
   near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 11);
@@ -392,7 +397,7 @@ test('averageHousing: the whole period as paid, the next 12 months with the loan
   assert.equal(h.aheadTo, '2027-11-30');
   const plan = mortgageSchedule(loan).filter((r) => r.date > '2026-11-30' && r.date <= '2027-11-30');
   assert.equal(plan.length, 4);
-  near(h.ahead.parts[0].perMonth, plan.reduce((t, r) => t + r.total, 0) / 12);
+  near(h.ahead.parts[0].perMonth, plan.reduce((t, r) => t + r.costAfterTax, 0) / 12);
   near(h.ahead.parts[1].perMonth, 4549.65);
   assert.equal(averageHousing(loan, [], [], null), null);
 });

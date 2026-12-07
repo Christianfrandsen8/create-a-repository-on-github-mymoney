@@ -128,11 +128,10 @@ export function housingBlock(h) {
         <tbody>
           ${labels.map((l) => row(esc(l), kr(h.back.parts.find((p) => p.label === l).perMonth), kr(ahead.get(l)))).join('')}
           ${row('I alt', kr(h.back.total), kr(h.ahead.total), 'mg-housing-total')}
-          ${row('heraf afdrag (opsparing)', kr(h.back.repayment), kr(h.ahead.repayment), 'mg-housing-sub')}
-          ${row('Uden afdrag', kr(h.back.total - h.back.repayment), kr(h.ahead.total - h.ahead.repayment), 'mg-housing-sub')}
+          ${row('Afdrag (opsparing, ikke med)', kr(h.back.repayment), kr(h.ahead.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Fra budgetkontoen. Hele perioden: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))} (${h.months} måneder, fra udbetalingen til sidste betalte termin), som betalt; ejerskiftegebyret er en engangsudgift og er trukket fra. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som i hele perioden.</p>
+      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Resten fra budgetkontoen. Hele perioden: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))} (${h.months} måneder, fra udbetalingen til sidste betalte termin), som betalt; ejerskiftegebyret er en engangsudgift og er trukket fra. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som i hele perioden.</p>
     </div>`;
 }
 

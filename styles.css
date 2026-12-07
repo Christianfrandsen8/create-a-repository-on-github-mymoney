@@ -5938,3 +5938,13 @@ body.nav-open {
   display: block;
   min-height: 0;
 }
+
+/* The husleje table's labels wrap, so both columns fit on a phone */
+.mg-housing-table td:first-child {
+  white-space: normal;
+  min-width: 0;
+}
+
+.mg-housing-table td.num {
+  width: 1%;
+}
