@@ -140,18 +140,25 @@ function budgetForm(model) {
           const b = row ? row.budget : { Janne: 0, Christian: 0 };
           const name = (who) => esc(JSON.stringify([p.post, line, who, p.category, konto]));
           const val = (v) => (v ? Math.round(v * 100) / 100 : '');
+          // A line without a budget is filled in with what it actually cost a month (marked), so
+          // saving the form approves the actual figures; data-was stays empty so they are saved.
+          const actualOf = (v) => Math.max(0, Math.round(Number(v) || 0));
           if (shared) {
             // A joint line: the amount a month, and how much of it is Janne's (the rest Christian's).
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
+            const fromActual = !total && row && !p.loan ? actualOf(row.actual) : 0;
             fields.push(`<div class="sc-form-row"><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
-              <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total)}" data-was="${val(total)}" /></label>
+              <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total || fromActual)}" data-was="${val(total)}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label></div>`);
             continue;
           }
+          const none = !(b.Janne || b.Christian) && row;
+          const jA = none ? actualOf(row.actualBy && row.actualBy.Janne) : 0;
+          const cA = none ? actualOf(row.actualBy && row.actualBy.Christian) : 0;
           fields.push(`<div class="sc-form-row"><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
-            <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne)}" data-was="${val(b.Janne)}" /></label>
-            <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian)}" data-was="${val(b.Christian)}" /></label></div>`);
+            <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne || jA)}" data-was="${val(b.Janne)}"${jA ? ' class="sc-suggest"' : ''} /></label>
+            <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian || cA)}" data-was="${val(b.Christian)}"${cA ? ' class="sc-suggest"' : ''} /></label></div>`);
         }
       }
     }
@@ -159,10 +166,10 @@ function budgetForm(model) {
   return `<details class="tx-detail sc-edit" id="sharedBudgetEdit">
       <summary>Ret budget</summary>
       <form class="modal-form sc-form" data-shared-budget-form>
-        <p class="mg-status-note">Fælles: kr./md. og Jannes andel i %. En årlig regning: beløbet ÷ 12.</p>
+        <p class="mg-status-note">Fælles: kr./md. og Jannes andel i %. En årlig regning: beløbet ÷ 12. <span class="sc-suggest-key">Kursiv</span> = faktisk; gem for at godkende.</p>
         ${fields.join('')}
         <div class="form-grid"><div class="form-field"><label>Gælder fra</label><input name="gaelder_fra" type="date" value="${firstOfMonth}" required /></div></div>
-        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem budget</button></div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Godkend og gem budget</button></div>
       </form>
       ${addForm(model)}
     </details>`;
