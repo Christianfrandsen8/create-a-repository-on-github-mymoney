@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
-import { ejendomsejere, ejendomsskatBook } from '../src/ejendomsskat.js';
+import { DEFAULT_BUDGET, budgetOf, budgetVsActual, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -28,7 +27,7 @@ test('withoutRoundTrips: money out and back the same day is dropped', () => {
   assert.deepEqual(withoutRoundTrips(rows).map((r) => r.tekst), ['Netflix', 'X']);
 });
 
-test('spendingOverview: the last 12 whole months, per item a month, largest first; ejendomsskat from the table', () => {
+test('spendingOverview: the last 12 whole months, per item a month, largest first', () => {
   const rows = [
     row('2025-11-10', 'BS E/F KIRSTEINSGADE 4', -9000, 'Bolig', 'Ejerforening og fællesudgifter'), // before the period
     ...Array.from({ length: 12 }, (_, i) => {
@@ -45,19 +44,24 @@ test('spendingOverview: the last 12 whole months, per item a month, largest firs
   assert.equal(o.from, '2025-12-01');
   assert.equal(o.to, '2026-11-30');
   assert.equal(o.months, 12);
-  assert.deepEqual(o.items.map((i) => i.label), ['Realkreditlån', 'Ejerforening og fællesudgifter', 'Ejendomsskat']);
+  assert.deepEqual(o.items.map((i) => i.label), ['Realkreditlån', 'Ejerforening og fællesudgifter', 'Ejendomsskat (billet)']);
   assert.equal(o.items[0].perMonth, 111000 / 12);
   assert.equal(o.items[1].perMonth, 4700);
   assert.ok(Math.abs(o.paidIn - 21369 / 12) < 1e-9);
-  // With the table: grundskyld and ejendomsværdiskat over the wages plus the billet line.
-  const book = ejendomsskatBook(
-    [
-      { aar: 2025, ejer: 'Fælles', post: 'Grundskyld', kilde_type: 'årsopgørelse', beloeb: 1200, start_periode: '2025-11-01', slut_periode: '2025-12-31' },
-      { aar: 2026, ejer: 'Fælles', post: 'Rottebekæmpelse', kilde_type: 'billet', beloeb: 151.83 },
-    ],
-    { owners: ejendomsejere([{ ejer: 'Christian', andel: 0.5, fra: '2025-11-01' }, { ejer: 'Janne', andel: 0.5, fra: '2025-11-01' }]) }
-  );
-  const t = spendingOverview(rows, '2026-12-06', { propertyTax: book }).items.find((i) => i.label === 'Ejendomsskat');
-  assert.ok(t.perMonth > 151.83 / 12, 'grundskyld counted');
   assert.equal(spendingOverview([], '2026-12-06'), null);
+});
+
+test('budget: the spreadsheet\'s until one is saved; budget against actual per item', () => {
+  assert.equal(budgetOf({}), DEFAULT_BUDGET);
+  assert.deepEqual(budgetOf({ El: 700 }), { El: 700 });
+  const total = Object.values(DEFAULT_BUDGET).reduce((t, v) => t + v, 0);
+  assert.ok(Math.abs(total - (45006.61 + 666.67 + 250)) < 0.01, `${total}`); // Budgetkonto + el and internet
+  const o = { items: [{ label: 'Realkreditlån', perMonth: 33647 }, { label: 'Andet', perMonth: 819 }] };
+  const v = budgetVsActual(o, { Realkreditlån: 36975, El: 667 });
+  assert.deepEqual(v.rows.map((r) => [r.label, r.budget, r.actual, r.diff]), [
+    ['Realkreditlån', 36975, 33647, 3328],
+    ['Andet', 0, 819, -819],
+    ['El', 667, 0, 667],
+  ]);
+  assert.equal(v.diff, 36975 + 667 - 33647 - 819);
 });

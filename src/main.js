@@ -1989,6 +1989,16 @@ function bindEvents() {
     const kind = form && form.dataset ? form.dataset.hhForm : '';
     if (!kind) return;
     e.preventDefault();
+    if (kind === 'budget') {
+      const budget = {};
+      for (const [k, v] of new FormData(form).entries()) {
+        const n = Number(String(v).replace(',', '.'));
+        if (k.startsWith('b:') && String(v).trim() !== '' && Number.isFinite(n) && n > 0) budget[k.slice(2)] = n;
+      }
+      store.setBudget(budget);
+      showToast('Budget gemt');
+      return;
+    }
     const data = {};
     for (const [k, v] of new FormData(form).entries()) {
       data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();

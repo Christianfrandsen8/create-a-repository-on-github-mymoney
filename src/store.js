@@ -293,6 +293,14 @@ export class PortfolioStore {
     return this.state.household;
   }
 
+  /** Replace the budget for the budget account: { item: kr a month }. */
+  setBudget(budget) {
+    const h = this.getHousehold();
+    h.budget = { ...budget };
+    this.notify();
+    return h.budget;
+  }
+
   /** Add or update an item in 'spending', 'pensions' or 'airbnb'. */
   upsertHouseholdItem(list, item) {
     const h = this.getHousehold();

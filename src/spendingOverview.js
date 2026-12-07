@@ -2,15 +2,12 @@
 // over the last 12 whole months the exports cover. Shown at the top of Household spending (Both).
 
 import { HOUSING_BUCKETS } from './mortgage.js';
-import { ejendomsskatPerMonth, hasBilletLines } from './ejendomsskat.js';
-
-const TAX_LABEL = 'Ejendomsskat';
 
 /** Bank main categories that are not spending: money in, and savings moved out. */
 const NOT_SPENDING = ['Indtægter', 'Opsparing og investering'];
 
 /** Items by the posting's text, before the bank's category (e.g. Netflix sits under Anden udgift). */
-const TEXT_ITEMS = [{ label: 'Streaming', match: /netflix|spotify|hbo|viaplay|disney|tv\s*2\s*play/i }];
+const TEXT_ITEMS = [{ label: 'Streaming', match: /netflix|spotify|yousee|hbo|viaplay|disney|tv\s*2\s*play/i }];
 
 /** Items by the bank's category (kategori), when the text says nothing. */
 const CATEGORY_ITEMS = {
@@ -26,7 +23,8 @@ const MAIN_ITEMS = { Forsikringer: 'Forsikringer', Transport: 'Bil og transport'
 export function spendingItem(r) {
   const text = r.tekst || '';
   const housing = HOUSING_BUCKETS.find((b) => b.match(r));
-  if (housing) return housing.label;
+  // Only the billet is paid from the account; grundskyld and ejendomsværdiskat are deducted from the wages.
+  if (housing) return housing.label === 'Ejendomsskat' ? 'Ejendomsskat (billet)' : housing.label;
   if (NOT_SPENDING.includes(r.hovedkategori)) return null;
   const t = TEXT_ITEMS.find((x) => x.match.test(text));
   if (t) return t.label;
@@ -67,11 +65,10 @@ const monthEnd = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10
  * rows: [{ konto_nummer, dato, tekst, beloeb, hovedkategori, kategori }]
  * Returns null without postings in the period, else
  * { from, to, months, items: [{ label, perMonth, total, count }] (largest first), total, paidIn }
- * with paidIn the money put in per month (Indtægter). With propertyTax (ejendomsskatBook), Ejendomsskat
- * is the Ejendomsskat card's figures (grundskyld and ejendomsværdiskat are paid over the wages, not
- * from the account), plus the bank's billet postings only while the table has no billet lines.
+ * with paidIn the money put in per month (Indtægter). Only what the accounts paid: grundskyld and
+ * ejendomsværdiskat are deducted from the wages and are not in it (the billet is).
  */
-export function spendingOverview(rows, coveredTo, { months = 12, propertyTax = null } = {}) {
+export function spendingOverview(rows, coveredTo, { months = 12 } = {}) {
   if (!coveredTo || !rows || !rows.length) return null;
   const [cy, cm] = coveredTo.split('-').map(Number);
   // The last whole month covered.
@@ -104,16 +101,48 @@ export function spendingOverview(rows, coveredTo, { months = 12, propertyTax = n
     it.count += 1;
     items.set(label, it);
   }
-  const tax = ejendomsskatPerMonth(propertyTax, from, to);
-  if (tax != null) {
-    const bank = items.get(TAX_LABEL);
-    const keep = bank && !hasBilletLines(propertyTax) ? bank.total : 0;
-    items.set(TAX_LABEL, { label: TAX_LABEL, total: tax * n + keep, count: bank ? bank.count : 0, fromTable: true });
-  }
   const list = [...items.values()]
     .filter((it) => Math.abs(it.total) >= 0.5)
     .map((it) => ({ ...it, perMonth: it.total / n }))
     .sort((a, b) => b.perMonth - a.perMonth);
   if (!list.length) return null;
   return { from, to, months: n, items: list, total: list.reduce((t, it) => t + it.perMonth, 0), paidIn: paidIn / n };
+}
+
+/**
+ * The budget for the budget account per item, kr a month, from the spreadsheet "Økonomi ved
+ * lejlighedskøb" (sheets Budgetkonto, Boligudgifter, Andre faste udgifter). Used until a budget is
+ * saved in the app (state.household.budget). Boligskat is left out: it is deducted from the wages.
+ */
+export const DEFAULT_BUDGET = {
+  Realkreditlån: 36974.98, // ydelse før skat
+  'Ejerforening og fællesudgifter': 6972.92, // ejerforeningsbidrag 3,689.17 + a/c varme 1,133.75 + adm.gebyr fælleslån 2,150
+  El: 666.67,
+  'Internet og telefon': 250,
+  Forsikringer: 528.12, // rejse 308.87 + person 219.25
+  Indboforsikring: 192.59,
+  Streaming: 338, // YouSee og Netflix 189 + Spotify 149
+};
+
+/** The budget in use: the saved one, else the spreadsheet's. */
+export const budgetOf = (saved) => (saved && typeof saved === 'object' && Object.keys(saved).length ? saved : DEFAULT_BUDGET);
+
+/**
+ * Budget against actual per item, kr a month. overview: spendingOverview(...); budget: { item: kr a month }.
+ * Returns { rows: [{ label, budget, actual, diff }] (largest first), budget, actual, diff }
+ * with diff = budget − actual (positive: under budget).
+ */
+export function budgetVsActual(overview, budget) {
+  const actual = new Map((overview ? overview.items : []).map((it) => [it.label, it.perMonth]));
+  const labels = [...new Set([...Object.keys(budget || {}), ...actual.keys()])];
+  const rows = labels
+    .map((label) => {
+      const b = Number((budget || {})[label]) || 0;
+      const a = actual.get(label) || 0;
+      return { label, budget: b, actual: a, diff: b - a };
+    })
+    .filter((r) => Math.abs(r.budget) >= 0.5 || Math.abs(r.actual) >= 0.5)
+    .sort((x, y) => Math.max(y.budget, y.actual) - Math.max(x.budget, x.actual));
+  const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
+  return { rows, budget: sum('budget'), actual: sum('actual'), diff: sum('diff') };
 }

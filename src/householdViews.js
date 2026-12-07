@@ -24,7 +24,7 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { spendingOverview } from './spendingOverview.js';
+import { budgetOf, budgetVsActual, spendingOverview } from './spendingOverview.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -209,20 +209,44 @@ const krDa = (v) => {
 };
 const monthDa = (d) => `${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
 
-/** Card: what the bank accounts paid per item, average per month over the last 12 whole months. */
-export function spendingOverviewCard(rows, covered, propertyTax = null) {
+/**
+ * Card: budget against what the bank accounts paid, per item, kr a month (actual = the average over
+ * the last 12 whole months covered). The budget is editable below, folded.
+ */
+export function spendingOverviewCard(rows, covered, savedBudget = null) {
   const coveredTo = Object.values(covered || {}).sort().at(-1);
-  const o = spendingOverview(rows, coveredTo, { propertyTax });
+  const o = spendingOverview(rows, coveredTo);
   if (!o) return '';
-  const top = o.items[0].perMonth || 1;
+  const budget = budgetOf(savedBudget);
+  const v = budgetVsActual(o, budget);
+  const diff = (d) => `<td class="num ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
+  const row = (r, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(r.label)}</td><td class="num">${krDa(r.budget)}</td><td class="num">${krDa(r.actual)}</td>${diff(r.diff)}</tr>`;
+  const inputs = [...new Set([...Object.keys(budget), ...o.items.map((it) => it.label)])]
+    .map((label) => `<div class="form-field"><label>${esc(label)}</label><input name="b:${esc(label)}" type="number" min="0" step="any" inputmode="decimal" value="${budget[label] != null ? Math.round(budget[label] * 100) / 100 : ''}" /></div>`)
+    .join('');
   return `
     <section class="card so-card">
-      <h2 class="card-title">Forbrug pr. måned</h2>
-      <p class="card-subtitle">Gennemsnit ${esc(monthDa(o.from))}–${esc(monthDa(o.to))} · kr</p>
-      <div class="so-total"><strong>${krDa(o.total)}</strong></div>
-      <ul class="hh-bars so-bars">${o.items
-        .map((it) => `<li><span>${esc(it.label)}</span><i style="width:${Math.max(1, (it.perMonth / top) * 100).toFixed(1)}%"></i><strong>${krDa(it.perMonth)}</strong></li>`)
-        .join('')}</ul>
+      <h2 class="card-title">Budget og forbrug pr. måned</h2>
+      <p class="card-subtitle">Faktisk: gennemsnit ${esc(monthDa(o.from))}–${esc(monthDa(o.to))} · kr</p>
+      <div class="esp-kpis">
+        ${kpi('Budget', krDa(v.budget), '')}
+        ${kpi('Faktisk', krDa(v.actual), `${v.diff >= 0 ? `${krDa(v.diff)} under budget` : `${krDa(-v.diff)} over budget`}`)}
+      </div>
+      <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-table">
+        <thead><tr><td></td><td class="num">Budget</td><td class="num">Faktisk</td><td class="num">Forskel</td></tr></thead>
+        <tbody>
+          ${v.rows.map((r) => row(r)).join('')}
+          ${row({ label: 'I alt', budget: v.budget, actual: v.actual, diff: v.diff }, 'mg-housing-total')}
+        </tbody>
+      </table></div>
+      <p class="mg-status-note">Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
+      <details class="tx-detail">
+        <summary>Ret budget</summary>
+        <form class="modal-form" data-hh-form="budget">
+          <div class="form-grid">${inputs}</div>
+          <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem budget</button></div>
+        </form>
+      </details>
     </section>`;
 }
 
@@ -239,7 +263,7 @@ export function renderSpendingView(container, state) {
     .filter((g) => g.items.length);
 
   container.innerHTML = `
-    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, loanBook.propertyTax) : ''}
+    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget) : ''}
     <section class="card">
       <h1 class="card-title">Household spending</h1>
       <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>
