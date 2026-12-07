@@ -6820,8 +6820,8 @@ body.nav-open {
 .sc-form-head,
 .sc-form-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px 88px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 80px 80px 32px;
+  gap: 6px;
   align-items: center;
 }
 
@@ -6995,6 +6995,18 @@ body.nav-open {
   background: var(--bg-card);
   color: var(--ink-primary);
   border-color: transparent;
+}
+
+.sc-approve {
+  width: 32px;
+  height: 32px;
+  color: var(--pos-text);
+  font-weight: 700;
+}
+
+.sc-approve:disabled {
+  opacity: 0.25;
+  cursor: default;
 }
 
 .sc-del {
