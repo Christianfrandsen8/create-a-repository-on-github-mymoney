@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BUDGET, BUDGET_SOURCES, loanBudgetByMonth, loanBudgetTerms, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
+import { DEFAULT_BUDGET, BUDGET_SOURCES, budgetNeed, nextMonths, paidInMonth, loanBudgetByMonth, loanBudgetTerms, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -112,4 +112,20 @@ test('the sources: every spreadsheet budget line is named; the loan terms behind
   ]);
   const o = spendingOverview([row('2026-01-19', 'Advokatregning', -9825, 'Andet', 'Anden udgift')], '2026-01-31');
   assert.deepEqual(o.items[0].rows.map((r) => r.tekst), ['Advokatregning']);
+});
+
+test('budgetNeed: the loan from the plan for the coming months plus the rest × 12; paidInMonth', () => {
+  assert.deepEqual(nextMonths('2026-11', 3), ['2026-12', '2027-01', '2027-02']);
+  const need = budgetNeed({ Realkreditlån: 36975, El: 667, Streaming: 338 }, [40000, 41000, 42000], ['2026-12', '2027-01', '2027-02']);
+  assert.deepEqual(need.items, [{ label: 'Realkreditlån', total: 123000 }, { label: 'El', total: 2001 }, { label: 'Streaming', total: 1014 }]);
+  assert.equal(need.year, 126015);
+  assert.equal(need.perMonth, 42005);
+  assert.equal(budgetNeed({ El: 100 }, null, nextMonths('2026-11')).year, 1200);
+  const rows = [
+    row('2026-11-02', 'Faste udgifter CF', 21369, 'Indtægter', 'Anden indtægt'),
+    row('2026-11-02', 'Faste udgifter - Janne', 21369, 'Indtægter', 'Anden indtægt'),
+    row('2026-11-05', 'Lønkonto', 10000, 'Indtægter', 'Anden indtægt'),
+    row('2026-11-05', 'Lønkonto', -10000, 'Andet', 'Anden udgift'),
+  ];
+  assert.equal(paidInMonth(rows, '2026-11'), 42738);
 });

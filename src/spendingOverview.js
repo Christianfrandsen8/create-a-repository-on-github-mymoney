@@ -266,3 +266,28 @@ export function loanBudgetTerms(loans, months) {
   }
   return out;
 }
+
+/** The 12 months after `ym` ('YYYY-MM'). */
+export const nextMonths = (ym, n = 12) => Array.from({ length: n }, (_, i) => ymAdd(ym, i + 1));
+
+/**
+ * What the budget account needs over the given months: the loans' ydelse from the payment plan
+ * (loanPerMonth, aligned with the months) plus every other budget item a month × the months.
+ * Returns { year, perMonth, items: [{ label, total }] }.
+ */
+export function budgetNeed(budget, loanPerMonth, months) {
+  const n = months.length || 1;
+  const items = Object.entries(budget || {})
+    .filter(([label]) => !(loanPerMonth && label === LOAN_ITEM))
+    .map(([label, v]) => ({ label, total: (Number(v) || 0) * n }));
+  if (loanPerMonth) items.unshift({ label: LOAN_ITEM, total: loanPerMonth.reduce((t, v) => t + v, 0) });
+  const year = items.reduce((t, it) => t + it.total, 0);
+  return { year, perMonth: year / n, items };
+}
+
+/** Money paid into the accounts (Indtægter) in one month ('YYYY-MM'), money out and back dropped. */
+export function paidInMonth(rows, ym) {
+  return withoutRoundTrips((rows || []).filter((r) => String(r.dato).slice(0, 7) === ym))
+    .filter((r) => r.hovedkategori === 'Indtægter')
+    .reduce((t, r) => t + (Number(r.beloeb) || 0), 0);
+}

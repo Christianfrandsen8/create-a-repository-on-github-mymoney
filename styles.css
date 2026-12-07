@@ -4023,6 +4023,10 @@ dl.esp-logic-example dd {
   font-variant-numeric: tabular-nums;
 }
 
+.so-need-title {
+  margin-top: 20px;
+}
+
 .si-period {
   margin: 4px 0 12px;
 }
