@@ -7,7 +7,7 @@ export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
   loans: [], // loanFromDb(...) per loan
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
-  housing: [], // bank transactions under the main category Bolig, for the average monthly husleje
+  housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
   busy: false,
 };
 
@@ -30,8 +30,8 @@ export async function loadLoans(sb) {
   loanBook.unmatched = [];
   const housing = await sb
     .from('bank_transaktioner')
-    .select('konto_nummer, dato, beloeb, hovedkategori, kategori')
-    .eq('hovedkategori', 'Bolig')
+    .select('konto_nummer, dato, tekst, beloeb, hovedkategori, kategori')
+    .or('hovedkategori.eq.Bolig,tekst.ilike.*indbo*,tekst.ilike.*ejerskift*') // see HOUSING_BUCKETS
     .order('dato', { ascending: true });
   loanBook.housing = housing.error ? [] : housing.data || [];
   if (categories.length) {

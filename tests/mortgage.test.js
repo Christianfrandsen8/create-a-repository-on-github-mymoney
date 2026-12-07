@@ -360,32 +360,40 @@ test('loan status: the next term per month (as the bank\'s app shows it) and how
   assert.match(html, /113 terminer tilbage/);
 });
 
-test('averageHousing: last 12 whole months as paid, next 12 with the loan plan', () => {
+test('averageHousing: the whole period as paid, the next 12 months with the loan plan', () => {
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const acc = LAAN.bank_konto;
-  const bank = (dato, kategori, beloeb, hovedkategori = 'Bolig') => ({ konto_nummer: acc, dato, kategori, beloeb, hovedkategori });
+  const bank = (dato, kategori, beloeb, tekst = '', hovedkategori = 'Bolig') => ({ konto_nummer: acc, dato, kategori, beloeb, tekst, hovedkategori });
+  const monthly = ['2025-12-01', '2026-01-02', '2026-02-02', '2026-03-02', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-03', '2026-09-01'];
   const rows = [
-    bank('2025-11-10', 'Ejerforening og fællesudgifter', -12499.65), // before the window
-    ...['2025-12-01', '2026-01-02', '2026-02-02', '2026-03-02', '2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01', '2026-08-03', '2026-09-01', '2026-10-01', '2026-11-02'].map((d) => bank(d, 'Ejerforening og fællesudgifter', -4600)),
-    bank('2026-12-01', 'Ejerforening og fællesudgifter', -4600), // after the window
-    ...BETALINGER.map((b) => bank(b.betalt_dato || b.termin, 'Realkreditlån', -Number(b.ydelse))),
-    bank('2026-05-01', 'Spotify', -99, 'Medier'), // not Bolig
+    // First fællesudgift with the one-off ejerskiftegebyr, covered by two deposits filed elsewhere.
+    bank('2025-11-10', 'Ejerforening og fællesudgifter', -12499.65, 'Ejerudg. + varme A/C + Ejerskift'),
+    bank('2025-11-10', 'Renter og gebyrer', 3975, 'Ejerskiftegebyr', 'Lån og gæld'),
+    bank('2025-11-10', 'Renter og gebyrer', 3975, 'Ejerskiftegebyr', 'Lån og gæld'),
+    ...monthly.map((d) => bank(d, 'Ejerforening og fællesudgifter', -4549.65, 'BS E/F')),
+    bank('2026-10-01', 'Ejerforening og fællesudgifter', -4549.65, 'BS E/F'), // after the last paid term
+    bank('2026-07-20', 'Forsikringer (Andet)', -2311.05, 'Indbo Tryg Forsikring', 'Forsikringer'),
+    bank('2026-07-20', 'Forsikringer (Andet)', -1853.24, 'Tryg Forsikring: Rejse', 'Forsikringer'), // not housing
+    bank('2026-01-19', 'Anden udgift', -9825, 'Advokatregning', 'Andet'), // not housing
     { ...bank('2026-05-01', 'El', -999), konto_nummer: 'other' }, // another account
   ];
   const h = averageHousing(loan, mortgageSchedule(loan), rows, '2026-12-06');
-  assert.equal(h.from, '2025-12-01');
-  assert.equal(h.to, '2026-11-30');
+  // From the payout month to the last paid term (9.2026): 11 months.
+  assert.equal(h.from, '2025-11-01');
+  assert.equal(h.to, '2026-09-30');
+  assert.equal(h.months, 11);
+  assert.deepEqual(h.back.parts.map((p) => p.label), ['Realkreditlån', 'Ejerforening og fællesudgifter', 'Indboforsikring']);
+  near(h.back.parts[0].perMonth, BETALINGER.reduce((t, b) => t + Number(b.ydelse), 0) / 11);
+  near(h.back.parts[1].perMonth, 4549.65); // the ejerskiftegebyr netted off
+  near(h.back.parts[2].perMonth, 2311.05 / 11);
+  near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 11);
+  // Next 12 months from the last whole month covered (11.2026): terms 12.2026 to 9.2027.
+  assert.equal(h.aheadFrom, '2026-12-01');
   assert.equal(h.aheadTo, '2027-11-30');
-  assert.deepEqual(h.back.parts.map((p) => p.label), ['Realkreditlån', 'Ejerforening og fællesudgifter']);
-  near(h.back.parts[0].perMonth, BETALINGER.reduce((t, b) => t + Number(b.ydelse), 0) / 12);
-  near(h.back.parts[1].perMonth, 4600);
-  near(h.ahead.parts[1].perMonth, 4600);
-  // Next 12 months: terms 12.2026, 3.2027, 6.2027, 9.2027 from the plan (new rate from 1.1.2027).
   const plan = mortgageSchedule(loan).filter((r) => r.date > '2026-11-30' && r.date <= '2027-11-30');
   assert.equal(plan.length, 4);
   near(h.ahead.parts[0].perMonth, plan.reduce((t, r) => t + r.total, 0) / 12);
-  near(h.ahead.repayment, plan.reduce((t, r) => t + r.repayment, 0) / 12);
-  near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 12);
+  near(h.ahead.parts[1].perMonth, 4549.65);
   assert.equal(averageHousing(loan, [], [], null), null);
 });
 

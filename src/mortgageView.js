@@ -124,7 +124,7 @@ export function housingBlock(h) {
   return `<div class="mg-housing">
       <h3 class="mg-housing-title">Gns. husleje pr. måned</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table">
-        <thead><tr><td></td><td class="num">Seneste 12 mdr.</td><td class="num">Næste 12 mdr.</td></tr></thead>
+        <thead><tr><td></td><td class="num">Hele perioden</td><td class="num">Næste 12 mdr.</td></tr></thead>
         <tbody>
           ${labels.map((l) => row(esc(l), kr(h.back.parts.find((p) => p.label === l).perMonth), kr(ahead.get(l)))).join('')}
           ${row('I alt', kr(h.back.total), kr(h.ahead.total), 'mg-housing-total')}
@@ -132,7 +132,7 @@ export function housingBlock(h) {
           ${row('Uden afdrag', kr(h.back.total - h.back.repayment), kr(h.ahead.total - h.ahead.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Alt under Bolig på budgetkontoen. Seneste: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, som betalt. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som de seneste 12 måneder.</p>
+      <p class="mg-status-note">Fra budgetkontoen. Hele perioden: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))} (${h.months} måneder, fra udbetalingen til sidste betalte termin), som betalt; ejerskiftegebyret er en engangsudgift og er trukket fra. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som i hele perioden.</p>
     </div>`;
 }
 
