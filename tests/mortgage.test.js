@@ -245,6 +245,20 @@ test('mortgageDeductionYear: half each, own rate, 8% on the first 50,000 each', 
   assert.equal(mortgageDeductionYear(2060, rows, [loan]), null);
 });
 
+test('mortgageDeductionYear reproduces the årsopgørelse 2025: rubrik 41 17,278 each', async () => {
+  globalThis.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const { mortgageDeductionYear } = await import('../src/taxes.js');
+  const rows = ['Christian', 'Janne'].map((owner) => ({ owner, year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8 }));
+  const m = mortgageDeductionYear(2025, rows, [loanFromDb(LAAN, SATSER, BETALINGER)]);
+  near(m.cost, 24994.51 + 9562.11, 0.01);
+  for (const p of m.people) {
+    near(p.cost, 17278.31, 0.01);
+    assert.equal(Math.round(p.cost), 17278); // rubrik 41 on both årsopgørelser (this loan's part)
+    near(p.base, 4198.63, 0.01); // × 24.3 %
+    near(p.extra, 1382.26, 0.01); // 8 % nedslag
+  }
+});
+
 test('loanFromDb: paid terms as the bank charged them, then the plan from the last balance', () => {
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   assert.equal(termCount('2025-12-31', '2054-12-31'), 117);

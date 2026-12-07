@@ -290,7 +290,7 @@ function mortgageCard(state, year, estimated, ccy) {
       <table class="tb-limit tx-table">
         ${many ? `<thead><tr><td></td>${cols.map((c) => `<td class="num">${esc(c.owner)}</td>`).join('')}</tr></thead>` : ''}
         <tbody>
-          ${row('Interest and bidrag', 'cost')}
+          ${row('Interest and bidrag (rubrik 41)', 'cost')}
           ${row(baseLabel, 'base')}
           ${row(`${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))}`, 'extra')}
           ${row('Deduction', 'total', 'tx-subtotal')}
@@ -298,7 +298,7 @@ function mortgageCard(state, year, estimated, ccy) {
       </table>
       <p class="tb-note">The deduction is the tax saved: it lowers the tax on your other income. Each of you deducts half of the interest and bidrag at your own kommune- and kirkeskat (from the årsopgørelse, table tax_rates), plus ${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))} of negative capital income each; other loans would share that limit.${
         estimated ? ' Terms not paid yet use the payment plan.' : ''
-      }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''} Paid terms use the bank's figures.</p>
+      }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''} Paid terms use the bank's figures. The interest and bidrag per person is this loan's part of rubrik 41 on the årsopgørelse; other loans and negative capital income are not in the app.</p>
     </section>`;
 }
 
