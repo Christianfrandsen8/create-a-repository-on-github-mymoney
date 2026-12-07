@@ -445,8 +445,8 @@ const monthsBetween = (from, to) => {
  * The loan counts only with rente and bidrag after rentefradrag (each row's costAfterTax, so the
  * schedule needs the tax rates: loanWithTaxRates): paid terms as the bank charged them, the rest
  * from the plan (the last known rate kept to the end). Afdrag is savings, given on its own as
- * `repayment`. Ejendomsskat comes from the ejendomsskat table when it has figures (propertyTax:
- * ejendomsskatYears(rows); each month at its year's figures, the latest year kept). Everything else is its monthly average so far (from the payout month to the last
+ * `repayment`. Ejendomsskat comes from the ejendomsskat facts when there are any (propertyTax:
+ * ejendomsskatBook(...); each month at its year's figures: documents, else calculated). Everything else is its monthly average so far (from the payout month to the last
  * paid term, or to the last whole month covered), kept as it is.
  * schedule: mortgageSchedule(loan); bankRows: [{ dato, tekst, beloeb, hovedkategori, kategori, konto_nummer }];
  * coveredTo: the last day the transactions cover (YYYY-MM-DD).
@@ -455,7 +455,7 @@ const monthsBetween = (from, to) => {
  *   ahead: { parts: [{ label, perMonth }], total, repayment }, life: { parts, total, repayment } }
  * with parts as kr per month, the loan first.
  */
-export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCategory = 'Bolig', propertyTax = [] } = {}) {
+export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCategory = 'Bolig', propertyTax = null } = {}) {
   if (!coveredTo || !schedule.length) return null;
   const rows = (bankRows || []).filter((r) => !loan.bankAccount || r.konto_nummer === loan.bankAccount);
   if (!rows.some((r) => housingBucket(r, loan, mainCategory))) return null;
@@ -487,11 +487,11 @@ export function averageHousing(loan, schedule, bankRows, coveredTo, { mainCatego
   // The loan counts with its rente and bidrag after rentefradrag; afdrag is savings and stays out.
   const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
   const sum = (terms, f) => terms.reduce((t, r) => t + f(r), 0);
-  // With lines in the ejendomsskat table, they replace the bank's Ejendomsskat postings; the bank's
+  // With ejendomsskat facts, their figures replace the bank's Ejendomsskat postings; the bank's
   // postings (the ejendomsskattebillet) are only added while the table has no billet lines.
   const taxLabel = 'Ejendomsskat';
   const period = (terms, n, pFrom, pTo) => {
-    const tax = propertyTax.length ? ejendomsskatPerMonth(propertyTax, pFrom, pTo) : null;
+    const tax = ejendomsskatPerMonth(propertyTax, pFrom, pTo);
     const fees = hasBilletLines(propertyTax) ? 0 : others.find((o) => o.label === taxLabel)?.perMonth || 0; // the ejendomsskattebillet, from the budget account
     const rest = tax == null ? [...others] : [...others.filter((o) => o.label !== taxLabel), { label: taxLabel, perMonth: tax + fees, fromTable: true }];
     rest.sort((a, b) => b.perMonth - a.perMonth);

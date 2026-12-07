@@ -5950,6 +5950,12 @@ body.nav-open {
 }
 
 /* Household spending: Ejendomsskat card */
+.ejs-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
 .ejs-explain {
   margin: 8px 0 4px;
   padding-left: 18px;

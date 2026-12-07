@@ -31,7 +31,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
-| `src/ejendomsskat.js`, `src/ejendomsskatView.js` | Ejendomsskat card under Household spending (Both), in Danish. Since 2024 grundskyld and ejendomsværdiskat are collected through each owner's forskudsopgørelse (deducted from the wages); the rest (rottebekæmpelse) is still charged through the ejendomsskattebillet, paid from the budget account (bank category Ejendomsskat, checked against the table). The `ejendomsskat` table is long (one line per year, owner and post), shown as one row per year with a column per post; a year without a post uses the latest earlier year's lines of it. Then the valuations (`ejendomsvurdering`: 2 values, 2 taxes) and forms to add a line or a valuation. The husleje counts the table's lines (the bank's billet postings only while the table has none) |
+| `src/ejendomsskat.js`, `src/ejendomsskatView.js` | Ejendomsskat card under Household spending (Both), in Danish. **The database holds facts only; every estimate is calculated here.** Since 2024 grundskyld and ejendomsværdiskat are collected through each owner's forskudsopgørelse (deducted from the wages); the rest (rottebekæmpelse) through the ejendomsskattebillet, paid from the budget account (bank category Ejendomsskat, checked against the table). Per year and owner: the årsopgørelse, else the forskudsopgørelse, else calculated = grundlag × promille × days owned ÷ 360 × share (`EJENDOMSSKAT_RATES`: update the promille when new figures come out; the grundlag from the latest document, else a valuation − 20 %); billet posts carried from the latest earlier year. Shown as one row per year with a column per post, a check of calculated against assessed, the owners, the valuations (2 values, 2 taxes) and forms. The husleje counts these figures (the bank's billet postings only while the table has no billet lines) |
 | `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
 | `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `bank_transaktioner.sql`, `laan.sql`, `ejendomsskat.sql` after `schema.sql` |
@@ -72,14 +72,15 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `laan`, `laan_satser`, `laan_betalinger` (`supabase/laan.sql`): loans in the bank's Danish terms. A new
   rentetilpasning = one row in `laan_satser` (gaelder_fra, rentesats, bidragssats; `skoen` for a guess).
   `laan_betalinger` rows point at their bank posting (`bank_konto` + `bank_noegle`).
-- `ejendomsskat`, `ejendomsvurdering` (`supabase/ejendomsskat.sql`): ejendomsskat in long format, one row per
-  property (`ejendom`, 'Hjem'), year (`aar`), owner (`ejer`: Christian/Janne for a share from their forskuds-/årsopgørelse,
-  Fælles for the whole home) and line (`post`: Grundskyld, Ejendomsværdiskat, Rottebekæmpelse, ...), with `opkraeves`
-  (`loen` over the wages / `billet` the ejendomsskattebillet), `beloeb` for the period, `start_periode`/`slut_periode`
-  when it covers only part of the year (2025: from the takeover on 1.11.2025), optional `grundlag` (the tax base),
-  `skoen`, `kilde`. A year without lines of a post uses the latest earlier year's, a part year scaled to 12 months.
+- `ejendomsskat`, `ejendomsvurdering`, `ejendomsejer` (`supabase/ejendomsskat.sql`): facts only, no estimates.
+  `ejendomsskat`: what a document says is owed, long format, one row per property (`ejendom`, 'Hjem'), year (`aar`),
+  owner (`ejer`: Christian/Janne, or Fælles for the whole home), `post` (Grundskyld, Ejendomsværdiskat,
+  Rottebekæmpelse, ...) and `kilde_type` (`årsopgørelse` final / `forskudsopgørelse` planned, both over the wages;
+  `billet` the ejendomsskattebillet), with `beloeb` for the period, `start_periode`/`slut_periode` when it covers only
+  part of the year (2025: from the takeover on 1.11.2025) and the document's `grundlag` (tax base).
   `ejendomsvurdering`: one row per valuation year and `status` (foreløbig/endelig) with `ejendomsvaerdi` (gives
   ejendomsværdiskat) and `grundvaerdi` (gives grundskyld), never added together; `skatteaar` it is used for.
+  `ejendomsejer`: owner, `andel` (0–1), `fra`/`til`; the calculation uses it for days owned and share.
 - `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and
   income year, from the årsopgørelse. The mortgage's rentefradrag uses them (a year without a row uses
   that person's latest earlier year).

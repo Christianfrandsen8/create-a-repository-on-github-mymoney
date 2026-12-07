@@ -429,50 +429,103 @@ test('loans from the database mimic the bank 1:1: every 2027 term as in the lett
   assert.equal(rows.at(-1).balance, 0);
 });
 
-// A line of the long ejendomsskat table.
-const ejs = (aar, ejer, post, beloeb, extra = {}) => ({ ejendom: 'Hjem', aar, ejer, post, opkraeves: 'loen', beloeb: String(beloeb), ...extra });
+// A line from a document in the ejendomsskat table.
+const ejs = (aar, ejer, post, beloeb, extra = {}) => ({ ejendom: 'Hjem', aar, ejer, post, kilde_type: 'årsopgørelse', beloeb: String(beloeb), ...extra });
+const OWNERS = [
+  { ejer: 'Christian', andel: '0.5000', fra: '2025-11-01' },
+  { ejer: 'Janne', andel: '0.5000', fra: '2025-11-01' },
+];
+// The 2025 årsopgørelser: taken over 1.11.2025, 60 days, 50 % each.
+const P25 = { start_periode: '2025-11-01', slut_periode: '2025-12-31' };
+const ROWS25 = ['Christian', 'Janne'].flatMap((who) => [
+  ejs(2025, who, 'Grundskyld', 1780.92, { ...P25, grundlag: 4190400 }),
+  ejs(2025, who, 'Ejendomsværdiskat', 2853.62, { ...P25, grundlag: 6714400 }),
+]);
+const BILLET26 = ejs(2026, 'Fælles', 'Rottebekæmpelse', 151.83, { kilde_type: 'billet', start_periode: '2026-01-01', slut_periode: '2026-12-31' });
 
-test('ejendomsskat: long format, per post carried to years without, into the husleje', async () => {
-  const { ejendomsskatYears, ejendomsskatFor, ejendomsskatPerMonth, ejendomsskatPaidByYear, hasBilletLines } = await import('../src/ejendomsskat.js');
-  const years = ejendomsskatYears([
-    ejs(2027, 'Fælles', 'Grundskyld', 3000, { skoen: true }),
-    ejs(2027, 'Fælles', 'Ejendomsværdiskat', 15000, { skoen: true }),
-    ejs(2026, 'Christian', 'Grundskyld', 1200),
-    ejs(2026, 'Christian', 'Ejendomsværdiskat', 6000),
-    ejs(2026, 'Janne', 'Grundskyld', 1200),
-    ejs(2026, 'Janne', 'Ejendomsværdiskat', 6000),
-    ejs(2028, 'Janne', 'Grundskyld', 1600),
-    ejs(2028, 'Janne', 'Ejendomsværdiskat', 8000),
+test('ejendomsskat: calculated from the base, rates, days and share reproduces the årsopgørelse to the øre', async () => {
+  const E = await import('../src/ejendomsskat.js');
+  assert.equal(E.days360('2025-11-01', '2025-12-31'), 60);
+  assert.equal(E.days360('2026-01-01', '2026-12-31'), 360);
+  assert.equal(E.days360('2026-02-01', '2026-02-28'), 30);
+  near(E.yearlyTax('Ejendomsværdiskat', 6714400, 2025), 34243.44);
+  near(E.yearlyTax('Grundskyld', 4190400, 2025), 21371.04);
+  near(E.yearlyTax('Ejendomsværdiskat', 10_200_000, 2025), (9_200_000 * 5.1 + 1_000_000 * 14) / 1000); // above the limit
+  const book = E.ejendomsskatBook([...ROWS25, BILLET26], { owners: E.ejendomsejere(OWNERS) });
+  const y25 = E.ejendomsskatFor(book, 2025);
+  // The documents are used; each has its calculation next to it, equal to the øre.
+  assert.equal(y25.calculated, false);
+  for (const l of y25.lines) near(l.amount, l.calc);
+  near(y25.grundskyld, 3561.84);
+  near(y25.vaerdiskat, 5707.24);
+  near(y25.perMonth, (3561.84 + 5707.24) / 2);
+  assert.deepEqual(y25.posts, ['Grundskyld', 'Ejendomsværdiskat']); // the 2026 billet is not carried back
+  // 2026 without årsopgørelse: calculated on 2025's base for the whole year, the billet from the table.
+  const y26 = E.ejendomsskatFor(book, 2026);
+  assert.equal(y26.calculated, true);
+  near(y26.grundskyld, 21371.04);
+  near(y26.vaerdiskat, 34243.44);
+  assert.deepEqual(y26.people.filter((p) => p.owner !== 'Fælles').map((p) => [p.owner, Math.round(p.byPost.Grundskyld * 100) / 100]), [['Christian', 10685.52], ['Janne', 10685.52]]);
+  near(y26.billet, 151.83);
+  assert.match(y26.lines.find((l) => l.calculated).source, /årsopgørelse 2025/);
+  // 2027: the billet carried from 2026, the taxes calculated.
+  const y27 = E.ejendomsskatFor(book, 2027);
+  assert.deepEqual(y27.carriedFrom, [2026]);
+  near(y27.total, 21371.04 + 34243.44 + 151.83);
+  // Before the takeover nothing.
+  assert.equal(E.ejendomsskatFor(book, 2024), null);
+  near(E.ejendomsskatPerMonth(book, '2025-01-01', '2025-12-31'), (3561.84 + 5707.24) / 12);
+  assert.deepEqual(E.ejendomsskatYearRange(book, 2026), [2025, 2026]);
+});
+
+test('ejendomsskat: the årsopgørelse beats the forskudsopgørelse, a document beats the calculation, a valuation gives the base', async () => {
+  const E = await import('../src/ejendomsskat.js');
+  const owners = E.ejendomsejere(OWNERS);
+  const forskud = ['Christian', 'Janne'].map((who) => ejs(2026, who, 'Grundskyld', 11000, { kilde_type: 'forskudsopgørelse', grundlag: 4313725 }));
+  const aars = ejs(2026, 'Janne', 'Grundskyld', 10900, { grundlag: 4274510 });
+  const book = E.ejendomsskatBook([...ROWS25, ...forskud, aars], { owners });
+  const y26 = E.ejendomsskatFor(book, 2026);
+  const g = y26.lines.filter((l) => l.post === 'Grundskyld');
+  assert.deepEqual(g.map((l) => [l.owner, l.kind, l.amount]), [['Janne', 'årsopgørelse', 10900], ['Christian', 'forskudsopgørelse', 11000]]);
+  // The base that year comes from the årsopgørelse first.
+  assert.equal(E.grundlagFor(book, 2026, 'Grundskyld').value, 4274510);
+  near(g[0].calc, (4274510 * 5.1) / 1000 / 2);
+  // Ejendomsværdiskat 2026 has no document: calculated on 2025's base.
+  assert.equal(y26.lines.filter((l) => l.post === 'Ejendomsværdiskat').every((l) => l.calculated), true);
+  // A Fælles document for the whole home covers both owners' shares.
+  const faelles = E.ejendomsskatFor(E.ejendomsskatBook([...ROWS25, ejs(2026, 'Fælles', 'Ejendomsværdiskat', 34000)], { owners }), 2026);
+  assert.deepEqual(faelles.lines.filter((l) => l.post === 'Ejendomsværdiskat').map((l) => [l.owner, l.amount]), [['Fælles', 34000]]);
+  // Without documents: a valuation for the tax year (value − 20 %), else the latest valuation.
+  const vur = E.ejendomsvurderinger([
+    { vurderingsaar: 2022, status: 'endelig', ejendomsvaerdi: 8534000, grundvaerdi: 5991000, skatteaar: 2024 },
+    { vurderingsaar: 2026, status: 'foreløbig', ejendomsvaerdi: 9000000, grundvaerdi: 6000000, skatteaar: 2027 },
   ]);
-  assert.deepEqual(years.map((y) => [y.year, y.total]), [[2026, 14400], [2027, 18000], [2028, 9600]]);
-  assert.deepEqual(years[0].people.map((p) => [p.owner, p.total]), [['Christian', 7200], ['Janne', 7200]]);
-  assert.deepEqual(years[0].posts, ['Grundskyld', 'Ejendomsværdiskat']);
-  assert.equal(years[0].grundskyld, 2400);
-  assert.equal(years[0].vaerdiskat, 12000);
-  assert.deepEqual(years[0].missing, []);
-  assert.deepEqual(years[2].missing, ['Christian']); // only Janne's share entered
-  assert.equal(years[1].estimate, true);
-  assert.equal(ejendomsskatFor(years, 2026).carried, false);
-  assert.deepEqual(ejendomsskatFor(years, 2030).carriedFrom, [2028]); // the latest year kept
-  assert.equal(ejendomsskatFor(years, 2025).total, 14400); // before the first: the first
-  // A line of another post on its own does not stop the others from being carried, and is not doubled.
-  const mixed = ejendomsskatYears([...[2026].flatMap(() => [ejs(2026, 'Christian', 'Grundskyld', 1200), ejs(2026, 'Janne', 'Grundskyld', 1200)]), ejs(2027, 'Fælles', 'Rottebekæmpelse', 151.83, { opkraeves: 'billet' })]);
-  const m27 = ejendomsskatFor(mixed, 2027);
-  near(m27.total, 2400 + 151.83);
-  near(m27.billet, 151.83);
-  near(m27.wages, 2400);
-  assert.equal(hasBilletLines(mixed), true);
-  // Not carried back into a year with lines of its own.
-  assert.deepEqual(ejendomsskatFor(mixed, 2026).posts, ['Grundskyld']);
-  assert.deepEqual(ejendomsskatFor(mixed, 2025).posts, ['Grundskyld', 'Rottebekæmpelse']);
-  assert.equal(hasBilletLines(years), false);
-  // 12.2026–11.2027: one month at 2026's figures, eleven at 2027's.
-  near(ejendomsskatPerMonth(years.slice(0, 2), '2026-12-01', '2027-11-30'), (14400 / 12 + 11 * 18000 / 12) / 12);
-  assert.equal(ejendomsskatPerMonth([], '2026-12-01', '2027-11-30'), null);
-  const paid = ejendomsskatPaidByYear([{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }, { dato: '2026-02-02', kategori: 'El', beloeb: -10 }]);
-  near(paid.get(2026), 151.83);
+  const vbook = E.ejendomsskatBook([], { owners, valuations: vur });
+  assert.deepEqual(E.grundlagFor(vbook, 2027, 'Ejendomsværdiskat'), { value: 7200000, from: 'vurdering 2026 (foreløbig) − 20 %' });
+  assert.equal(E.grundlagFor(vbook, 2025, 'Grundskyld').value, 5991000 * 0.8);
+  near(E.ejendomsskatFor(vbook, 2027).vaerdiskat, (7200000 * 5.1) / 1000);
+});
 
-  // In the husleje: the table's lines; the bank's billet postings only while the table has no billet lines.
+test('ejendomsskat: without owners, documents are carried to years without (a part year scaled to 12 months)', async () => {
+  const E = await import('../src/ejendomsskat.js');
+  const book = E.ejendomsskatBook([
+    ejs(2025, 'Fælles', 'Grundskyld', 400, { start_periode: '2025-11-01' }),
+    ejs(2025, 'Fælles', 'Ejendomsværdiskat', 2000, { start_periode: '2025-11-01' }),
+  ]);
+  assert.equal(E.ejendomsskatFor(book, 2025).perMonth, 1200);
+  const y26 = E.ejendomsskatFor(book, 2026);
+  assert.equal(y26.carried, true);
+  assert.equal(y26.scaled, true);
+  assert.equal(y26.total, 14400);
+  assert.equal(E.ejendomsskatPerMonth(book, '2025-11-01', '2026-10-31'), 1200);
+  assert.equal(E.ejendomsskatPerMonth(E.ejendomsskatBook([]), '2025-11-01', '2026-10-31'), null);
+  // A period that ends early (sold 30.6): only January–June count.
+  const sold = E.ejendomsskatBook([ejs(2030, 'Fælles', 'Grundskyld', 3600, { start_periode: '2030-01-01', slut_periode: '2030-06-30' })]);
+  assert.equal(E.ejendomsskatPerMonth(sold, '2030-01-01', '2030-12-31'), 300);
+});
+
+test('ejendomsskat in the husleje: the facts replace the bank posting, which only counts while the table has no billet', async () => {
+  const E = await import('../src/ejendomsskat.js');
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const acc = LAAN.bank_konto;
   const rows = [
@@ -483,94 +536,51 @@ test('ejendomsskat: long format, per post carried to years without, into the hus
   const fees = 151.83 / 11;
   const without = averageHousing(loan, sched, rows, '2026-12-06');
   near(without.ahead.parts.find((p) => p.label === 'Ejendomsskat').perMonth, fees);
-  const two = years.slice(0, 2);
-  const h = averageHousing(loan, sched, rows, '2026-12-06', { propertyTax: two });
+  const owners = E.ejendomsejere(OWNERS);
+  const noBillet = E.ejendomsskatBook(ROWS25, { owners });
+  assert.equal(E.hasBilletLines(noBillet), false);
+  const h = averageHousing(loan, sched, rows, '2026-12-06', { propertyTax: noBillet });
   const tax = h.ahead.parts.filter((p) => p.label === 'Ejendomsskat');
   assert.equal(tax.length, 1);
   assert.equal(tax[0].fromTable, true);
-  near(tax[0].perMonth, (14400 / 12 + 11 * 18000 / 12) / 12 + fees);
-  // Whole loan: 11.2025–12.2054, 2025–2026 at 2026's figures, 2027 on at 2027's.
-  near(h.life.parts.find((p) => p.label === 'Ejendomsskat').perMonth, (14 * 1200 + (350 - 14) * 1500) / 350 + fees);
-  near(h.ahead.total, h.ahead.parts.reduce((t, p) => t + p.perMonth, 0));
-  // With the billet in the table, the bank's posting is not added on top.
-  const withBillet = ejendomsskatYears([...two.flatMap((y) => y.lines.map((l) => ejs(l.year, l.owner, l.post, l.amount))), ejs(2026, 'Fælles', 'Rottebekæmpelse', 151.83, { opkraeves: 'billet' })]);
+  const full = (21371.04 + 34243.44) / 12;
+  near(tax[0].perMonth, full + fees); // 12.2026–11.2027, all calculated whole years, plus the bank's billet
+  const withBillet = E.ejendomsskatBook([...ROWS25, BILLET26], { owners });
   const hb = averageHousing(loan, sched, rows, '2026-12-06', { propertyTax: withBillet });
-  near(hb.ahead.parts.find((p) => p.label === 'Ejendomsskat').perMonth, (14400 / 12 + 151.83 / 12 + 11 * (18000 + 151.83) / 12) / 12);
+  near(hb.ahead.parts.find((p) => p.label === 'Ejendomsskat').perMonth, full + 151.83 / 12);
+  // Whole loan: 11.2025–12.2054 (350 months), Nov–Dec 2025 from the årsopgørelse.
+  near(hb.life.parts.find((p) => p.label === 'Ejendomsskat').perMonth, (3561.84 + 5707.24 + 348 * (full + 151.83 / 12)) / 350);
+  near(hb.ahead.total, hb.ahead.parts.reduce((t, p) => t + p.perMonth, 0));
 });
 
-test('ejendomsskatCard: empty state with the forms open, then a column per post, per person, the billet checked against the bank', async () => {
+test('ejendomsskatCard: empty state with the forms open; a column per post, the check, owners and valuations', async () => {
   const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
-  const { ejendomsskatYears, ejendomsvurderinger } = await import('../src/ejendomsskat.js');
+  const E = await import('../src/ejendomsskat.js');
   const bank = [{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }];
-  const empty = ejendomsskatCard({ years: [], bankRows: bank, today: '2026-12-07' });
+  const empty = ejendomsskatCard({ bankRows: bank, today: '2026-12-07' });
   assert.match(empty, /Ingen tal endnu/);
-  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en linje/);
+  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en linje fra et dokument/);
+  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en ejer/);
   assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret en vurdering/);
-  assert.match(empty, /2 værdier – 2 boligskatter/);
   assert.match(empty, /2026: 152 kr \(ikke i tabellen endnu\)/);
-  const years = ejendomsskatYears([
-    ejs(2026, 'Christian', 'Grundskyld', 1200, { grundlag: 4190400 }),
-    ejs(2026, 'Christian', 'Ejendomsværdiskat', 6000, { grundlag: 6714400 }),
-    ejs(2026, 'Janne', 'Grundskyld', 1200),
-    ejs(2026, 'Janne', 'Ejendomsværdiskat', 6000),
-    ejs(2026, 'Fælles', 'Rottebekæmpelse', 151.83, { opkraeves: 'billet' }),
-  ]);
-  const vurderinger = ejendomsvurderinger([{ vurderingsaar: 2022, status: 'endelig', ejendomsvaerdi: 8534000, grundvaerdi: 5991000, skatteaar: 2024 }]);
-  const html = ejendomsskatCard({ years, vurderinger, bankRows: bank, today: '2026-12-07' });
-  assert.match(html, /Grundskyld 2026/);
-  assert.match(html, /trukket over lønnen · Christian 6\.000, Janne 6\.000/);
-  assert.match(html, /<td class="num">Rotte­bekæmp\. \(billet\)<\/td>/);
-  // I alt pr. md. = (14.400 + 152) / 12, the bank's 152 not added again
-  assert.match(html, /<td class="num">152<\/td>\s*<td class="num">1\.213<\/td>/);
-  assert.match(html, /2026: 152 kr \(stemmer med tabellen\)/);
-  assert.match(html, /<td>2022<\/td>\s*<td>endelig<\/td>\s*<td class="num">8\.534\.000<\/td>\s*<td class="num">5\.991\.000<\/td>\s*<td>skat 2024<\/td>/);
-  assert.match(html, /Grundlag 2026 \(årsopgørelsen\): ejendomsværdiskat 6\.714\.400 kr \(= 8\.393\.000 − 20 %\) · grundskyld 4\.190\.400 kr \(= 5\.238\.000 − 20 %\)/);
-  const half = ejendomsskatCard({ years: ejendomsskatYears([ejs(2026, 'Janne', 'Grundskyld', 1200)]), today: '2026-12-07' });
-  assert.match(half, /Mangler Christians andel for 2026/);
-  assert.equal(ejendomsskatCard({ ready: false }), '');
-});
-
-test('ejendomsskat: the takeover year covers only from the takeover; later years scale it to 12 months', async () => {
-  const { ejendomsskatYears, ejendomsskatFor, ejendomsskatPerMonth } = await import('../src/ejendomsskat.js');
-  const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
-  // Taken over 1.11.2025: the 2025 årsopgørelse has November and December.
-  const p = { start_periode: '2025-11-01' };
-  const years = ejendomsskatYears([
-    ejs(2025, 'Christian', 'Grundskyld', 200, p),
-    ejs(2025, 'Christian', 'Ejendomsværdiskat', 1000, p),
-    ejs(2025, 'Janne', 'Grundskyld', 200, p),
-    ejs(2025, 'Janne', 'Ejendomsværdiskat', 1000, p),
-  ]);
-  assert.equal(years[0].months, 2);
-  assert.equal(years[0].partial, true);
-  const y25 = ejendomsskatFor(years, 2025);
-  assert.equal(y25.perMonth, 1200); // 2.400 over 2 months
-  const y26 = ejendomsskatFor(years, 2026);
-  assert.equal(y26.carried, true);
-  assert.equal(y26.scaled, true);
-  assert.equal(y26.total, 14400); // 2.400 × 12 ÷ 2
-  assert.equal(y26.perMonth, 1200);
-  // Nothing before the takeover: January–October 2025 count as 0.
-  assert.equal(ejendomsskatPerMonth(years, '2025-01-01', '2025-12-31'), (2 * 1200) / 12);
-  assert.equal(ejendomsskatPerMonth(years, '2025-11-01', '2026-10-31'), 1200);
-  // A whole year later replaces the scaled figures from then on.
-  const both = ejendomsskatYears([
-    ejs(2025, 'Fælles', 'Grundskyld', 400, p),
-    ejs(2025, 'Fælles', 'Ejendomsværdiskat', 2000, p),
-    ejs(2026, 'Fælles', 'Grundskyld', 3000),
-    ejs(2026, 'Fælles', 'Ejendomsværdiskat', 15000),
-  ]);
-  assert.equal(ejendomsskatFor(both, 2027).total, 18000);
-  assert.equal(ejendomsskatPerMonth(both, '2025-11-01', '2026-12-31'), (2 * 1200 + 12 * 1500) / 14);
-  // A period that ends early (sold 30.6): only January–June count.
-  const sold = ejendomsskatYears([ejs(2030, 'Fælles', 'Grundskyld', 3600, { start_periode: '2030-01-01', slut_periode: '2030-06-30' })]);
-  assert.equal(sold[0].months, 6);
-  assert.equal(ejendomsskatPerMonth(sold, '2030-01-01', '2030-12-31'), 300);
-  // The card: 2025 from 1.11 to 31.12, a month = the amount ÷ 2; 2026 an estimate from 2025.
-  const html = ejendomsskatCard({ years, today: '2026-12-07' });
-  assert.match(html, /<td>2025<\/td>\s*<td>1\.11<\/td>\s*<td>31\.12<\/td>\s*<td class="num">400<\/td>\s*<td class="num">2\.000<\/td>\s*<td class="num">1\.200<\/td>/);
-  assert.match(html, /<td>2026 ≈<\/td>\s*<td>1\.1<\/td>\s*<td>31\.12<\/td>/);
+  const book = E.ejendomsskatBook([...ROWS25, BILLET26], {
+    owners: E.ejendomsejere(OWNERS),
+    valuations: E.ejendomsvurderinger([{ vurderingsaar: 2022, status: 'endelig', ejendomsvaerdi: 8534000, grundvaerdi: 5991000, skatteaar: 2024 }]),
+  });
+  const html = ejendomsskatCard({ book, bankRows: bank, today: '2026-12-07' });
   assert.match(html, /Grundskyld 2026 ≈/);
-  assert.match(html, /2025 omregnet til et helt år/);
-  assert.match(html, /Christian 1\.200, Janne 1\.200/); // grundskyld 200 each × 6
+  assert.match(html, /Christian 10\.686, Janne 10\.686 \(beregnet\)/);
+  assert.match(html, /<td class="num">Rotte­bekæmp\. \(billet\)<\/td>/);
+  assert.match(html, /<td>2025<\/td>\s*<td>1\.11<\/td>\s*<td>31\.12<\/td>\s*<td class="num">3\.562<\/td>\s*<td class="num">5\.707<\/td>\s*<td class="num">–<\/td>\s*<td class="num">4\.635<\/td>/);
+  assert.match(html, /<td>2026 ≈<\/td>\s*<td>1\.1<\/td>\s*<td>31\.12<\/td>\s*<td class="num">21\.371<\/td>\s*<td class="num">34\.243<\/td>\s*<td class="num">152<\/td>/);
+  assert.match(html, /2026: 152 kr \(stemmer med tabellen\)/);
+  // The check: four 2025 lines, calculated = assessed.
+  assert.match(html, /Kontrol: beregnet mod opgjort/);
+  assert.equal((html.match(/<td class="num">✓<\/td>/g) || []).length, 4);
+  assert.match(html, /<td>2025 Christian<span class="ejs-sub">Grundskyld<\/span><\/td><td class="num">1\.780,92<\/td><td class="num">1\.780,92<\/td>/);
+  assert.match(html, /Ejere: Christian 50 % fra 1\.11\.2025 · Janne 50 % fra 1\.11\.2025/);
+  assert.match(html, /<td>2022<\/td>\s*<td>endelig<\/td>\s*<td class="num">8\.534\.000<\/td>\s*<td class="num">5\.991\.000<\/td>\s*<td>skat 2024<\/td>/);
+  assert.match(html, /Beregningen for 2026 bruger: ejendomsværdiskat 6\.714\.400 kr × 5,1 ‰ \(grundlag fra årsopgørelse 2025\) · grundskyld 4\.190\.400 kr × 5,1 ‰ \(grundlag fra årsopgørelse 2025\) · satser fra 2025/);
+  assert.doesNotMatch(html, /skoen|Skøn/);
+  assert.equal(ejendomsskatCard({ ready: false }), '');
 });
