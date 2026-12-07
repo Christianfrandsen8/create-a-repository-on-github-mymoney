@@ -24,7 +24,7 @@ import { bankBook } from './bankBook.js';
 import { mortgageScheduleCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
-import { budgetOf, budgetVsActual, spendingOverview } from './spendingOverview.js';
+import { budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingOverview } from './spendingOverview.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -246,6 +246,51 @@ export function spendingOverviewCard(rows, covered, savedBudget = null) {
     </section>`;
 }
 
+const MONTHS_DA = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+const monthName = (ym) => MONTHS_DA[Number(ym.slice(5, 7)) - 1];
+
+/** One item's card: actual bars per month or year, the budget as a line across each bar. */
+function itemCard(label, bars, period) {
+  const top = Math.max(1, ...bars.map((b) => Math.max(b.actual, b.budget)));
+  const pct = (v) => Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1);
+  const name = (b) => (period === 'year' ? `${b.label}${b.months < 12 ? ` (${b.months} mdr.)` : ''}` : `${monthName(b.label)} ${b.label.slice(0, 4)}`);
+  const read = (b) => `${name(b)}: faktisk ${krDa(b.actual)} · budget ${krDa(b.budget)}`;
+  const n = bars.reduce((t, b) => t + b.months, 0) || 1;
+  const avg = `Gns. pr. måned: faktisk ${krDa(bars.reduce((t, b) => t + b.actual, 0) / n)} · budget ${krDa(bars.reduce((t, b) => t + b.budget, 0) / n)}`;
+  return `
+    <section class="card si-card">
+      <h3 class="si-title">${esc(label)}</h3>
+      <p class="si-read" data-si-read data-si-default="${esc(avg)}">${esc(avg)}</p>
+      <div class="si-chart" style="--n:${bars.length}" role="img" aria-label="${esc(`${label}: ${bars.map(read).join('; ')}`)}">
+        ${bars
+          .map(
+            (b) => `<button type="button" class="si-col" data-si-col="${esc(read(b))}" aria-label="${esc(read(b))}">
+              <span class="si-plot"><i class="si-bar" style="height:${pct(b.actual)}%"></i>${b.budget > 0 ? `<b class="si-budget" style="bottom:${pct(b.budget)}%"></b>` : ''}</span>
+              <span class="si-label">${esc(period === 'year' ? `${b.label}${b.months < 12 ? ` · ${b.months} md.` : ''}` : monthName(b.label))}</span>
+            </button>`
+          )
+          .join('')}
+      </div>
+      <p class="si-legend"><span><i class="si-key-bar"></i>Faktisk</span><span><i class="si-key-budget"></i>Budget</span></p>
+    </section>`;
+}
+
+/** The item cards under the budget card, in the table's order, with one Måned/År switch. */
+export function spendingItemCards(rows, covered, savedBudget = null, period = 'month') {
+  const coveredTo = Object.values(covered || {}).sort().at(-1);
+  const o = spendingOverview(rows, coveredTo);
+  const series = spendingByMonth(rows, coveredTo, o.months); // the table's months, so the averages match
+  if (!o || !series) return '';
+  const budget = budgetOf(savedBudget);
+  const p = period === 'year' ? 'year' : 'month';
+  const pills = `<nav class="hh-tabs tx-years si-period" aria-label="Periode">${[['month', 'Pr. måned'], ['year', 'Pr. år']]
+    .map(([id, text]) => `<button type="button" class="filter-pill ${id === p ? 'active' : ''}" data-subview="spendperiod:${id}" aria-pressed="${id === p}">${text}</button>`)
+    .join('')}</nav>`;
+  return `${pills}${budgetVsActual(o, budget)
+    .rows.map((r) => itemCard(r.label, itemBars(series, r.label, budget[r.label], p), p))
+    .join('')}`;
+}
+
 export function renderSpendingView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
@@ -260,6 +305,7 @@ export function renderSpendingView(container, state) {
 
   container.innerHTML = `
     ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget) : ''}
+    ${owner === 'ALL' ? spendingItemCards(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, state.spendingPeriod) : ''}
     <section class="card">
       <h1 class="card-title">Household spending</h1>
       <p class="card-subtitle">Fixed and regular expenses${owner === 'ALL' ? '' : ` paid by ${esc(owner)}`}. Yearly and quarterly ones are counted per month.</p>

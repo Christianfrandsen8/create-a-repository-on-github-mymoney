@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_BUDGET, budgetOf, budgetVsActual, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
+import { DEFAULT_BUDGET, budgetOf, budgetVsActual, itemBars, spendingByMonth, spendingItem, spendingOverview, withoutRoundTrips } from '../src/spendingOverview.js';
 
 const K = '5096 1973596';
 const row = (dato, tekst, beloeb, hovedkategori, kategori) => ({ konto_nummer: K, dato, tekst, beloeb, hovedkategori, kategori });
@@ -64,4 +64,25 @@ test('budget: the spreadsheet\'s until one is saved; budget against actual per i
     ['El', 667, 0, 667],
   ]);
   assert.equal(v.diff, 36975 + 667 - 33647 - 819);
+});
+
+test('spendingByMonth and itemBars: per month, or per year with the budget × the months shown', () => {
+  const rows = [
+    row('2025-12-30', 'BS JYSKE REALKREDIT', -70000, 'Bolig', 'Realkreditlån'),
+    row('2026-03-31', 'BS JYSKE REALKREDIT', -111000, 'Bolig', 'Realkreditlån'),
+    row('2026-03-02', 'Netflix', -89, 'Andet', 'Anden udgift'),
+    row('2026-03-02', 'Faste udgifter CF', 21000, 'Indtægter', 'Anden indtægt'),
+  ];
+  const s = spendingByMonth(rows, '2026-04-15');
+  assert.deepEqual(s.months, ['2025-12', '2026-01', '2026-02', '2026-03']);
+  assert.deepEqual(s.byItem.Realkreditlån, [70000, 0, 0, 111000]);
+  assert.deepEqual(s.byItem.Streaming, [0, 0, 0, 89]);
+  assert.deepEqual(spendingByMonth(rows, '2026-04-15', 2).months, ['2026-02', '2026-03']);
+  assert.deepEqual(itemBars(s, 'Realkreditlån', 37000).map((b) => [b.label, b.actual, b.budget]), [
+    ['2025-12', 70000, 37000], ['2026-01', 0, 37000], ['2026-02', 0, 37000], ['2026-03', 111000, 37000],
+  ]);
+  assert.deepEqual(itemBars(s, 'Realkreditlån', 37000, 'year').map((b) => [b.label, b.actual, b.budget, b.months]), [
+    ['2025', 70000, 37000, 1], ['2026', 111000, 111000, 3],
+  ]);
+  assert.deepEqual(itemBars(s, 'El', 600).map((b) => b.actual), [0, 0, 0, 0]);
 });

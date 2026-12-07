@@ -1795,6 +1795,30 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
+  // Household spending: item cards. Tap (or hover) a bar to read its month or year above the chart.
+  const itemFocus = (card, col) => {
+    if (!card) return;
+    const read = card.querySelector('[data-si-read]');
+    card.querySelectorAll('[data-si-col]').forEach((el) => el.classList.toggle('is-on', el === col));
+    if (read) read.textContent = col ? col.dataset.siCol : read.dataset.siDefault;
+  };
+  document.addEventListener('click', (e) => {
+    const col = e.target.closest('[data-si-col]');
+    const card = e.target.closest('.si-card');
+    document.querySelectorAll('.si-card').forEach((c) => c !== card && itemFocus(c, null));
+    if (card) itemFocus(card, col && !col.classList.contains('is-on') ? col : null);
+  });
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const col = e.target.closest('[data-si-col]');
+    if (col) itemFocus(col.closest('.si-card'), col);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const col = e.target.closest('[data-si-col]');
+    if (col && !col.contains(e.relatedTarget)) itemFocus(col.closest('.si-card'), null);
+  });
+
   // Household spending: register loan payments found in the bank's transactions
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-loan-register]');

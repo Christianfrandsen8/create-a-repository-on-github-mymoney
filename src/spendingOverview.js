@@ -146,3 +146,52 @@ export function budgetVsActual(overview, budget) {
   const sum = (k) => rows.reduce((t, r) => t + r[k], 0);
   return { rows, budget: sum('budget'), actual: sum('actual'), diff: sum('diff') };
 }
+
+/**
+ * What each item cost per whole month, from the first month with postings to the last whole month
+ * covered (at most the last `max` months).
+ * Returns null without postings, else { months: ['YYYY-MM'], byItem: { label: [kr per month] } }.
+ */
+export function spendingByMonth(rows, coveredTo, max = 24) {
+  if (!coveredTo || !rows || !rows.length) return null;
+  const [cy, cm] = coveredTo.split('-').map(Number);
+  const [ty, tm] = coveredTo === monthEnd(cy, cm) ? [cy, cm] : cm === 1 ? [cy - 1, 12] : [cy, cm - 1];
+  const last = `${ty}-${String(tm).padStart(2, '0')}`;
+  const first = rows.map((r) => String(r.dato).slice(0, 7)).sort()[0];
+  if (first > last) return null;
+  const months = [];
+  for (let [y, m] = first.split('-').map(Number); `${y}-${String(m).padStart(2, '0')}` <= last; m === 12 ? ((m = 1), (y += 1)) : (m += 1)) {
+    months.push(`${y}-${String(m).padStart(2, '0')}`);
+  }
+  const shown = months.slice(-max);
+  const index = new Map(shown.map((m, i) => [m, i]));
+  const byItem = {};
+  for (const r of withoutRoundTrips(rows.filter((x) => index.has(String(x.dato).slice(0, 7))))) {
+    if (r.hovedkategori === 'Indtægter') continue;
+    const label = spendingItem(r);
+    if (!label) continue;
+    (byItem[label] ||= shown.map(() => 0))[index.get(String(r.dato).slice(0, 7))] -= Number(r.beloeb) || 0;
+  }
+  return { months: shown, byItem };
+}
+
+/**
+ * One item's bars: per month (budget a month) or per year (the months shown in that year, budget ×
+ * those months). Returns [{ key, label, actual, budget, months }].
+ */
+export function itemBars(series, label, monthlyBudget, period = 'month') {
+  const values = (series && series.byItem[label]) || (series ? series.months.map(() => 0) : []);
+  const b = Number(monthlyBudget) || 0;
+  if (!series) return [];
+  if (period !== 'year') return series.months.map((m, i) => ({ key: m, label: m, actual: values[i], budget: b, months: 1 }));
+  const years = new Map();
+  series.months.forEach((m, i) => {
+    const y = m.slice(0, 4);
+    const it = years.get(y) || { key: y, label: y, actual: 0, budget: 0, months: 0 };
+    it.actual += values[i];
+    it.budget += b;
+    it.months += 1;
+    years.set(y, it);
+  });
+  return [...years.values()];
+}

@@ -4023,6 +4023,108 @@ dl.esp-logic-example dd {
   font-variant-numeric: tabular-nums;
 }
 
+.si-period {
+  margin: 4px 0 12px;
+}
+
+.si-card .si-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.si-read {
+  margin: 4px 0 12px;
+  min-height: 1.4em;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.si-chart {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 2px;
+  height: 120px;
+}
+
+.si-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.si-plot {
+  position: relative;
+  flex: 1;
+  border-bottom: 1px solid #ece3d6;
+}
+
+.si-bar {
+  position: absolute;
+  bottom: 0;
+  left: 18%;
+  right: 18%;
+  border-radius: 4px 4px 0 0;
+  background: #c8a46e;
+}
+
+.si-col.is-on .si-bar {
+  background: #a9824a;
+}
+
+.si-budget {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  height: 2px;
+  margin-bottom: -1px;
+  border-radius: 1px;
+  background: var(--ink-primary);
+}
+
+.si-label {
+  padding-top: 4px;
+  font-size: 10px;
+  color: var(--ink-muted);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.si-legend {
+  display: flex;
+  gap: 16px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.si-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.si-key-bar {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #c8a46e;
+}
+
+.si-key-budget {
+  width: 14px;
+  height: 2px;
+  background: var(--ink-primary);
+}
+
 .hh-months {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
