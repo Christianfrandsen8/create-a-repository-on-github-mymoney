@@ -93,6 +93,8 @@ export const OTHER_POST = 'Øvrige';
 
 /** Where a posting goes in a section: { post, line } (line '' = the post itself). */
 export function placeOf(section, r) {
+  // Lines added in the app first: their name is specific (e.g. "Vinklub").
+  for (const c of section.custom || []) if (c.match(r)) return { post: c.post, line: c.line };
   for (const name of section.matchOrder) {
     const p = section.posts.find((x) => x.post === name);
     const lines = p.lineOrder ? p.lineOrder.map((n) => p.lines.find((l) => l.line === n)) : p.lines;
@@ -101,6 +103,43 @@ export function placeOf(section, r) {
     if (p.match && p.match(r)) return { post: p.post, line: '' };
   }
   return { post: OTHER_POST, line: '' };
+}
+
+/** Which section a budget line's account (konto) belongs to. */
+export const SECTION_OF_ACCOUNT = { budget: '1A', food: '1B', private: '2A' };
+const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The tables with the lines added in the app (budget_linjer rows in force on `date` whose post and
+ * line the table does not have): added to their post, or as a new post before Øvrige. A posting
+ * goes to such a line when its text names it (the line's name, or the post's for a post on its own).
+ */
+export function withCustomLines(structure, lines = [], date) {
+  return structure.map((section) => {
+    const posts = section.posts.map((p) => ({ ...p, lines: [...p.lines] }));
+    const order = [...section.matchOrder];
+    const custom = [];
+    const known = (post, line) => {
+      const p = posts.find((x) => same(x.post, post));
+      return p && (same(line, post) || p.lines.some((l) => same(l.line, line)));
+    };
+    for (const l of budgetOn(lines, date)) {
+      if (SECTION_OF_ACCOUNT[l.account] !== section.id || l.monthly <= 0 || known(l.post, l.line)) continue;
+      let p = posts.find((x) => same(x.post, l.post));
+      if (!p) {
+        p = { post: l.post, category: l.category, lines: [], custom: true };
+        posts.push(p);
+        order.push(p.post);
+      }
+      const single = same(l.line, l.post);
+      const re = new RegExp(escapeRe(low(single ? l.post : l.line)).replace(/\s+/g, '\\s*'), 'i');
+      const match = (r) => re.test(low(r.tekst));
+      if (!single) p.lines.push({ line: l.line, match, custom: true });
+      else p.match = match;
+      custom.push({ post: p.post, line: single ? '' : l.line, match });
+    }
+    return { ...section, posts, matchOrder: order, custom };
+  });
 }
 
 const ymAdd = (ym, k) => {
@@ -198,17 +237,17 @@ export function budgetByLine(lines = [], date) {
 }
 
 /**
- * The loan's rente, bidrag and afdrag a month from the payment plan, always looking ahead: the next
- * 12 months after this one, each term spread over the months it covers (the first term from the
- * payout), as the loan card's husleje does (loanBudgetByMonth). Paid terms are in the plan as the
- * bank charged them. loans: [{ owner, payoutDate, schedule: mortgageSchedule(loan) }] with schedule
+ * The loan's rente, bidrag and afdrag for next month from the payment plan: what goes into the
+ * budget account for it, the term it belongs to spread over the months that term covers (the first
+ * term from the payout), as the loan card's husleje does (loanBudgetByMonth). A new rate in
+ * laan_satser shows from the first month it applies to. loans: [{ owner, payoutDate, schedule: mortgageSchedule(loan) }] with schedule
  * rows { date, interest, contribution, repayment }. Returns { budget: { Rente, Bidrag, Afdrag },
  * owner, months } or null without loans.
  */
-export function loanParts(loans = [], today) {
+export function loanParts(loans = [], today, n = 1) {
   if (!loans || !loans.length) return null;
   const ym = String(today).slice(0, 7);
-  const ahead = Array.from({ length: 12 }, (_, i) => ymAdd(ym, i + 1));
+  const ahead = Array.from({ length: n }, (_, i) => ymAdd(ym, i + 1));
   const inAhead = new Set(ahead);
   const budget = { Rente: 0, Bidrag: 0, Afdrag: 0 };
   let owner = 'Fælles';
@@ -221,7 +260,7 @@ export function loanParts(loans = [], today) {
       const covered = monthsFrom(from, end);
       const shown = covered.filter((m) => inAhead.has(m)).length;
       if (shown) {
-        const f = shown / covered.length / 12;
+        const f = shown / covered.length / n;
         budget.Rente += num(r.interest) * f;
         budget.Bidrag += num(r.contribution) * f;
         budget.Afdrag += num(r.repayment) * f;
@@ -272,8 +311,8 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
       const own = mine.filter((x) => x.place.post === p.post);
       let lineRows;
       if (p.loan) {
-        // The ydelse from the payment plan, always the next 12 months whatever the period: budget
-        // and faktisk are the plan (the bank charges what the plan says), split rente/bidrag/afdrag.
+        // The ydelse from the payment plan for next month, whatever the period: budget and faktisk
+        // are the plan (the bank charges what the plan says), split rente/bidrag/afdrag.
         const sh = shareOf(loan ? loan.owner : 'Fælles');
         lineRows = p.lines.map((l) => {
           const b = loan ? loan.budget[l.line] : 0;

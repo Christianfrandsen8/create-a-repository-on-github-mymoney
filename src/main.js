@@ -39,6 +39,7 @@ import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
+import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
@@ -1928,6 +1929,59 @@ function bindEvents() {
     if (!box) return;
     box.open = true;
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // Budget: add a post or a line with its amount and Janne's %, or delete a line added in the app
+  // (a 0 from the first of this month; the history in budget_linjer is kept).
+  const saveBudgetRows = async (rows, message, button) => {
+    if (!demantDb) return;
+    if (button) button.disabled = true;
+    try {
+      await saveBudgetLines(demantDb, rows);
+      showToast(message);
+      rerender();
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  };
+  const firstOfThisMonth = () => `${new Date().toISOString().slice(0, 7)}-01`;
+  const KNOWN_CATEGORY = Object.fromEntries(
+    [...SHARED_TABLE, ...PRIVATE_TABLE].flatMap((sec) => sec.posts.map((p) => [p.post.toLowerCase(), p.category]))
+  );
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!form || !form.matches || !form.matches('[data-budget-add]')) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const konto = String(fd.get('konto') || 'budget');
+    const post = String(fd.get('post') || '').trim();
+    const linje = String(fd.get('linje') || '').trim() || post;
+    const total = Math.max(0, Number(String(fd.get('beloeb') || '').replace(',', '.')) || 0);
+    const pct = Math.min(100, Math.max(0, Number(String(fd.get('pct') ?? '50').replace(',', '.')) || 0));
+    if (!post || !total) return showToast('Skriv en post og et beløb');
+    const existing = budgetBook.rows.find((r) => String(r.post).toLowerCase() === post.toLowerCase());
+    const kategori = (existing && existing.kategori) || KNOWN_CATEGORY[post.toLowerCase()] || (konto === 'food' ? 'food' : konto === 'private' ? 'private' : 'other');
+    const janne = Math.round(total * pct) / 100;
+    const base = { post, linje, kategori, konto, gaelder_fra: firstOfThisMonth(), kilde: 'Tilføjet i appen' };
+    saveBudgetRows(
+      [
+        { ...base, ejer: 'Janne', beloeb_md: janne },
+        { ...base, ejer: 'Christian', beloeb_md: Math.round((total - janne) * 100) / 100 },
+      ],
+      `${linje} tilføjet`,
+      form.querySelector('button[type="submit"]')
+    );
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-budget-delete]');
+    if (!btn) return;
+    e.preventDefault();
+    const [post, linje, konto] = JSON.parse(btn.dataset.budgetDelete);
+    const old = budgetBook.rows.find((r) => r.post === post && r.linje === linje);
+    const base = { post, linje, kategori: (old && old.kategori) || 'other', konto, gaelder_fra: firstOfThisMonth(), kilde: 'Slettet i appen', beloeb_md: 0 };
+    saveBudgetRows(['Janne', 'Christian', 'Fælles'].map((ejer) => ({ ...base, ejer })), `${linje} slettet`, btn);
   });
 
   // Fælles udgifter: pick the period (all whole months, the last month, the last 12)

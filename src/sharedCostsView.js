@@ -7,7 +7,7 @@ import { bankBook } from './bankBook.js';
 import { budgetBook, budgetLines } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 
 const esc = (s) =>
@@ -55,6 +55,10 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const period = ['all', 'last', '12'].includes(state.sharedPeriod) ? state.sharedPeriod : '12';
   const lines = budgetLines(budgetBook.rows);
   const loans = (loanBook.loans || []).map((l) => ({ owner: l.owner, payoutDate: l.payoutDate, schedule: mortgageSchedule(l) }));
+  // The tables with the posts and lines added in the app.
+  const date = `${today.slice(0, 7)}-01`;
+  const sharedStructure = withCustomLines(SHARED_TABLE, lines, date);
+  const privateStructure = withCustomLines(PRIVATE_TABLE, lines, date);
 
   // 1 Fælles udgifter: the budget account and the food account.
   const sectionOf = { budget: '1A', food: '1B' };
@@ -63,16 +67,16 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
     .map((it) => ({ ...it, section: sectionOf[it.account.role] }));
   const months = { '1A': monthsFor((a) => a.role === 'budget'), '1B': monthsFor((a) => a.role === 'food') };
   const sharedLines = lines.filter((l) => l.account !== 'private');
-  const table = sharedCostsTable({ postings: sharedPostings, months, period, lines: sharedLines, loans, today });
+  const table = sharedCostsTable({ postings: sharedPostings, months, period, lines: sharedLines, loans, today, structure: sharedStructure });
 
   // 2 Privatudgifter: Janne's and Christian's own salary accounts; what 2A does not take is table 3's.
   const mine = items.filter((it) => (it.owner === 'Janne' || it.owner === 'Christian') && it.account.role === 'salary');
   const privMonths = monthsFor((a) => a.role === 'salary' && (a.owner === 'Janne' || a.owner === 'Christian'));
-  const spent = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(PRIVATE_TABLE[0], it) }));
+  const spent = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(privateStructure[0], it) }));
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
   const rest = spent.filter((it) => it.place.post === OTHER_POST);
   const privLines = lines.filter((l) => l.account === 'private');
-  const priv = sharedCostsTable({ postings: budgeted, months: { '2A': privMonths }, period, lines: privLines, today, structure: PRIVATE_TABLE });
+  const priv = sharedCostsTable({ postings: budgeted, months: { '2A': privMonths }, period, lines: privLines, today, structure: privateStructure });
   const picked = periodMonths(privMonths, period);
   const incomeOf = (who) => -actualPerMonth(mine.filter((it) => it.owner === who && it.category === 'income'), privMonths, picked).perMonth;
   const income = { Janne: incomeOf('Janne'), Christian: incomeOf('Christian') };
@@ -80,7 +84,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, priv, privMonths: picked, income, disposable, left, noSalary };
+  return { period, months, lines, table, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -108,8 +112,8 @@ function budgetForm(model) {
   const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
   const fields = [];
   const groups = [
-    [SHARED_TABLE, model.table, 'budget'],
-    [PRIVATE_TABLE, model.priv, 'private'],
+    [model.sharedStructure, model.table, 'budget'],
+    [model.privateStructure, model.priv, 'private'],
   ];
   for (const [structure, table, fallbackAccount] of groups) {
     for (const section of structure) {
@@ -128,6 +132,11 @@ function budgetForm(model) {
         const konto = section.account === 'salary' ? 'private' : section.account || fallbackAccount;
         for (const line of lines) {
           const row = post ? (p.lines.length ? post.lines.find((l) => l.label === line) : post) : null;
+          // Lines added in the app can be deleted again (a 0 from this month; the history is kept).
+          const isCustom = p.custom || p.lines.some((l) => l.line === line && l.custom);
+          const del = isCustom
+            ? `<button type="button" class="icon-btn danger sc-del" data-budget-delete="${esc(JSON.stringify([p.post, line === p.post ? p.post : line, konto]))}" aria-label="Slet ${esc(line)}">×</button>`
+            : '';
           const b = row ? row.budget : { Janne: 0, Christian: 0 };
           const name = (who) => esc(JSON.stringify([p.post, line, who, p.category, konto]));
           const val = (v) => (v ? Math.round(v * 100) / 100 : '');
@@ -135,12 +144,12 @@ function budgetForm(model) {
             // A joint line: the amount a month, and how much of it is Janne's (the rest Christian's).
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
-            fields.push(`<div class="sc-form-row"><span>${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+            fields.push(`<div class="sc-form-row"><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
               <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total)}" data-was="${val(total)}" /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label></div>`);
             continue;
           }
-          fields.push(`<div class="sc-form-row"><span>${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+          fields.push(`<div class="sc-form-row"><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
             <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne)}" data-was="${val(b.Janne)}" /></label>
             <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian)}" data-was="${val(b.Christian)}" /></label></div>`);
         }
@@ -155,10 +164,32 @@ function budgetForm(model) {
         <div class="form-grid"><div class="form-field"><label>Gælder fra</label><input name="gaelder_fra" type="date" value="${firstOfMonth}" required /></div></div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem budget</button></div>
       </form>
+      ${addForm(model)}
     </details>`;
 }
 
+/** Tilføj post: a new post or a new line in a post, with its amount and Janne's %. */
+function addForm(model) {
+  const posts = (structure) => structure.flatMap((s) => s.posts.filter((p) => !p.loan).map((p) => p.post));
+  const options = [...new Set([...posts(model.sharedStructure), ...posts(model.privateStructure)])];
+  return `<form class="modal-form sc-add" data-budget-add>
+      <p class="esp-subhead">Tilføj post</p>
+      <div class="form-grid">
+        <div class="form-field"><label>Hvor</label><select name="konto">
+          <option value="budget">Budgetkonto</option><option value="food">Madkonto</option><option value="private">Privatudgifter</option>
+        </select></div>
+        <div class="form-field"><label>Post</label><input name="post" list="sc-posts" required placeholder="fx Streaming eller Vinklub" /><datalist id="sc-posts">${options.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist></div>
+        <div class="form-field"><label>Linje (valgfri)</label><input name="linje" placeholder="fx Viaplay" /></div>
+        <div class="form-field"><label>Kr. pr. måned</label><input name="beloeb" type="number" min="0" step="any" inputmode="decimal" required /></div>
+        <div class="form-field"><label>Janne %</label><input name="pct" type="number" min="0" max="100" step="any" inputmode="decimal" value="50" /></div>
+      </div>
+      <div class="modal-footer"><button type="submit" class="btn btn-primary">Tilføj</button></div>
+    </form>`;
+}
+
 const span = (months) => (months.length ? `${monthDa(months[0])}${months.length > 1 ? `–${monthDa(months.at(-1))}` : ''}` : 'ingen hele måneder endnu');
+
+const empty = (r) => !r.budget.total && Math.abs(r.actual) < 0.5;
 
 /** The budget/actual/difference table for a set of sections (1 or 2). */
 function budgetTable(table, totalLabel, { split = true } = {}) {
@@ -167,6 +198,9 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
       (s) => `
         <tr class="sc-section"><th scope="row" colspan="${split ? 6 : 4}">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
         ${s.posts
+          // Posts and lines with neither a budget nor spending are left out.
+          .map((p) => ({ ...p, lines: p.lines.filter((l) => !empty(l)) }))
+          .filter((p) => p.loan || !empty(p))
           .map((p) => {
             // Every post with lines folds: its lines are hidden until the row is tapped.
             const folds = p.lines.length > 0;
@@ -235,7 +269,7 @@ export function sharedCostsCard(state) {
       ${budgetTable(table, 'I alt fælles', { split: false })}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
-      <p class="mg-status-note">Ydelse før skat: betalingsplanen for de næste 12 måneder.</p>
+      <p class="mg-status-note">Ydelse før skat: betalingsplanen for næste måned.</p>
 
       <h3 class="sc-h">2 Privatudgifter</h3>
       ${model.noSalary.length ? `<p class="esp-notice">${esc(model.noSalary.join(' og '))}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
