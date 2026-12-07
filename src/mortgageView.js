@@ -129,7 +129,7 @@ export function housingBlock(h) {
           ${row('Afdrag (opsparing, ikke med)', kr(h.ahead.repayment), kr(h.life.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Næste 12 mdr.: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}. Hele lånet: ${esc(monthLabel(h.lifeFrom))}–${esc(monthLabel(h.lifeTo))} (${h.lifeMonths} måneder), betalte terminer med bankens tal, resten efter betalingsplanen med den seneste kendte rente til enden. Resten er gennemsnittet fra budgetkontoen ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, holdt uændret; ejerskiftegebyret er en engangsudgift og er trukket fra.</p>
+      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Næste 12 mdr.: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}. Hele lånet: ${esc(monthLabel(h.lifeFrom))}–${esc(monthLabel(h.lifeTo))} (${h.lifeMonths} måneder), betalte terminer med bankens tal, resten efter betalingsplanen med den seneste kendte rente til enden. Resten er gennemsnittet fra budgetkontoen ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, holdt uændret; ejerskiftegebyret er en engangsudgift og er trukket fra. ${h.ahead.parts.some((p) => p.fromTable) ? 'Ejendomsskat: grundskyld og ejendomsværdiskat fra ejendomsskattebilletten (kortet Ejendomsskat), hvert år med sine egne tal og det seneste år holdt til enden.' : 'Ejendomsskat: kun det, budgetkontoen viser, indtil tallene fra ejendomsskattebilletten er tilføjet i kortet Ejendomsskat.'}</p>
     </div>`;
 }
 
@@ -185,7 +185,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       <p class="card-subtitle">${[loan.lender, loan.number ? `lånenr. ${loan.number}` : '', loan.owner === 'Fælles' ? 'fælles' : loan.owner].filter(Boolean).map(esc).join(' · ')}</p>
       ${unmatchedBlock(loan, unmatched)}
       ${loanStatusBlock(loan, rows, today)}
-      ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo)) : ''}
+      ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || [] })) : ''}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}

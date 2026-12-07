@@ -2,22 +2,28 @@
 // are not registered yet. Views read `loanBook`; main.js fills it (loadLoans).
 
 import { loanFromDb, matchLoanPayments } from './mortgage.js';
+import { ejendomsskatYears } from './ejendomsskat.js';
 
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
   loans: [], // loanFromDb(...) per loan
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
+  propertyTaxReady: false, // false until the ejendomsskat table can be read
+  propertyTax: [], // ejendomsskatYears(...): grundskyld and ejendomsværdiskat per year
   busy: false,
 };
 
 /** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
 export async function loadLoans(sb) {
-  const [laan, satser, betalinger] = await Promise.all([
+  const [laan, satser, betalinger, ejendomsskat] = await Promise.all([
     sb.from('laan').select('*').order('oprettet', { ascending: true }),
     sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
     sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
+    sb.from('ejendomsskat').select('*').order('aar', { ascending: true }),
   ]);
+  loanBook.propertyTaxReady = !ejendomsskat.error;
+  loanBook.propertyTax = ejendomsskat.error ? [] : ejendomsskatYears(ejendomsskat.data || []);
   loanBook.ready = !laan.error && !satser.error && !betalinger.error;
   if (!loanBook.ready) {
     loanBook.loans = [];
@@ -60,4 +66,10 @@ export async function saveLoanPayments(sb, rows) {
     .select('id');
   if (error) throw new Error(`Betalingen på lånet kunne ikke gemmes: ${error.message}`);
   return (data || []).length;
+}
+
+/** Saves one year of ejendomsskat (a year already there is replaced). */
+export async function saveEjendomsskat(sb, row) {
+  const { error } = await sb.from('ejendomsskat').upsert(row, { onConflict: 'ejendom,aar' });
+  if (error) throw new Error(`Ejendomsskatten kunne ikke gemmes: ${error.message}`);
 }

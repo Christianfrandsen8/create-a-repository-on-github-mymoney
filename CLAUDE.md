@@ -31,9 +31,10 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/employeeSharesView.js` | Employee Shares tab: approval cards, salary history, rules section at the bottom |
 | `src/demantTransactions.js` | Database calls and helpers for Demant trades and salaries |
 | `src/csvImport.js`, `src/importView.js` | CSV imports (Nordnet, other brokers, own format) |
+| `src/ejendomsskat.js`, `src/ejendomsskatView.js` | Ejendomsskat card under Household spending (Both), in Danish: grundskyld (kommune, ejendomsskattebillet) and ejendomsværdiskat (state, paid through the salaries) per year from the `ejendomsskat` table, against what the budget account paid; form to add a year. The husleje uses these figures when there are any (a year without uses the latest earlier) |
 | `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
-| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `bank_transaktioner.sql`, `laan.sql` after `schema.sql` |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `bank_transaktioner.sql`, `laan.sql`, `ejendomsskat.sql` after `schema.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
 | `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
 
@@ -71,6 +72,9 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - `laan`, `laan_satser`, `laan_betalinger` (`supabase/laan.sql`): loans in the bank's Danish terms. A new
   rentetilpasning = one row in `laan_satser` (gaelder_fra, rentesats, bidragssats; `skoen` for a guess).
   `laan_betalinger` rows point at their bank posting (`bank_konto` + `bank_noegle`).
+- `ejendomsskat` (`supabase/ejendomsskat.sql`): one row per property (`ejendom`, 'Hjem') and year (`aar`):
+  `grundskyld` and `ejendomsvaerdiskat` in kr for the year from the ejendomsskattebillet, optional
+  `ejendomsvaerdi`/`grundvaerdi`, `skoen` for an estimate. Added from the app's form.
 - `tax_rates` (`supabase/tax_rates.sql`): kommuneskat and kirkeskat per person (Christian/Janne) and
   income year, from the årsopgørelse. The mortgage's rentefradrag uses them (a year without a row uses
   that person's latest earlier year).

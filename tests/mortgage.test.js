@@ -428,3 +428,58 @@ test('loans from the database mimic the bank 1:1: every 2027 term as in the lett
   assert.equal(rows.at(-1).date, '2054-12-31');
   assert.equal(rows.at(-1).balance, 0);
 });
+
+test('ejendomsskat: figures per year, carried to years without, per month into the husleje', async () => {
+  const { ejendomsskatYears, ejendomsskatFor, ejendomsskatPerMonth, ejendomsskatPaidByYear } = await import('../src/ejendomsskat.js');
+  const years = ejendomsskatYears([
+    { id: 'a', ejendom: 'Hjem', aar: 2027, grundskyld: '3000.00', ejendomsvaerdiskat: '15000.00', skoen: true },
+    { id: 'b', ejendom: 'Hjem', aar: 2026, grundskyld: '2400.00', ejendomsvaerdiskat: '12000.00' },
+  ]);
+  assert.deepEqual(years.map((y) => [y.year, y.total]), [[2026, 14400], [2027, 18000]]);
+  assert.equal(ejendomsskatFor(years, 2026).carried, false);
+  assert.equal(ejendomsskatFor(years, 2030).total, 18000); // the latest year kept
+  assert.equal(ejendomsskatFor(years, 2030).carried, true);
+  assert.equal(ejendomsskatFor(years, 2025).total, 14400); // before the first: the first
+  // 12.2026–11.2027: one month at 2026's figures, eleven at 2027's.
+  near(ejendomsskatPerMonth(years, '2026-12-01', '2027-11-30'), (14400 / 12 + 11 * 18000 / 12) / 12);
+  assert.equal(ejendomsskatPerMonth([], '2026-12-01', '2027-11-30'), null);
+  const paid = ejendomsskatPaidByYear([{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }, { dato: '2026-02-02', kategori: 'El', beloeb: -10 }]);
+  near(paid.get(2026), 151.83);
+
+  // In the husleje the table replaces the bank's Ejendomsskat postings.
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const acc = LAAN.bank_konto;
+  const rows = [
+    { konto_nummer: acc, dato: '2026-01-26', kategori: 'Ejendomsskat', hovedkategori: 'Bolig', tekst: 'Ejendomsskat', beloeb: -151.83 },
+    { konto_nummer: acc, dato: '2026-02-02', kategori: 'Ejerforening og fællesudgifter', hovedkategori: 'Bolig', tekst: 'BS E/F', beloeb: -4549.65 },
+  ];
+  const sched = mortgageSchedule(loan);
+  const without = averageHousing(loan, sched, rows, '2026-12-06');
+  near(without.ahead.parts.find((p) => p.label === 'Ejendomsskat').perMonth, 151.83 / 11);
+  const h = averageHousing(loan, sched, rows, '2026-12-06', { propertyTax: years });
+  const tax = h.ahead.parts.filter((p) => p.label === 'Ejendomsskat');
+  assert.equal(tax.length, 1);
+  assert.equal(tax[0].fromTable, true);
+  near(tax[0].perMonth, (14400 / 12 + 11 * 18000 / 12) / 12);
+  // Whole loan: 11.2025–12.2054, 2025–2026 at 2026's figures, 2027 on at 2027's.
+  const lifeTax = h.life.parts.find((p) => p.label === 'Ejendomsskat').perMonth;
+  near(lifeTax, (14 * 1200 + (350 - 14) * 1500) / 350);
+  near(h.ahead.total, h.ahead.parts.reduce((t, p) => t + p.perMonth, 0));
+});
+
+test('ejendomsskatCard: empty state with the form open, then the years with the budget account', async () => {
+  const { ejendomsskatCard } = await import('../src/ejendomsskatView.js');
+  const { ejendomsskatYears } = await import('../src/ejendomsskat.js');
+  const bank = [{ dato: '2026-01-26', kategori: 'Ejendomsskat', beloeb: -151.83 }];
+  const empty = ejendomsskatCard({ years: [], bankRows: bank, today: '2026-12-07' });
+  assert.match(empty, /Ingen tal endnu/);
+  assert.match(empty, /<details class="tx-detail" open>\s*<summary>Tilføj eller ret et år/);
+  assert.match(empty, /<td>2026<\/td>[\s\S]*?<td class="num">152<\/td>/);
+  const years = ejendomsskatYears([{ aar: 2026, grundskyld: 2400, ejendomsvaerdiskat: 12000, ejendomsvaerdi: 4000000 }]);
+  const html = ejendomsskatCard({ years, bankRows: bank, today: '2026-12-07' });
+  assert.match(html, /Grundskyld 2026/);
+  assert.match(html, /12\.000/);
+  assert.match(html, /6\.000 hver/);
+  assert.match(html, /ejendomsværdi 4\.000\.000 kr/);
+  assert.equal(ejendomsskatCard({ ready: false }), '');
+});

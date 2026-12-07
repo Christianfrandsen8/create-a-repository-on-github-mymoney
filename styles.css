@@ -5948,3 +5948,29 @@ body.nav-open {
 .mg-housing-table td.num {
   width: 1%;
 }
+
+/* Household spending: Ejendomsskat card */
+.ejs-explain {
+  margin: 8px 0 4px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.ejs-explain li + li {
+  margin-top: 6px;
+}
+
+.ejs-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.ejs-table thead td {
+  white-space: normal;
+  vertical-align: bottom;
+}

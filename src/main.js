@@ -38,7 +38,7 @@ import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
-import { loanBook, loadLoans, saveLoanPayments } from './loanBook.js';
+import { loanBook, loadLoans, saveEjendomsskat, saveLoanPayments } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -1785,6 +1785,36 @@ function bindEvents() {
       showToast(err.message);
     }
     loanBook.busy = false;
+    rerender();
+  });
+
+  // Household spending: add or correct a year of ejendomsskat (the ejendomsskat table)
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-ejendomsskat-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (!demantDb) return;
+    const f = new FormData(form);
+    const opt = (k) => (String(f.get(k) || '').trim() === '' ? null : Number(f.get(k)));
+    const aar = Number(f.get('aar'));
+    const row = {
+      ejendom: 'Hjem',
+      aar,
+      grundskyld: Number(f.get('grundskyld')),
+      ejendomsvaerdiskat: Number(f.get('ejendomsvaerdiskat')),
+      ejendomsvaerdi: opt('ejendomsvaerdi'),
+      grundvaerdi: opt('grundvaerdi'),
+      skoen: f.get('skoen') === 'on',
+      kilde: String(f.get('kilde') || '').trim() || `Ejendomsskattebillet ${aar}`,
+    };
+    if (!Number.isInteger(aar) || !Number.isFinite(row.grundskyld) || !Number.isFinite(row.ejendomsvaerdiskat)) return;
+    try {
+      await saveEjendomsskat(demantDb, row);
+      await loadLoans(demantDb);
+      showToast(`Ejendomsskat ${aar} gemt`);
+    } catch (err) {
+      showToast(err.message);
+    }
     rerender();
   });
 
