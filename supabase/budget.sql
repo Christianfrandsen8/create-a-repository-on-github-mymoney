@@ -7,8 +7,9 @@
 --   post         the item the line belongs to, as the bank postings are grouped
 --                (e.g. 'Ejerforening og fællesudgifter', 'El', 'Forsikringer', 'Streaming')
 --   linje        the line within the item, e.g. 'Ejerforeningsbidrag', 'A/C varme', 'Spotify'
---   kategori     the Spending overview's category: housing, shared, food, transport, private,
---                holiday or other
+--   kategori     the Spending overview's category (src/spending.js SPEND_CATEGORIES): housing,
+--                insurance, subscriptions, food, transport, car, sports, beauty, clothes, private,
+--                holiday or other (the mortgage, loan, is calculated and not stored)
 --   konto        which account pays it: 'budget' (the joint budget account), 'food' or 'private'
 --   ejer         'Fælles' (split 50/50), 'Christian' or 'Janne'
 --   beloeb_md    kr a month (a yearly bill ÷ 12); 0 to stop a line from gaelder_fra
@@ -21,7 +22,7 @@ create table if not exists public.budget_linjer (
   id           uuid primary key default gen_random_uuid(),
   post         text not null check (length(trim(post)) > 0),
   linje        text not null check (length(trim(linje)) > 0),
-  kategori     text not null default 'shared' check (kategori in ('housing', 'shared', 'food', 'transport', 'private', 'holiday', 'other')),
+  kategori     text not null default 'other' check (kategori in ('housing', 'insurance', 'subscriptions', 'food', 'transport', 'car', 'sports', 'beauty', 'clothes', 'private', 'holiday', 'other')),
   konto        text not null default 'budget' check (konto in ('budget', 'food', 'private')),
   ejer         text not null default 'Fælles' check (ejer in ('Fælles', 'Christian', 'Janne')),
   beloeb_md    numeric(12, 2) not null check (beloeb_md >= 0),

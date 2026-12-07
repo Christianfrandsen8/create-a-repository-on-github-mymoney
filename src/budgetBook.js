@@ -14,7 +14,7 @@ export function budgetLines(rows = []) {
       id: r.id,
       post: r.post,
       line: r.linje,
-      category: r.kategori || 'shared',
+      category: r.kategori || 'other',
       account: r.konto || 'budget',
       owner: r.ejer || 'Fælles',
       monthly: Number(r.beloeb_md) || 0,

@@ -1861,8 +1861,8 @@ function bindEvents() {
     const post = String(fd.get('post') || '').trim();
     const linje = String(fd.get('linje') || '').trim();
     if (post && linje && String(fd.get('beloeb_md') || '').trim() !== '') {
-      // A new line in an item takes the item's category; a new item is shared fixed spending.
-      const kategori = budgetBook.rows.find((r) => r.post === post)?.kategori || 'shared';
+      // A new line in an item takes the item's category; a new item is Other until changed in the table.
+      const kategori = budgetBook.rows.find((r) => r.post === post)?.kategori || 'other';
       rows.push({ post, linje, ejer: 'Fælles', kategori, konto: 'budget', beloeb_md: Math.max(0, amount(fd.get('beloeb_md'))) || 0, gaelder_fra: from, kilde: 'Tilføjet i appen' });
     }
     if (!rows.length) return showToast('Intet at gemme');

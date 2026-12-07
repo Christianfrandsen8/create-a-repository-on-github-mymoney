@@ -6,8 +6,8 @@ import { budgetByPost, budgetLines, budgetOn } from '../src/budgetBook.js';
 const rows = [
   { post: 'El', linje: 'El', kategori: 'housing', konto: 'budget', ejer: 'Fælles', beloeb_md: '600', gaelder_fra: '2026-12-01', kilde: 'Regneark' },
   { post: 'El', linje: 'El', kategori: 'housing', konto: 'budget', ejer: 'Fælles', beloeb_md: '900', gaelder_fra: '2027-02-01', kilde: 'Rettet i appen' },
-  { post: 'Streaming', linje: 'Spotify', kategori: 'shared', konto: 'budget', ejer: 'Fælles', beloeb_md: '149', gaelder_fra: '2026-12-01' },
-  { post: 'Streaming', linje: 'Spotify', kategori: 'shared', konto: 'budget', ejer: 'Fælles', beloeb_md: '0', gaelder_fra: '2027-01-01' },
+  { post: 'Streaming', linje: 'Spotify', kategori: 'subscriptions', konto: 'budget', ejer: 'Fælles', beloeb_md: '149', gaelder_fra: '2026-12-01' },
+  { post: 'Streaming', linje: 'Spotify', kategori: 'subscriptions', konto: 'budget', ejer: 'Fælles', beloeb_md: '0', gaelder_fra: '2027-01-01' },
   { post: 'Frisør', linje: 'Frisør', kategori: 'private', konto: 'private', ejer: 'Janne', beloeb_md: '300', gaelder_fra: '2026-12-01' },
 ];
 
