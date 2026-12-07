@@ -93,6 +93,8 @@ export const OTHER_POST = 'Øvrige';
 
 /** Where a posting goes in a section: { post, line } (line '' = the post itself). */
 export function placeOf(section, r) {
+  // Lines added in the app first: their name is specific (e.g. "Vinklub").
+  for (const c of section.custom || []) if (c.match(r)) return { post: c.post, line: c.line };
   for (const name of section.matchOrder) {
     const p = section.posts.find((x) => x.post === name);
     const lines = p.lineOrder ? p.lineOrder.map((n) => p.lines.find((l) => l.line === n)) : p.lines;
@@ -101,6 +103,43 @@ export function placeOf(section, r) {
     if (p.match && p.match(r)) return { post: p.post, line: '' };
   }
   return { post: OTHER_POST, line: '' };
+}
+
+/** Which section a budget line's account (konto) belongs to. */
+export const SECTION_OF_ACCOUNT = { budget: '1A', food: '1B', private: '2A' };
+const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The tables with the lines added in the app (budget_linjer rows in force on `date` whose post and
+ * line the table does not have): added to their post, or as a new post before Øvrige. A posting
+ * goes to such a line when its text names it (the line's name, or the post's for a post on its own).
+ */
+export function withCustomLines(structure, lines = [], date) {
+  return structure.map((section) => {
+    const posts = section.posts.map((p) => ({ ...p, lines: [...p.lines] }));
+    const order = [...section.matchOrder];
+    const custom = [];
+    const known = (post, line) => {
+      const p = posts.find((x) => same(x.post, post));
+      return p && (same(line, post) || p.lines.some((l) => same(l.line, line)));
+    };
+    for (const l of budgetOn(lines, date)) {
+      if (SECTION_OF_ACCOUNT[l.account] !== section.id || l.monthly <= 0 || known(l.post, l.line)) continue;
+      let p = posts.find((x) => same(x.post, l.post));
+      if (!p) {
+        p = { post: l.post, category: l.category, lines: [], custom: true };
+        posts.push(p);
+        order.push(p.post);
+      }
+      const single = same(l.line, l.post);
+      const re = new RegExp(escapeRe(low(single ? l.post : l.line)).replace(/\s+/g, '\\s*'), 'i');
+      const match = (r) => re.test(low(r.tekst));
+      if (!single) p.lines.push({ line: l.line, match, custom: true });
+      else p.match = match;
+      custom.push({ post: p.post, line: single ? '' : l.line, match });
+    }
+    return { ...section, posts, matchOrder: order, custom };
+  });
 }
 
 const ymAdd = (ym, k) => {

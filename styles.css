@@ -6996,3 +6996,14 @@ body.nav-open {
   color: var(--ink-primary);
   border-color: transparent;
 }
+
+.sc-del {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.sc-add {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

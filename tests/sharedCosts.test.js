@@ -135,3 +135,21 @@ test('Overførsel til, Rådighedsbeløb and what is left to invest', () => {
   assert.equal(end.Christian, 24950 - 2000 - 100);
   assert.ok(left.some((x) => x.label === 'Tøj' && x.Janne === -900));
 });
+
+test('withCustomLines adds lines typed in the app; a posting naming them goes there', async () => {
+  const { withCustomLines } = await import('../src/sharedCosts.js');
+  const lines = [
+    { post: 'Streaming', line: 'Viaplay', owner: 'Janne', monthly: 50, account: 'budget', from: '2026-12-01' },
+    { post: 'Vinklub', line: 'Vinklub', owner: 'Christian', monthly: 300, account: 'private', from: '2026-12-01' },
+    { post: 'El', line: 'El', owner: 'Janne', monthly: 300, account: 'budget', from: '2026-12-01' },
+    { post: 'Gammel', line: 'Gammel', owner: 'Janne', monthly: 0, account: 'budget', from: '2026-12-01' },
+  ];
+  const shared = withCustomLines(SHARED_TABLE, lines, '2026-12-01');
+  const streaming = shared[0].posts.find((p) => p.post === 'Streaming');
+  assert.ok(streaming.lines.some((l) => l.line === 'Viaplay' && l.custom));
+  assert.ok(!shared[0].posts.some((p) => p.post === 'Gammel'));
+  assert.equal(shared[0].posts.filter((p) => p.post === 'El').length, 1);
+  assert.deepEqual(placeOf(shared[0], { tekst: 'VIAPLAY.COM' }), { post: 'Streaming', line: 'Viaplay' });
+  const priv = withCustomLines(PRIVATE_TABLE, lines, '2026-12-01');
+  assert.deepEqual(placeOf(priv[0], { tekst: 'Vinklubben ApS' }), { post: 'Vinklub', line: '' });
+});
