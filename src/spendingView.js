@@ -15,6 +15,7 @@ import {
   classify,
   coverageRanges,
   monthSummary,
+  missingSalary,
   monthsCovered,
   plannedMonth,
 } from './spending.js';
@@ -44,11 +45,11 @@ export function spendingModel(state) {
   const budget = (state.household && state.household.spending) || [];
   const plan = plannedMonth(budget, avg);
   const pick = months.some((m) => m.month === state.spendingMonth) ? state.spendingMonth : (full[0] || months[0] || {}).month;
-  return { accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known) };
+  return { accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known), noSalary: missingSalary(accounts) };
 }
 
 function heroCard(model, owner) {
-  const { avg, plan, full, unknown } = model;
+  const { avg, plan, full, unknown, noSalary } = model;
   const person = PEOPLE.includes(owner) ? owner : null;
   const planned = person ? plan.split[person].left : plan.total.left;
   const actual = person ? avg.split[person].left : avg.total.left;
@@ -58,6 +59,7 @@ function heroCard(model, owner) {
     <section class="card sp-hero">
       <h1 class="card-title">${person ? `${esc(person)} can put aside` : 'You can put aside'}</h1>
       <p class="card-subtitle">A month, after housing, the loan, shared costs and private spending${person ? ', with joint costs split 50/50' : ''}.</p>
+      ${noSalary.length ? `<p class="esp-notice">${esc(noSalary.join(' and '))}'s Lønkonto is not uploaded yet, so ${noSalary.length > 1 ? 'their' : noSalary[0] === 'Janne' ? 'her' : 'his'} income and private spending are missing and the split is not right. Upload it under "Jyske Bank: posteringer" below and pick the owner under "Our bank accounts".</p>` : ''}
       ${unknown.length ? `<p class="esp-notice">Tell the app whose ${unknown.map((a) => `<strong>${esc(a.name || a.nr)}</strong> (${esc(a.nr)})`).join(', ')} is under "Our bank accounts" below; until then it is left out of Janne and Christian.</p>` : ''}
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Planned</span><strong class="esp-kpi-value esp-kpi-big">${esc(signed(planned))}<small>DKK</small></strong><span class="esp-kpi-sub">income minus the budget${plan.fromActual.length ? '; categories without a budget line use the actual average' : ''}</span></div>

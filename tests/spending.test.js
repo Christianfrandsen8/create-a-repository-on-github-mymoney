@@ -119,3 +119,31 @@ test('money one of you pays the other moves what each has left, not the total', 
   assert.equal(s.split.Janne.left, 12000 + 6000);
   assert.equal(s.split.Christian.left, 22200 - 6000);
 });
+
+test('money paid into a joint account from an account that is not uploaded is not income', () => {
+  const only = [
+    row('A-1', 'Lønkonto', '2026-11-01', 'LØN FIRMA A', 30000),
+    row('A-1', 'Lønkonto', '2026-11-02', 'Overførsel budget', -20000),
+    row('J-1', 'Fælles budgetkonto', '2026-11-02', 'Fra Janne', 20000),
+    row('J-1', 'Fælles budgetkonto', '2026-11-03', 'Fra Christian Frandsen', 22000),
+    row('J-1', 'Fælles budgetkonto', '2026-11-04', 'Tryg tilbagebetaling', 100),
+    row('J-1', 'Fælles budgetkonto', '2026-11-05', 'JYSKE REALKREDIT', -30000, { hovedkategori: 'Bolig' }),
+  ];
+  const s = monthSummary(classify(only, saved), '2026-11');
+  assert.equal(s.total.income, 30000);
+  assert.equal(s.total.spend.shared, -100);
+  assert.equal(s.split.Christian.toJoint, 22000);
+  assert.equal(s.split.Janne.toJoint, 20000);
+});
+
+test('missingSalary names who has no salary account yet', async () => {
+  const { missingSalary, accountsIn } = await import('../src/spending.js');
+  assert.deepEqual(missingSalary(accountsIn(rows.filter((r) => r.konto_nummer !== 'C-1'), saved)), ['Christian']);
+});
+
+test('a payment naming the other one counts between you, even before both accounts are uploaded', () => {
+  const only = [row('A-1', 'Lønkonto', '2026-11-01', 'LØN FIRMA A', 30000), row('A-1', 'Lønkonto', '2026-11-02', 'CF afbetaling lån', 6100)];
+  const s = monthSummary(classify(only, saved), '2026-11');
+  assert.equal(s.total.income, 30000);
+  assert.equal(s.split.Janne.fromPartner, 6100);
+});

@@ -92,6 +92,13 @@ const RULES = [
 export function guessCategory(r, account) {
   const amount = num(r.beloeb);
   const text = `${r.hovedkategori || ''} ${r.kategori || ''} ${r.tekst || ''}`.toLowerCase();
+  if (amount > 0 && account && account.owner === 'Joint') {
+    // Money into a joint account is almost always one of you paying in (from an account that is
+    // not uploaded, so it was not matched); only refunds and interest are real income there.
+    for (const [cat, re] of RULES) if (cat !== 'invest' && re.test(text)) return cat;
+    if (/rente|udbytte|skat|overskydende/.test(text)) return 'income';
+    return 'transfer';
+  }
   if (amount > 0) {
     // Pay and money from the state are income; money back from a shop, an insurer or a friend
     // (MobilePay) lowers that category's spending instead; selling shares or taking money out
@@ -106,6 +113,13 @@ export function guessCategory(r, account) {
   if (account && account.role === 'food') return 'food';
   if (account && account.role === 'salary') return 'private';
   return 'other';
+}
+
+const NAMES = { Christian: /christian|\bcf\b/, Janne: /janne|\bjkb\b/ };
+/** Whether a posting's text names the other person (not `owner`). */
+function namesPartner(text, owner) {
+  const other = PEOPLE.find((p) => p !== owner);
+  return NAMES[other].test(String(text || '').toLowerCase());
 }
 
 /**
@@ -123,6 +137,7 @@ export function classify(rows = [], saved = {}, overrides = {}) {
     const owner = account.owner || 'Unknown';
     const other = pairs.get(key);
     let flow = '';
+    let payer = '';
     let category;
     let saved = 0;
     if (other) {
@@ -139,9 +154,21 @@ export function classify(rows = [], saved = {}, overrides = {}) {
       else if (o === 'Joint') flow = out ? 'toJoint' : 'fromJoint';
       else if (owner === 'Joint') flow = out ? 'toPerson' : 'fromPerson';
       else flow = out ? 'toPartner' : 'fromPartner';
-    } else category = guessCategory(r, account);
+    } else if (PEOPLE.includes(owner) && namesPartner(r.tekst, owner)) {
+      // Money to or from the other one (e.g. "CF afbetaling lån") whose account is not uploaded.
+      category = 'transfer';
+      flow = num(r.beloeb) < 0 ? 'toPartner' : 'fromPartner';
+    } else {
+      category = guessCategory(r, account);
+      // Paid into a joint account from an account that is not uploaded: whose money it was, by name.
+      if (category === 'transfer') {
+        flow = 'paidIn';
+        const t = String(r.tekst || '').toLowerCase();
+        payer = /christian|\bcf\b/.test(t) ? 'Christian' : /janne|\bjkb\b|\bjk\b/.test(t) ? 'Janne' : '';
+      }
+    }
     if (overrides[key]) category = overrides[key];
-    return { ...r, key, owner, account, category, flow, saved: category === 'transfer' ? saved : 0, month: String(r.dato).slice(0, 7) };
+    return { ...r, key, owner, account, category, flow, payer, saved: category === 'transfer' ? saved : 0, month: String(r.dato).slice(0, 7) };
   });
 }
 
@@ -161,6 +188,7 @@ export function monthSummary(items = [], month) {
     const a = num(it.beloeb);
     if (it.category === 'transfer') {
       if (it.flow === 'toJoint' || it.flow === 'fromJoint') w.toJoint -= a;
+      if (it.flow === 'paidIn' && who[it.payer]) who[it.payer].toJoint += a;
       // Money one of you pays the other (e.g. a share of a loan) moves what each has left.
       if (it.flow === 'toPartner' || it.flow === 'fromPartner') w.fromPartner += a;
       w.invested += it.saved || 0;
@@ -303,4 +331,9 @@ export function plannedMonth(budget = [], actual) {
     split: Object.fromEntries(PEOPLE.map((p) => [p, build(lines[p], actual.split[p])])),
     fromActual,
   };
+}
+
+/** Janne or Christian without an uploaded salary account: their income is missing. */
+export function missingSalary(accounts = []) {
+  return PEOPLE.filter((p) => !accounts.some((a) => a.owner === p && a.role === 'salary'));
 }
