@@ -147,3 +147,11 @@ test('a payment naming the other one counts between you, even before both accoun
   assert.equal(s.total.income, 30000);
   assert.equal(s.split.Janne.fromPartner, 6100);
 });
+
+test('spending on a trip counts as Holiday, bills at home do not', () => {
+  const trip = [{ id: 't', from: '2026-11-07', to: '2026-11-12' }];
+  const s = monthSummary(classify(rows, saved, {}, trip), '2026-11');
+  assert.equal(s.total.spend.holiday, 4000 + 500 + 300);
+  assert.equal(s.total.spend.shared, 1000);
+  assert.equal(s.total.spend.food, 0);
+});

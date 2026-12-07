@@ -37,7 +37,8 @@ export function spendingModel(state) {
   const overrides = (state.household && state.household.bankOverrides) || {};
   const rows = bankBook.rows || [];
   const accounts = accountsIn(rows, saved);
-  const items = classify(rows, saved, overrides);
+  const trips = (state.household && state.household.trips) || [];
+  const items = classify(rows, saved, overrides, trips);
   const months = monthsCovered(coverageRanges(bankBook.imports), accounts);
   const summaries = new Map(months.map((m) => [m.month, monthSummary(items, m.month)]));
   const full = months.filter((m) => m.full).slice(0, 3);
@@ -45,7 +46,7 @@ export function spendingModel(state) {
   const budget = (state.household && state.household.spending) || [];
   const plan = plannedMonth(budget, avg);
   const pick = months.some((m) => m.month === state.spendingMonth) ? state.spendingMonth : (full[0] || months[0] || {}).month;
-  return { accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known), noSalary: missingSalary(accounts) };
+  return { trips, accounts, items, months, summaries, full, avg, plan, pick, unknown: accounts.filter((a) => !a.known), noSalary: missingSalary(accounts) };
 }
 
 function heroCard(model, owner) {
@@ -200,6 +201,37 @@ function accountsCard(model) {
     </details>`;
 }
 
+/** Trips: spending while away counts as Holiday. */
+function tripsCard(model) {
+  const shortD = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1].slice(0, 3)} ${iso.slice(0, 4)}`;
+  const spent = (t) => model.items.filter((it) => it.category === 'holiday' && it.dato >= t.from && it.dato <= t.to).reduce((sum, it) => sum - it.beloeb, 0);
+  return `
+    <section class="card">
+      <h2 class="card-title">Trips</h2>
+      <p class="card-subtitle">Food, transport, private and other spending while you are away counts as Holiday. Bills at home stay where they are.</p>
+      ${
+        model.trips.length
+          ? `<ul class="esp-activity">${model.trips
+              .map(
+                (t) => `<li><div><strong>${esc(t.name || 'Trip')}</strong><span>${esc(shortD(t.from))} – ${esc(shortD(t.to))}</span></div>
+                <div class="esp-activity-right"><strong>${esc(whole(spent(t)))} kr.</strong><span>so far</span></div>
+                <button type="button" class="icon-btn danger" data-sp-trip-remove="${esc(t.id)}" aria-label="Remove ${esc(t.name || 'trip')}">×</button></li>`
+              )
+              .join('')}</ul>`
+          : ''
+      }
+      <details class="esp-details" ${model.trips.length ? '' : 'open'}>
+        <summary>Add a trip</summary>
+        <form class="esp-form ip-inline-form" data-sp-trip>
+          <label>Name<input type="text" name="name" placeholder="Summer holiday" required></label>
+          <label>From<input type="date" name="from" required></label>
+          <label>To<input type="date" name="to" required></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save trip</button>
+        </form>
+      </details>
+    </section>`;
+}
+
 /** The top of the Spending tab; empty until bank postings exist. */
 export function spendingOverviewHtml(state, owner = 'ALL') {
   if (!bankBook.ready || !(bankBook.rows || []).length) {
@@ -207,5 +239,5 @@ export function spendingOverviewHtml(state, owner = 'ALL') {
   }
   const model = spendingModel(state);
   const mode = ['avg', 'plan', 'month'].includes(state.spendingMode) ? state.spendingMode : 'avg';
-  return `${heroCard(model, owner)}${tableCard(model, mode)}${monthCard(model)}${trendCard(model)}${accountsCard(model)}`;
+  return `${heroCard(model, owner)}${tableCard(model, mode)}${monthCard(model)}${trendCard(model)}${tripsCard(model)}${accountsCard(model)}`;
 }

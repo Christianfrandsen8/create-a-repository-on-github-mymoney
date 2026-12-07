@@ -12,8 +12,11 @@ export const SPEND_CATEGORIES = [
   { id: 'food', label: 'Food & groceries' },
   { id: 'transport', label: 'Transport' },
   { id: 'private', label: 'Private' },
+  { id: 'holiday', label: 'Holiday' },
   { id: 'other', label: 'Other' },
 ];
+/** On a trip, these become Holiday; fixed bills at home (housing, shared) stay where they are. */
+const TRIP_CATEGORIES = ['food', 'transport', 'private', 'other'];
 const SPEND_IDS = SPEND_CATEGORIES.map((c) => c.id);
 /** Every category a posting can be moved to. */
 export const ALL_CATEGORIES = [
@@ -127,7 +130,7 @@ function namesPartner(text, owner) {
  * own accounts is 'transfer'; `flow` says where it went: 'own' (same owner), 'toJoint',
  * 'fromJoint', 'toPartner', 'fromPartner'. A posting moved by hand (overrides) keeps that category.
  */
-export function classify(rows = [], saved = {}, overrides = {}) {
+export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
   const accounts = new Map(accountsIn(rows, saved).map((a) => [a.nr, a]));
   const pairs = matchTransfers(rows);
   const byKey = new Map(rows.map((r) => [rowKey(r), r]));
@@ -167,6 +170,8 @@ export function classify(rows = [], saved = {}, overrides = {}) {
         payer = /christian|\bcf\b/.test(t) ? 'Christian' : /janne|\bjkb\b|\bjk\b/.test(t) ? 'Janne' : '';
       }
     }
+    // Spending while away on a trip (from–to, both days included) counts as Holiday.
+    if (TRIP_CATEGORIES.includes(category) && trips.some((t) => t.from && t.to && r.dato >= t.from && r.dato <= t.to)) category = 'holiday';
     if (overrides[key]) category = overrides[key];
     return { ...r, key, owner, account, category, flow, payer, saved: category === 'transfer' ? saved : 0, month: String(r.dato).slice(0, 7) };
   });
@@ -297,7 +302,7 @@ const BUDGET_MAP = {
   Transport: 'transport',
   Children: 'private',
   Leisure: 'private',
-  Travel: 'private',
+  Travel: 'holiday',
   Other: 'other',
 };
 const monthlyOf = (it) => {
