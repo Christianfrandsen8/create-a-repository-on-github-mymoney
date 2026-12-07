@@ -198,38 +198,38 @@ export function budgetByLine(lines = [], date) {
 }
 
 /**
- * The loan's rente, bidrag and afdrag a month. Budget: the plan's terms in the next 12 months (each
- * term spread over the months it covers). Split: the paid terms of the last 12 months, else the plan.
- * loans: [{ owner, schedule: mortgageSchedule(loan) }] with schedule rows { date, interest,
- * contribution, repayment, paid }. Returns { budget: { Rente, Bidrag, Afdrag }, share: same as parts
- * of 1, owner } or null without loans.
+ * The loan's rente, bidrag and afdrag a month from the payment plan, always looking ahead: the next
+ * 12 months after this one, each term spread over the months it covers (the first term from the
+ * payout), as the loan card's husleje does (loanBudgetByMonth). Paid terms are in the plan as the
+ * bank charged them. loans: [{ owner, payoutDate, schedule: mortgageSchedule(loan) }] with schedule
+ * rows { date, interest, contribution, repayment }. Returns { budget: { Rente, Bidrag, Afdrag },
+ * owner, months } or null without loans.
  */
 export function loanParts(loans = [], today) {
   if (!loans || !loans.length) return null;
   const ym = String(today).slice(0, 7);
-  const end = ymAdd(ym, 12);
+  const ahead = Array.from({ length: 12 }, (_, i) => ymAdd(ym, i + 1));
+  const inAhead = new Set(ahead);
   const budget = { Rente: 0, Bidrag: 0, Afdrag: 0 };
-  const paid = { Rente: 0, Bidrag: 0, Afdrag: 0 };
   let owner = 'Fælles';
   for (const loan of loans) {
     owner = loan.owner || owner;
+    let start = loan.payoutDate ? String(loan.payoutDate).slice(0, 7) : null;
     for (const r of loan.schedule || []) {
-      const m = String(r.date).slice(0, 7);
-      if (!r.paid && m >= ym && m < end) {
-        budget.Rente += num(r.interest) / 12;
-        budget.Bidrag += num(r.contribution) / 12;
-        budget.Afdrag += num(r.repayment) / 12;
+      const end = String(r.date).slice(0, 7);
+      const from = start && start <= end ? start : ymAdd(end, -2);
+      const covered = monthsFrom(from, end);
+      const shown = covered.filter((m) => inAhead.has(m)).length;
+      if (shown) {
+        const f = shown / covered.length / 12;
+        budget.Rente += num(r.interest) * f;
+        budget.Bidrag += num(r.contribution) * f;
+        budget.Afdrag += num(r.repayment) * f;
       }
-      if (r.paid && m > ymAdd(ym, -12) && m <= ym) {
-        paid.Rente += num(r.interest);
-        paid.Bidrag += num(r.contribution);
-        paid.Afdrag += num(r.repayment);
-      }
+      start = ymAdd(end, 1);
     }
   }
-  const base = paid.Rente + paid.Bidrag + paid.Afdrag > 0 ? paid : budget;
-  const sum = base.Rente + base.Bidrag + base.Afdrag || 1;
-  return { budget, share: { Rente: base.Rente / sum, Bidrag: base.Bidrag / sum, Afdrag: base.Afdrag / sum }, owner };
+  return { budget, owner, months: ahead };
 }
 
 /**
@@ -272,18 +272,16 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
       const own = mine.filter((x) => x.place.post === p.post);
       let lineRows;
       if (p.loan) {
-        // The ydelse as the bank took it, split into rente, bidrag and afdrag as the loan's terms.
-        const total = row(p.post, zero(), own);
-        const split = loan ? loan.owner : 'Fælles';
+        // The ydelse from the payment plan, always the next 12 months whatever the period: budget
+        // and faktisk are the plan (the bank charges what the plan says), split rente/bidrag/afdrag.
+        const sh = shareOf(loan ? loan.owner : 'Fælles');
         lineRows = p.lines.map((l) => {
           const b = loan ? loan.budget[l.line] : 0;
-          const sh = shareOf(split);
           const budget = { Janne: b * sh.Janne, Christian: b * sh.Christian, total: b };
-          const actual = loan ? total.actual * loan.share[l.line] : 0;
-          return { label: l.line, budget, actual, diff: b - actual, periodic: total.periodic, gap: total.gap, postings: [] };
+          return { label: l.line, budget, actual: b, actualBy: { Janne: 0, Christian: 0 }, diff: 0, periodic: false, gap: 1, postings: [] };
         });
         const budget = lineRows.reduce((t, r) => add(t, r.budget), zero());
-        return { post: p.post, label: p.label || p.post, loan: true, fold: !!p.fold, actualBy: { Janne: 0, Christian: 0 }, lines: lineRows, budget, actual: total.actual, diff: budget.total - total.actual, periodic: total.periodic, postings: own };
+        return { post: p.post, label: p.label || p.post, loan: true, fold: !!p.fold, ahead: true, actualBy: { Janne: 0, Christian: 0 }, lines: lineRows, budget, actual: budget.total, diff: 0, periodic: false, postings: own };
       }
       lineRows = p.lines.map((l) => row(l.line, budgets.get(`${p.post}|${l.line}`) || zero(), own.filter((x) => x.place.line === l.line)));
       // Postings of the post that no line takes, and a budget for the post itself.

@@ -41,17 +41,14 @@ test('budgetByLine splits Fælles 50/50 and adds per-person lines', () => {
   assert.deepEqual([b.get('El|').Janne, b.get('El|').Christian, b.get('El|').total], [300, 500, 800]);
 });
 
-test('loanParts: budget from the next 12 months of the plan, split from paid terms', () => {
-  const schedule = [
-    { date: '2026-09-30', interest: 6000, contribution: 1000, repayment: 3000, paid: true },
-    { date: '2026-12-31', interest: 6000, contribution: 1000, repayment: 3000 },
-    { date: '2027-03-31', interest: 6000, contribution: 1000, repayment: 3000 },
-    { date: '2027-06-30', interest: 6000, contribution: 1000, repayment: 3000 },
-    { date: '2027-09-30', interest: 6000, contribution: 1000, repayment: 3000 },
-  ];
-  const l = loanParts([{ owner: 'Fælles', schedule }], '2026-12-07');
+test('loanParts: the next 12 months of the payment plan, each term spread over its months', () => {
+  const term = (date, paid) => ({ date, interest: 6000, contribution: 1000, repayment: 3000, ...(paid ? { paid: true } : {}) });
+  const schedule = ['2026-09-30', '2026-12-31', '2027-03-31', '2027-06-30', '2027-09-30', '2027-12-31'].map((d, i) => term(d, i === 0));
+  const l = loanParts([{ owner: 'Fælles', payoutDate: '2026-07-01', schedule }], '2026-12-07');
+  // January to December 2027: the four terms of 2027, 6,000 rente each.
   assert.equal(l.budget.Rente, 2000);
-  assert.equal(l.share.Afdrag, 0.3);
+  assert.equal(l.budget.Afdrag, 1000);
+  assert.deepEqual([l.months[0], l.months.at(-1)], ['2027-01', '2027-12']);
 });
 
 test('sharedCostsTable adds up per post and section', () => {

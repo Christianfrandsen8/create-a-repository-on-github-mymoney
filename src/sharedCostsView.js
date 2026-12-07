@@ -54,7 +54,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const monthsFor = (test) => wholeMonths(Object.fromEntries(Object.entries(ranges).filter(([nr]) => accountOf.get(nr) && test(accountOf.get(nr)))));
   const period = ['all', 'last', '12'].includes(state.sharedPeriod) ? state.sharedPeriod : '12';
   const lines = budgetLines(budgetBook.rows);
-  const loans = (loanBook.loans || []).map((l) => ({ owner: l.owner, schedule: mortgageSchedule(l) }));
+  const loans = (loanBook.loans || []).map((l) => ({ owner: l.owner, payoutDate: l.payoutDate, schedule: mortgageSchedule(l) }));
 
   // 1 Fælles udgifter: the budget account and the food account.
   const sectionOf = { budget: '1A', food: '1B' };
@@ -235,7 +235,7 @@ export function sharedCostsCard(state) {
       ${budgetTable(table, 'I alt fælles', { split: false })}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
-      <p class="mg-status-note">Det I hver skal overføre om måneden efter budgettet, med jeres andel af hver linje. Forskel = budget − faktisk (plus: under budget). ${esc(OTHER_POST)} er det, budgetkontoen betalte, som ingen post fanger.</p>
+      <p class="mg-status-note">Ydelse før skat er fra lånets betalingsplan for de næste 12 måneder, i alle perioder. Det I hver skal overføre om måneden efter budgettet, med jeres andel af hver linje. Forskel = budget − faktisk (plus: under budget). ${esc(OTHER_POST)} er det, budgetkontoen betalte, som ingen post fanger.</p>
 
       <h3 class="sc-h">2 Privatudgifter</h3>
       ${model.noSalary.length ? `<p class="esp-notice">${esc(model.noSalary.join(' og '))}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
