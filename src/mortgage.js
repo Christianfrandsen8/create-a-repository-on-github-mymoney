@@ -438,63 +438,67 @@ const monthsBetween = (from, to) => {
 
 /**
  * Average monthly husleje (see HOUSING_BUCKETS) on the loan's account.
- *   back:  the whole period: from the month of the payout to the last paid term (so the loan is
- *          counted for exactly the months its payments cover), as paid, ÷ the number of months.
- *          The loan uses its paid terms (the bank's figures), the rest the bank's transactions.
- *          Without a paid term: to the last whole month the transactions cover.
- *   ahead: the next 12 months, after the last whole month covered: the loan from the payment plan (so a coming rate change
- *          counts), everything else at its average over the whole period.
+ *   ahead: the next 12 months, after the last whole month the transactions cover.
+ *   life:  the loan's whole term, from the month of the payout to the last term (30 years).
  * The loan counts only with rente and bidrag after rentefradrag (each row's costAfterTax, so the
- * schedule needs the tax rates: loanWithTaxRates); afdrag is savings, given on its own as `repayment`.
+ * schedule needs the tax rates: loanWithTaxRates): paid terms as the bank charged them, the rest
+ * from the plan (the last known rate kept to the end). Afdrag is savings, given on its own as
+ * `repayment`. Everything else is its monthly average so far (from the payout month to the last
+ * paid term, or to the last whole month covered), kept as it is.
  * schedule: mortgageSchedule(loan); bankRows: [{ dato, tekst, beloeb, hovedkategori, kategori, konto_nummer }];
  * coveredTo: the last day the transactions cover (YYYY-MM-DD).
  * Returns null without transactions, else
- * { from, to, months, aheadFrom, aheadTo, back: { parts: [{ label, perMonth }], total, repayment },
- *   ahead: { parts, total, repayment } } with parts as kr per month, the loan first.
+ * { from, to, months, aheadFrom, aheadTo, lifeFrom, lifeTo, lifeMonths,
+ *   ahead: { parts: [{ label, perMonth }], total, repayment }, life: { parts, total, repayment } }
+ * with parts as kr per month, the loan first.
  */
 export function averageHousing(loan, schedule, bankRows, coveredTo, mainCategory = 'Bolig') {
-  if (!coveredTo) return null;
+  if (!coveredTo || !schedule.length) return null;
   const rows = (bankRows || []).filter((r) => !loan.bankAccount || r.konto_nummer === loan.bankAccount);
   if (!rows.some((r) => housingBucket(r, loan, mainCategory))) return null;
   const lastWhole = coveredTo === monthEndAfter(coveredTo, 0) ? coveredTo : monthEndAfter(coveredTo, -1);
   const lastPaid = [...schedule].reverse().find((r) => r.paid);
+  // The months so far, for the average of everything but the loan.
   const to = lastPaid && lastPaid.date <= lastWhole ? lastPaid.date : lastWhole;
   const first = loan.payoutDate || rows.map((r) => String(r.dato)).sort()[0];
   const from = `${first.slice(0, 7)}-01`;
   if (from > to) return null;
   const months = monthsBetween(from, to);
-  const inBack = (d) => d >= from && d <= to;
   const aheadTo = monthEndAfter(lastWhole, 12);
-  const inAhead = (d) => d > lastWhole && d <= aheadTo;
-  const loanLabel = loan.bankCategory || loan.name;
+  const lifeTo = schedule[schedule.length - 1].date;
+  const lifeMonths = monthsBetween(from, lifeTo);
 
   const byBucket = new Map();
   for (const r of rows) {
-    if (!inBack(String(r.dato))) continue;
+    const d = String(r.dato);
+    if (d < from || d > to) continue;
     const k = housingBucket(r, loan, mainCategory);
     if (k) byBucket.set(k, (byBucket.get(k) || 0) - Number(r.beloeb));
   }
+  const loanLabel = loan.bankCategory || loan.name;
   const others = [...byBucket]
     .filter(([k]) => k !== loanLabel)
     .map(([label, sum]) => ({ label, perMonth: sum / months }))
     .sort((a, b) => b.perMonth - a.perMonth);
-  const sumOf = (list, key) => list.reduce((t, r) => t + r[key], 0);
 
-  const backTerms = schedule.filter((r) => r.paid && inBack(r.date));
-  const aheadTerms = schedule.filter((r) => inAhead(r.date));
   // The loan counts with its rente and bidrag after rentefradrag; afdrag is savings and stays out.
   const cost = (r) => (r.costAfterTax != null ? r.costAfterTax : r.interestAndContribution);
-  const loanCost = (terms) => terms.reduce((t, r) => t + cost(r), 0);
-  const backParts = [{ label: LOAN_HOUSING_LABEL, perMonth: loanCost(backTerms) / months, loan: true }, ...others];
-  const aheadParts = [{ label: LOAN_HOUSING_LABEL, perMonth: loanCost(aheadTerms) / 12, loan: true }, ...others];
+  const sum = (terms, f) => terms.reduce((t, r) => t + f(r), 0);
+  const period = (terms, n) => {
+    const parts = [{ label: LOAN_HOUSING_LABEL, perMonth: sum(terms, cost) / n, loan: true }, ...others];
+    return { parts, total: parts.reduce((t, p) => t + p.perMonth, 0), repayment: sum(terms, (r) => r.repayment) / n };
+  };
   return {
     from,
     to,
     months,
     aheadFrom: addDay(lastWhole),
     aheadTo,
-    back: { parts: backParts, total: sumOf(backParts, 'perMonth'), repayment: sumOf(backTerms, 'repayment') / months },
-    ahead: { parts: aheadParts, total: sumOf(aheadParts, 'perMonth'), repayment: sumOf(aheadTerms, 'repayment') / 12 },
+    lifeFrom: from,
+    lifeTo,
+    lifeMonths,
+    ahead: period(schedule.filter((r) => r.date > lastWhole && r.date <= aheadTo), 12),
+    life: period(schedule, lifeMonths),
   };
 }
 

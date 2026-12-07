@@ -361,7 +361,7 @@ test('loan status: the next term per month (as the bank\'s app shows it) and how
   assert.match(html, /113 terminer tilbage/);
 });
 
-test('averageHousing: the whole period as paid, the next 12 months with the loan plan', () => {
+test('averageHousing: the next 12 months and the whole loan, the loan after rentefradrag without afdrag', () => {
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const acc = LAAN.bank_konto;
   const bank = (dato, kategori, beloeb, tekst = '', hovedkategori = 'Bolig') => ({ konto_nummer: acc, dato, kategori, beloeb, tekst, hovedkategori });
@@ -378,27 +378,29 @@ test('averageHousing: the whole period as paid, the next 12 months with the loan
     bank('2026-01-19', 'Anden udgift', -9825, 'Advokatregning', 'Andet'), // not housing
     { ...bank('2026-05-01', 'El', -999), konto_nummer: 'other' }, // another account
   ];
-  const h = averageHousing(loan, mortgageSchedule(loan), rows, '2026-12-06');
-  // From the payout month to the last paid term (9.2026): 11 months.
+  const sched = mortgageSchedule(loan);
+  const h = averageHousing(loan, sched, rows, '2026-12-06');
+  // Other costs: their average from the payout month to the last paid term (9.2026): 11 months.
   assert.equal(h.from, '2025-11-01');
   assert.equal(h.to, '2026-09-30');
   assert.equal(h.months, 11);
-  assert.deepEqual(h.back.parts.map((p) => p.label), [LOAN_HOUSING_LABEL, 'Ejerforening og fællesudgifter', 'Indboforsikring']);
-  // The loan: rente and bidrag after rentefradrag, no afdrag.
-  const sched = mortgageSchedule(loan);
-  const paid = sched.filter((r) => r.paid);
-  near(h.back.parts[0].perMonth, paid.reduce((t, r) => t + r.costAfterTax, 0) / 11);
-  assert.ok(h.back.parts[0].perMonth < BETALINGER.reduce((t, b) => t + Number(b.rente) + Number(b.bidrag), 0) / 11);
-  near(h.back.parts[1].perMonth, 4549.65); // the ejerskiftegebyr netted off
-  near(h.back.parts[2].perMonth, 2311.05 / 11);
-  near(h.back.repayment, BETALINGER.reduce((t, b) => t + Number(b.afdrag), 0) / 11);
+  assert.deepEqual(h.ahead.parts.map((p) => p.label), [LOAN_HOUSING_LABEL, 'Ejerforening og fællesudgifter', 'Indboforsikring']);
+  near(h.ahead.parts[1].perMonth, 4549.65); // the ejerskiftegebyr netted off
+  near(h.ahead.parts[2].perMonth, 2311.05 / 11);
   // Next 12 months from the last whole month covered (11.2026): terms 12.2026 to 9.2027.
   assert.equal(h.aheadFrom, '2026-12-01');
   assert.equal(h.aheadTo, '2027-11-30');
-  const plan = mortgageSchedule(loan).filter((r) => r.date > '2026-11-30' && r.date <= '2027-11-30');
+  const plan = sched.filter((r) => r.date > '2026-11-30' && r.date <= '2027-11-30');
   assert.equal(plan.length, 4);
   near(h.ahead.parts[0].perMonth, plan.reduce((t, r) => t + r.costAfterTax, 0) / 12);
-  near(h.ahead.parts[1].perMonth, 4549.65);
+  near(h.ahead.repayment, plan.reduce((t, r) => t + r.repayment, 0) / 12);
+  // The whole loan: 11.2025 to 12.2054, 350 months; rente and bidrag after rentefradrag, no afdrag.
+  assert.equal(h.lifeTo, '2054-12-31');
+  assert.equal(h.lifeMonths, 350);
+  near(h.life.parts[0].perMonth, sched.reduce((t, r) => t + r.costAfterTax, 0) / 350);
+  near(h.life.repayment, 8241000 / 350, 0.01); // all of the loan is paid back
+  near(h.life.parts[1].perMonth, 4549.65);
+  near(h.life.total, h.life.parts.reduce((t, p) => t + p.perMonth, 0));
   assert.equal(averageHousing(loan, [], [], null), null);
 });
 

@@ -114,24 +114,22 @@ export function loanStatusBlock(loan, rows, today) {
 
 const monthLabel = (date) => termLabel(date); // 2026-11-30 → 11.2026
 
-/** Average monthly husleje: the last 12 months as paid, and the next 12 with the loan's plan. */
+/** Average monthly husleje: the next 12 months, and the loan's whole term (30 years). */
 export function housingBlock(h) {
   if (!h) return '';
-  const labels = h.back.parts.map((p) => p.label);
-  const ahead = new Map(h.ahead.parts.map((p) => [p.label, p.perMonth]));
+  const life = new Map(h.life.parts.map((p) => [p.label, p.perMonth]));
   const row = (label, a, b, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${a}</td><td class="num">${b}</td></tr>`;
-  const coming = h.ahead.parts[0].perMonth - h.back.parts[0].perMonth;
   return `<div class="mg-housing">
       <h3 class="mg-housing-title">Gns. husleje pr. måned</h3>
       <div class="table-wrap"><table class="tx-table mg-table mg-housing-table">
-        <thead><tr><td></td><td class="num">Hele perioden</td><td class="num">Næste 12 mdr.</td></tr></thead>
+        <thead><tr><td></td><td class="num">Næste 12 mdr.</td><td class="num">Hele lånet</td></tr></thead>
         <tbody>
-          ${labels.map((l) => row(esc(l), kr(h.back.parts.find((p) => p.label === l).perMonth), kr(ahead.get(l)))).join('')}
-          ${row('I alt', kr(h.back.total), kr(h.ahead.total), 'mg-housing-total')}
-          ${row('Afdrag (opsparing, ikke med)', kr(h.back.repayment), kr(h.ahead.repayment), 'mg-housing-sub')}
+          ${h.ahead.parts.map((p) => row(esc(p.label), kr(p.perMonth), kr(life.get(p.label)))).join('')}
+          ${row('I alt', kr(h.ahead.total), kr(h.life.total), 'mg-housing-total')}
+          ${row('Afdrag (opsparing, ikke med)', kr(h.ahead.repayment), kr(h.life.repayment), 'mg-housing-sub')}
         </tbody>
       </table></div>
-      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Resten fra budgetkontoen. Hele perioden: ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))} (${h.months} måneder, fra udbetalingen til sidste betalte termin), som betalt; ejerskiftegebyret er en engangsudgift og er trukket fra. Næste: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}, lånet efter betalingsplanen${Math.abs(coming) >= 1 ? ` (${coming > 0 ? '+' : '−'}${kr(Math.abs(coming))} kr pr. måned)` : ''}, resten som i hele perioden.</p>
+      <p class="mg-status-note">Lånet tæller med rente og bidrag efter rentefradrag (se Tax); afdrag er opsparing og er ikke med. Næste 12 mdr.: ${esc(monthLabel(h.aheadFrom))}–${esc(monthLabel(h.aheadTo))}. Hele lånet: ${esc(monthLabel(h.lifeFrom))}–${esc(monthLabel(h.lifeTo))} (${h.lifeMonths} måneder), betalte terminer med bankens tal, resten efter betalingsplanen med den seneste kendte rente til enden. Resten er gennemsnittet fra budgetkontoen ${esc(monthLabel(h.from))}–${esc(monthLabel(h.to))}, holdt uændret; ejerskiftegebyret er en engangsudgift og er trukket fra.</p>
     </div>`;
 }
 
