@@ -181,3 +181,9 @@ test('addStarReview adds one review to the average', () => {
   assert.deepEqual(addStarReview({ rating: 5, count: 1 }, 4), { rating: 4.5, count: 2 });
   assert.deepEqual(addStarReview(undefined, 5), { rating: 5, count: 1 });
 });
+
+test('bookingStats gives what was earned a night after the fee', () => {
+  const s = bookingStats([{ kind: 'booking', checkIn: '2026-01-01', nights: 4, gross: 4000, fee: 400, payout: 3600 }], { today: '2026-02-01' });
+  assert.equal(s.payoutPerNight, 900);
+  assert.equal(s.perNight, 1000);
+});

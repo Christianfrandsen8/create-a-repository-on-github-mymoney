@@ -312,7 +312,7 @@ export function renderAirbnbView(container, state) {
           ? `<div class="ab-stats">
               <div><strong>${stats.count}</strong><span>stays${stats.upcoming.length ? ` · ${stats.upcoming.length} still to come` : ''}</span></div>
               <div><strong>${stats.avgNights.toFixed(1)}</strong><span>nights per stay</span></div>
-              <div><strong>${esc(whole(stats.perNight))}</strong><span>${esc(ccy)} a night, guests paid</span></div>
+              <div><strong>${esc(whole(stats.payoutPerNight))}</strong><span>${esc(ccy)} a night earned, after Airbnb's fee</span></div>
               <div><strong>${stats.daysAhead ? Math.round(stats.daysAhead) : '–'}</strong><span>days booked ahead</span></div>
             </div>
             <ul class="esp-activity ab-stays">${stays

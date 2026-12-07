@@ -255,6 +255,8 @@ export function bookingStats(bookings = [], { today = new Date().toISOString().s
     nights,
     avgNights: list.length ? nights / list.length : 0,
     perNight: nights ? gross / nights : 0,
+    // What you earned a night: Airbnb's payout after its fee.
+    payoutPerNight: nights ? list.reduce((t, b) => t + num(b.payout), 0) / nights : 0,
     daysAhead: ahead.length ? ahead.reduce((t, d) => t + d, 0) / ahead.length : 0,
     upcoming,
   };
