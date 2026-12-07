@@ -1795,14 +1795,6 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
-  // Household spending: tick which budget items the monthly payment into the budget account covers.
-  document.addEventListener('change', (e) => {
-    const box = e.target.closest && e.target.closest('[data-budget-pay]');
-    if (!box) return;
-    const card = box.closest('.so-card');
-    store.setBudgetPayment([...card.querySelectorAll('[data-budget-pay]')].filter((x) => x.checked).map((x) => x.dataset.budgetPay));
-  });
-
   // Household spending: item cards. Tap (or hover) a bar to read its month or year above the chart.
   const itemFocus = (card, col) => {
     if (!card) return;

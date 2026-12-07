@@ -4023,54 +4023,49 @@ dl.esp-logic-example dd {
   font-variant-numeric: tabular-nums;
 }
 
-.so-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.so-pick input {
-  margin: 0;
-  width: 16px;
-  height: 16px;
-  accent-color: var(--ink-primary);
-}
-
 .so-pay {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--bg-subtle);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 16px 0 4px;
 }
 
 .so-pay div {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-subtle);
 }
 
-.so-pay strong {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink-primary);
+.so-pay div:first-child {
+  background: var(--ink-primary);
 }
 
 .so-pay span {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--ink-muted);
 }
 
-.so-pay-num {
-  text-align: right;
+.so-pay strong {
+  font-size: 22px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
 }
 
-.so-pay-num strong {
-  font-size: 20px;
+.so-pay div:first-child span {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.so-pay div:first-child strong {
+  color: #fff;
+}
+
+.so-table thead td {
+  vertical-align: bottom;
+  white-space: nowrap;
 }
 
 .si-period {
