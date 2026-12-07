@@ -59,7 +59,7 @@ function heroCard(model, owner) {
   return `
     <section class="card sp-hero">
       <h1 class="card-title">${person ? `${esc(person)} can put aside` : 'You can put aside'}</h1>
-      <p class="card-subtitle">A month, after housing, the loan, shared costs and private spending${person ? ', with joint costs split 50/50' : ''}.</p>
+      <p class="card-subtitle">A month, after the mortgage, housing, shared costs, food, the car and private spending${person ? ', with joint costs split 50/50' : ''}.</p>
       ${noSalary.length ? `<p class="esp-notice">${esc(noSalary.join(' and '))}'s Lønkonto is not uploaded yet, so ${noSalary.length > 1 ? 'their' : noSalary[0] === 'Janne' ? 'her' : 'his'} income and private spending are missing and the split is not right. Upload it under "Jyske Bank: posteringer" below and pick the owner under "Our bank accounts".</p>` : ''}
       ${unknown.length ? `<p class="esp-notice">Tell the app whose ${unknown.map((a) => `<strong>${esc(a.name || a.nr)}</strong> (${esc(a.nr)})`).join(', ')} is under "Our bank accounts" below; until then it is left out of Janne and Christian.</p>` : ''}
       <div class="esp-kpis">
@@ -208,7 +208,7 @@ function tripsCard(model) {
   return `
     <section class="card">
       <h2 class="card-title">Trips</h2>
-      <p class="card-subtitle">Food, transport, private and other spending while you are away counts as Holiday. Bills at home stay where they are.</p>
+      <p class="card-subtitle">Food, private and other spending while you are away counts as Holiday. Bills at home (mortgage, housing, shared costs, car) stay where they are.</p>
       ${
         model.trips.length
           ? `<ul class="esp-activity">${model.trips

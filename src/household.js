@@ -6,10 +6,12 @@
 export const OWNERS = ['Joint', 'Janne', 'Christian'];
 
 export const SPENDING_CATEGORIES = [
+  'Mortgage',
   'Housing',
   'Utilities',
   'Food & groceries',
   'Transport',
+  'Car',
   'Insurance',
   'Subscriptions',
   'Children',

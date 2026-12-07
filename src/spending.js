@@ -7,16 +7,19 @@ export const PEOPLE = ['Janne', 'Christian'];
 
 /** Our categories. Spending ones count as spent; invest and transfer do not. */
 export const SPEND_CATEGORIES = [
-  { id: 'housing', label: 'Housing & loan' },
+  { id: 'loan', label: 'Mortgage' },
+  { id: 'housing', label: 'Housing costs' },
   { id: 'shared', label: 'Shared fixed costs' },
   { id: 'food', label: 'Food & groceries' },
-  { id: 'transport', label: 'Transport' },
   { id: 'private', label: 'Private' },
+  { id: 'car', label: 'Car' },
   { id: 'holiday', label: 'Holiday' },
   { id: 'other', label: 'Other' },
 ];
-/** On a trip, these become Holiday; fixed bills at home (housing, shared) stay where they are. */
-const TRIP_CATEGORIES = ['food', 'transport', 'private', 'other'];
+/** On a trip, these become Holiday; bills at home (mortgage, housing, shared, car) stay where they are. */
+const TRIP_CATEGORIES = ['food', 'private', 'other'];
+/** Categories from earlier versions, as they are called now. */
+const RENAMED = { transport: 'private' };
 const SPEND_IDS = SPEND_CATEGORIES.map((c) => c.id);
 /** Every category a posting can be moved to. */
 export const ALL_CATEGORIES = [
@@ -130,11 +133,12 @@ export function matchPaidBack(rows = [], skip = new Map()) {
 // Words in Jyske's categories or the posting text that point at one of our categories.
 const RULES = [
   ['invest', /saxo|nordnet|aktiesparekonto|depot|investering|værdipapir|vaerdipapir|etf\b|opsparing|aktie|computershare/],
-  ['housing', /bolig|realkredit|totalkredit|nykredit|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|vedligehold|byggemarked|bauhaus|silvan|ikea/],
-  ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|internet|telia|telenor|3 \(tre\)|sygesikring/],
+  ['loan', /realkredit|totalkredit|nykredit|boligl(å|aa)n|terminsydelse|ydelse/],
+  ['car', /benzin|br(æ|ae)ndstof|circle k|q8|shell|ok plus|ingo|uno-x|f24|parkering|easypark|apcoa|parkman|v(æ|ae)rksted|bilforsikring|v(æ|ae)gtafgift|ejerafgift|brobizz|bilvask|leasing|d(æ|ae)k\b|synshal|bil\b|biler|storeb(æ|ae)lt/],
+  ['housing', /bolig|e\/f|ejerforening|boligskat|ejendomsskat|grundskyld|husleje|varme|fjernvarme|elselskab|\bel\b|vand|internet|vedligehold|byggemarked|bauhaus|silvan|ikea/],
+  ['shared', /forsikring|tryg|topdanmark|alm\.? brand|codan|gjensidige|if skade|netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|telia|telenor|3 \(tre\)/],
   ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
-  ['transport', /transport|dsb|rejsekort|benzin|brændstof|circle k|q8|shell|ok plus|ingo|parkering|easypark|taxa|uber|bolt|metro|brobizz|tog\b|bil\b|biler|værksted|vaerksted/],
-  ['private', /fritid|restaurant|café|cafe|bar\b|tøj|toej|sko|frisør|frisoer|fitness|sport|personlig|pleje|apotek|matas|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
+  ['private', /transport|dsb|rejsekort|taxa|uber|bolt|metro|tog\b|lime\*|donkeyrepublic|voi\b|sygesikring|fritid|restaurant|café|cafe|bar\b|tøj|toej|sko|frisør|frisoer|fitness|sport|personlig|pleje|apotek|matas|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
 ];
 
 /** Our category for a posting, before any move by hand. */
@@ -225,7 +229,7 @@ export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
     }
     // Spending while away on a trip (from–to, both days included) counts as Holiday.
     if (TRIP_CATEGORIES.includes(category) && trips.some((t) => t.from && t.to && r.dato >= t.from && r.dato <= t.to)) category = 'holiday';
-    if (overrides[key]) category = overrides[key];
+    if (overrides[key]) category = RENAMED[overrides[key]] || overrides[key];
     return { ...r, key, owner, account, category, flow, payer, saved: category === 'transfer' ? saved : 0, month: String(r.dato).slice(0, 7) };
   });
 }
@@ -348,12 +352,14 @@ export function averageMonths(summaries = []) {
 
 // The budget list's categories (household.spending) mapped to ours.
 const BUDGET_MAP = {
+  Mortgage: 'loan',
   Housing: 'housing',
   Utilities: 'housing',
+  Car: 'car',
   Insurance: 'shared',
   Subscriptions: 'shared',
   'Food & groceries': 'food',
-  Transport: 'transport',
+  Transport: 'private',
   Children: 'private',
   Leisure: 'private',
   Travel: 'holiday',

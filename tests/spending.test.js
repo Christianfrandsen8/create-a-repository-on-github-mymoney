@@ -44,6 +44,10 @@ test('matchTransfers pairs money moved between our accounts within 3 days', () =
 
 test('guessCategory uses Jyske categories, text and the account', () => {
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Something', hovedkategori: 'Bolig' }), 'housing');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'JYSKE REALKREDIT' }), 'loan');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Q8 SERVICE - 8017' }), 'car');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Bilforsikring Tryg' }), 'car');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'DSB APP' }), 'private');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'REMA 1000' }), 'food');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'UNKNOWN SHOP' }, { role: 'budget' }), 'shared');
   assert.equal(guessCategory({ beloeb: 10, tekst: 'Refund' }), 'income');
@@ -56,7 +60,7 @@ test('monthSummary gives what each person and the household could put aside', ()
   assert.equal(s.total.spent, 35800);
   assert.equal(s.total.invested, 5000);
   assert.equal(s.total.left, 34200);
-  assert.equal(s.total.spend.housing, 30000);
+  assert.equal(s.total.spend.loan, 30000);
   assert.equal(s.total.spend.food, 4000);
   // Joint costs (35,000) split 50/50.
   assert.equal(s.split.Janne.left, 30000 - 500 - 17500);
@@ -83,12 +87,12 @@ test('monthsCovered marks months that every account covers in full', () => {
 test('plannedMonth uses the budget list and the actual average where there is no line', () => {
   const s = monthSummary(classify(rows, saved), '2026-11');
   const avg = averageMonths([s]);
-  const plan = plannedMonth([{ category: 'Housing', amount: 31000, frequency: 'monthly', owner: 'Joint' }], avg);
-  assert.equal(plan.total.spend.housing, 31000);
+  const plan = plannedMonth([{ category: 'Mortgage', amount: 31000, frequency: 'monthly', owner: 'Joint' }], avg);
+  assert.equal(plan.total.spend.loan, 31000);
   assert.equal(plan.total.spend.food, 4000);
   assert.ok(plan.fromActual.includes('food'));
   assert.equal(plan.total.left, 70000 - (31000 + 1000 + 4000 + 300 + 500));
-  assert.equal(plan.split.Janne.spend.housing, 15500);
+  assert.equal(plan.split.Janne.spend.loan, 15500);
 });
 
 test('money moved into a savings account counts as saved by whoever moved it', () => {
@@ -168,7 +172,7 @@ test('something paid for a friend and paid back by MobilePay is left out', () =>
   const items = classify(more, saved);
   assert.equal(items.filter((i) => i.category === 'paidback').length, 4);
   const s = monthSummary(items, '2026-11');
-  assert.equal(s.total.spend.private, 500 - 250);
+  assert.equal(s.total.spend.private, 500 + 300 - 250);
   assert.equal(s.total.income, 70000);
 });
 
