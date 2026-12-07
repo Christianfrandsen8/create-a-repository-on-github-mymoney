@@ -219,7 +219,7 @@ const monthDa = (d) => `${Number(d.slice(5, 7))}.${d.slice(0, 4)}`;
  * their ydelse from the payment plan (the rates in laan_satser), month by month; the rest is the
  * saved budget (or the spreadsheet's).
  */
-function spendingBudget(rows, covered, savedBudget, loans) {
+function spendingBudget(rows, covered, savedBudget, loans, savedPick = null) {
   const coveredTo = Object.values(covered || {}).sort().at(-1);
   const o = spendingOverview(rows, coveredTo);
   if (!o) return null;
@@ -235,33 +235,27 @@ function spendingBudget(rows, covered, savedBudget, loans) {
   const saved = budgetOf(savedBudget) !== DEFAULT_BUDGET;
   // What to pay in over the next 12 months: the loan at the plan's coming terms (new rates included).
   const ahead = nextMonths(o.to.slice(0, 7));
-  const need = budgetNeed(budgetOf(savedBudget), fromPlan ? loanBudgetByMonth(plans, ahead) : null, ahead);
-  return { o, series, budget, perMonth, fromPlan, plans, saved, ahead, need };
+  // Which items the monthly payment covers: the saved choice, else every item with a budget.
+  const pick = new Set(Array.isArray(savedPick) ? savedPick : Object.keys(budget).filter((k) => budget[k] >= 0.5));
+  const picked = Object.fromEntries(Object.entries(budgetOf(savedBudget)).filter(([k]) => pick.has(k)));
+  const need = budgetNeed(picked, fromPlan && pick.has(LOAN_ITEM) ? loanBudgetByMonth(plans, ahead) : null, ahead);
+  return { o, series, budget, perMonth, fromPlan, plans, saved, ahead, need, pick };
 }
 
-export function spendingOverviewCard(rows, covered, savedBudget = null, loans = []) {
-  const ctx = spendingBudget(rows, covered, savedBudget, loans);
+export function spendingOverviewCard(rows, covered, savedBudget = null, loans = [], savedPick = null) {
+  const ctx = spendingBudget(rows, covered, savedBudget, loans, savedPick);
   if (!ctx) return '';
-  const { o, budget, fromPlan, ahead, need } = ctx;
+  const { o, budget, fromPlan, ahead, need, pick } = ctx;
   const v = budgetVsActual(o, budget);
-  const needRow = (label, total, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${krDa(total)}</td><td class="num">${krDa(total / 2)}</td></tr>`;
-  const n = ahead.length;
-  const needTable = `
-      <h3 class="mg-housing-title so-need-title">Indbetaling til budgetkontoen pr. måned</h3>
-      <p class="card-subtitle">Budget ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}</p>
-      <div class="table-wrap"><table class="tx-table mg-table mg-housing-table so-need">
-        <thead><tr><td></td><td class="num">I alt</td><td class="num">Hver</td></tr></thead>
-        <tbody>
-          ${need.items
-            .filter((it) => it.total >= 0.5)
-            .sort((a, b) => b.total - a.total)
-            .map((it) => needRow(esc(it.label), it.total / n))
-            .join('')}
-          ${needRow('I alt', need.perMonth, 'mg-housing-total')}
-        </tbody>
-      </table></div>`;
+  const needLine = `
+      <div class="so-pay">
+        <div><strong>Indbetaling til budgetkontoen</strong><span>Pr. md. · ✓ poster · budget ${esc(monthDa(`${ahead[0]}-01`))}–${esc(monthDa(`${ahead.at(-1)}-01`))}</span></div>
+        <div class="so-pay-num"><strong>${krDa(need.perMonth)}</strong><span>${krDa(need.perMonth / 2)} hver</span></div>
+      </div>`;
   const diff = (d) => `<td class="num ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${krDa(d)}</td>`;
-  const row = (r, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${esc(r.label)}</td><td class="num">${krDa(r.budget)}</td><td class="num">${krDa(r.actual)}</td>${diff(r.diff)}</tr>`;
+  const name = (r) =>
+    r.total ? esc(r.label) : `<label class="so-pick"><input type="checkbox" data-budget-pay="${esc(r.label)}" ${pick.has(r.label) ? 'checked' : ''} aria-label="${esc(r.label)} med i indbetalingen" />${esc(r.label)}</label>`;
+  const row = (r, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${name(r)}</td><td class="num">${krDa(r.budget)}</td><td class="num">${krDa(r.actual)}</td>${diff(r.diff)}</tr>`;
   const inputs = [...new Set([...Object.keys(budget), ...o.items.map((it) => it.label)])]
     .filter((label) => !(fromPlan && label === LOAN_ITEM))
     .map((label) => `<div class="form-field"><label>${esc(label)}</label><input name="b:${esc(label)}" type="number" min="0" step="any" inputmode="decimal" value="${budget[label] != null ? Math.round(budget[label] * 100) / 100 : ''}" /></div>`)
@@ -274,10 +268,10 @@ export function spendingOverviewCard(rows, covered, savedBudget = null, loans = 
         <thead><tr><td></td><td class="num">Budget</td><td class="num">Faktisk</td><td class="num">Forskel</td></tr></thead>
         <tbody>
           ${v.rows.map((r) => row(r)).join('')}
-          ${row({ label: 'I alt', budget: v.budget, actual: v.actual, diff: v.diff }, 'mg-housing-total')}
+          ${row({ label: 'I alt', budget: v.budget, actual: v.actual, diff: v.diff, total: true }, 'mg-housing-total')}
         </tbody>
       </table></div>
-      ${needTable}
+      ${needLine}
       <p class="mg-status-note">${fromPlan ? 'Realkreditlån: budgettet er ydelsen efter betalingsplanen med de gældende renter. ' : ''}Grundskyld og ejendomsværdiskat trækkes over lønnen og er ikke med.</p>
       <details class="tx-detail">
         <summary>Ret budget</summary>
@@ -380,7 +374,7 @@ export function renderSpendingView(container, state) {
     .filter((g) => g.items.length);
 
   container.innerHTML = `
-    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, loanBook.loans) : ''}
+    ${owner === 'ALL' ? spendingOverviewCard(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, loanBook.loans, normalizeHousehold(state.household).budgetPayment) : ''}
     ${owner === 'ALL' ? spendingItemCards(bankBook.rows, bankBook.covered, normalizeHousehold(state.household).budget, state.spendingPeriod, loanBook.loans) : ''}
     <section class="card">
       <h1 class="card-title">Household spending</h1>

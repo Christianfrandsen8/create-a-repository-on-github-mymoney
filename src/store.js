@@ -302,6 +302,14 @@ export class PortfolioStore {
     return h.budget;
   }
 
+  /** The items the monthly payment into the budget account covers. */
+  setBudgetPayment(labels) {
+    const h = this.getHousehold();
+    h.budgetPayment = [...labels];
+    this.notify();
+    return h.budgetPayment;
+  }
+
   /** Add or update an item in 'spending', 'pensions' or 'airbnb'. */
   upsertHouseholdItem(list, item) {
     const h = this.getHousehold();
