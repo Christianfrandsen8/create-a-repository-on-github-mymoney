@@ -23,6 +23,7 @@ export const ALL_CATEGORIES = [
   { id: 'income', label: 'Income' },
   ...SPEND_CATEGORIES,
   { id: 'invest', label: 'Invested or saved' },
+  { id: 'paidback', label: 'Paid for someone, got it back (ignored)' },
   { id: 'transfer', label: 'Between our accounts (ignored)' },
 ];
 
@@ -60,16 +61,19 @@ export function accountsIn(rows = [], saved = {}) {
  * Money moved between two of our own accounts: an amount out of one account and the same amount
  * into another within 3 days. Returns Map key -> key of the other side.
  */
+// Card payments ("VD 00583 ...") and MobilePay are never a move between our own accounts.
+const NOT_A_MOVE = /mobilepay|^vd \d/i;
+
 export function matchTransfers(rows = []) {
   const ins = new Map();
   for (const r of rows) {
-    if (num(r.beloeb) <= 0) continue;
+    if (num(r.beloeb) <= 0 || NOT_A_MOVE.test(r.tekst || '')) continue;
     const k = num(r.beloeb).toFixed(2);
     if (!ins.has(k)) ins.set(k, []);
     ins.get(k).push(r);
   }
   const pairs = new Map();
-  const outs = rows.filter((r) => num(r.beloeb) < 0).sort((a, b) => String(a.dato).localeCompare(String(b.dato)));
+  const outs = rows.filter((r) => num(r.beloeb) < 0 && !NOT_A_MOVE.test(r.tekst || '')).sort((a, b) => String(a.dato).localeCompare(String(b.dato)));
   for (const o of outs) {
     const list = ins.get(Math.abs(num(o.beloeb)).toFixed(2)) || [];
     const hit = list.find((i) => i.konto_nummer !== o.konto_nummer && !pairs.has(rowKey(i)) && Math.abs(dayDiff(o.dato, i.dato)) <= 3);
@@ -79,6 +83,48 @@ export function matchTransfers(rows = []) {
     }
   }
   return pairs;
+}
+
+/**
+ * Something paid for someone else and paid back by MobilePay: an amount out, then MobilePay
+ * payments into the same account within 3 weeks that add up to exactly that amount (one sender's
+ * payments together, or up to 4 payments). Returns the set of keys of both sides.
+ */
+export function matchPaidBack(rows = [], skip = new Map()) {
+  const keys = new Set();
+  const money = (v) => Math.round(num(v) * 100);
+  const ins = rows.filter((r) => num(r.beloeb) > 0 && /mobilepay/i.test(r.tekst || '') && !skip.has(rowKey(r)));
+  const sender = (r) => String(r.tekst || '').toLowerCase().replace(/mobilepay/, '').replace(/[^a-zæøå ]/g, ' ').trim().split(/\s+/).slice(0, 2).join(' ');
+  const outs = rows
+    .filter((r) => num(r.beloeb) < 0 && !skip.has(rowKey(r)) && !/mobilepay/i.test(r.tekst || ''))
+    .sort((a, b) => num(a.beloeb) - num(b.beloeb));
+  for (const o of outs) {
+    const target = -money(o.beloeb);
+    const cands = ins.filter((i) => i.konto_nummer === o.konto_nummer && !keys.has(rowKey(i)) && dayDiff(o.dato, i.dato) >= -2 && dayDiff(o.dato, i.dato) <= 21);
+    if (!cands.length) continue;
+    let hit = null;
+    const bySender = new Map();
+    for (const c of cands) bySender.set(sender(c), [...(bySender.get(sender(c)) || []), c]);
+    for (const group of bySender.values()) if (group.reduce((t, c) => t + money(c.beloeb), 0) === target) hit = group;
+    if (!hit) {
+      const list = cands.slice(0, 12);
+      const n = list.length;
+      for (let mask = 1; mask < 1 << n && !hit; mask++) {
+        let bits = 0;
+        let sum = 0;
+        for (let i = 0; i < n; i++) if (mask & (1 << i)) {
+          bits++;
+          sum += money(list[i].beloeb);
+        }
+        if (bits <= 4 && sum === target) hit = list.filter((_, i) => mask & (1 << i));
+      }
+    }
+    if (hit) {
+      keys.add(rowKey(o));
+      for (const h of hit) keys.add(rowKey(h));
+    }
+  }
+  return keys;
 }
 
 // Words in Jyske's categories or the posting text that point at one of our categories.
@@ -133,6 +179,7 @@ function namesPartner(text, owner) {
 export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
   const accounts = new Map(accountsIn(rows, saved).map((a) => [a.nr, a]));
   const pairs = matchTransfers(rows);
+  const paidBack = matchPaidBack(rows, pairs);
   const byKey = new Map(rows.map((r) => [rowKey(r), r]));
   return rows.map((r) => {
     const key = rowKey(r);
@@ -157,6 +204,9 @@ export function classify(rows = [], saved = {}, overrides = {}, trips = []) {
       else if (o === 'Joint') flow = out ? 'toJoint' : 'fromJoint';
       else if (owner === 'Joint') flow = out ? 'toPerson' : 'fromPerson';
       else flow = out ? 'toPartner' : 'fromPartner';
+    } else if (paidBack.has(key)) {
+      // Paid for someone and got it all back: neither spending nor income.
+      category = 'paidback';
     } else if (PEOPLE.includes(owner) && namesPartner(r.tekst, owner)) {
       // Money to or from the other one (e.g. "CF afbetaling lån") whose account is not uploaded.
       category = 'transfer';
@@ -191,6 +241,7 @@ export function monthSummary(items = [], month) {
     if (it.month !== month) continue;
     const w = who[it.owner] || who.Unknown;
     const a = num(it.beloeb);
+    if (it.category === 'paidback') continue;
     if (it.category === 'transfer') {
       if (it.flow === 'toJoint' || it.flow === 'fromJoint') w.toJoint -= a;
       if (it.flow === 'paidIn' && who[it.payer]) who[it.payer].toJoint += a;

@@ -151,7 +151,7 @@ function monthCard(model) {
       </div>
       <p class="ip-legend"><span class="ip-key"></span>${esc(monthLabel(pick, true))} <span class="ip-key sp-key-avg"></span>average</p>
       ${cats}
-      ${other('income', 'Income')}${other('invest', 'Invested or saved')}${other('transfer', 'Between our accounts')}
+      ${other('income', 'Income')}${other('invest', 'Invested or saved')}${other('paidback', 'Paid for someone, got it back')}${other('transfer', 'Between our accounts')}
       <p class="tb-note">Wrong category? Pick another one next to the posting; it is remembered.</p>
     </section>`;
 }

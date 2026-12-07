@@ -155,3 +155,19 @@ test('spending on a trip counts as Holiday, bills at home do not', () => {
   assert.equal(s.total.spend.shared, 1000);
   assert.equal(s.total.spend.food, 0);
 });
+
+test('something paid for a friend and paid back by MobilePay is left out', () => {
+  const more = [
+    ...rows,
+    row('A-1', 'Lønkonto', '2026-11-09', 'VD 00583 Bar X', -11170),
+    row('A-1', 'Lønkonto', '2026-11-09', 'MobilePay Friend A', 4000, { noegle: 'm1' }),
+    row('A-1', 'Lønkonto', '2026-11-09', 'MobilePay Friend A', 4000, { noegle: 'm2' }),
+    row('A-1', 'Lønkonto', '2026-11-10', 'MobilePay Friend A', 3170),
+    row('A-1', 'Lønkonto', '2026-11-12', 'MobilePay Other Friend', 250),
+  ];
+  const items = classify(more, saved);
+  assert.equal(items.filter((i) => i.category === 'paidback').length, 4);
+  const s = monthSummary(items, '2026-11');
+  assert.equal(s.total.spend.private, 500 - 250);
+  assert.equal(s.total.income, 70000);
+});
