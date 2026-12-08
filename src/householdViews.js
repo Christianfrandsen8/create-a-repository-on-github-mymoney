@@ -184,7 +184,7 @@ export function renderHouseholdOverview(container, state) {
 export function renderSpendingView(container, state) {
   const owner = ownerFilter(state);
   container.innerHTML = `
-    ${owner === 'ALL' ? sharedCostsCard(state) : ''}
+    ${sharedCostsCard(state, owner)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}

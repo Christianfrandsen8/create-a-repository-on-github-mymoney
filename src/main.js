@@ -2014,19 +2014,11 @@ function bindEvents() {
     if (row) refreshBudgetApprove(row);
   });
 
-  // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
+  // Budget cards: pick a card's period (all whole months, the last month, the last 12); each card has its own
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-period]');
     if (!btn) return;
-    store.getState().sharedPeriod = btn.dataset.sharedPeriod;
-    rerender();
-  });
-
-  // 2 Privatudgifter: show Janne's or Christian's own private expenses
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-private-person]');
-    if (!btn) return;
-    store.getState().privatePerson = btn.dataset.privatePerson;
+    store.getState()[btn.dataset.periodKey || 'sharedPeriod'] = btn.dataset.sharedPeriod;
     rerender();
   });
 
