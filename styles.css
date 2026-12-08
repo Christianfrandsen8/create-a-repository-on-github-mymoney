@@ -6947,6 +6947,23 @@ body.nav-open {
   scroll-margin-top: 90px;
 }
 
+/* Budget cards: when the budget was last edited, small under each table */
+.sc-edited {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* Ret budget: the save button stays at the bottom of the screen while the form is in view */
+.sc-form .sc-save-bar {
+  position: sticky;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  margin-top: 12px;
+  padding: 8px 0;
+  background: linear-gradient(to bottom, transparent, var(--bg-card, #fffdf9) 30%);
+}
+
 .sc-sub {
   margin-top: 16px;
 }
