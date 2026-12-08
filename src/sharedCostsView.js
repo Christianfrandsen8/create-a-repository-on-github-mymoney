@@ -4,7 +4,7 @@
 // 12. The budget is typed in below ("Ret budget") and saved in budget_linjer.
 
 import { bankBook } from './bankBook.js';
-import { budgetBook, budgetLines } from './budgetBook.js';
+import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
@@ -108,14 +108,22 @@ function postingsList(post) {
       .join('')}</ul></details>`;
 }
 
-/** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows. */
-function budgetForm(model) {
+/** Each card's own budget form: card 1 the joint accounts, card 2 the private lines. */
+const EDIT = {
+  shared: { id: 'sharedBudgetEdit', keep: 'budget', note: 'Kr./md. og Jannes andel i %. En årlig regning: beløbet ÷ 12.' },
+  private: { id: 'privateBudgetEdit', keep: 'budget-private', note: 'Kr./md. for Janne og Christian hver. En årlig regning: beløbet ÷ 12.' },
+};
+
+/** Small text under a card's table: when its budget lines were last saved, and which line. */
+const editedNote = (test, prefix = '') => `<p class="sc-edited">${esc(prefix)}${esc(lastEditedText(lastEdited(budgetBook.rows, test)))}</p>`;
+const isShared = (r) => r.konto !== 'private';
+const isPrivate = (who) => (r) => r.konto === 'private' && (!who || r.ejer === who || r.ejer === 'Fælles');
+
+/** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows; one form per card. */
+function budgetForm(model, which = 'shared') {
   const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
   const fields = [];
-  const groups = [
-    [model.sharedStructure, model.table, 'budget'],
-    [model.privateStructure, model.priv, 'private'],
-  ];
+  const groups = which === 'private' ? [[model.privateStructure, model.priv, 'private']] : [[model.sharedStructure, model.table, 'budget']];
   for (const [structure, table, fallbackAccount] of groups) {
     for (const section of structure) {
       const shared = section.account !== 'salary';
@@ -167,32 +175,44 @@ function budgetForm(model) {
       }
     }
   }
-  return `<details class="tx-detail sc-edit" id="sharedBudgetEdit">
+  const e = EDIT[which];
+  // "Gælder fra" sits at the top and the save button stays in view at the bottom of the screen
+  // while the form is open, so a change can be saved without scrolling past every line.
+  return `<details class="tx-detail sc-edit" id="${e.id}">
       <summary>Ret budget</summary>
-      <form class="modal-form sc-form" data-shared-budget-form data-keep-input="budget">
-        <p class="mg-status-note">Fælles: kr./md. og Jannes andel i %. En årlig regning: beløbet ÷ 12. <span class="sc-suggest-key">Kursiv</span> = faktisk. Tryk ✓ for at godkende en enkelt linje, eller gem dem alle nederst.</p>
-        ${fields.join('')}
+      <form class="modal-form sc-form" data-shared-budget-form data-keep-input="${e.keep}">
         <div class="form-grid"><div class="form-field"><label>Gælder fra</label><input name="gaelder_fra" type="date" value="${firstOfMonth}" required /></div></div>
-        <div class="modal-footer"><button type="submit" class="btn btn-primary">Godkend og gem alle</button></div>
+        <p class="mg-status-note">${esc(e.note)} <span class="sc-suggest-key">Kursiv</span> = faktisk. Tryk ✓ for at gemme en enkelt linje, eller gem alle ændringer nederst.</p>
+        ${fields.join('')}
+        <div class="modal-footer sc-save-bar"><button type="submit" class="btn btn-primary">Gem ændringer</button></div>
       </form>
-      ${addForm(model)}
+      ${addForm(model, which)}
     </details>`;
 }
 
-/** Tilføj post: a new post or a new line in a post, with its amount and Janne's %. */
-function addForm(model) {
+/** Tilføj post: a new post or a new line in a post, with its amount and Janne's % (card 1) or whose it is (card 2). */
+function addForm(model, which = 'shared') {
   const posts = (structure) => structure.flatMap((s) => s.posts.filter((p) => !p.loan).map((p) => p.post));
-  const options = [...new Set([...posts(model.sharedStructure), ...posts(model.privateStructure)])];
-  return `<form class="modal-form sc-add" data-budget-add data-keep-input="budget-add">
+  const priv = which === 'private';
+  const options = [...new Set(posts(priv ? model.privateStructure : model.sharedStructure))];
+  const where = priv
+    ? '<input type="hidden" name="konto" value="private" />'
+    : `<div class="form-field"><label>Hvor</label><select name="konto">
+          <option value="budget">Budgetkonto</option><option value="food">Madkonto</option>
+        </select></div>`;
+  // Card 2: a private line is one person's (Janne 100 %, Christian 0 %).
+  const share = priv
+    ? '<div class="form-field"><label>Hvem</label><select name="pct"><option value="100">Janne</option><option value="0">Christian</option></select></div>'
+    : '<div class="form-field"><label>Janne %</label><input name="pct" type="number" min="0" max="100" step="any" inputmode="decimal" value="50" /></div>';
+  const list = `sc-posts-${which}`;
+  return `<form class="modal-form sc-add" data-budget-add data-keep-input="${priv ? 'budget-add-private' : 'budget-add'}">
       <p class="esp-subhead">Tilføj post</p>
       <div class="form-grid">
-        <div class="form-field"><label>Hvor</label><select name="konto">
-          <option value="budget">Budgetkonto</option><option value="food">Madkonto</option><option value="private">Privatudgifter</option>
-        </select></div>
-        <div class="form-field"><label>Post</label><input name="post" list="sc-posts" required placeholder="fx Streaming eller Vinklub" /><datalist id="sc-posts">${options.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist></div>
+        ${where}
+        <div class="form-field"><label>Post</label><input name="post" list="${list}" required placeholder="${priv ? 'fx Frisør eller Abonnementer' : 'fx Streaming eller Vinklub'}" /><datalist id="${list}">${options.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist></div>
         <div class="form-field"><label>Linje (valgfri)</label><input name="linje" placeholder="fx Viaplay" /></div>
         <div class="form-field"><label>Kr. pr. måned</label><input name="beloeb" type="number" min="0" step="any" inputmode="decimal" required /></div>
-        <div class="form-field"><label>Janne %</label><input name="pct" type="number" min="0" max="100" step="any" inputmode="decimal" value="50" /></div>
+        ${share}
       </div>
       <div class="modal-footer"><button type="submit" class="btn btn-primary">Tilføj</button></div>
     </form>`;
@@ -335,6 +355,7 @@ function personPart(model, who, heading) {
   return `${heading ? `<h3 class="sc-h">${esc(who)}</h3>` : ''}
       ${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
       ${personTable(model.priv, who)}
+      ${editedNote(isPrivate(who))}
       ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
       <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
 }
@@ -358,11 +379,12 @@ export function sharedCostsCard(state, owner = 'ALL') {
       <p class="card-subtitle">Kr. pr. måned. Årlige regninger er fordelt på 12 måneder.</p>
       <div class="sc-toolbar">
         ${periodTabs('sharedPeriod', period)}
-        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit>✎ Ret budget</button>
+        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="sharedBudgetEdit">✎ Ret budget</button>
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
       ${budgetTable(table, 'I alt fælles', { split: false })}
+      ${editedNote(isShared)}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
       <p class="mg-status-note">Ydelse før skat: betalingsplanen for næste måned.</p>
@@ -376,8 +398,12 @@ export function sharedCostsCard(state, owner = 'ALL') {
       <h2 class="card-title">2 Privatudgifter</h2>
       <p class="card-subtitle">Kr. pr. måned. Personvalget gælder også resten af siden herunder.</p>
       ${personStories(owner)}
-      <div class="sc-toolbar">${periodTabs('privatePeriod', privModel.period)}</div>
+      <div class="sc-toolbar">
+        ${periodTabs('privatePeriod', privModel.period)}
+        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit">✎ Ret budget</button>
+      </div>
       ${shown.map((who) => personPart(privModel, who, shown.length > 1)).join('')}
+      ${budgetForm(privModel, 'private')}
     </section>
 
     <section class="card sc-card">
@@ -386,5 +412,6 @@ export function sharedCostsCard(state, owner = 'ALL') {
       <div class="sc-toolbar">${periodTabs('leftPeriod', leftModel.period)}</div>
       ${eachTable('Faktisk forbrug', leftModel.left)}
       <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
+      ${editedNote(() => true, 'Bygger på budgettet i 1 og 2. ')}
     </section>`;
 }

@@ -22,7 +22,6 @@ import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, paymentChecks, taxCheckCard } from './mortgageView.js';
-import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
@@ -201,8 +200,7 @@ function spendingOverviewPage(state) {
     ${sharedCostsCard(state, owner)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
-    ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}
-    ${ejendomsskatCard({ ready: loanBook.propertyTaxReady, book: loanBook.propertyTax, year: state.propertyTaxYear, owner, bankRows: loanBook.housing })}`;
+    ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
 }
 
 /** Household spending → Mortgage: per loan its status and plan, the bank's actual postings and the edit forms. */

@@ -1985,10 +1985,11 @@ function bindEvents() {
     }
   });
 
-  // Fælles udgifter: the "Ret budget" button opens the budget form under the table and goes to it
+  // Budget cards: each card's "Ret budget" button opens that card's own budget form and goes to it
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-shared-edit]')) return;
-    const box = document.getElementById('sharedBudgetEdit');
+    const btn = e.target.closest('[data-shared-edit]');
+    if (!btn) return;
+    const box = document.getElementById(btn.dataset.sharedEdit || 'sharedBudgetEdit');
     if (!box) return;
     box.open = true;
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2076,10 +2077,13 @@ function bindEvents() {
     for (const input of scope.querySelectorAll('input[name^="["]')) {
       const [post, linje, ejer, kategori, konto] = JSON.parse(input.name);
       const key = `${post}|${linje}`;
-      const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, values: {} };
+      const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, owners: new Set(), values: {} };
       // A joint line comes as its amount ('total') and Janne's part in % ('pct'); a private one per person.
       entry.values[ejer] = ejer === 'pct' ? Math.min(100, amount(input.value)) : amount(input.value);
-      if (amount(input.value) !== amount(input.dataset.was)) entry.changed = true;
+      if (amount(input.value) !== amount(input.dataset.was)) {
+        entry.changed = true;
+        entry.owners.add(ejer);
+      }
       byLine.set(key, entry);
     }
     for (const l of byLine.values()) {
@@ -2087,13 +2091,16 @@ function bindEvents() {
       const pct = 'pct' in l.values ? l.values.pct : 50;
       const janne = Math.round(l.values.total * pct) / 100;
       l.values = { Janne: janne, Christian: Math.round((l.values.total - janne) * 100) / 100 };
+      l.joint = true;
     }
     const rows = [];
     for (const l of byLine.values()) {
       if (!l.changed) continue;
       const base = { post: l.post, linje: l.linje, kategori: l.kategori, konto: l.konto, gaelder_fra: from, kilde: 'Rettet i appen' };
-      for (const ejer of ['Janne', 'Christian']) rows.push({ ...base, ejer, beloeb_md: l.values[ejer] || 0 });
       const joint = inForce.find((x) => x.post === l.post && x.line === l.linje && x.owner === 'Fælles' && x.monthly > 0);
+      // A private line saves only the person whose figure changed, so the other's "Sidst rettet" stays.
+      const owners = l.joint || joint ? ['Janne', 'Christian'] : ['Janne', 'Christian'].filter((o) => l.owners.has(o));
+      for (const ejer of owners) rows.push({ ...base, ejer, beloeb_md: l.values[ejer] || 0 });
       if (joint) rows.push({ ...base, ejer: 'Fælles', beloeb_md: 0 });
     }
     return rows;
@@ -2124,7 +2131,7 @@ function bindEvents() {
     const form = btn.closest('form');
     const row = btn.closest('[data-budget-row]');
     if (!form || !row || !demantDb) return;
-    if (!form.querySelector('[name="gaelder_fra"]').value) return showToast('Vælg "Gælder fra" nederst');
+    if (!form.querySelector('[name="gaelder_fra"]').value) return showToast('Vælg "Gælder fra" øverst');
     const rows = budgetRowsFrom(form, row);
     if (!rows.length) return showToast('Intet at gemme');
     btn.disabled = true;
