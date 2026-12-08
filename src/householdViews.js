@@ -21,11 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
-<<<<<<< HEAD
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard } from './mortgageView.js';
-=======
-import { mortgageScheduleCard } from './mortgageView.js';
->>>>>>> origin/main
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
@@ -204,11 +200,7 @@ function spendingOverviewPage(state) {
     ${sharedCostsCard(state, owner)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
-<<<<<<< HEAD
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
-=======
-    ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}`;
->>>>>>> origin/main
 }
 
 /** Household spending → Mortgage: per loan its status and plan, the bank's actual postings and the edit forms. */
