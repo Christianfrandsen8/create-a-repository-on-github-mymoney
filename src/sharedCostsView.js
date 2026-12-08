@@ -314,13 +314,32 @@ function personLedger(priv, who) {
     .join('');
 }
 
-export function sharedCostsCard(state) {
+/** The household circles (Both, Janne, Christian), as at the top of the other tabs; they set the person filter. */
+function personStories(owner) {
+  const tones = ['#e9dccb', '#e4d3c6', '#dfe3d4'];
+  const story = (value, label, initial, i) =>
+    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-filter-owner="${value}" aria-pressed="${owner === value}">
+        <span class="story-ring"><span class="story-avatar" style="--story-bg:${tones[i]}">${initial}</span></span>
+        <span class="story-label">${label}</span>
+      </button>`;
+  return `<div class="pill-group story-group sc-people" role="group" aria-label="Person">${[story('ALL', 'Both', '♥', 0), story('Janne', 'Janne', 'J', 1), story('Christian', 'Christian', 'C', 2)].join('')}</div>`;
+}
+
+/** One person's part of 2 Privatudgifter: their table, Rådighedsbeløb and postings. */
+function personPart(model, who, heading) {
+  return `${heading ? `<h3 class="sc-h">${esc(who)}</h3>` : ''}
+      ${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
+      ${personTable(model.priv, who)}
+      ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
+      <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
+}
+
+export function sharedCostsCard(state, owner = 'ALL') {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state);
   const { table, priv, period, months } = model;
-  const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const tabs = PERIODS.map(([id, label]) => `<button type="button" class="filter-pill ${period === id ? 'active' : ''}" data-shared-period="${id}" aria-pressed="${period === id}">${label}</button>`).join('');
-  const people = PEOPLE.map((p) => `<button type="button" class="filter-pill ${who === p ? 'active' : ''}" data-private-person="${p}" aria-pressed="${who === p}">${p}</button>`).join('');
+  const shown = PEOPLE.includes(owner) ? [owner] : PEOPLE;
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
@@ -347,15 +366,9 @@ export function sharedCostsCard(state) {
 
     <section class="card sc-card">
       <h2 class="card-title">2 Privatudgifter</h2>
-      <p class="card-subtitle">Kr. pr. måned, ${esc(periodLabel)} (vælg perioden under Fælles udgifter).</p>
-      <div class="sc-toolbar">
-        <div class="hh-tabs sc-people" role="group" aria-label="Person">${people}</div>
-      </div>
-      ${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${personTable(priv, who)}
-      ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
-      <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
-      ${personLedger(priv, who)}
+      <p class="card-subtitle">Kr. pr. måned, ${esc(periodLabel)} (vælg perioden under Fælles udgifter). Personvalget gælder også resten af siden herunder.</p>
+      ${personStories(owner)}
+      ${shown.map((who) => personPart(model, who, shown.length > 1)).join('')}
     </section>
 
     <section class="card sc-card">
