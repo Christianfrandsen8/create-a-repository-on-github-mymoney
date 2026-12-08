@@ -252,14 +252,16 @@ export function scheduleByYear(rows) {
 }
 
 /**
- * Kommuneskat + kirkeskat per person for a year, from rows of the tax_rates table
- * ([{ owner, year, kommuneskat_pct, kirkeskat_pct }]): each person's row for that year, or
+ * Kommuneskat + kirkeskat per person for a year, from the årsopgørelse (aarsopgoerelse, one record
+ * per person and year: [{ owner, year, kommuneskat_pct, kirkeskat_pct }]; records without rates are
+ * skipped): each person's row for that year, or
  * their latest earlier one, or their earliest one; `fallbackPct` for someone with no rows.
  * Returns { pctFor(year) → [pct per person], used(year) → [{ owner, year, pct, fallback }] }.
  */
 export function taxRatesFor(rows, people = ['Christian', 'Janne'], fallbackPct = 0) {
   const pick = (owner, year) => {
-    const mine = (rows || []).filter((r) => r.owner === owner).sort((a, b) => a.year - b.year);
+    const hasRate = (r) => r.kommuneskat_pct !== null && r.kommuneskat_pct !== undefined && Number.isFinite(Number(r.kommuneskat_pct));
+    const mine = (rows || []).filter((r) => r.owner === owner && hasRate(r)).sort((a, b) => a.year - b.year);
     const r = [...mine].reverse().find((x) => x.year <= year) || mine[0];
     if (!r) return { owner, year: null, pct: fallbackPct, fallback: true };
     return { owner, year: r.year, pct: Number(r.kommuneskat_pct) + Number(r.kirkeskat_pct || 0), fallback: false };
@@ -268,7 +270,7 @@ export function taxRatesFor(rows, people = ['Christian', 'Janne'], fallbackPct =
   return { used, pctFor: (year) => used(year).map((u) => u.pct) };
 }
 
-/** The loan with each borrower's own kommuneskat + kirkeskat from tax_rates rows (null: the code's). */
+/** The loan with each borrower's own kommuneskat + kirkeskat from the årsopgørelse records (null: the code's). */
 export function loanWithTaxRates(loan, taxRateRows, people = loan.people || ['Christian', 'Janne']) {
   if (!taxRateRows || !loan.deduction) return { loan, rates: null };
   const rates = taxRatesFor(taxRateRows, people, loan.deduction.basePct);

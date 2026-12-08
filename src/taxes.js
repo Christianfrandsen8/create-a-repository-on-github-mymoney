@@ -147,7 +147,7 @@ export function airbnbTax(state, year, { basis = 'gross' } = {}) {
 /**
  * Rentefradrag on the household's loans in a year, per person. A joint loan (Fælles) is paid half
  * each; a loan in one name is that person's. Each person deducts their interest and contribution
- * at their own kommuneskat + kirkeskat (tax_rates), plus 8% on the first 50,000 kr of negative
+ * at their own kommuneskat + kirkeskat (aarsopgoerelse), plus 8% on the first 50,000 kr of negative
  * kapitalindkomst (the loans are assumed to be all of it). Paid terms use the bank's figures.
  * Returns null for a year without terms, else
  * { year, cost, terms, limit, loans: [name], people: [{ owner, cost, pct, rateYear, fallback, base, extraBase, extraPct, extra, total }], total }.

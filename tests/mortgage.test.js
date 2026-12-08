@@ -728,3 +728,21 @@ test('Skat: rente og bidrag per year and person against rubrik 41 on the årsopg
   assert.match(html, /name="kommuneskat_pct" value="23.5"/);
   assert.match(taxCheckCard([loan], null), /kan ikke læses/);
 });
+
+test('aarsopgoerelse long rows → one record per person and year; years without rates are skipped for the fradrag', async () => {
+  const { taxYearsFromRows } = await import('../src/tradeBook.js');
+  const rows = [
+    { ejer: 'Christian', aar: 2025, rubrik: null, post: 'Kommuneskat', vaerdi: '23.500', enhed: '%' },
+    { ejer: 'Christian', aar: 2025, rubrik: null, post: 'Kirkeskat', vaerdi: '0.800', enhed: '%' },
+    { ejer: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '17278.310', enhed: 'kr' },
+    { ejer: 'Christian', aar: 2026, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '120000', enhed: 'kr' },
+    { ejer: 'Janne', aar: 2025, rubrik: null, post: 'Kommuneskat', vaerdi: '23.5', enhed: '%' },
+  ];
+  const years = taxYearsFromRows(rows);
+  assert.deepEqual(years[0], { owner: 'Christian', year: 2025, renteudgifter: 17278.31, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8 });
+  assert.equal(years.length, 3);
+  // 2026 has only rubrik 41: the rates for 2026 come from 2025.
+  const rates = taxRatesFor(years, ['Christian', 'Janne']);
+  assert.deepEqual(rates.used(2026).map((u) => [u.owner, u.year, u.pct]), [['Christian', 2025, 24.3], ['Janne', 2025, 23.5]]);
+  assert.equal(taxChecks([loanFromDb(LAAN, SATSER, BETALINGER)], years).length, 2);
+});

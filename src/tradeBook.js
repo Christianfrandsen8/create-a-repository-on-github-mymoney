@@ -24,7 +24,7 @@ export const tradeBook = {
   quoteError: '',
   shareIncome: [], // rows of the share_income table (other share income, for the 27% limit)
   shareIncomeReady: false, // false until the table could be read (e.g. not created yet)
-  taxRates: null, // rows of the tax_rates table (kommuneskat, kirkeskat), null until it can be read
+  taxRates: null, // per person and year from the aarsopgoerelse table: { owner, year, kommuneskat_pct, kirkeskat_pct, renteudgifter }; null until it can be read
   period: 'MAX', // profit chart: 1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y or MAX, as the Yahoo buttons
   busy: false,
 };
@@ -168,18 +168,46 @@ export async function refreshHistory(fetchChart, { force = false } = {}) {
   return true;
 }
 
-/** Rows of the tax_rates table; null when the table isn't there (yet), so the code's rates apply. */
+/** The årsopgørelse's items the app uses (post names in the aarsopgoerelse table). */
+export const AARSOPG_POSTS = {
+  kommuneskat_pct: { post: 'Kommuneskat', rubrik: null, enhed: '%' },
+  kirkeskat_pct: { post: 'Kirkeskat', rubrik: null, enhed: '%' },
+  renteudgifter: { post: 'Renteudgifter realkredit', rubrik: '41', enhed: 'kr' },
+};
+
+/**
+ * Long rows of aarsopgoerelse (ejer, aar, post, vaerdi) → one record per person and year with the
+ * items the app uses; a year with neither kommuneskat nor kirkeskat gets no rates (the person's
+ * latest earlier year is used for those), but keeps its renteudgifter.
+ */
+export function taxYearsFromRows(rows = []) {
+  const byKey = new Map();
+  for (const r of rows || []) {
+    const key = `${r.ejer}|${r.aar}`;
+    if (!byKey.has(key)) byKey.set(key, { owner: r.ejer, year: Number(r.aar), renteudgifter: null });
+    const rec = byKey.get(key);
+    for (const [field, def] of Object.entries(AARSOPG_POSTS)) if (r.post === def.post) rec[field] = Number(r.vaerdi);
+  }
+  return [...byKey.values()].sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
+}
+
+/** The person-years that carry rates (for the rentefradrag). */
+export const rateYears = (taxYears) => (taxYears || []).filter((r) => Number.isFinite(r.kommuneskat_pct));
+
+/** The aarsopgoerelse table, one record per person and year; null when it isn't there (yet), so the code's rates apply. */
 export async function loadTaxRates(sb) {
-  const { data, error } = await sb.from('tax_rates').select('*').order('year', { ascending: true });
-  tradeBook.taxRates = error
-    ? null
-    : (data || []).map((r) => ({ ...r, year: Number(r.year), kommuneskat_pct: Number(r.kommuneskat_pct), kirkeskat_pct: Number(r.kirkeskat_pct) }));
+  const { data, error } = await sb.from('aarsopgoerelse').select('*').order('aar', { ascending: true });
+  tradeBook.taxRates = error ? null : taxYearsFromRows(data || []);
   return tradeBook.taxRates;
 }
 
-/** Saves one person's year from the årsopgørelse (tax rates and renteudgifter); same person and year is replaced. */
-export async function saveTaxYear(sb, row) {
-  const { error } = await sb.from('tax_rates').upsert(row, { onConflict: 'owner,year' });
+/** Saves one person's year from the årsopgørelse: one aarsopgoerelse row per item given; same person, year and item is replaced. */
+export async function saveTaxYear(sb, { owner, year, ...values }) {
+  const rows = Object.entries(values)
+    .filter(([field, v]) => AARSOPG_POSTS[field] && Number.isFinite(v))
+    .map(([field, v]) => ({ ejer: owner, aar: year, ...AARSOPG_POSTS[field], vaerdi: v, kilde: `Årsopgørelse ${year}` }));
+  if (!rows.length) return;
+  const { error } = await sb.from('aarsopgoerelse').upsert(rows, { onConflict: 'ejer,aar,post' });
   if (error) throw new Error(`Tallene fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
 }
 

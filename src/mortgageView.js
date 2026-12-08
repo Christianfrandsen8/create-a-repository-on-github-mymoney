@@ -234,7 +234,7 @@ export function mortgageChartsBlock(loan, rows, today) {
 
 /** The payment schedule card for one loan, by year with every term behind a tap. */
 export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null, checks = null) {
-  // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
+  // After-tax figures use each person's rates from the årsopgørelse (aarsopgoerelse); the deduction itself is in the Tax tab.
   const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
   const rows = mortgageSchedule(loan);
   if (!rows.length) return '';
@@ -506,7 +506,7 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
 /**
  * Rente og bidrag per year and person: the app's figure (each loan's terms in the year, split
  * equally between its owners, all loans together) next to the renteudgifter (rubrik 41) on that
- * person's årsopgørelse (column renteudgifter in tax_rates). Returns [{ year, owner, app, skat }]
+ * person's årsopgørelse (post 'Renteudgifter realkredit', rubrik 41, in aarsopgoerelse). Returns [{ year, owner, app, skat }]
  * for the rows that have the figure.
  */
 export function taxChecks(loans = [], taxRows = []) {
@@ -536,7 +536,7 @@ export function taxCheckCard(loans = [], taxRows = []) {
     text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · årsopgørelsen ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
   }));
   // The form fills in each person's latest kommuneskat and kirkeskat: a new year needs them too.
-  const latest = (owner) => [...(taxRows || [])].filter((r) => r.owner === owner).sort((a, b) => b.year - a.year)[0] || {};
+  const latest = (owner) => [...(taxRows || [])].filter((r) => r.owner === owner && Number.isFinite(r.kommuneskat_pct)).sort((a, b) => b.year - a.year)[0] || {};
   const c = latest('Christian');
   const form = taxRows
     ? `<details class="tx-detail">
@@ -551,7 +551,7 @@ export function taxCheckCard(loans = [], taxRows = []) {
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
         </form>
       </details>`
-    : '<p class="esp-notice">Skattesatserne (tabellen tax_rates) kan ikke læses endnu.</p>';
+    : '<p class="esp-notice">Årsopgørelsen (tabellen aarsopgoerelse) kan ikke læses endnu.</p>';
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
