@@ -417,15 +417,18 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
 export function paymentChecks(loan, postings = [], unmatched = []) {
   const byKey = new Map(loanPostings(loan, postings).map((r) => [`${r.konto_nummer}|${r.noegle}`, r]));
   const paid = [...(loan.paid || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const expectedRow = (date, before) => mortgageSchedule({ ...loan, paid: before }).find((r) => r.date === date) || null;
   const expected = (date, before) => {
-    const row = mortgageSchedule({ ...loan, paid: before }).find((r) => r.date === date);
+    const row = expectedRow(date, before);
     return row ? row.total : null;
   };
   const out = paid.map((p, i) => {
     const bankRow = p.bankKey ? byKey.get(p.bankKey) : null;
     const bank = bankRow ? -Number(bankRow.beloeb) : p.total;
-    const plan = expected(p.date, paid.slice(0, i));
-    return { date: p.date, plan, bank, diff: plan == null ? null : bank - plan, registered: true, fromBank: !!bankRow };
+    const row = expectedRow(p.date, paid.slice(0, i));
+    const plan = row ? row.total : null;
+    // A short first term: the bank's afdrag has no published formula, so the plan's is a skøn.
+    return { date: p.date, plan, bank, diff: plan == null ? null : bank - plan, registered: true, fromBank: !!bankRow, estimate: !!(row && row.estimate) };
   });
   for (const u of (unmatched || []).filter((x) => x.laan_id === loan.id)) {
     const plan = expected(u.termin, paid);
@@ -485,7 +488,7 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
   if (!checks.length) return '';
   const items = checks.map((c) => ({
     label: termLabel(c.date),
-    note: c.registered ? '' : '(ny)',
+    note: [c.estimate ? '≈' : '', c.registered ? '' : '(ny)'].filter(Boolean).join(' '),
     a: c.plan,
     b: c.bank,
     text: `<strong>Termin ${esc(termLabel(c.date))}</strong>: plan ${ore(c.plan)} · banken ${ore(c.bank)} · forskel ${signedOre(c.diff)} kr${Math.abs(c.diff) < 1 ? ' ✓' : ''}${c.registered ? '' : ' (ikke registreret)'}`,
@@ -494,7 +497,7 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
     title: 'Ydelse før skat pr. termin: plan mod banken',
     legend: ['Plan', 'Banken'],
     items,
-    summary: `${checkSummary(items, 'terminer')}. Planen er regnet, som den stod før hver termin blev betalt.`,
+    summary: `${checkSummary(items, 'terminer')}. Planen er regnet, som den stod før hver termin blev betalt.${checks.some((c) => c.estimate) ? ' ≈ = første, korte termin: rente og bidrag for dagene fra udbetalingen, afdraget et skøn (banken oplyser ikke sin formel).' : ''}`,
     head: ['Termin', 'Plan', 'Banken', 'Forskel'],
   });
 }
