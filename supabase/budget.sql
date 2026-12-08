@@ -3,6 +3,7 @@
 -- laan / laan_satser; grundskyld and ejendomsværdiskat from the ejendomsskat tables).
 -- A new budget for a line = a new row with a later gaelder_fra; the history is kept.
 -- Read by src/budgetBook.js: the Budgetkontoen card and the Spending overview's "Planned".
+-- `oprettet` is set again by the app on every save, so it is when the row was last edited.
 --
 --   post         the item the line belongs to, as the bank postings are grouped
 --                (e.g. 'Ejerforening og fællesudgifter', 'El', 'Forsikringer', 'Streaming')
