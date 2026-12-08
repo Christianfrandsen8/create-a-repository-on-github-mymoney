@@ -7118,3 +7118,122 @@ li.mg-pay-new {
   gap: 6px;
   align-items: center;
 }
+
+/* Mortgage charts: ydelse per year (stacked) and restgæld (line) */
+.mg-charts {
+  display: grid;
+  gap: 18px;
+  margin: 16px 0 8px;
+}
+
+@media (min-width: 760px) {
+  .mg-charts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.mg-chart {
+  margin: 0;
+}
+
+.mg-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.mg-chart-legend {
+  display: flex;
+  gap: 14px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.mg-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mg-chart-read {
+  min-height: 2.6em;
+  margin: 2px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ink-primary);
+}
+
+.mg-grid {
+  stroke: #e6dccd;
+  stroke-width: 1;
+}
+
+.mg-grid.mg-base {
+  stroke: #b9a993;
+}
+
+.mg-axis {
+  font-size: 9.5px;
+  fill: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-fill {
+  stroke: none;
+}
+
+.mg-seg-afdrag.mg-fill { fill: #4a8c4e; }
+.mg-seg-bidrag.mg-fill { fill: #c58f2e; }
+.mg-seg-rente.mg-fill { fill: #3a73b0; }
+
+.mg-col-now .mg-axis {
+  font-weight: 700;
+  fill: var(--ink-primary);
+}
+
+.mg-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.mg-hit.on {
+  fill: rgba(59, 47, 41, 0.07);
+}
+
+.mg-area {
+  fill: rgba(74, 140, 78, 0.12);
+  stroke: none;
+}
+
+.mg-line {
+  fill: none;
+  stroke: #3b2f29;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.mg-line-plan {
+  stroke: #8a7766;
+  stroke-dasharray: 4 3;
+}
+
+.mg-marker {
+  fill: #3b2f29;
+  stroke: var(--bg-card);
+  stroke-width: 2;
+}
+
+.mg-key-line {
+  display: inline-block;
+  width: 16px;
+  border-top: 2px solid #3b2f29;
+}
+
+.mg-key-line.mg-key-dash {
+  border-top: 2px dashed #8a7766;
+}

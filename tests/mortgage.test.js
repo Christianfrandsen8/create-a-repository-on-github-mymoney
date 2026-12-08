@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -663,4 +663,16 @@ test('Mortgage page: every bank posting with its term, the ones not registered, 
   assert.match(rates, /data-loan-rate-delete="r2"/);
   assert.match(rates, /Tilføj ny sats/);
   assert.match(loanDetailsCard(loan), /name="bank_kategori" value="Realkreditlån"/);
+});
+
+test('Mortgage charts: one stacked bar per year and the restgæld from payout to the last term', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const rows = mortgageSchedule(loan);
+  const html = mortgageChartsBlock(loan, rows, '2026-12-08');
+  const years = new Set(rows.map((r) => r.date.slice(0, 4))).size;
+  assert.equal((html.match(/class="mg-hit"/g) || []).length, years * 2);
+  assert.match(html, /Ydelse pr\. år/);
+  assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter termin 9\.2026/);
+  assert.match(html, /<strong>2026<\/strong>: ydelse/);
+  assert.doesNotMatch(html, /NaN/);
 });

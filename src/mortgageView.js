@@ -114,6 +114,123 @@ export function housingBlock(h) {
     </div>`;
 }
 
+// ---------- Charts: the ydelse per year split in afdrag, bidrag and rente, and the restgæld ----------
+
+const W = 340;
+const PAD = { l: 44, r: 8, t: 8, b: 22 };
+const axisKr = (v) => (v >= 1e6 ? `${String(+(v / 1e6).toFixed(1)).replace('.', ',')} mio.` : kr(v));
+
+/** A round step for the y axis: 1, 2 or 5 × 10^n, giving about 3 gridlines. */
+function niceStep(max, lines = 3) {
+  const raw = max / lines;
+  const mag = 10 ** Math.floor(Math.log10(raw || 1));
+  return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= raw) || mag * 10;
+}
+
+const gridAndAxis = (max, step, y, plotW) => {
+  let out = '';
+  for (let v = 0; v <= max + 0.5; v += step) {
+    out += `<line class="mg-grid${v === 0 ? ' mg-base' : ''}" x1="${PAD.l}" x2="${PAD.l + plotW}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="mg-axis" x="${PAD.l - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${axisKr(v)}</text>`;
+  }
+  return out;
+};
+
+/** The readout line above a chart: the tapped year, else the default text. */
+const readout = (text) => `<p class="mg-chart-read" data-mg-read data-mg-default="${esc(text)}">${text}</p>`;
+
+/**
+ * Ydelse pr. år as stacked bars (afdrag at the bottom, then bidrag and rente, as in the ring), and
+ * the restgæld term by term as a line (paid terms solid, the plan dashed). Tap or hover a year to
+ * read its figures; the betalingsplan below has the same numbers as a table.
+ */
+export function mortgageChartsBlock(loan, rows, today) {
+  if (!rows.length) return '';
+  const years = scheduleByYear(rows);
+  const thisYear = Number(today.slice(0, 4));
+  const H = 170;
+  const plotW = W - PAD.l - PAD.r;
+  const plotH = H - PAD.t - PAD.b;
+
+  // 1. Ydelse per year
+  const maxTotal = Math.max(...years.map((y) => y.interest + y.contribution + y.repayment));
+  const step = niceStep(maxTotal);
+  const top = Math.ceil(maxTotal / step) * step;
+  const y = (v) => PAD.t + plotH - (v / top) * plotH;
+  const band = plotW / years.length;
+  const barW = Math.max(3, Math.min(18, band * 0.68));
+  const parts = [...PARTS]; // afdrag, bidrag, rente from the bottom
+  const textFor = (yr) =>
+    `<strong>${yr.year}</strong>: ydelse ${kr(yr.total)} kr · afdrag ${kr(yr.repayment)} · bidrag ${kr(yr.contribution)} · rente ${kr(yr.interest)}${yr.terms < (loan.termsPerYear || 4) ? ` (${yr.terms} termin${yr.terms === 1 ? '' : 'er'})` : ''}`;
+  const bars = years
+    .map((yr, i) => {
+      const x = PAD.l + i * band + (band - barW) / 2;
+      let base = 0;
+      const segs = parts
+        .map((p) => {
+          const v = Math.max(0, yr[p.key]);
+          const y0 = y(base);
+          const y1 = y(base + v);
+          base += v;
+          const h = Math.max(0, y0 - y1 - (p === parts.at(-1) ? 0 : 1)); // 1px surface gap between parts
+          return h > 0.2 ? `<rect class="mg-fill mg-seg-${p.cls}" x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}"/>` : '';
+        })
+        .join('');
+      const label = yr.year % 5 === 0 || i === 0 ? `<text class="mg-axis" x="${(x + barW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${yr.year}</text>` : '';
+      return `<g class="mg-col${yr.year === thisYear ? ' mg-col-now' : ''}">${segs}${label}<rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(textFor(yr))}"/></g>`;
+    })
+    .join('');
+  const nowYear = years.find((yr) => yr.year === thisYear) || years[0];
+  const legend = `<ul class="mg-chart-legend">${[...parts].reverse().map((p) => `<li><i class="mg-dot mg-seg-${p.cls}"></i>${p.label}</li>`).join('')}</ul>`;
+  const barChart = `<figure class="mg-chart">
+      <figcaption class="mg-housing-title">Ydelse pr. år</figcaption>
+      ${legend}
+      ${readout(textFor(nowYear))}
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ydelsen pr. år fra ${years[0].year} til ${years.at(-1).year}, delt i afdrag, bidrag og rente. Rentens del falder, og afdragets del stiger over lånets løbetid.">${gridAndAxis(top, step, y, plotW)}${bars}</svg>
+    </figure>`;
+
+  // 2. Restgæld per term
+  const startDate = Date.parse(loan.payoutDate);
+  const endDate = Date.parse(rows.at(-1).date);
+  const x = (d) => PAD.l + ((Date.parse(d) - startDate) / (endDate - startDate || 1)) * plotW;
+  const bStep = niceStep(loan.principal);
+  const bTop = Math.ceil(loan.principal / bStep) * bStep;
+  const yb = (v) => PAD.t + plotH - (v / bTop) * plotH;
+  const pts = [{ date: loan.payoutDate, balance: loan.principal, paid: true }, ...rows];
+  const lastPaidIdx = pts.reduce((k, r, i) => (r.paid ? i : k), 0);
+  const path = (list) => list.map((r, i) => `${i ? 'L' : 'M'}${x(r.date).toFixed(1)} ${yb(r.balance).toFixed(1)}`).join(' ');
+  const area = `${path(pts)} L${x(pts.at(-1).date).toFixed(1)} ${yb(0).toFixed(1)} L${x(pts[0].date).toFixed(1)} ${yb(0).toFixed(1)} Z`;
+  const paidPath = path(pts.slice(0, lastPaidIdx + 1));
+  const planPath = path(pts.slice(lastPaidIdx));
+  const lp = pts[lastPaidIdx];
+  const yearLabels = years
+    .filter((yr) => yr.year % 5 === 0)
+    .map((yr) => `<text class="mg-axis" x="${x(`${yr.year}-01-01`).toFixed(1)}" y="${H - 6}" text-anchor="middle">${yr.year}</text>`)
+    .join('');
+  const balText = (yr) => `<strong>${yr.year}</strong>: restgæld ${kr(yr.balance)} kr ved årets sidste termin · afdraget i året ${kr(yr.repayment)} kr`;
+  const hits = years
+    .map((yr) => {
+      const x0 = Math.max(PAD.l, x(`${yr.year}-01-01`));
+      const x1 = Math.min(PAD.l + plotW, x(`${yr.year + 1}-01-01`));
+      return `<rect class="mg-hit" x="${x0.toFixed(1)}" y="${PAD.t}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${plotH}" data-mg-text="${esc(balText(yr))}"/>`;
+    })
+    .join('');
+  const lineChart = `<figure class="mg-chart">
+      <figcaption class="mg-housing-title">Restgæld</figcaption>
+      <ul class="mg-chart-legend"><li><i class="mg-key-line"></i>Betalt</li><li><i class="mg-key-line mg-key-dash"></i>Plan</li></ul>
+      ${readout(`Restgæld <strong>${kr(lp.balance)} kr</strong>${lastPaidIdx ? ` efter termin ${esc(termLabel(lp.date))}` : ' ved udbetaling'} · indfriet ${esc(termLabel(rows.at(-1).date))}`)}
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Restgælden fra ${kr(loan.principal)} kr ved udbetaling til 0 kr ved ${esc(termLabel(rows.at(-1).date))}; nu ${kr(lp.balance)} kr.">
+        ${gridAndAxis(bTop, bStep, yb, plotW)}
+        <path class="mg-area" d="${area}"/>
+        <path class="mg-line" d="${paidPath}"/>
+        <path class="mg-line mg-line-plan" d="${planPath}"/>
+        <circle class="mg-marker" cx="${x(lp.date).toFixed(1)}" cy="${yb(lp.balance).toFixed(1)}" r="4"/>
+        ${yearLabels}${hits}
+      </svg>
+    </figure>`;
+
+  return `<div class="mg-charts">${barChart}${lineChart}</div>`;
+}
+
 /** The payment schedule card for one loan, by year with every term behind a tap. */
 export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null) {
   // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
@@ -170,6 +287,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
         ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
       </div>
+      ${mortgageChartsBlock(loan, rows, today)}
       <details class="tx-detail mg-plan">
       <summary>Betalingsplan</summary>
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>

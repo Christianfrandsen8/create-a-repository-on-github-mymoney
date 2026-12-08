@@ -1939,6 +1939,32 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
+  // Mortgage charts: tap or hover a year to read its figures above the chart
+  const mgRead = (hit) => {
+    const fig = hit.closest('.mg-chart');
+    const read = fig && fig.querySelector('[data-mg-read]');
+    if (!read) return;
+    fig.querySelectorAll('.mg-hit.on').forEach((h) => h.classList.remove('on'));
+    hit.classList.add('on');
+    read.innerHTML = hit.dataset.mgText; // built by mortgageView.js from numbers and escaped text
+  };
+  document.addEventListener('pointerover', (e) => {
+    const hit = e.target.closest && e.target.closest('.mg-hit');
+    if (hit) mgRead(hit);
+  });
+  document.addEventListener('click', (e) => {
+    const hit = e.target.closest('.mg-hit');
+    if (hit) mgRead(hit);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const svg = e.target.closest && e.target.closest('.mg-chart svg');
+    if (!svg || svg.contains(e.relatedTarget) || e.pointerType === 'touch') return;
+    const fig = svg.closest('.mg-chart');
+    const read = fig.querySelector('[data-mg-read]');
+    fig.querySelectorAll('.mg-hit.on').forEach((h) => h.classList.remove('on'));
+    if (read) read.innerHTML = read.dataset.mgDefault;
+  });
+
   // Fælles udgifter: tap a post (Ydelse før skat, Boligudgifter, ...) to show or hide its lines
   const toggleSharedFold = (row) => {
     const open = row.getAttribute('aria-expanded') !== 'true';
