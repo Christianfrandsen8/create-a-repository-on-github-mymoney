@@ -310,6 +310,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
     payoutDate: laan.udbetalt,
     firstTermEnd: laan.foerste_termin,
     lastTermEnd: laan.sidste_termin,
+    note: laan.note || '',
     termsPerYear: Number(laan.terminer_pr_aar) || 4,
     type: laan.laanetype || 'annuitet',
     autoReset: true,
@@ -319,6 +320,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
     rates: satser
       .filter((r) => r.laan_id === laan.id)
       .map((r) => ({
+        id: r.id || null,
         from: r.gaelder_fra,
         annualPct: Number(r.rentesats),
         contributionPct: num(r.bidragssats) ?? 0,
@@ -329,6 +331,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
     paid: betalinger
       .filter((b) => b.laan_id === laan.id)
       .map((b) => ({
+        id: b.id || null,
         date: b.termin,
         total: Number(b.ydelse),
         interest: Number(b.rente),
@@ -336,6 +339,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
         repayment: Number(b.afdrag),
         balance: Number(b.restgaeld),
         paidOn: b.betalt_dato || null,
+        source: b.kilde || '',
         bankKey: b.bank_konto && b.bank_noegle ? `${b.bank_konto}|${b.bank_noegle}` : null,
       })),
     deduction: { ...DEFAULT_DEDUCTION, people: people.length },

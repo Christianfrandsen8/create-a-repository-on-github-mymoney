@@ -197,6 +197,7 @@ export class PortfolioStore {
     if (key === 'tax') this.state.taxYear = Number(id);
     if (key === 'ejendomsskat') this.state.propertyTaxYear = Number(id);
     if (key === 'spendperiod') this.state.spendingPeriod = id;
+    if (key === 'spending') this.state.spendingView = id;
     this.notify();
   }
 

@@ -217,7 +217,9 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
             const folds = p.lines.length > 0;
             const key = `${s.id}:${p.post}`;
             const fold = folds ? ` data-sc-fold="${esc(key)}" aria-expanded="false" tabindex="0" role="button"` : '';
-            const label = folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
+            // The loan's row points to its own page (Household spending → Mortgage), with the postings and edits.
+            const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
+            const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
             return `${rowHtml(label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${folds ? ' sc-foldable' : ''}`, fold, split)}${p.lines
               .map((l) => rowHtml(esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag'), l, lineCls, '', split))
@@ -282,7 +284,9 @@ function personTable(priv, who) {
             const folds = p.lines.length > 0;
             const key = `${who}:${s.id}:${p.post}`;
             const fold = folds ? ` data-sc-fold="${esc(key)}" aria-expanded="false" tabindex="0" role="button"` : '';
-            const label = folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
+            // The loan's row points to its own page (Household spending → Mortgage), with the postings and edits.
+            const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
+            const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
             return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold)}${p.lines.map((l) => row(esc(l.label), l, lineCls)).join('')}`;
           })

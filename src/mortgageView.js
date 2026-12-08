@@ -27,30 +27,6 @@ const termLabel = (date) => {
 
 const pctDa = (v) => `${String(+Number(v).toFixed(5)).replace('.', ',')} %`;
 
-// Bank payments to the loan that are not registered yet, with a button to register them.
-function unmatchedBlock(loan, unmatched) {
-  const mine = (unmatched || []).filter((u) => u.laan_id === loan.id);
-  if (!mine.length) return '';
-  return `<div class="bk-due"><strong>${mine.length === 1 ? 'En betaling' : `${mine.length} betalinger`} fra budgetkontoen er ikke registreret</strong>${mine
-    .map((u) => `<span>Termin ${esc(termLabel(u.termin))}: ${kr(u.ydelse)} betalt ${esc(daDate(u.betalt_dato))} → rente ${kr(u.rente)}, bidrag ${kr(u.bidrag)}, afdrag ${kr(u.afdrag)}, restgæld ${kr(u.restgaeld)}</span>`)
-    .join('')}<button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>`;
-}
-
-// The loan's rates (laan_satser), newest last.
-function ratesBlock(loan) {
-  const rates = [...(loan.rates || [])].sort((a, b) => String(a.from).localeCompare(String(b.from)));
-  if (!rates.length) return '';
-  return `<details class="tx-detail">
-      <summary>Satser</summary>
-      <div class="table-wrap"><table class="tx-table mg-table"><thead><tr><td>Gælder fra</td><td class="num">Rentesats</td><td class="num">Bidragssats</td><td>Kilde</td></tr></thead><tbody>${rates
-        .map(
-          (r) => `<tr><td>${esc(daDate(r.from))}</td><td class="num">${pctDa(r.annualPct)}${r.estimate ? ' ≈' : ''}</td><td class="num">${pctDa(r.contributionPct || 0)}</td><td>${esc(r.source || '')}${r.interestOnly ? ' · afdragsfri' : ''}</td></tr>`
-        )
-        .join('')}</tbody></table></div>
-      <p class="card-subtitle">Ny rentesats eller bidragssats: tilføj en række i tabellen laan_satser i Supabase (gaelder_fra, rentesats, bidragssats, kilde; skoen = ja for et skøn, vist med ≈).</p>
-    </details>`;
-}
-
 // The loan's parts in the ring, in a fixed order with fixed colours (see .mg-seg-* in styles.css).
 const PARTS = [
   { key: 'repayment', label: 'Afdrag', cls: 'afdrag' },
@@ -188,7 +164,6 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
     <section class="card mg-overview">
       <h2 class="card-title">${esc(loan.name)}</h2>
       <p class="card-subtitle">${[loan.lender, loan.number ? `lånenr. ${loan.number}` : '', loan.owner === 'Fælles' ? 'fælles' : loan.owner].filter(Boolean).map(esc).join(' · ')}</p>
-      ${unmatchedBlock(loan, unmatched)}
       ${loanStatusBlock(loan, rows, today)}
       ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null })) : ''}
       <div class="esp-kpis">
@@ -211,7 +186,161 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
         <summary>Pr. år</summary>
         <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
       </details>
-      ${ratesBlock(loan)}
+      </details>
+    </section>`;
+}
+
+// ---------- Household spending → Mortgage: the actual postings and the edit forms ----------
+
+const num2 = (v) => (v === null || v === undefined || v === '' ? '' : String(Math.round(Number(v) * 100) / 100));
+const ore = (v) => {
+  const n = Number(v) || 0;
+  const [i, d] = Math.abs(n).toFixed(2).split('.');
+  return `${n < 0 ? '−' : ''}${i.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d}`;
+};
+const field = (label, name, value, attrs = '') =>
+  `<div class="form-field"><label>${label}</label><input name="${name}" value="${esc(value ?? '')}" ${attrs} /></div>`;
+const money = (label, name, value, extra = '') => field(label, name, num2(value), `type="number" step="0.01" inputmode="decimal" ${extra}`);
+
+/** The bank's postings for this loan: its bank category, on its account. */
+export const loanPostings = (loan, postings) =>
+  (postings || []).filter((r) => r.kategori === loan.bankCategory && (!loan.bankAccount || r.konto_nummer === loan.bankAccount));
+
+/** One paid term's fields (laan_betalinger), for correcting a term or typing one in by hand. */
+function paymentFields(p = {}) {
+  return `${field('Termin (sidste dag)', 'termin', p.date || '', 'type="date" required')}
+    ${field('Betalt dato', 'betalt_dato', p.paidOn || '', 'type="date"')}
+    ${money('Ydelse (kr)', 'ydelse', p.total, 'required min="0"')}
+    ${money('Rente', 'rente', p.interest, 'required min="0"')}
+    ${money('Bidrag', 'bidrag', p.contribution ?? 0, 'min="0"')}
+    ${money('Afdrag (tom = ydelse − rente − bidrag)', 'afdrag', p.repayment)}
+    ${money('Restgæld efter terminen', 'restgaeld', p.balance, 'required min="0"')}`;
+}
+
+/**
+ * Faktiske posteringer: every bank posting to the loan with the term it paid and its split into
+ * rente, bidrag and afdrag, newest first. Each registered term can be corrected or deleted; a
+ * posting not registered yet is shown with the split the app suggests and a button to register it.
+ */
+export function loanPaymentsCard(loan, postings = [], unmatched = []) {
+  const mine = loanPostings(loan, postings);
+  const byKey = new Map(mine.map((r) => [`${r.konto_nummer}|${r.noegle}`, r]));
+  const paid = [...(loan.paid || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const used = new Set(paid.map((p) => p.bankKey).filter(Boolean));
+  const waiting = (unmatched || []).filter((u) => u.laan_id === loan.id);
+  waiting.forEach((u) => used.add(`${u.bank_konto}|${u.bank_noegle}`));
+  const others = mine.filter((r) => !used.has(`${r.konto_nummer}|${r.noegle}`)).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
+
+  const paidItem = (p) => {
+    const bank = p.bankKey ? byKey.get(p.bankKey) : null;
+    const origin = bank
+      ? `Bankens postering ${esc(daDate(bank.dato))}: ${esc(bank.tekst || '–')}, ${ore(bank.beloeb)} kr`
+      : p.bankKey
+        ? 'Bankens postering findes ikke længere blandt de uploadede'
+        : `Indtastet${p.source ? ` (${esc(p.source)})` : ''}, uden bankpostering`;
+    const differs = bank && Math.abs(-Number(bank.beloeb) - p.total) >= 0.005;
+    return `<li class="mg-pay">
+      <details class="tx-detail">
+        <summary>
+          <span class="mg-pay-main"><strong>Termin ${esc(termLabel(p.date))}</strong><span>${p.paidOn ? `betalt ${esc(daDate(p.paidOn))} · ` : ''}rente ${kr(p.interest)} · bidrag ${kr(p.contribution)} · afdrag ${kr(p.repayment)} · restgæld ${kr(p.balance)}</span></span>
+          <span class="mg-pay-amount"><strong>${ore(p.total)}</strong><span>${bank ? 'fra banken' : 'indtastet'}</span></span>
+        </summary>
+        <p class="mg-status-note">${origin}${differs ? ' · <strong>beløbet afviger fra ydelsen</strong>' : ''}.</p>
+        <form class="tb-limit-form" data-loan-payment-form data-loan-id="${esc(loan.id)}" data-payment-id="${esc(p.id || '')}">
+          ${paymentFields(p)}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem rettelse</button>${p.id ? `<button type="button" class="btn btn-ghost btn-sm" data-loan-payment-delete="${esc(p.id)}">Slet terminen</button>` : ''}</div>
+        </form>
+      </details>
+    </li>`;
+  };
+
+  const waitingItem = (u) => `<li class="mg-pay mg-pay-new">
+      <span class="mg-pay-main"><strong>Termin ${esc(termLabel(u.termin))} · ikke registreret</strong><span>betalt ${esc(daDate(u.betalt_dato))} · forslag: rente ${kr(u.rente)} · bidrag ${kr(u.bidrag)} · afdrag ${kr(u.afdrag)} · restgæld ${kr(u.restgaeld)}</span></span>
+      <span class="mg-pay-amount"><strong>${ore(u.ydelse)}</strong><span>fra banken</span></span>
+    </li>`;
+
+  const otherItem = (r) => `<li><div><strong>${esc(r.tekst || '–')}</strong><span>${esc(daDate(r.dato))} · ikke en termin</span></div><div class="esp-activity-right"><strong>${ore(r.beloeb)}</strong></div></li>`;
+
+  const where = [loan.bankCategory ? `kategorien "${esc(loan.bankCategory)}"` : '', loan.bankAccount ? `konto ${esc(loan.bankAccount)}` : ''].filter(Boolean).join(' på ');
+  return `
+    <section class="card mg-postings" id="loanPostings-${esc(loan.id)}">
+      <h2 class="card-title">Faktiske posteringer</h2>
+      <p class="card-subtitle">${where ? `Bankens betalinger til lånet (${where}), ` : 'Betalingerne på lånet, '}med terminen hver betaling dækker, delt i rente, bidrag og afdrag. Tryk på en termin for at rette den, fx når bankens terminsopgørelse viser andre tal.</p>
+      ${waiting.length ? `<div class="bk-due"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
+      ${paid.length ? `<ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
+      ${others.length ? `<details class="tx-detail"><summary>Andre posteringer i kategorien (${others.length})</summary><ul class="esp-activity">${others.map(otherItem).join('')}</ul></details>` : ''}
+      <details class="tx-detail">
+        <summary>Tilføj en betalt termin</summary>
+        <p class="mg-status-note">Til en termin, der ikke er betalt fra en uploadet konto. Tallene står på bankens terminsopgørelse.</p>
+        <form class="tb-limit-form" data-loan-payment-form data-loan-id="${esc(loan.id)}" data-payment-id="">
+          ${paymentFields()}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Tilføj</button></div>
+        </form>
+      </details>
+    </section>`;
+}
+
+/** One rate's fields (laan_satser). */
+function rateFields(r = {}) {
+  return `${field('Gælder fra', 'gaelder_fra', r.from || '', 'type="date" required')}
+    ${field('Rentesats (% om året)', 'rentesats', r.annualPct ?? '', 'type="number" step="0.00001" min="0" required inputmode="decimal"')}
+    ${field('Bidragssats (% om året)', 'bidragssats', r.contributionPct ?? 0, 'type="number" step="0.00001" min="0" inputmode="decimal"')}
+    ${field('Kilde (valgfri)', 'kilde', r.source || '', 'placeholder="fx Rentetilpasning jan 2027"')}
+    <div class="form-field mg-checks"><label><input type="checkbox" name="skoen" ${r.estimate ? 'checked' : ''} /> Skøn (vises med ≈)</label><label><input type="checkbox" name="afdragsfri" ${r.interestOnly ? 'checked' : ''} /> Afdragsfri</label></div>`;
+}
+
+/** Satser: every rate with a form to correct or delete it, and one to add a new rentetilpasning. */
+export function loanRatesCard(loan) {
+  const rates = [...(loan.rates || [])].sort((a, b) => String(b.from).localeCompare(String(a.from)));
+  const item = (r) => `<li class="mg-pay">
+      <details class="tx-detail">
+        <summary>
+          <span class="mg-pay-main"><strong>Fra ${esc(daDate(r.from))}${r.estimate ? ' ≈' : ''}</strong><span>${esc(r.source || '')}${r.interestOnly ? `${r.source ? ' · ' : ''}afdragsfri` : ''}</span></span>
+          <span class="mg-pay-amount"><strong>${pctDa(r.annualPct)}</strong><span>bidrag ${pctDa(r.contributionPct || 0)}</span></span>
+        </summary>
+        <form class="tb-limit-form" data-loan-rate-form data-loan-id="${esc(loan.id)}" data-rate-id="${esc(r.id || '')}">
+          ${rateFields(r)}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem rettelse</button>${r.id ? `<button type="button" class="btn btn-ghost btn-sm" data-loan-rate-delete="${esc(r.id)}">Slet satsen</button>` : ''}</div>
+        </form>
+      </details>
+    </li>`;
+  return `
+    <section class="card">
+      <h2 class="card-title">Satser</h2>
+      <p class="card-subtitle">Rente og bidrag fra hver dato. Ved en ny sats regnes ydelsen om over de terminer, der er tilbage, som banken gør.</p>
+      ${rates.length ? `<ul class="esp-activity mg-pay-list">${rates.map(item).join('')}</ul>` : '<p class="esp-empty">Ingen satser endnu.</p>'}
+      <details class="tx-detail">
+        <summary>Tilføj ny sats (rentetilpasning)</summary>
+        <form class="tb-limit-form" data-loan-rate-form data-loan-id="${esc(loan.id)}" data-rate-id="">
+          ${rateFields()}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Tilføj</button></div>
+        </form>
+      </details>
+    </section>`;
+}
+
+/** Lånets oplysninger: the loan's own details (laan), folded. */
+export function loanDetailsCard(loan) {
+  const per = [1, 2, 4, 12].map((n) => `<option value="${n}" ${n === (loan.termsPerYear || 4) ? 'selected' : ''}>${n}</option>`).join('');
+  return `
+    <section class="card">
+      <details class="tx-detail">
+        <summary>Lånets oplysninger</summary>
+        <p class="mg-status-note">Hovedstol og datoer ændrer hele betalingsplanen. Bankkonto og kategori bestemmer, hvilke posteringer der hører til lånet.</p>
+        <form class="tb-limit-form" data-loan-form data-loan-id="${esc(loan.id)}">
+          ${field('Navn', 'navn', loan.name, 'required')}
+          ${field('Långiver', 'laangiver', loan.lender)}
+          ${field('Lånenummer', 'laanenummer', loan.number)}
+          ${money('Hovedstol (kr)', 'hovedstol', loan.principal, 'required min="1"')}
+          ${field('Udbetalt', 'udbetalt', loan.payoutDate, 'type="date" required')}
+          ${field('Første termin (sidste dag)', 'foerste_termin', loan.firstTermEnd, 'type="date" required')}
+          ${field('Sidste termin', 'sidste_termin', loan.lastTermEnd, 'type="date" required')}
+          <div class="form-field"><label>Terminer pr. år</label><select name="terminer_pr_aar">${per}</select></div>
+          ${field('Bankkonto (betales fra)', 'bank_konto', loan.bankAccount || '')}
+          ${field('Bankens kategori for betalingen', 'bank_kategori', loan.bankCategory || '')}
+          ${field('Note', 'note', loan.note || '')}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
+        </form>
       </details>
     </section>`;
 }

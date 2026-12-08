@@ -80,8 +80,10 @@ export function renderApp(store) {
   });
   // Phone menu: the button shows the open tab; the list marks it.
   let current = '';
+  // Rows under Household spending (Overview, Mortgage) also match the page that is open.
+  const spendingPage = state.spendingView === 'mortgage' ? 'mortgage' : 'overview';
   document.querySelectorAll('.nav-row').forEach((row) => {
-    const on = row.dataset.tab === state.activeTab;
+    const on = row.dataset.tab === state.activeTab && (!row.dataset.spendingView || row.dataset.spendingView === spendingPage);
     row.classList.toggle('active', on);
     if (on) {
       row.setAttribute('aria-current', 'page');

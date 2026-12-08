@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -633,4 +633,34 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   // A year outside the range falls back to the current year.
   assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026 ≈/);
   assert.equal(ejendomsskatCard({ ready: false }), '');
+});
+
+test('Mortgage page: every bank posting with its term, the ones not registered, and edit forms', () => {
+  const paid = BETALINGER.map((b, i) => ({ ...b, id: `p${i}` }));
+  const loan = loanFromDb(LAAN, SATSER.map((r, i) => ({ ...r, id: `r${i}` })), paid);
+  const postings = [
+    bankRow('2025-12-30', -70852.72, 'k0', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-03-30', -111055.07, 'k1', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-06-30', -110968.88, 'k2', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-09-30', -110882.19, 'k3', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-12-30', -110795.0, 'k4', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-10-02', 120, 'k5', { tekst: 'Tilbageført gebyr' }),
+    { ...bankRow('2026-10-02', -50, 'x'), konto_nummer: 'other' },
+  ];
+  assert.equal(loanPostings(loan, postings).length, 6);
+  const unmatched = matchLoanPayments(loan, postings);
+  assert.equal(unmatched.length, 1);
+  const html = loanPaymentsCard(loan, postings, unmatched);
+  assert.match(html, /Faktiske posteringer/);
+  assert.match(html, /Termin 9\.2026/);
+  assert.match(html, /data-loan-payment-delete="p3"/);
+  assert.match(html, /ikke registreret/);
+  assert.match(html, /data-loan-register="L1"/);
+  assert.match(html, /Andre posteringer i kategorien \(1\)/);
+  assert.match(html, /Tilbageført gebyr/);
+  assert.equal((html.match(/data-loan-payment-form/g) || []).length, 5); // 4 terms + add
+  const rates = loanRatesCard(loan);
+  assert.match(rates, /data-loan-rate-delete="r2"/);
+  assert.match(rates, /Tilføj ny sats/);
+  assert.match(loanDetailsCard(loan), /name="bank_kategori" value="Realkreditlån"/);
 });

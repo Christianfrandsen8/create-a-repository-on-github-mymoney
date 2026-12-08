@@ -7,6 +7,7 @@ import { ejendomsejere, ejendomsskatBook, ejendomsvurderinger } from './ejendoms
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
   loans: [], // loanFromDb(...) per loan
+  postings: [], // the bank's postings in the loans' bank categories (the actual payments), oldest first
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
   propertyTaxReady: false, // false until the ejendomsskat table can be read
@@ -35,12 +36,14 @@ export async function loadLoans(sb) {
   if (!loanBook.ready) {
     loanBook.loans = [];
     loanBook.unmatched = [];
+    loanBook.postings = [];
     loanBook.housing = [];
     return loanBook;
   }
   loanBook.loans = (laan.data || []).map((l) => loanFromDb(l, satser.data || [], betalinger.data || []));
   const categories = [...new Set(loanBook.loans.map((l) => l.bankCategory).filter(Boolean))];
   loanBook.unmatched = [];
+  loanBook.postings = [];
   const housing = await sb
     .from('bank_transaktioner')
     .select('konto_nummer, dato, tekst, beloeb, hovedkategori, kategori')
@@ -52,9 +55,11 @@ export async function loadLoans(sb) {
       .from('bank_transaktioner')
       .select('konto_nummer, noegle, dato, tekst, beloeb, kategori')
       .in('kategori', categories)
-      .lt('beloeb', 0)
       .order('dato', { ascending: true });
-    if (!error) loanBook.unmatched = loanBook.loans.flatMap((l) => matchLoanPayments(l, data || []));
+    if (!error) {
+      loanBook.postings = data || [];
+      loanBook.unmatched = loanBook.loans.flatMap((l) => matchLoanPayments(l, loanBook.postings));
+    }
   }
   return loanBook;
 }
@@ -73,6 +78,38 @@ export async function saveLoanPayments(sb, rows) {
     .select('id');
   if (error) throw new Error(`Betalingen på lånet kunne ikke gemmes: ${error.message}`);
   return (data || []).length;
+}
+
+/** Corrects one paid term (laan_betalinger) by its id, or adds one typed in by hand. */
+export async function saveLoanPayment(sb, id, row) {
+  const q = id ? sb.from('laan_betalinger').update(row).eq('id', id) : sb.from('laan_betalinger').insert(row);
+  const { error } = await q;
+  if (error) throw new Error(`Betalingen kunne ikke gemmes: ${error.message}`);
+}
+
+/** Deletes one paid term; the bank's posting then shows as not registered again. */
+export async function deleteLoanPayment(sb, id) {
+  const { error } = await sb.from('laan_betalinger').delete().eq('id', id);
+  if (error) throw new Error(`Betalingen kunne ikke slettes: ${error.message}`);
+}
+
+/** Saves one rate (laan_satser): by its id, else a new row (one per loan and date). */
+export async function saveLoanRate(sb, id, row) {
+  const q = id ? sb.from('laan_satser').update(row).eq('id', id) : sb.from('laan_satser').upsert(row, { onConflict: 'laan_id,gaelder_fra' });
+  const { error } = await q;
+  if (error) throw new Error(`Satsen kunne ikke gemmes: ${error.message}`);
+}
+
+/** Deletes one rate. */
+export async function deleteLoanRate(sb, id) {
+  const { error } = await sb.from('laan_satser').delete().eq('id', id);
+  if (error) throw new Error(`Satsen kunne ikke slettes: ${error.message}`);
+}
+
+/** Corrects the loan's own details (laan). */
+export async function saveLoan(sb, id, row) {
+  const { error } = await sb.from('laan').update(row).eq('id', id);
+  if (error) throw new Error(`Lånet kunne ikke gemmes: ${error.message}`);
 }
 
 /** Saves one ejendomsskat line from a document; the same property, year, owner, post and document is replaced. */
