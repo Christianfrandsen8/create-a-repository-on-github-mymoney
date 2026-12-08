@@ -35,3 +35,33 @@ test('budgetByPost: the average over the months, each month at its own lines; on
   assert.deepEqual(b.lines.map((l) => [l.line, l.monthly]), [['El', 900], ['Spotify', 0]]);
   assert.equal(budgetByPost(lines, ['2026-12']).byPost['Frisør'], 300);
 });
+
+test('lastEdited: the latest saved row that passes the test; lastEditedText in Danish time', async () => {
+  const { lastEdited, lastEditedText } = await import('../src/budgetBook.js');
+  const saved = [
+    { post: 'El', linje: 'El', konto: 'budget', ejer: 'Fælles', oprettet: '2026-12-01T10:00:00Z' },
+    { post: 'Streaming', linje: 'Netflix', konto: 'budget', ejer: 'Janne', oprettet: '2026-12-08T12:40:00Z' },
+    { post: 'Frisør', linje: 'Frisør', konto: 'private', ejer: 'Janne', oprettet: '2026-12-09T07:05:00+00:00' },
+    { post: 'Gammel', linje: 'Gammel', konto: 'budget', ejer: 'Fælles' },
+  ];
+  const shared = lastEdited(saved, (r) => r.konto !== 'private');
+  assert.equal(shared.post, 'Streaming');
+  assert.equal(lastEditedText(shared), 'Sidst rettet 8. dec. 2026 kl. 13.40 · Streaming: Netflix');
+  assert.equal(lastEditedText(lastEdited(saved, (r) => r.konto === 'private')), 'Sidst rettet 9. dec. 2026 kl. 08.05 · Frisør');
+  assert.equal(lastEdited(saved, (r) => r.ejer === 'Christian'), null);
+  assert.equal(lastEditedText(null), 'Ikke rettet i appen endnu');
+});
+
+test('saveBudgetLines stamps every row with the time of saving', async () => {
+  const { saveBudgetLines } = await import('../src/budgetBook.js');
+  let sent = null;
+  const sb = {
+    from: () => ({
+      upsert: async (rows) => ((sent = rows), { error: null }),
+      select: () => ({ order: async () => ({ data: [], error: null }) }),
+    }),
+  };
+  await saveBudgetLines(sb, [{ post: 'El', linje: 'El', ejer: 'Janne', beloeb_md: 300 }], new Date('2026-12-08T12:40:00Z'));
+  assert.equal(sent[0].oprettet, '2026-12-08T12:40:00.000Z');
+  assert.equal(sent[0].beloeb_md, 300);
+});
