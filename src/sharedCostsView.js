@@ -43,7 +43,7 @@ const CATEGORY_DA = {
 };
 
 /** The three tables' figures from the bank postings, the budget lines and the loans. */
-export function sharedCostsModel(state, today = new Date().toISOString().slice(0, 10)) {
+export function sharedCostsModel(state, today = new Date().toISOString().slice(0, 10), periodKey = 'sharedPeriod') {
   const h = state.household || {};
   const rows = bankBook.rows || [];
   const saved = h.bankAccounts || {};
@@ -52,7 +52,8 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const items = classify(rows, saved, h.bankOverrides || {}, h.trips || []);
   const ranges = coverageRanges(bankBook.imports || []);
   const monthsFor = (test) => wholeMonths(Object.fromEntries(Object.entries(ranges).filter(([nr]) => accountOf.get(nr) && test(accountOf.get(nr)))));
-  const period = ['all', 'last', '12'].includes(state.sharedPeriod) ? state.sharedPeriod : '12';
+  // Each card has its own period: sharedPeriod (1), privatePeriod (2), leftPeriod (3).
+  const period = ['all', 'last', '12'].includes(state[periodKey]) ? state[periodKey] : '12';
   const lines = budgetLines(budgetBook.rows);
   const loans = (loanBook.loans || []).map((l) => ({ owner: l.owner, payoutDate: l.payoutDate, schedule: mortgageSchedule(l) }));
   // The tables with the posts and lines added in the app.
@@ -337,19 +338,22 @@ function personPart(model, who, heading) {
 export function sharedCostsCard(state, owner = 'ALL') {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state);
-  const { table, priv, period, months } = model;
-  const tabs = PERIODS.map(([id, label]) => `<button type="button" class="filter-pill ${period === id ? 'active' : ''}" data-shared-period="${id}" aria-pressed="${period === id}">${label}</button>`).join('');
+  const { table, period, months } = model;
+  const privModel = sharedCostsModel(state, undefined, 'privatePeriod');
+  const leftModel = sharedCostsModel(state, undefined, 'leftPeriod');
+  // Period buttons per card: each sets only its own card's period.
+  const periodTabs = (key, current) =>
+    `<div class="hh-tabs sc-periods" role="group" aria-label="Periode">${PERIODS.map(([id, label]) => `<button type="button" class="filter-pill ${current === id ? 'active' : ''}" data-shared-period="${id}" data-period-key="${key}" aria-pressed="${current === id}">${label}</button>`).join('')}</div>`;
   const shown = PEOPLE.includes(owner) ? [owner] : PEOPLE;
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
-  const periodLabel = (PERIODS.find(([id]) => id === period) || PERIODS[0])[1].toLowerCase();
   return `
     <section class="card sc-card">
       <h2 class="card-title">1 Fælles udgifter</h2>
       <p class="card-subtitle">Kr. pr. måned. Årlige regninger er fordelt på 12 måneder.</p>
       <div class="sc-toolbar">
-        <div class="hh-tabs sc-periods" role="group" aria-label="Periode">${tabs}</div>
+        ${periodTabs('sharedPeriod', period)}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit>✎ Ret budget</button>
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
@@ -366,15 +370,17 @@ export function sharedCostsCard(state, owner = 'ALL') {
 
     <section class="card sc-card">
       <h2 class="card-title">2 Privatudgifter</h2>
-      <p class="card-subtitle">Kr. pr. måned, ${esc(periodLabel)} (vælg perioden under Fælles udgifter). Personvalget gælder også resten af siden herunder.</p>
+      <p class="card-subtitle">Kr. pr. måned. Personvalget gælder også resten af siden herunder.</p>
       ${personStories(owner)}
-      ${shown.map((who) => personPart(model, who, shown.length > 1)).join('')}
+      <div class="sc-toolbar">${periodTabs('privatePeriod', privModel.period)}</div>
+      ${shown.map((who) => personPart(privModel, who, shown.length > 1)).join('')}
     </section>
 
     <section class="card sc-card">
       <h2 class="card-title">3 Rådighedsbeløb</h2>
-      <p class="card-subtitle">Kr. pr. måned, ${esc(span(model.privMonths))}.</p>
-      ${eachTable('Faktisk forbrug', model.left)}
+      <p class="card-subtitle">Kr. pr. måned, ${esc(span(leftModel.privMonths))}.</p>
+      <div class="sc-toolbar">${periodTabs('leftPeriod', leftModel.period)}</div>
+      ${eachTable('Faktisk forbrug', leftModel.left)}
       <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
     </section>`;
 }

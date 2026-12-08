@@ -2014,11 +2014,11 @@ function bindEvents() {
     if (row) refreshBudgetApprove(row);
   });
 
-  // Fælles udgifter: pick the period (all whole months, the last month, the last 12)
+  // Budget cards: pick a card's period (all whole months, the last month, the last 12); each card has its own
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-period]');
     if (!btn) return;
-    store.getState().sharedPeriod = btn.dataset.sharedPeriod;
+    store.getState()[btn.dataset.periodKey || 'sharedPeriod'] = btn.dataset.sharedPeriod;
     rerender();
   });
 
