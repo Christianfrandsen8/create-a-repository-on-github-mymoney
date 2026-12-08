@@ -133,9 +133,10 @@ function valuationBlock(book, year) {
  * The Ejendomsskat card. book: ejendomsskatBook(...); year: the year picked (state.propertyTaxYear),
  * else the current year; bankRows: bank transactions (the bank's category Ejendomsskat is the
  * ejendomsskattebillet, checked against the billet lines); owner: the person filter ('ALL' for Both,
- * else that person's lines and their share of the joint ones).
+ * else that person's lines and their share of the joint ones); pills: the card's own year buttons
+ * (off in the Tax tab, where the tab's year picks it).
  */
-export function ejendomsskatCard({ ready = true, book = null, year = null, owner = 'ALL', bankRows = [], today = new Date().toISOString().slice(0, 10) } = {}) {
+export function ejendomsskatCard({ ready = true, book = null, year = null, owner = 'ALL', bankRows = [], pills: showPills = true, today = new Date().toISOString().slice(0, 10) } = {}) {
   if (!ready) return '';
   const b = book || { assessed: [], valuations: [], owners: [], empty: true };
   const thisYear = Number(today.slice(0, 4));
@@ -145,7 +146,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, owner
   const one = owner && owner !== 'ALL';
   const y = pick ? ejendomsskatForOwner(b, pick, owner) : null;
 
-  const pills = years.length > 1
+  const pills = showPills && years.length > 1
     ? `<nav class="hh-tabs tx-years ejs-years" aria-label="År">${years
         .map((v) => `<button type="button" class="filter-pill ${v === pick ? 'active' : ''}" data-subview="ejendomsskat:${v}" aria-pressed="${v === pick}">${v}</button>`)
         .join('')}</nav>`
