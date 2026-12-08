@@ -2022,6 +2022,14 @@ function bindEvents() {
     rerender();
   });
 
+  // 2 Privatudgifter: show Janne's or Christian's own private expenses
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-private-person]');
+    if (!btn) return;
+    store.getState().privatePerson = btn.dataset.privatePerson;
+    rerender();
+  });
+
   // Budget: Ret budget. Each line's amounts for Janne and Christian (a joint line: its amount split by
   // Janne's %) become budget_linjer rows from the date given (the history is kept). A line that had
   // one joint (Fælles) amount gets both people's amounts and a 0 for Fælles, so nothing is counted

@@ -256,40 +256,106 @@ function eachTable(title, rows, { cls = '', strong = [] } = {}) {
     </table></div>`;
 }
 
+const PEOPLE = ['Janne', 'Christian'];
+
+/** One person's private table: their budget, what they spent and the difference, no totals across people. */
+function personTable(priv, who) {
+  const pick = (r) => ({ budget: r.budget[who] || 0, actual: (r.actualBy && r.actualBy[who]) || 0 });
+  const row = (label, r, cls, attrs = '') => {
+    const { budget, actual } = pick(r);
+    return `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${budget ? kr(budget) : '–'}</td><td class="num">${kr(actual)}</td>${diffCell(budget - actual)}</tr>`;
+  };
+  const none = (r) => {
+    const { budget, actual } = pick(r);
+    return !budget && Math.abs(actual) < 0.5;
+  };
+  const total = priv.sections.reduce((t, s) => ({ budget: { [who]: t.budget[who] + (s.budget[who] || 0) }, actualBy: { [who]: t.actualBy[who] + (s.actualBy[who] || 0) } }), { budget: { [who]: 0 }, actualBy: { [who]: 0 } });
+  const body = priv.sections
+    .map(
+      (s) => `
+        <tr class="sc-section"><th scope="row" colspan="4">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
+        ${s.posts
+          .map((p) => ({ ...p, lines: p.lines.filter((l) => !none(l)) }))
+          .filter((p) => !none(p))
+          .map((p) => {
+            const folds = p.lines.length > 0;
+            const key = `${who}:${s.id}:${p.post}`;
+            const fold = folds ? ` data-sc-fold="${esc(key)}" aria-expanded="false" tabindex="0" role="button"` : '';
+            const label = folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>${esc(p.label)}` : esc(p.label);
+            const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
+            return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold)}${p.lines.map((l) => row(esc(l.label), l, lineCls)).join('')}`;
+          })
+          .join('')}`
+    )
+    .join('');
+  return `<div class="table-wrap"><table class="tx-table sc-table">
+      <thead><tr><th></th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>
+      <tbody>
+        ${body}
+        ${row(`I alt ${esc(who)}`, total, 'sc-total')}
+      </tbody>
+    </table></div>`;
+}
+
+/** One person's Rådighedsbeløb: label and their own amount. */
+function personEach(title, rows, who, strong = []) {
+  return `<div class="table-wrap"><table class="tx-table sc-table sc-each">
+      <thead><tr><th scope="col">${esc(title)}</th><th class="num">${esc(who)}</th></tr></thead>
+      <tbody>${rows
+        .map((r) => `<tr class="${strong.includes(r.label) || r.kind === 'left' || r.kind === 'base' ? 'sc-total' : r.kind === 'diff' ? 'sc-subtotal' : 'sc-line'}"><th scope="row">${esc(r.label)}</th><td class="num">${kr(r[who])}</td></tr>`)
+        .join('')}</tbody>
+    </table></div>`;
+}
+
+/** Where one person's private figures come from: their own postings per post. */
+function personLedger(priv, who) {
+  return priv.sections
+    .map((s) => s.posts.map((p) => postingsList({ ...p, postings: p.postings.filter((x) => x.owner === who) })).join(''))
+    .join('');
+}
+
 export function sharedCostsCard(state) {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state);
   const { table, priv, period, months } = model;
+  const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const tabs = PERIODS.map(([id, label]) => `<button type="button" class="filter-pill ${period === id ? 'active' : ''}" data-shared-period="${id}" aria-pressed="${period === id}">${label}</button>`).join('');
+  const people = PEOPLE.map((p) => `<button type="button" class="filter-pill ${who === p ? 'active' : ''}" data-private-person="${p}" aria-pressed="${who === p}">${p}</button>`).join('');
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
+  const periodLabel = (PERIODS.find(([id]) => id === period) || PERIODS[0])[1].toLowerCase();
   return `
     <section class="card sc-card">
-      <h2 class="card-title">Budget</h2>
+      <h2 class="card-title">1 Fælles udgifter</h2>
       <p class="card-subtitle">Kr. pr. måned. Årlige regninger er fordelt på 12 måneder.</p>
       <div class="sc-toolbar">
         <div class="hh-tabs sc-periods" role="group" aria-label="Periode">${tabs}</div>
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit>✎ Ret budget</button>
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
-
-      <h3 class="sc-h">1 Fælles udgifter</h3>
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
       ${budgetTable(table, 'I alt fælles', { split: false })}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
       <p class="mg-status-note">Ydelse før skat: betalingsplanen for næste måned.</p>
 
-      <h3 class="sc-h">2 Privatudgifter</h3>
-      ${model.noSalary.length ? `<p class="esp-notice">${esc(model.noSalary.join(' og '))}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${budgetTable(priv, 'I alt privat')}
-      ${eachTable('Rådighedsbeløb', model.disposable, { strong: ['Rådighedsbeløb'] })}
-      
-
       ${budgetForm(model)}
       <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
-      ${ledger(table)}${ledger(priv)}
+      ${ledger(table)}
+    </section>
+
+    <section class="card sc-card">
+      <h2 class="card-title">2 Privatudgifter</h2>
+      <p class="card-subtitle">Kr. pr. måned, ${esc(periodLabel)} (vælg perioden under Fælles udgifter).</p>
+      <div class="sc-toolbar">
+        <div class="hh-tabs sc-people" role="group" aria-label="Person">${people}</div>
+      </div>
+      ${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
+      ${personTable(priv, who)}
+      ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
+      <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
+      ${personLedger(priv, who)}
     </section>
 
     <section class="card sc-card">
