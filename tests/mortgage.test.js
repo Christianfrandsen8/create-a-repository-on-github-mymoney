@@ -633,6 +633,26 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   // A year outside the range falls back to the current year.
   assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026 ≈/);
   assert.equal(ejendomsskatCard({ ready: false }), '');
+  // In the Tax tab the tab's year picks it: no year buttons of its own.
+  assert.match(y25, /ejs-years/);
+  const inTax = ejendomsskatCard({ book, year: 2025, pills: false, today: '2026-12-07' });
+  assert.doesNotMatch(inTax, /ejs-years/);
+  assert.match(inTax, /Ejendomsskat 2025/);
+});
+
+test('Ejendomsskat card is in the Tax tab, not under Household spending', async () => {
+  const { loanBook } = await import('../src/loanBook.js');
+  const { renderTaxView } = await import('../src/taxView.js');
+  const { renderSpendingView } = await import('../src/householdViews.js');
+  loanBook.propertyTaxReady = true;
+  const state = { displayCurrency: 'DKK', household: {}, filters: { owner: 'ALL' } };
+  const tax = { innerHTML: '' };
+  renderTaxView(tax, state);
+  assert.match(tax.innerHTML, /Taxation of shares[\s\S]*card-title">Ejendomsskat/);
+  const spending = { innerHTML: '' };
+  renderSpendingView(spending, state);
+  assert.doesNotMatch(spending.innerHTML, /card-title">Ejendomsskat/);
+  loanBook.propertyTaxReady = false;
 });
 
 test('Mortgage page: every bank posting with its term, the ones not registered, and edit forms', () => {

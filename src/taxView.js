@@ -3,13 +3,17 @@
 //     sales, normal accounts, other share income at 27/42%, then the aktiesparekonto at 17% as
 //     its own bar), and per person a table of the same. Paid once a year after the year ends.
 //  2. Rental income (Airbnb): deduction, 40% tax-free, the rest capital income, per person.
-//  3. Tax buffer: where the money for the tax comes from (current year only).
+//  3. Mortgage interest (rentefradrag).
+//  4. Ejendomsskat (property tax, src/ejendomsskatView.js) for the tab's year and the person filter.
+//  5. Tax buffer: where the money for the tax comes from (current year only).
 
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
 import { TAX_PEOPLE, airbnbTax, askTaxYear, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
+import { loanBook } from './loanBook.js';
+import { ejendomsskatCard } from './ejendomsskatView.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -375,7 +379,14 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${
+  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
+    ready: loanBook.propertyTaxReady,
+    book: loanBook.propertyTax,
+    year,
+    owner: ownerOf(state),
+    bankRows: loanBook.housing,
+    pills: false,
+  })}${
     year === now.getFullYear() ? bufferCard(state, year, ccy) : ''
   }</div>`;
 }
