@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -675,4 +675,16 @@ test('Mortgage charts: one stacked bar per year and the restgæld from payout to
   assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter termin 9\.2026/);
   assert.match(html, /<strong>2026<\/strong>: ydelse/);
   assert.doesNotMatch(html, /NaN/);
+});
+
+test('Plan vs bank: each paid term against the plan as it stood before it was paid', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const postings = BETALINGER.map((b, i) => bankRow(b.termin, -b.ydelse + (i === 3 ? -5 : 0), `k${i}`));
+  const checks = paymentChecks(loan, postings, []);
+  assert.equal(checks.length, 4);
+  assert.ok(Math.abs(checks[1].diff) < 1); // 3.2026 matches the plan
+  assert.ok(Math.abs(checks[3].diff - 5) < 1); // the bank took 5 kr more than the term
+  const html = paymentCheckBlock(loan, postings, []);
+  assert.match(html, /Ydelse: plan mod banken/);
+  assert.match(html, /terminer afviger fra planen/);
 });

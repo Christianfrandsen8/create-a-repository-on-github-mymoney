@@ -7237,3 +7237,38 @@ li.mg-pay-new {
 .mg-key-line.mg-key-dash {
   border-top: 2px dashed #8a7766;
 }
+
+/* Mortgage: plan vs bank per term */
+.mg-check {
+  margin: 10px 0 16px;
+}
+
+.mg-plan-bar {
+  fill: #ddd0bf;
+}
+
+.mg-bank-bar {
+  fill: #3b2f29;
+}
+
+.mg-plan-key {
+  background: #ddd0bf;
+}
+
+.mg-bank-key {
+  background: #3b2f29;
+}
+
+.mg-check-mark {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-check-mark.ok {
+  fill: #4a8c4e;
+}
+
+.mg-check-mark.off {
+  fill: #b5482f;
+}

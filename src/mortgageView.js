@@ -2,6 +2,7 @@
 // Shown in Danish (the bank's and the spreadsheet's words), with Danish number format.
 import { averageHousing, loanWithTaxRates, mortgageSchedule, rateOn, scheduleByYear } from './mortgage.js';
 
+
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -384,6 +385,7 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
     <section class="card mg-postings" id="loanPostings-${esc(loan.id)}">
       <h2 class="card-title">Faktiske posteringer</h2>
       <p class="card-subtitle">${where ? `Bankens betalinger til lånet (${where}), ` : 'Betalingerne på lånet, '}med terminen hver betaling dækker, delt i rente, bidrag og afdrag. Tryk på en termin for at rette den, fx når bankens terminsopgørelse viser andre tal.</p>
+      ${paymentCheckBlock(loan, postings, unmatched)}
       ${waiting.length ? `<div class="bk-due"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
       ${paid.length ? `<ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
       ${others.length ? `<details class="tx-detail"><summary>Andre posteringer i kategorien (${others.length})</summary><ul class="esp-activity">${others.map(otherItem).join('')}</ul></details>` : ''}
@@ -396,6 +398,75 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
         </form>
       </details>
     </section>`;
+}
+
+/**
+ * Plan vs bank, term by term: for each term paid (or found in the bank and not registered yet),
+ * the ydelse the plan expected (the plan as it stood before that term was paid) and what the bank
+ * actually took. Returns [{ date, plan, bank, diff, registered }], oldest first.
+ */
+export function paymentChecks(loan, postings = [], unmatched = []) {
+  const byKey = new Map(loanPostings(loan, postings).map((r) => [`${r.konto_nummer}|${r.noegle}`, r]));
+  const paid = [...(loan.paid || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const expected = (date, before) => {
+    const row = mortgageSchedule({ ...loan, paid: before }).find((r) => r.date === date);
+    return row ? row.total : null;
+  };
+  const out = paid.map((p, i) => {
+    const bankRow = p.bankKey ? byKey.get(p.bankKey) : null;
+    const bank = bankRow ? -Number(bankRow.beloeb) : p.total;
+    const plan = expected(p.date, paid.slice(0, i));
+    return { date: p.date, plan, bank, diff: plan == null ? null : bank - plan, registered: true, fromBank: !!bankRow };
+  });
+  for (const u of (unmatched || []).filter((x) => x.laan_id === loan.id)) {
+    const plan = expected(u.termin, paid);
+    out.push({ date: u.termin, plan, bank: Number(u.ydelse), diff: plan == null ? null : Number(u.ydelse) - plan, registered: false, fromBank: true });
+  }
+  return out.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+}
+
+const signedOre = (v) => `${v > 0.004 ? '+' : ''}${ore(v)}`;
+
+/** Chart and table: the plan's ydelse next to the bank's payment for every paid term. */
+export function paymentCheckBlock(loan, postings = [], unmatched = []) {
+  const checks = paymentChecks(loan, postings, unmatched).filter((c) => c.plan != null);
+  if (!checks.length) return '';
+  const H = 150;
+  const plotW = W - PAD.l - PAD.r;
+  const plotH = H - PAD.t - PAD.b;
+  const max = Math.max(...checks.flatMap((c) => [c.plan, c.bank]));
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const y = (v) => PAD.t + plotH - (v / top) * plotH;
+  const band = plotW / checks.length;
+  const barW = Math.min(22, band * 0.3);
+  const ok = (c) => Math.abs(c.diff) < 1; // within a krone
+  const textFor = (c) =>
+    `<strong>Termin ${esc(termLabel(c.date))}</strong>: plan ${ore(c.plan)} · banken ${ore(c.bank)} · forskel ${signedOre(c.diff)} kr${ok(c) ? ' ✓' : ''}${c.registered ? '' : ' (ikke registreret)'}`;
+  const cols = checks
+    .map((c, i) => {
+      const cx = PAD.l + i * band + band / 2;
+      const bar = (v, cls, dx) => `<rect class="${cls}" x="${(cx + dx).toFixed(1)}" y="${y(v).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" rx="2"/>`;
+      return `<g>${bar(c.plan, 'mg-plan-bar', -barW - 1)}${bar(c.bank, 'mg-bank-bar', 1)}
+        <text class="mg-axis" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(termLabel(c.date))}</text>
+        <text class="mg-check-mark ${ok(c) ? 'ok' : 'off'}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.plan), y(c.bank)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : signedOre(c.diff)}</text>
+        <rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(textFor(c))}"/></g>`;
+    })
+    .join('');
+  const off = checks.filter((c) => !ok(c));
+  const sum = off.length
+    ? `${off.length} af ${checks.length} terminer afviger fra planen`
+    : `Alle ${checks.length} terminer passer med planen (inden for 1 kr)`;
+  const rowsHtml = checks
+    .map((c) => `<tr><td>${esc(termLabel(c.date))}${c.registered ? '' : ' (ny)'}</td><td class="num">${ore(c.plan)}</td><td class="num">${ore(c.bank)}</td><td class="num ${ok(c) ? '' : 'neg'}">${signedOre(c.diff)}${ok(c) ? ' ✓' : ''}</td></tr>`)
+    .join('');
+  return `<figure class="mg-chart mg-check">
+      <figcaption class="mg-housing-title">Ydelse: plan mod banken</figcaption>
+      <ul class="mg-chart-legend"><li><i class="mg-dot mg-plan-key"></i>Plan</li><li><i class="mg-dot mg-bank-key"></i>Banken</li></ul>
+      ${readout(`${sum}. Planen er regnet, som den stod før hver termin blev betalt.`)}
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sum)}">${gridAndAxis(top, step, y, plotW)}${cols}</svg>
+      <div class="table-wrap"><table class="tx-table mg-table"><thead><tr><td>Termin</td><td class="num">Plan</td><td class="num">Banken</td><td class="num">Forskel</td></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+    </figure>`;
 }
 
 /** One rate's fields (laan_satser). */
