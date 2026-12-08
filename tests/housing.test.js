@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SHARED_TABLE, sharedCostsTable } from '../src/sharedCosts.js';
+import { EF_LINE, HOUSING_POST, efPayments, housingByMonth, moveOptions, moveTarget, placeShared, readSplit, splitOn } from '../src/housing.js';
+
+const a = SHARED_TABLE[0];
+const ef = (dato, beloeb) => ({ key: `B|${dato}`, dato, tekst: 'BS E/F EKSEMPELGADE 4', beloeb, hovedkategori: 'Bolig', kategori: 'Ejerforening og fællesudgifter', section: '1A' });
+
+test('splitOn takes the latest split from the month or before', () => {
+  const splits = [{ from: '2026-05', parts: { 'A/C varme': 500 } }, { from: '2026-01', parts: { 'A/C varme': 400 } }];
+  assert.equal(splitOn(splits, '2025-12-01'), null);
+  assert.equal(splitOn(splits, '2026-04-30').from, '2026-01');
+  assert.equal(splitOn(splits, '2026-05-01').from, '2026-05');
+});
+
+test('the ejerforening payment is cut into its lines from the split month, the rest is Ejerforeningsbidrag', () => {
+  const splits = [{ from: '2026-05', parts: { 'A/C varme': 1134, 'Admin gebyr': 100 } }];
+  const out = placeShared(a, [ef('2026-04-01', -4822.92), ef('2026-05-01', -4617.97)], { splits });
+  assert.equal(out.length, 4);
+  assert.deepEqual(out[0].place, { post: HOUSING_POST, line: EF_LINE });
+  assert.equal(out[0].beloeb, -4822.92);
+  const may = out.slice(1);
+  assert.deepEqual(may.map((p) => [p.place.line, p.beloeb]), [['A/C varme', -1134], ['Admin gebyr', -100], [EF_LINE, -3383.97]]);
+  assert.equal(may[0].parentKey, 'B|2026-05-01');
+  assert.equal(may[2].splitFrom, 4617.97);
+  // The total stays the bank's.
+  assert.equal(Math.round(may.reduce((t, p) => t + p.beloeb, 0) * 100) / 100, -4617.97);
+  assert.equal(efPayments(out).map((p) => p.change).join(), '0,-204.95');
+});
+
+test('a payment smaller than the split is left whole', () => {
+  const out = placeShared(a, [ef('2026-05-01', -500)], { splits: [{ from: '2026-01', parts: { 'A/C varme': 1134 } }] });
+  assert.equal(out.length, 1);
+  assert.ok(out[0].splitTooBig);
+});
+
+test('a move typed in the app wins over the rules, and a move that does not fit is ignored', () => {
+  const p = { key: 'B|x', dato: '2026-01-26', tekst: 'Ejendomsskat', beloeb: -151.83, hovedkategori: 'Bolig' };
+  assert.deepEqual(placeShared(a, [p])[0].place, { post: 'Øvrige', line: '' });
+  const moved = placeShared(a, [p], { moves: { 'B|x': 'Boligudgifter|' } })[0];
+  assert.deepEqual(moved.place, { post: HOUSING_POST, line: '' });
+  assert.ok(moved.moved);
+  assert.equal(moveTarget(a, 'Ydelse|Rente'), null); // not into the loan
+  assert.equal(moveTarget(a, 'Nope|'), null);
+  assert.ok(moveOptions(a).some((o) => o.value === 'Boligudgifter|A/C varme'));
+  assert.ok(!moveOptions(a).some((o) => o.value.startsWith('Ydelse')));
+});
+
+test('the table counts the split pieces on their lines', () => {
+  const splits = [{ from: '2026-01', parts: { 'A/C varme': 1000 } }];
+  const postings = placeShared(a, [ef('2026-01-02', -4500), ef('2026-02-02', -4500)], { splits });
+  const t = sharedCostsTable({ postings, months: { '1A': ['2026-01', '2026-02'] }, period: 'all', today: '2026-03-01', structure: [a] });
+  const post = t.sections[0].posts.find((p) => p.post === HOUSING_POST);
+  assert.equal(post.actual, 4500);
+  assert.equal(post.lines.find((l) => l.label === 'A/C varme').actual, 1000);
+  assert.equal(post.lines.find((l) => l.label === EF_LINE).actual, 3500);
+  const months = housingByMonth(post.postings, ['2026-01', '2026-02']);
+  assert.deepEqual(months[1], { month: '2026-02', total: 4500, lines: { 'A/C varme': 1000, [EF_LINE]: 3500 } });
+});
+
+test('readSplit checks the form', () => {
+  assert.ok(readSplit('', {}).error);
+  assert.ok(readSplit('2026-05', { 'A/C varme': '-1' }).error);
+  assert.deepEqual(readSplit('2026-05', { 'A/C varme': '1134,5', 'Fælleslån': '', 'Admin gebyr': '0' }), { from: '2026-05', parts: { 'A/C varme': 1134.5 } });
+});

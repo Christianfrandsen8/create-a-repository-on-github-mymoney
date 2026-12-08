@@ -41,6 +41,7 @@ import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBoo
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
+import { readSplit } from './housing.js';
 import {
   deleteLoanPayment,
   deleteLoanRate,
@@ -1792,6 +1793,32 @@ function bindEvents() {
     }
     const acc = e.target.closest && e.target.closest('[data-sp-account]');
     if (acc) store.setBankAccount(acc.dataset.spAccount, { [acc.dataset.field]: acc.value });
+  });
+
+  // Household spending → Housing costs: move a posting to another post/line; split the ejerforening payment
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-housing-move]');
+    if (!sel) return;
+    store.setPostMove(sel.dataset.housingMove, sel.value);
+    showToast(sel.value ? 'Flyttet. Appen husker det.' : 'Tilbage på appens forslag');
+  });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-housing-split]');
+    if (!form) return;
+    e.preventDefault();
+    const f = new FormData(form);
+    const parts = {};
+    for (const [k, v] of f.entries()) if (k.startsWith('part:')) parts[k.slice(5)] = v;
+    const split = readSplit(String(f.get('from') || ''), parts);
+    if (split.error) return showToast(split.error);
+    store.saveHousingSplit(split);
+    showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-housing-split-delete]');
+    if (!btn || !window.confirm('Slet denne fordeling?')) return;
+    store.saveHousingSplit({ from: btn.dataset.housingSplitDelete }, { remove: true });
+    showToast('Fordelingen er slettet');
   });
 
   // Spending tab: add or remove a trip (spending while away counts as Holiday)

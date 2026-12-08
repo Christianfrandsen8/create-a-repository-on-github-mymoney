@@ -346,6 +346,24 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Move a budget account posting to a post/line of Fælles udgifter ('post|line'); '' puts it back. */
+  setPostMove(key, target) {
+    const h = this.getHousehold();
+    const next = { ...(h.postMoves || {}) };
+    if (target) next[key] = target;
+    else delete next[key];
+    h.postMoves = next;
+    this.notify();
+  }
+
+  /** Save the ejerforening payment's split from a month (replaces that month's), or remove it. */
+  saveHousingSplit(split, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = (h.housingSplits || []).filter((s) => s.from !== split.from);
+    h.housingSplits = remove ? rest : [...rest, split].sort((a, b) => a.from.localeCompare(b.from));
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();
