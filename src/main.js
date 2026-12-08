@@ -53,6 +53,7 @@ import {
   saveLoanPayment,
   saveLoanPayments,
   saveLoanRate,
+  saveLoanSkat,
 } from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
@@ -2157,7 +2158,7 @@ function bindEvents() {
   // (tables laan_betalinger, laan_satser, laan). The plan is worked out again from them.
   const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-loan-form]');
+    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-loan-skat-form], [data-loan-form]');
     if (!form) return;
     e.preventDefault();
     if (!demantDb || loanBook.busy) return;
@@ -2186,6 +2187,21 @@ function bindEvents() {
           if (!id) row.kilde = 'Indtastet';
           await saveLoanPayment(demantDb, id, row);
           showToast(`Termin ${row.termin.slice(5, 7)}.${row.termin.slice(0, 4)} ${id ? 'rettet' : 'tilføjet'}`);
+          await loadLoans(demantDb);
+        }
+      } else if (form.matches('[data-loan-skat-form]')) {
+        const row = {
+          laan_id: laanId,
+          aar: Number(text('aar')),
+          ejer: text('ejer') === 'Janne' ? 'Janne' : 'Christian',
+          renteudgifter: amount('renteudgifter'),
+          kilde: text('kilde') || `Årsopgørelse ${text('aar')}`,
+        };
+        if (!Number.isInteger(row.aar) || !Number.isFinite(row.renteudgifter)) {
+          showToast('Skriv år og renteudgifter');
+        } else {
+          await saveLoanSkat(demantDb, row);
+          showToast(`${row.ejer} ${row.aar} gemt`);
           await loadLoans(demantDb);
         }
       } else if (form.matches('[data-loan-rate-form]')) {

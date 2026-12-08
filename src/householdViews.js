@@ -21,7 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
-import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard } from './mortgageView.js';
+import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, paymentChecks, taxCheckCard } from './mortgageView.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
@@ -211,8 +211,9 @@ function mortgagePageHtml() {
   if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
   return loanBook.loans
     .map(
-      (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })}
+      (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
       ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}
+      ${taxCheckCard(l, loanBook.skat, loanBook.skatReady)}
       ${loanRatesCard(l)}
       ${loanDetailsCard(l)}`
     )

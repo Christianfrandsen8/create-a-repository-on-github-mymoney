@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { taxChecks, taxCheckCard, paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -685,6 +685,24 @@ test('Plan vs bank: each paid term against the plan as it stood before it was pa
   assert.ok(Math.abs(checks[1].diff) < 1); // 3.2026 matches the plan
   assert.ok(Math.abs(checks[3].diff - 5) < 1); // the bank took 5 kr more than the term
   const html = paymentCheckBlock(loan, postings, []);
-  assert.match(html, /Ydelse: plan mod banken/);
-  assert.match(html, /terminer afviger fra planen/);
+  assert.match(html, /plan mod banken/);
+  assert.match(html, /2 af 4 terminer afviger/);
+});
+
+test('Skat: rente og bidrag per year and person against the årsopgørelse', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
+  const half = year.interestAndContribution / 2;
+  const skat = [
+    { id: 's1', laan_id: 'L1', aar: 2025, ejer: 'Christian', renteudgifter: half.toFixed(2) },
+    { id: 's2', laan_id: 'L1', aar: 2025, ejer: 'Janne', renteudgifter: (half + 100).toFixed(2) },
+  ];
+  const checks = taxChecks(loan, skat);
+  assert.equal(checks.length, 2);
+  assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
+  assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
+  const html = taxCheckCard(loan, skat, true);
+  assert.match(html, /1 af 2 tal afviger/);
+  assert.match(html, /data-loan-skat-form/);
+  assert.match(taxCheckCard(loan, [], false), /laan_skat er ikke oprettet/);
 });
