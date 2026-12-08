@@ -28,3 +28,8 @@ drop policy if exists "members only" on public.tax_rates;
 create policy "members only" on public.tax_rates
   for all to authenticated
   using (public.is_household_member()) with check (public.is_household_member());
+
+-- Renteudgifter til realkreditinstitutter (rubrik 41) on the same årsopgørelse: the rente and
+-- bidrag the lenders reported to SKAT for the year, all realkredit loans together. Facts only: the
+-- Mortgage page checks the app's own rente + bidrag per person against it.
+alter table public.tax_rates add column if not exists renteudgifter numeric(14, 2) check (renteudgifter >= 0);

@@ -7,8 +7,6 @@ import { ejendomsejere, ejendomsskatBook, ejendomsvurderinger } from './ejendoms
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
   loans: [], // loanFromDb(...) per loan
-  skat: [], // laan_skat rows: renteudgifter per loan, year and person from the årsopgørelse
-  skatReady: false, // false until the laan_skat table exists
   postings: [], // the bank's postings in the loans' bank categories (the actual payments), oldest first
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
@@ -19,17 +17,14 @@ export const loanBook = {
 
 /** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
 export async function loadLoans(sb) {
-  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere, skat] = await Promise.all([
+  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere] = await Promise.all([
     sb.from('laan').select('*').order('oprettet', { ascending: true }),
     sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
     sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
     sb.from('ejendomsskat').select('*').order('aar', { ascending: true }),
     sb.from('ejendomsvurdering').select('*').order('vurderingsaar', { ascending: true }),
     sb.from('ejendomsejer').select('*').order('fra', { ascending: true }),
-    sb.from('laan_skat').select('*').order('aar', { ascending: true }),
   ]);
-  loanBook.skatReady = !skat.error;
-  loanBook.skat = skat.error ? [] : skat.data || [];
   loanBook.propertyTaxReady = !ejendomsskat.error;
   loanBook.propertyTax = ejendomsskat.error
     ? null
@@ -109,12 +104,6 @@ export async function saveLoanRate(sb, id, row) {
 export async function deleteLoanRate(sb, id) {
   const { error } = await sb.from('laan_satser').delete().eq('id', id);
   if (error) throw new Error(`Satsen kunne ikke slettes: ${error.message}`);
-}
-
-/** Saves one årsopgørelse figure (laan_skat); the same loan, year and owner is replaced. */
-export async function saveLoanSkat(sb, row) {
-  const { error } = await sb.from('laan_skat').upsert(row, { onConflict: 'laan_id,aar,ejer' });
-  if (error) throw new Error(`Tallet fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
 }
 
 /** Corrects the loan's own details (laan). */

@@ -479,7 +479,8 @@ function checkChart({ title, legend, items, summary, head }) {
 
 const checkSummary = (items, what) => {
   const off = items.filter((c) => Math.abs(c.b - c.a) >= 1).length;
-  return off ? `${off} af ${items.length} ${what} afviger` : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
+  if (off) return `${off} af ${items.length} ${what} afviger`;
+  return items.length === 1 ? 'Passer (inden for 1 kr)' : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
 };
 
 /** Chart and table: the plan's ydelse next to the bank's payment for every paid term. */
@@ -503,26 +504,29 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
 }
 
 /**
- * Rente og bidrag per year and person: the app's figure (the year's terms, split equally between
- * the owners) next to the renteudgifter on the årsopgørelse (table laan_skat). Returns [{ year,
- * owner, app, skat }] for the years that have an årsopgørelse figure.
+ * Rente og bidrag per year and person: the app's figure (each loan's terms in the year, split
+ * equally between its owners, all loans together) next to the renteudgifter (rubrik 41) on that
+ * person's årsopgørelse (column renteudgifter in tax_rates). Returns [{ year, owner, app, skat }]
+ * for the rows that have the figure.
  */
-export function taxChecks(loan, skatRows = []) {
-  const years = scheduleByYear(mortgageSchedule(loan));
-  const people = loan.people && loan.people.length ? loan.people : ['Christian', 'Janne'];
-  return (skatRows || [])
-    .filter((r) => r.laan_id === loan.id)
+export function taxChecks(loans = [], taxRows = []) {
+  const perLoan = (loans || []).map((l) => ({ people: l.people && l.people.length ? l.people : ['Christian', 'Janne'], years: scheduleByYear(mortgageSchedule(l)) }));
+  return (taxRows || [])
+    .filter((r) => r.renteudgifter !== null && r.renteudgifter !== undefined && r.renteudgifter !== '')
     .map((r) => {
-      const y = years.find((x) => x.year === Number(r.aar));
-      const app = y && people.includes(r.ejer) ? y.interestAndContribution / people.length : 0;
-      return { id: r.id, year: Number(r.aar), owner: r.ejer, app, skat: Number(r.renteudgifter), source: r.kilde || '' };
+      const year = Number(r.year);
+      const app = perLoan.reduce((t, l) => {
+        const y = l.years.find((x) => x.year === year);
+        return t + (y && l.people.includes(r.owner) ? y.interestAndContribution / l.people.length : 0);
+      }, 0);
+      return { year, owner: r.owner, app, skat: Number(r.renteudgifter) };
     })
     .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
 }
 
 /** Skat: the app's rente og bidrag per year and person against the årsopgørelse, and the form. */
-export function taxCheckCard(loan, skatRows = [], ready = true) {
-  const checks = taxChecks(loan, skatRows);
+export function taxCheckCard(loans = [], taxRows = []) {
+  const checks = taxChecks(loans, taxRows);
   const thisYear = new Date().getFullYear();
   const items = checks.map((c) => ({
     label: `${c.year} ${c.owner[0]}`,
@@ -531,24 +535,28 @@ export function taxCheckCard(loan, skatRows = [], ready = true) {
     b: c.skat,
     text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · årsopgørelsen ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
   }));
-  const form = ready
+  // The form fills in each person's latest kommuneskat and kirkeskat: a new year needs them too.
+  const latest = (owner) => [...(taxRows || [])].filter((r) => r.owner === owner).sort((a, b) => b.year - a.year)[0] || {};
+  const c = latest('Christian');
+  const form = taxRows
     ? `<details class="tx-detail">
         <summary>Tilføj eller ret tal fra årsopgørelsen</summary>
-        <p class="mg-status-note">Renteudgifter til realkreditinstitutter (rubrik 41) på hver persons årsopgørelse: rente og bidrag for året, som Jyske har indberettet. Samme år og person erstattes.</p>
-        <form class="tb-limit-form" data-loan-skat-form data-loan-id="${esc(loan.id)}">
-          ${field('År', 'aar', thisYear - 1, `type="number" min="2000" max="2100" required inputmode="numeric"`)}
-          <div class="form-field"><label>Hvem</label><select name="ejer"><option>Christian</option><option>Janne</option></select></div>
+        <p class="mg-status-note">Fra hver persons årsopgørelse: renteudgifter til realkreditinstitutter (rubrik 41, rente og bidrag for året, som banken har indberettet) og kommune- og kirkeskat, som rentefradraget regnes med. Samme år og person erstattes.</p>
+        <form class="tb-limit-form" data-tax-year-form>
+          ${field('År', 'year', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
+          <div class="form-field"><label>Hvem</label><select name="owner"><option>Christian</option><option>Janne</option></select></div>
           ${money('Renteudgifter (kr, rubrik 41)', 'renteudgifter', '', 'required min="0"')}
-          ${field('Kilde (valgfri)', 'kilde', '', `placeholder="fx Årsopgørelse ${thisYear - 1}"`)}
+          ${field('Kommuneskat (%)', 'kommuneskat_pct', c.kommuneskat_pct ?? '', 'type="number" step="0.001" min="0" max="100" required inputmode="decimal"')}
+          ${field('Kirkeskat (%)', 'kirkeskat_pct', c.kirkeskat_pct ?? 0, 'type="number" step="0.001" min="0" max="100" inputmode="decimal"')}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
         </form>
       </details>`
-    : '<p class="esp-notice">Tabellen laan_skat er ikke oprettet endnu (supabase/laan_skat.sql).</p>';
+    : '<p class="esp-notice">Skattesatserne (tabellen tax_rates) kan ikke læses endnu.</p>';
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
       <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod renteudgifterne på årsopgørelsen. Fradraget selv står under Tax.</p>
-      ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
+      ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen renteudgifter fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;
 }

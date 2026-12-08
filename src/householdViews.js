@@ -213,11 +213,10 @@ function mortgagePageHtml() {
     .map(
       (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
       ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}
-      ${taxCheckCard(l, loanBook.skat, loanBook.skatReady)}
       ${loanRatesCard(l)}
       ${loanDetailsCard(l)}`
     )
-    .join('');
+    .join('') + taxCheckCard(loanBook.loans, tradeBook.taxRates);
 }
 
 // ---------- Investments ----------

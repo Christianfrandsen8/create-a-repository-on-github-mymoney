@@ -177,6 +177,12 @@ export async function loadTaxRates(sb) {
   return tradeBook.taxRates;
 }
 
+/** Saves one person's year from the årsopgørelse (tax rates and renteudgifter); same person and year is replaced. */
+export async function saveTaxYear(sb, row) {
+  const { error } = await sb.from('tax_rates').upsert(row, { onConflict: 'owner,year' });
+  if (error) throw new Error(`Tallene fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
+}
+
 /** Rows of the share_income table; an empty list when the table isn't there (yet). */
 export async function loadShareIncome(sb) {
   const { data, error } = await sb.from('share_income').select('*').order('date', { ascending: true });

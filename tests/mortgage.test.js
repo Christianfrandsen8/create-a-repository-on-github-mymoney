@@ -689,20 +689,22 @@ test('Plan vs bank: each paid term against the plan as it stood before it was pa
   assert.match(html, /2 af 4 terminer afviger/);
 });
 
-test('Skat: rente og bidrag per year and person against the årsopgørelse', () => {
+test('Skat: rente og bidrag per year and person against rubrik 41 on the årsopgørelse', () => {
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
   const half = year.interestAndContribution / 2;
-  const skat = [
-    { id: 's1', laan_id: 'L1', aar: 2025, ejer: 'Christian', renteudgifter: half.toFixed(2) },
-    { id: 's2', laan_id: 'L1', aar: 2025, ejer: 'Janne', renteudgifter: (half + 100).toFixed(2) },
+  const rows = [
+    { owner: 'Christian', year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8, renteudgifter: half.toFixed(2) },
+    { owner: 'Janne', year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0, renteudgifter: (half + 100).toFixed(2) },
+    { owner: 'Janne', year: 2024, kommuneskat_pct: 23.5, kirkeskat_pct: 0, renteudgifter: null },
   ];
-  const checks = taxChecks(loan, skat);
+  const checks = taxChecks([loan], rows);
   assert.equal(checks.length, 2);
   assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
   assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
-  const html = taxCheckCard(loan, skat, true);
+  const html = taxCheckCard([loan], rows);
   assert.match(html, /1 af 2 tal afviger/);
-  assert.match(html, /data-loan-skat-form/);
-  assert.match(taxCheckCard(loan, [], false), /laan_skat er ikke oprettet/);
+  assert.match(html, /data-tax-year-form/);
+  assert.match(html, /name="kommuneskat_pct" value="23.5"/);
+  assert.match(taxCheckCard([loan], null), /kan ikke læses/);
 });
