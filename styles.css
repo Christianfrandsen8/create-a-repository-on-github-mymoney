@@ -7552,6 +7552,19 @@ li.mg-pay-new {
 .hs-c3 { fill: #8a5fa8; background: #8a5fa8; }
 .hs-c4 { fill: #9a8f84; background: #9a8f84; }
 
+/* Forbrug (Household spending → Forbrug): one colour per group */
+.fo-c0 { fill: #3a73b0; background: #3a73b0; }
+.fo-c1 { fill: #6fa0d0; background: #6fa0d0; }
+.fo-c2 { fill: #9a8f84; background: #9a8f84; }
+.fo-c3 { fill: #4a8c4e; background: #4a8c4e; }
+.fo-c4 { fill: #c58f2e; background: #c58f2e; }
+.fo-c5 { fill: #8a5fa8; background: #8a5fa8; }
+.fo-table .mg-dot { display: inline-block; margin-right: 6px; flex: none; }
+.fo-name { all: unset; display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer; font: inherit; color: inherit; }
+.fo-name span { margin-left: 5px; color: var(--muted, #8a8580); }
+.fo-table .fo-oneoff th,
+.fo-table .fo-oneoff td { color: var(--muted, #8a8580); }
+
 .hs-legend {
   flex-wrap: wrap;
   gap: 6px 12px;
