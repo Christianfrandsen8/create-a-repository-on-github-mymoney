@@ -277,7 +277,7 @@ function huslejeCard(state) {
   if (!blocks.length) return '';
   const pill = (id, label) => `<button type="button" class="filter-pill ${view === id ? 'active' : ''}" data-husleje-view="${id}" aria-pressed="${view === id}">${label}</button>`;
   return `<section class="card hs-card"><h2 class="card-title">Husleje</h2>
-      <div class="hh-tabs sc-periods" role="group" aria-label="Vis som">${pill('chart', 'Søjler')}${pill('table', 'Tabel')}</div>
+      <div class="hh-tabs sc-periods" role="group" aria-label="Vis som">${pill('table', 'Tabel')}${pill('chart', 'Graf')}</div>
       ${blocks.join('')}</section>`;
 }
 
