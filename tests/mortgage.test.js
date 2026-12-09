@@ -717,13 +717,17 @@ test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoe
     { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-half).toFixed(2) },
     { person: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-(half + 100)).toFixed(2) },
     { person: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', vaerdi: '5000' },
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-99999', kilde_type: 'forskudsopgørelse' },
+    { person: 'Christian', aar: 2026, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-120000', kilde_type: 'forskudsopgørelse' },
   ];
   const checks = taxChecks([loan], rows);
-  assert.equal(checks.length, 2);
+  assert.equal(checks.length, 3); // 2025: the årsopgørelse wins over the forskudsopgørelse
+  assert.equal(checks[2].planned, true);
   assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
   assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
   const html = taxCheckCard([loan], rows);
-  assert.match(html, /1 af 2 tal afviger/);
+  assert.match(html, /2 af 3 tal afviger/);
   assert.match(html, /data-skat-form/);
+  assert.match(html, /\(forskud\)/);
   assert.match(taxCheckCard([loan], null), /skatteopgoerelse er ikke oprettet/);
 });

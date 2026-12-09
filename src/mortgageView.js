@@ -513,15 +513,22 @@ export const RENTE_RUBRIK = { rubrik: '41', post: 'Renteudgifter realkredit' };
  */
 export function taxChecks(loans = [], skatRows = []) {
   const perLoan = (loans || []).map((l) => ({ people: l.people && l.people.length ? l.people : ['Christian', 'Janne'], years: scheduleByYear(mortgageSchedule(l)) }));
-  return (skatRows || [])
-    .filter((r) => String(r.rubrik) === RENTE_RUBRIK.rubrik)
+  // Per person and year the årsopgørelse (final), else the forskudsopgørelse (planned).
+  const best = new Map();
+  for (const r of (skatRows || []).filter((x) => String(x.rubrik) === RENTE_RUBRIK.rubrik)) {
+    const key = `${r.person}|${r.aar}`;
+    const final = (r.kilde_type || 'årsopgørelse') === 'årsopgørelse';
+    if (!best.has(key) || final) best.set(key, r);
+  }
+  return [...best.values()]
     .map((r) => {
       const year = Number(r.aar);
       const app = perLoan.reduce((t, l) => {
         const y = l.years.find((x) => x.year === year);
         return t + (y && l.people.includes(r.person) ? y.interestAndContribution / l.people.length : 0);
       }, 0);
-      return { year, owner: r.person, app, skat: Math.abs(Number(r.vaerdi)) }; // stored with the form's sign (a fradrag is negative)
+      // Stored with the form's sign (a fradrag is negative).
+      return { year, owner: r.person, app, skat: Math.abs(Number(r.vaerdi)), planned: (r.kilde_type || 'årsopgørelse') === 'forskudsopgørelse' };
     })
     .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
 }
@@ -533,16 +540,18 @@ export function taxCheckCard(loans = [], skatRows = []) {
   const items = checks.map((c) => ({
     label: `${c.year} ${c.owner[0]}`,
     rowLabel: `${c.year} ${c.owner}`,
+    note: c.planned ? '(forskud)' : '',
     a: c.app,
     b: c.skat,
-    text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · årsopgørelsen ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
+    text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · ${c.planned ? 'forskudsopgørelsen' : 'årsopgørelsen'} ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
   }));
   const form = skatRows
     ? `<details class="tx-detail">
-        <summary>Tilføj eller ret rubrik 41 fra årsopgørelsen</summary>
+        <summary>Tilføj eller ret rubrik 41 fra års- eller forskudsopgørelsen</summary>
         <p class="mg-status-note">Renteudgifter til realkreditinstitutter (rubrik 41) på hver persons årsopgørelse: rente og bidrag for året, som banken har indberettet. Samme år og person erstattes.</p>
         <form class="tb-limit-form" data-skat-form>
           ${field('År', 'aar', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
+          <div class="form-field"><label>Dokument</label><select name="kilde_type"><option value="årsopgørelse">Årsopgørelse (endelig)</option><option value="forskudsopgørelse">Forskudsopgørelse (plan)</option></select></div>
           <div class="form-field"><label>Hvem</label><select name="person"><option>Christian</option><option>Janne</option></select></div>
           ${money('Renteudgifter (kr, rubrik 41)', 'vaerdi', '', 'required min="0"')}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
@@ -552,7 +561,7 @@ export function taxCheckCard(loans = [], skatRows = []) {
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
-      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen. Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån). Fradraget selv står under Tax.</p>
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån). Fradraget selv står under Tax.</p>
       ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;

@@ -2204,8 +2204,9 @@ function bindEvents() {
           rubrik: '41',
           post: 'Renteudgifter realkredit',
           vaerdi: -Math.abs(amount('vaerdi')),
-          enhed: 'kr', // a fradrag, negative as on the årsopgørelse
-          kilde: `Årsopgørelse ${text('aar')}`,
+          enhed: 'kr',
+          kilde_type: text('kilde_type') === 'forskudsopgørelse' ? 'forskudsopgørelse' : 'årsopgørelse', // a fradrag, negative as on the årsopgørelse
+          kilde: `${text('kilde_type') === 'forskudsopgørelse' ? 'Forskudsopgørelse' : 'Årsopgørelse'} ${text('aar')}`,
         };
         if (!Number.isInteger(row.aar) || !Number.isFinite(row.vaerdi)) {
           showToast('Skriv år og beløb');

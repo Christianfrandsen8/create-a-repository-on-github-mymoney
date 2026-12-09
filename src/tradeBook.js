@@ -186,9 +186,9 @@ export async function loadSkatteopgoerelse(sb) {
   return tradeBook.skat;
 }
 
-/** Saves one rubrik from a person's årsopgørelse; the same person, year and rubrik is replaced. */
+/** Saves one rubrik from a person's årsopgørelse or forskudsopgørelse; the same person, year, rubrik and document is replaced. */
 export async function saveSkatteopgoerelse(sb, row) {
-  const { error } = await sb.from('skatteopgoerelse').upsert(row, { onConflict: 'person,aar,rubrik' });
+  const { error } = await sb.from('skatteopgoerelse').upsert(row, { onConflict: 'person,aar,rubrik,kilde_type' });
   if (error) throw new Error(`Tallet fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
 }
 
