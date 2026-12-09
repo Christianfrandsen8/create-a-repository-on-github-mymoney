@@ -100,7 +100,8 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const unbudgeted = unbudgetedSection(rest, privMonths, picked, CATEGORY_DA);
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today };
+  const sharedOneOffs = sharedPostings.filter((p) => p.place && p.place.post === ONE_OFF);
+  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;

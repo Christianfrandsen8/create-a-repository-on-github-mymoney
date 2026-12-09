@@ -27,6 +27,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
+import { spendSummaryCard } from './spendSummaryView.js';
 import { overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { cardHead, pagePick, viewOf } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
@@ -197,6 +198,7 @@ export function renderHouseholdOverview(container, state) {
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
+  { id: 'summary', label: 'Forbrug' },
   { id: 'mortgage', label: 'Lån' },
   { id: 'housing', label: 'Boligudgifter' },
   { id: 'private', label: 'Privatudgifter' },
@@ -206,7 +208,7 @@ export const SPENDING_PAGES = [
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
   container.innerHTML = `${spendingPagePick(state, page.id)}<div class="hh-subview">${
-    page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : page.id === 'postings' ? postingsPageHtml(state) : page.id === 'private' ? privatePageHtml(state) : spendingOverviewPage(state)
+    page.id === 'summary' ? spendSummaryCard(state) : page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : page.id === 'postings' ? postingsPageHtml(state) : page.id === 'private' ? privatePageHtml(state) : spendingOverviewPage(state)
   }</div>`;
 }
 
