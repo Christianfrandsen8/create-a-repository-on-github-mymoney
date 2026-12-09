@@ -7552,7 +7552,7 @@ li.mg-pay-new {
 .hs-c3 { fill: #8a5fa8; background: #8a5fa8; }
 .hs-c4 { fill: #9a8f84; background: #9a8f84; }
 
-/* Forbrug (Household spending → Forbrug): one colour per group */
+/* Forbrug (Household spending → Overview, first card): one colour per group */
 .fo-c0 { fill: #3a73b0; background: #3a73b0; }
 .fo-c1 { fill: #6fa0d0; background: #6fa0d0; }
 .fo-c2 { fill: #9a8f84; background: #9a8f84; }
