@@ -693,7 +693,8 @@ test('Mortgage charts: one stacked bar per year and the restgæld from payout to
   assert.equal((html.match(/class="mg-hit"/g) || []).length, years * 2);
   assert.match(html, /Ydelse pr\. år/);
   assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter termin 9\.2026/);
-  assert.match(html, /<strong>2026<\/strong>: ydelse/);
+  assert.match(html, /&lt;strong&gt;2026&lt;\/strong&gt;: ydelse/); // in the tap text of the 2026 bar
+  assert.match(html, /Tryk på et år/);
   assert.doesNotMatch(html, /NaN/);
 });
 
@@ -706,7 +707,7 @@ test('Plan vs bank: each paid term against the plan as it stood before it was pa
   assert.ok(Math.abs(checks[3].diff - 5) < 1); // the bank took 5 kr more than the term
   const html = paymentCheckBlock(loan, postings, []);
   assert.match(html, /plan mod banken/);
-  assert.match(html, /2 af 4 terminer afviger/);
+  assert.match(html, /1 af 4 terminer afviger; 1 kendt forskel/);
 });
 
 test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoerelse', () => {
@@ -726,7 +727,11 @@ test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoe
   assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
   assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
   const html = taxCheckCard([loan], rows);
-  assert.match(html, /2 af 3 tal afviger/);
+  assert.match(html, /≈ andre lån/); // rubrik 41 above the app: other loans, shown grey
+  assert.match(html, /mg-check-mark known/);
+  const low = taxCheckCard([loan], [{ ...rows[0], vaerdi: (-(half - 500)).toFixed(2) }]);
+  assert.match(low, /1 af 1 tal afviger/); // below the app: an error
+  assert.match(low, /mg-check-mark off/);
   assert.match(html, /data-skat-form/);
   assert.match(html, /\(forskud\)/);
   assert.match(taxCheckCard([loan], null), /skatteopgoerelse er ikke oprettet/);

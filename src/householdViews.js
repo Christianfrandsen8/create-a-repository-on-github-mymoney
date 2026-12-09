@@ -21,7 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
-import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, paymentChecks, taxCheckCard } from './mortgageView.js';
+import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
@@ -183,7 +183,7 @@ export function renderHouseholdOverview(container, state) {
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
-  { id: 'mortgage', label: 'Mortgage' },
+  { id: 'mortgage', label: 'Lån' },
 ];
 
 export function renderSpendingView(container, state) {
@@ -203,18 +203,18 @@ function spendingOverviewPage(state) {
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
 }
 
-/** Household spending → Mortgage: per loan its status and plan, the bank's actual postings and the edit forms. */
+/** Household spending → Lån: per loan its status and plan, the bank's actual postings and the edit forms. */
 function mortgagePageHtml() {
-  if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
-  if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
-  return loanBook.loans
-    .map(
-      (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
-      ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}
-      ${loanRatesCard(l)}
-      ${loanDetailsCard(l)}`
-    )
-    .join('') + taxCheckCard(loanBook.loans, tradeBook.skat);
+  if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
+  if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
+  // Per loan its status and postings; then the skat check (all loans together); then rates and details.
+  const { loans } = loanBook;
+  return (
+    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })}
+      ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}`).join('') +
+    taxCheckCard(loans, tradeBook.skat) +
+    loans.map((l) => `${loanRatesCard(l)}${loanDetailsCard(l)}`).join('')
+  );
 }
 
 // ---------- Investments ----------
