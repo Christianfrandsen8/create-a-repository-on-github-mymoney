@@ -35,10 +35,12 @@ export const SHARED_TABLE = [
           { line: 'Fælleslån', match: has(/fællesl(å|aa)n|faellesl(å|aa)n/) },
           // "gebyr" alone is too wide (bank fees): only with the ejerforening named.
           { line: 'Admin gebyr', match: (r) => /admin/i.test(r.tekst || '') || (/gebyr/i.test(r.tekst || '') && /e\/f|ejerforening/i.test(r.tekst || '')) },
+          // The ejendomsskattebillet (rottebekæmpelse): the part of the ejendomsskat not collected through the løn.
+          { line: 'Ejendomsskat', match: (r) => r.kategori === 'Ejendomsskat' || /ejendomsskat/i.test(r.tekst || '') },
         ],
-        match: (r) => r.kategori === 'Ejerforening og fællesudgifter' || /ejerskift|ejerforening/i.test(r.tekst || ''),
+        match: (r) => r.kategori === 'Ejerforening og fællesudgifter' || r.kategori === 'Ejendomsskat' || /ejerskift|ejerforening|ejendomsskat/i.test(r.tekst || ''),
         // The ejerforening's own payment names E/F too: the specific lines are tried first.
-        lineOrder: ['A/C varme', 'Fælleslån', 'Admin gebyr', 'Ejerforeningsbidrag'],
+        lineOrder: ['Ejendomsskat', 'A/C varme', 'Fælleslån', 'Admin gebyr', 'Ejerforeningsbidrag'],
       },
       {
         post: 'Forsikringer',
@@ -481,12 +483,12 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
  * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
  * rentefradrag and the ejendomsskat both go through the wages, so the løn already holds them) + the
  * Boligudgifter budget; Afdrag; Andre fælles faste udgifter (the rest of 1A); Mad (1B); Private
- * budgetterede udgifter (2A); Månedlige investeringer (typed in, household.monthlyInvest); what is
+ * budgetterede udgifter (2A); Månedlige investeringer (Investments → Plan, the monthly buys); what is
  * left; an udligning that makes the two equal; and the transfer to the budget account (1A budget).
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
  */
-export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0 }) {
+export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0, inWage = null }) {
   const zero = { Janne: 0, Christian: 0 };
   const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: zero };
   const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: zero, lines: [] };
@@ -517,12 +519,16 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
   return [
     row('income', 'Løn efter skat', inc, 'income', 'postings'),
+    // Already in the løn as paid (forskudsopgørelse): the rentefradrag raises it, grundskyld and
+    // ejendomsværdiskat lower it. Shown signed, not added or deducted again.
+    ...(inWage && (inWage.deduction.Janne || inWage.deduction.Christian) ? [row('wageDeduction', 'heraf rentefradrag', pair(inWage.deduction), 'note')] : []),
+    ...(inWage && (inWage.propertyTax.Janne || inWage.propertyTax.Christian) ? [row('wagePropertyTax', 'heraf ejendomsskat', minus(zero, pair(inWage.propertyTax)), 'note')] : []),
     row('loan', 'Ydelse før skat', ydelse, 'cost', 'mortgage'),
     row('shared', 'Fælles udgifter ekskl. ydelse', sharedRest, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
     ...(demant ? [row('demant', 'Aktier Demant (trukket i løn)', { Janne: demant, Christian: 0 }, 'info')] : []),
-    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost'),
+    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost', 'investments:plan'),
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
