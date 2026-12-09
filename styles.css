@@ -7686,3 +7686,12 @@ li.mg-pay-new {
 .pv-actions .sp-move select {
   margin-top: 0;
 }
+
+/* Properties → Home: small restgæld chart that opens the Lån page */
+.hh-loan-mini { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; border: none; }
+.hh-loan-go { float: right; color: var(--ink-muted, #8a7d70); }
+.hh-loan-svg { width: 100%; height: auto; display: block; margin: 6px 0; }
+.hh-loan-paid { fill: none; stroke: var(--ink-primary, #3a2f2a); stroke-width: 2; }
+.hh-loan-plan { fill: none; stroke: var(--ink-primary, #3a2f2a); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.55; }
+.hh-loan-dot { fill: var(--ink-primary, #3a2f2a); }
+.hh-loan-axis { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-muted, #8a7d70); }
