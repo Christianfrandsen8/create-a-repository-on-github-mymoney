@@ -698,6 +698,10 @@ export function renderInvestmentsView(container, state, uiState) {
 
 // ---------- Properties ----------
 
+/** Whole kroner with English thousands separators (9,840,000); '' for none. Inputs with
+ * data-thousands are formatted like this while typing (main.js) and read back without the commas. */
+export const thousands = (v) => (Number(v) > 0 ? Math.round(Number(v)).toLocaleString('en-US') : '');
+
 /**
  * A small restgæld chart of the home's realkreditlån (end of each year, from the Lån page's plan):
  * paid years solid, the plan dashed, a dot at the restgæld today. The whole card opens Lån.
@@ -740,7 +744,7 @@ function loanMiniCard(money) {
  */
 function equityCard(p, s, mortgages, money) {
   const daDay = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
-  const n0 = (v) => esc(Math.round(Number(v) || 0).toLocaleString('da-DK'));
+  const n0 = (v) => esc(thousands(v) || '0');
   const loans = Array.isArray(p.loans) ? p.loans : [];
   const perM2 = pricePerM2(p);
   const debtRows = [
@@ -767,9 +771,9 @@ function equityCard(p, s, mortgages, money) {
         <input type="hidden" name="id" value="${esc(p.id)}" />
         <div class="form-grid">
           <div class="form-field"><label>Size (m²)</label><input name="areaM2" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.areaM2 || '')}" /></div>
-          <div class="form-field"><label>Purchase price</label><input name="purchasePrice" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.purchasePrice || '')}" /></div>
+          <div class="form-field"><label>Purchase price</label><input name="purchasePrice" type="text" inputmode="numeric" data-thousands value="${esc(thousands(p.purchasePrice))}" /></div>
           <div class="form-field"><label>Purchase date</label><input name="purchaseDate" type="date" value="${esc(p.purchaseDate || '')}" /></div>
-          <div class="form-field"><label>Sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+          <div class="form-field"><label>Sell price</label><input name="value" type="text" inputmode="numeric" data-thousands value="${esc(thousands(p.value))}" /></div>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
