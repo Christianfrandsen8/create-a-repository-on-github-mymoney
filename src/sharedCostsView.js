@@ -535,7 +535,7 @@ const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke
  * Household spending → Privatudgifter: the deep dive of card 2's Ikke budgetteret for the person picked.
  * Per category (largest first) kr a month and its postings, newest first; each posting can be moved to
  * another category (household.bankOverrides, as on the Spending overview) or marked as a one-off
- * (household.privateOneOffs), which leaves the monthly figures of cards 2 and 3 and is listed below.
+ * (household.privateOneOffs), both from one dropdown,, which leaves the monthly figures of cards 2 and 3 and is listed below.
  * Period: card 2's own (state.privatePeriod).
  */
 export function privatePageHtml(state) {
@@ -549,11 +549,14 @@ export function privatePageHtml(state) {
     const n = Number(v) || 0;
     return (n < 0 ? '−' : '+') + Math.abs(n).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
-  const select = (x) =>
-    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-sp-move="${esc(x.key)}">${MOVE_TO.map(([id, label]) => `<option value="${id}"${id === x.category ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
+  // One dropdown per posting: its category, or Engangsudgift (household.privateOneOffs).
+  const select = (x, oneOff) =>
+    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}">${[...MOVE_TO, ['oneoff', 'Engangsudgift']]
+      .map(([id, label]) => `<option value="${id}"${(oneOff ? id === 'oneoff' : id === x.category) ? ' selected' : ''}>${esc(label)}</option>`)
+      .join('')}</select></label>`;
   const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)))}</span></div>
       <div class="esp-activity-right"><strong>${amount(x.beloeb)}</strong></div>
-      <div class="pv-actions">${oneOff ? '' : select(x)}<button type="button" class="btn btn-secondary btn-sm" data-private-oneoff="${esc(x.key)}" data-on="${oneOff ? '' : '1'}">${oneOff ? 'Fortryd engangsudgift' : 'Engangsudgift'}</button></div></li>`;
+      <div class="pv-actions">${select(x, oneOff)}</div></li>`;
   const u = model.unbudgeted;
   const cats = u.posts
     .map((p) => ({ ...p, mine: p.postings.filter((x) => x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))

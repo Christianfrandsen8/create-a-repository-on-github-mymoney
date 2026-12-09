@@ -2116,13 +2116,20 @@ function bindEvents() {
     rerender();
   });
 
-  // Household spending → Privatudgifter: mark a posting as a one-off, or undo it
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-private-oneoff]');
-    if (!btn) return;
-    const on = Boolean(btn.dataset.on);
-    store.setPrivateOneOff(btn.dataset.privateOneoff, on);
-    showToast(on ? 'Markeret som engangsudgift' : 'Tæller med igen');
+  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-private-label]');
+    if (!sel) return;
+    const key = sel.dataset.privateLabel;
+    const oneOffs = store.getHousehold().privateOneOffs || {};
+    if (sel.value === 'oneoff') {
+      store.setPrivateOneOff(key, true);
+      showToast('Markeret som engangsudgift');
+      return;
+    }
+    if (oneOffs[key]) store.setPrivateOneOff(key, false);
+    store.setBankOverride(key, sel.value);
+    showToast('Flyttet. Appen husker det.');
   });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
