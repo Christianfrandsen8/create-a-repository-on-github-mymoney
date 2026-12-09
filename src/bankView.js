@@ -69,7 +69,7 @@ export function bankImportCard(today = new Date().toISOString().slice(0, 10)) {
       }.</span></div>`
     : '';
   return `
-    <section class="card">
+    <section class="card" id="bankUpload">
       <h2 class="card-title">Jyske Bank: posteringer</h2>
       <p class="card-subtitle">Upload en gang om måneden. ${last ? `Senest uploadet ${daDate(String(last.oprettet).slice(0, 10))}.` : ''}</p>
       ${prompt}

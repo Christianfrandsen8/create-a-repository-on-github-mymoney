@@ -7713,3 +7713,8 @@ li.mg-pay-new {
 .ov-tasks li { padding: 0; }
 .ov-task { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ov-task span:last-child { color: var(--ink-muted); font-weight: 700; }
+.ov-task > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.ov-task strong { font-weight: 600; color: var(--ink-primary); }
+.ov-task small { font-size: 12px; color: var(--ink-muted); }
+@keyframes goto-flash { 0%, 60% { box-shadow: 0 0 0 3px #c58f2e; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.goto-flash { animation: goto-flash 2.4s ease-out; border-radius: 12px; }

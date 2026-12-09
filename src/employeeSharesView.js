@@ -129,7 +129,7 @@ function pendingBox(pending = [], ccy) {
     })
     .join('');
   return `
-    <div class="esp-pending" role="region" aria-label="Trades to approve">
+    <div class="esp-pending" id="espPending" role="region" aria-label="Trades to approve">
       <strong>${pending.length} new trade${pending.length > 1 ? 's' : ''} to approve</strong>
       <p>Added automatically at the opening price. Check the numbers against EquatePlus, correct them if needed, then tap Approve. It doesn't count until approved.</p>
       ${cards}

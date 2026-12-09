@@ -413,7 +413,7 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
     <section class="card mg-postings" id="loanPostings-${esc(loan.id)}">
       <h2 class="card-title">Faktiske posteringer</h2>
       ${paymentCheckBlock(loan, postings, unmatched)}
-      ${waiting.length ? `<div class="bk-due"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
+      ${waiting.length ? `<div class="bk-due" id="loanUnregistered"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
       ${paid.length ? `<details class="tx-detail"><summary>Ret en betalt termin (${paid.length})</summary><ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul></details>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
       ${others.length ? `<details class="tx-detail"><summary>Andre posteringer i kategorien (${others.length})</summary><ul class="esp-activity">${others.map(otherItem).join('')}</ul></details>` : ''}
       <details class="tx-detail">
