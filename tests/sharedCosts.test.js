@@ -179,3 +179,23 @@ test('overviewRows: husleje = rente + bidrag + boligudgifter, afdrag apart, inve
   assert.equal(by.move.Janne + by.move.Christian, 0);
   assert.equal(by.budgetTransfer.total, 45000);
 });
+
+test('overviewRows: the loan averaged over the coming year replaces next month', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
+  const shared = {
+    sections: [
+      { id: '1A', budget: b(10000 + 3500, 10000 + 3500), posts: [
+        { post: 'Ydelse', budget: b(10000, 10000), lines: [{ label: 'Rente', budget: b(6000, 6000) }, { label: 'Bidrag', budget: b(1000, 1000) }, { label: 'Afdrag', budget: b(3000, 3000) }] },
+        { post: 'Boligudgifter', budget: b(3500, 3500) },
+      ] },
+      { id: '1B', budget: b(0, 0), posts: [] },
+    ],
+  };
+  const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 0, Christian: 0 }, loanYear: { owner: 'Fælles', budget: { Rente: 11000, Bidrag: 2000, Afdrag: 9000 } } });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.rent.Janne, 5500 + 1000 + 3500);
+  assert.equal(by.repay.Christian, 4500);
+  assert.equal(by.otherShared.Janne, 0);
+  assert.equal(by.budgetTransfer.total, 22000 + 7000);
+});

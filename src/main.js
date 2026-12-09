@@ -2116,21 +2116,17 @@ function bindEvents() {
     rerender();
   });
 
-  // Overblik: the monthly investments typed in per person (household.monthlyInvest)
+  // Overblik: the løn and monthly investments typed in per person (household.overviewWage, monthlyInvest)
   document.addEventListener('submit', (e) => {
-    const form = e.target.closest && e.target.closest('[data-monthly-invest]');
+    const form = e.target.closest && e.target.closest('[data-overview-edit]');
     if (!form) return;
     e.preventDefault();
     const fd = new FormData(form);
-    store.saveMonthlyInvest({ Janne: String(fd.get('Janne') || '').replace(',', '.'), Christian: String(fd.get('Christian') || '').replace(',', '.') });
-  });
-
-  // Overblik: save the comments typed in per row (household.overviewNotes)
-  document.addEventListener('submit', (e) => {
-    const form = e.target.closest && e.target.closest('[data-overview-notes]');
-    if (!form) return;
-    e.preventDefault();
-    for (const [id, text] of new FormData(form).entries()) store.saveOverviewNote(id, String(text).trim());
+    const num = (k) => String(fd.get(k) || '').replace(',', '.');
+    store.saveOverviewInputs({
+      wage: { Janne: num('wageJanne'), Christian: num('wageChristian') },
+      invest: { Janne: num('investJanne'), Christian: num('investChristian') },
+    });
   });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)

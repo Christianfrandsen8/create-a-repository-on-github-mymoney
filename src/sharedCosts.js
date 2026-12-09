@@ -454,8 +454,8 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
 }
 
 /**
- * Overblik: the household's month in one table, built from the underlying tables (budget kr a month
- * from cards 1 and 2 and the loan's plan, income as paid into the salary accounts in the period):
+ * Overblik: the household's month in one table, the coming 12 months on average, built from the
+ * underlying tables (budget kr a month from cards 1 and 2, the loan's plan over the next 12 months):
  * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
  * rentefradrag and the ejendomsskat both go through the wages, so the løn already holds them) + the
  * Boligudgifter budget; Afdrag; Andre fælles faste udgifter (the rest of 1A); Mad (1B); Private
@@ -464,7 +464,7 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
  */
-export function overviewRows({ shared, priv, income, invest = {} }) {
+export function overviewRows({ shared, priv, income, invest = {}, loanYear = null }) {
   const zero = { Janne: 0, Christian: 0 };
   const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: zero };
   const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: zero, lines: [] };
@@ -474,7 +474,10 @@ export function overviewRows({ shared, priv, income, invest = {} }) {
   const row = (id, label, v, kind, link = '') => ({ id, label, Janne: v.Janne, Christian: v.Christian, total: v.Janne + v.Christian, kind, link });
 
   const loan = post('Ydelse');
-  const loanLine = (name) => pair((loan.lines.find((l) => l.label === name) || {}).budget);
+  // The loan: the plan averaged over the coming 12 months (loanParts n = 12) when given, else card 1's next month.
+  const own = loanYear && (loanYear.owner === 'Janne' || loanYear.owner === 'Christian') ? loanYear.owner : null;
+  const share = (v) => (own ? { Janne: own === 'Janne' ? v : 0, Christian: own === 'Christian' ? v : 0 } : { Janne: v / 2, Christian: v / 2 });
+  const loanLine = (name) => (loanYear ? share(Number(loanYear.budget[name]) || 0) : pair((loan.lines.find((l) => l.label === name) || {}).budget));
   const inc = pair(income);
   const housing = pair(post('Boligudgifter').budget);
   const rent = plus(loanLine('Rente'), loanLine('Bidrag'), housing);
@@ -498,6 +501,7 @@ export function overviewRows({ shared, priv, income, invest = {} }) {
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
-    row('budgetTransfer', 'Overførsel budgetkonto', pair(sec('1A').budget), 'info', 'overview'),
+    // Overførsel budgetkonto: the 1A budget with the loan as shown here (the 12-month average).
+    row('budgetTransfer', 'Overførsel budgetkonto', plus(otherShared, housing, loanLine('Rente'), loanLine('Bidrag'), loanLine('Afdrag')), 'info', 'overview'),
   ];
 }

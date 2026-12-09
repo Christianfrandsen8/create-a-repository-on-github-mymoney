@@ -6932,13 +6932,6 @@ body.nav-open {
 
 /* Card 1: period dropdown, table/graf toggle */
 /* Overblik */
-.sc-note {
-  display: block;
-  font-weight: 400;
-  font-size: 11.5px;
-  color: var(--ink-muted);
-}
-
 .sc-table tr.sc-move th,
 .sc-table tr.sc-move td {
   font-style: italic;

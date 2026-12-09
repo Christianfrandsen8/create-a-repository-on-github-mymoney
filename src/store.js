@@ -376,20 +376,12 @@ export class PortfolioStore {
     this.notify();
   }
 
-  /** Overblik: the monthly investments typed in, kr a month per person. */
-  saveMonthlyInvest(amounts) {
+  /** Overblik: the løn efter skat and the monthly investments typed in, kr a month per person (0 = not typed). */
+  saveOverviewInputs({ wage = {}, invest = {} }) {
     const h = this.getHousehold();
-    h.monthlyInvest = { Janne: Math.max(0, Number(amounts.Janne) || 0), Christian: Math.max(0, Number(amounts.Christian) || 0) };
-    this.notify();
-  }
-
-  /** Overblik: the comment on one row (empty text removes it). */
-  saveOverviewNote(id, text) {
-    const h = this.getHousehold();
-    const notes = { ...(h.overviewNotes || {}) };
-    if (text) notes[id] = text;
-    else delete notes[id];
-    h.overviewNotes = notes;
+    const clean = (o) => ({ Janne: Math.max(0, Number(o.Janne) || 0), Christian: Math.max(0, Number(o.Christian) || 0) });
+    h.overviewWage = clean(wage);
+    h.monthlyInvest = clean(invest);
     this.notify();
   }
 
