@@ -27,7 +27,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { overviewCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
+import { overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { cardHead, pagePick, viewOf } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -189,7 +189,7 @@ function formueCard(state) {
 }
 
 export function renderHouseholdOverview(container, state) {
-  container.innerHTML = `${overviewCard(state)}${formueCard(state)}`;
+  container.innerHTML = `${overviewCard(state)}${tasksCard(state)}${formueCard(state)}`;
 }
 
 // ---------- Household spending ----------

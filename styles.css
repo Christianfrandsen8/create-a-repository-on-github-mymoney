@@ -7707,3 +7707,9 @@ li.mg-pay-new {
 .fm-track { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--bg-subtle); }
 .fm-track i { display: block; height: 100%; }
 .fm-bar-num { font-variant-numeric: tabular-nums; }
+
+/* Overview → Opgaver */
+.ov-count { font-family: var(--font-body, inherit); font-size: 13px; color: #fff; background: #b5482f; border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.ov-tasks li { padding: 0; }
+.ov-task { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ov-task span:last-child { color: var(--ink-muted); font-weight: 700; }
