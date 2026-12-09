@@ -212,7 +212,7 @@ function mortgagePageHtml() {
   // Per loan its status and postings; then the skat check (all loans together); then rates and details.
   const { loans } = loanBook;
   return (
-    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })}
+    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched)}
       ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}`).join('') +
     taxCheckCard(loans, tradeBook.skat) +
     loans.map((l) => `${loanRatesCard(l)}${loanDetailsCard(l)}`).join('')

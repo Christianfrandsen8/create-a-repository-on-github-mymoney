@@ -115,6 +115,14 @@ export function housingBlock(h) {
     </div>`;
 }
 
+/** The husleje card for the Boligudgifter page: per loan its average monthly husleje over the whole loan. */
+export function husleje(baseLoan, taxRateRows, housing) {
+  const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
+  const rows = mortgageSchedule(loan);
+  if (!rows.length || !housing) return '';
+  return housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null }));
+}
+
 // ---------- Charts: the ydelse per year split in afdrag, bidrag and rente, and the restgæld ----------
 
 const W = 340;
