@@ -2117,10 +2117,10 @@ function bindEvents() {
   });
 
   // Fælles udgifter and Privatudgifter: show the card as a table or as a bar chart
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-shared-view]');
-    if (!btn) return;
-    store.getState()[btn.dataset.viewKey || 'sharedView'] = btn.dataset.sharedView;
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-view-select]');
+    if (!sel) return;
+    store.getState()[sel.dataset.viewKey || 'sharedView'] = sel.value;
     rerender();
   });
 

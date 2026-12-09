@@ -424,12 +424,17 @@ export function sharedCostsCard(state) {
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
   const viewOf = (key) => (state[key] === 'chart' ? 'chart' : 'table');
   const view = viewOf('sharedView');
-  const toggle = (key) => `<div class="sc-view" role="group" aria-label="Visning">${[
+  // A small icon on the right of the toolbar; tapping it opens the native picker (Tabel / Graf).
+  const ICONS = {
+    table: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 8v8"/></svg>',
+    chart: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16h14"/><rect x="4.5" y="9" width="3" height="7"/><rect x="8.5" y="5" width="3" height="11"/><rect x="12.5" y="11" width="3" height="5"/></svg>',
+  };
+  const toggle = (key) => `<label class="view-pick" title="Visning">${ICONS[viewOf(key)]}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Visning</span><select data-view-select data-view-key="${key}">${[
     ['table', 'Tabel'],
     ['chart', 'Graf'],
   ]
-    .map(([id, label]) => `<button type="button" class="filter-pill ${viewOf(key) === id ? 'active' : ''}" data-shared-view="${id}" data-view-key="${key}" aria-pressed="${viewOf(key) === id}">${label}</button>`)
-    .join('')}</div>`;
+    .map(([id, label]) => `<option value="${id}"${viewOf(key) === id ? ' selected' : ''}>${label}</option>`)
+    .join('')}</select></label>`;
   const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
@@ -440,8 +445,8 @@ export function sharedCostsCard(state) {
       <p class="card-subtitle">Kr./md.</p>
       <div class="sc-toolbar">
         ${periodTabs('sharedPeriod', period)}
-        ${toggle('sharedView')}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="sharedBudgetEdit" aria-label="Ret budget">✎ Budget</button>
+        ${toggle('sharedView')}
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
@@ -461,8 +466,8 @@ export function sharedCostsCard(state) {
       ${personStories(who)}
       <div class="sc-toolbar">
         ${periodTabs('privatePeriod', privModel.period)}
-        ${toggle('privateView')}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit" aria-label="Ret budget">✎ Budget</button>
+        ${toggle('privateView')}
       </div>
       ${personPart(privModel, who, viewOf('privateView'))}
       ${budgetForm(privModel, 'private')}

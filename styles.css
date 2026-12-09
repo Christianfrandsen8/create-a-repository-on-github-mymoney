@@ -6921,7 +6921,7 @@ body.nav-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   margin: 6px 0 12px;
 }
@@ -6941,13 +6941,44 @@ body.nav-open {
   color: var(--ink-primary);
 }
 
-.sc-view {
+/* Table/chart picker: a small icon at the right; the native select lies over it, invisible. */
+.view-pick {
+  position: relative;
   display: inline-flex;
-  gap: 4px;
-  margin-right: auto;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  cursor: pointer;
 }
 
-.sc-view .filter-pill,
+.view-pick svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.view-pick-caret {
+  font-size: 10px;
+}
+
+.view-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px; /* no zoom on iOS */
+  cursor: pointer;
+}
+
 .sc-toolbar .sc-edit-btn {
   padding: 5px 10px;
   font-size: 12.5px;
