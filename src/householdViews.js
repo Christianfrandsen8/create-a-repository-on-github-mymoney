@@ -810,22 +810,24 @@ export function renderPropertiesView(container, state) {
     ${home ? equityCard(p, s, mortgages, money) : ''}
     ${home ? loanMiniCard(money) : ''}
 
+    ${home ? '' : `
     <section class="card">
-      <h2 class="card-title">${home ? 'Running costs' : 'Value and running costs'}</h2>
+      <h2 class="card-title">Value and running costs</h2>
       <form class="modal-form esp-form" data-hh-form="property">
         <input type="hidden" name="id" value="${esc(p.id)}" />
         <div class="form-grid">
-          ${home ? '' : `<div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>`}
+          <div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
           <div class="form-field"><label>Costs a month (owners' association, tax, insurance…)</label><input name="monthlyCosts" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyCosts || '')}" /></div>
           ${rental ? `<div class="form-field"><label>Rent a month</label><input name="monthlyRent" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyRent || '')}" /></div>` : ''}
-          ${home ? '' : `<div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>`}
+          <div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
-    </section>
+    </section>`}
 
+    ${home ? '' : `
     <section class="card">
-      <h2 class="card-title">${home ? 'Other loans' : 'Loans'}</h2>
+      <h2 class="card-title">Loans</h2>
       ${
         p.loans.length
           ? `<ul class="esp-activity">${p.loans
@@ -852,7 +854,7 @@ export function renderPropertiesView(container, state) {
           <div class="modal-footer"><button type="submit" class="btn btn-primary">Add loan</button></div>
         </form>
       </details>
-    </section>`;
+    </section>`}`;
 }
 
 // ---------- Pension ----------
