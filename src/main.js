@@ -2058,10 +2058,18 @@ function bindEvents() {
   });
 
   // Budget cards: pick a card's period (all whole months, the last month, the last 12); each card has its own
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-shared-period-select]');
+    if (!sel) return;
+    store.getState()[sel.dataset.periodKey || 'sharedPeriod'] = sel.value;
+    rerender();
+  });
+
+  // Fælles udgifter: show the card as a table or as a bar chart
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-shared-period]');
+    const btn = e.target.closest('[data-shared-view]');
     if (!btn) return;
-    store.getState()[btn.dataset.periodKey || 'sharedPeriod'] = btn.dataset.sharedPeriod;
+    store.getState().sharedView = btn.dataset.sharedView;
     rerender();
   });
 
