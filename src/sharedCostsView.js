@@ -516,7 +516,7 @@ export function overviewCard(state) {
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   const body = rows
     .map(
-      (r) => `<tr class="${r.id === 'demantBack' ? 'sc-line' : cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
+      (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
         <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
     )
     .join('');
