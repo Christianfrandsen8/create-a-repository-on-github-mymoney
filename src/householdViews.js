@@ -26,7 +26,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { sharedCostsCard } from './sharedCostsView.js';
+import { postingsPageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { pagePick } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -188,12 +188,13 @@ export const SPENDING_PAGES = [
   { id: 'overview', label: 'Fælles udgifter' },
   { id: 'mortgage', label: 'Lån' },
   { id: 'housing', label: 'Boligudgifter' },
+  { id: 'postings', label: 'Posteringer' },
 ];
 
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
   container.innerHTML = `${spendingPagePick(state, page.id)}<div class="hh-subview">${
-    page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : spendingOverviewPage(state)
+    page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : page.id === 'postings' ? postingsPageHtml(state) : spendingOverviewPage(state)
   }</div>`;
 }
 
