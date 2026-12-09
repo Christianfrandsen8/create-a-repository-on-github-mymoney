@@ -140,7 +140,6 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
       </div>
       ${monthlyChart(c)}
       ${gainChart(c)}
-      <p class="mg-status-note">Gevinst = sparet ydelse efter skat indtil da + forskellen i restgæld. Den starter under 0, fordi omkostningerne lægges oven i det nye lån, og er ved udløb ${kr(last.gain)} kr, når begge lån er betalt ud.</p>
       <details class="tx-detail">
         <summary>Omkostninger ved at skifte (${kr(c.costs)} kr)</summary>
         <div class="table-wrap"><table class="tx-table mg-table"><tbody>
