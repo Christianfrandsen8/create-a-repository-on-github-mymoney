@@ -269,17 +269,21 @@ function postingsCard(m) {
 }
 
 /** Husleje: the loan's rente and bidrag after rentefradrag and the housing costs, kr a month over the whole loan. */
-function huslejeCard() {
+function huslejeCard(state) {
+  const view = state.huslejeView === 'table' ? 'table' : 'chart';
   const blocks = (loanBook.loans || [])
-    .map((l) => husleje(l, tradeBook.taxRates, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }))
+    .map((l) => husleje(l, tradeBook.taxRates, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, view))
     .filter(Boolean);
   if (!blocks.length) return '';
-  return `<section class="card hs-card"><h2 class="card-title">Husleje</h2>${blocks.join('')}</section>`;
+  const pill = (id, label) => `<button type="button" class="filter-pill ${view === id ? 'active' : ''}" data-husleje-view="${id}" aria-pressed="${view === id}">${label}</button>`;
+  return `<section class="card hs-card"><h2 class="card-title">Husleje</h2>
+      <div class="hh-tabs sc-periods" role="group" aria-label="Vis som">${pill('chart', 'Søjler')}${pill('table', 'Tabel')}</div>
+      ${blocks.join('')}</section>`;
 }
 
 /** The whole page. */
 export function housingPageHtml(state, today) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Boligudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu: log ind, eller upload en Jyske Bank-fil under Overview.</p></section>';
   const m = housingModel(state, today);
-  return `${statusCard(m)}${huslejeCard()}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
+  return `${huslejeCard(state)}${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
 }

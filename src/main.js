@@ -1816,6 +1816,12 @@ function bindEvents() {
     store.saveHousingSplit(split);
     showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
   });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-husleje-view]');
+    if (!btn) return;
+    store.getState().huslejeView = btn.dataset.huslejeView;
+    rerender();
+  });
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-housing-cut]');
     if (!form) return;

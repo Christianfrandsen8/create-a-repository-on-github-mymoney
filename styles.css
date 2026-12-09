@@ -7394,3 +7394,44 @@ li.mg-pay-new {
   font-size: 13px;
   padding: 4px 6px;
 }
+
+/* Boligudgifter → Husleje as bars */
+.hl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+
+.hl-label {
+  grid-column: 1 / -1;
+}
+
+.hl-total .hl-label {
+  grid-column: 1;
+}
+
+.hl-track {
+  height: 12px;
+}
+
+.hl-bar {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.hl-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 4.5em;
+}
+
+.hl-total {
+  border-top: 1px solid #d9cbb8;
+  margin-top: 4px;
+  font-weight: 700;
+}
