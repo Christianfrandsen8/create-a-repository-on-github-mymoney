@@ -76,7 +76,11 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   // 2 Privatudgifter: Janne's and Christian's own salary accounts; what 2A does not take is table 3's.
   const mine = items.filter((it) => (it.owner === 'Janne' || it.owner === 'Christian') && it.account.role === 'salary');
   const privMonths = monthsFor((a) => a.role === 'salary' && (a.owner === 'Janne' || a.owner === 'Christian'));
-  const spent = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(privateStructure[0], it) }));
+  // Postings marked as one-offs on the Privatudgifter page are left out of the monthly figures (cards 2 and 3).
+  const oneOffKeys = h.privateOneOffs || {};
+  const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(privateStructure[0], it) }));
+  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
+  const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
   const rest = spent.filter((it) => it.place.post === OTHER_POST);
   const privLines = lines.filter((l) => l.account === 'private');
@@ -90,7 +94,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const unbudgeted = unbudgetedSection(rest, privMonths, picked, CATEGORY_DA);
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, noSalary };
+  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -310,7 +314,7 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
       <ul class="mg-chart-legend"><li><i class="sc-key"></i>Faktisk</li><li><i class="sc-key-tick"></i>Budget</li><li class="sc-key-diff">± Forskel</li></ul>
       ${posts
         .map(
-          (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small></p>
+          (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small>${s.unbudgeted ? ' <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button>' : ''}</p>
         <ul class="sc-bars">${s.posts.map((p) => bar(esc(p.label), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
         )
         .join('')}
@@ -394,7 +398,7 @@ function personTable(priv, who) {
       (s) => `<div class="table-wrap"><table class="tx-table sc-table sc-plain">
       <thead><tr><th></th><th class="num">Faktisk</th></tr></thead>
       <tbody>
-        <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
+        <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small> <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button></th></tr>
         ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
         ${plainRow('I alt budgetterede', total, 'sc-post sc-single')}
@@ -521,5 +525,57 @@ export function postingsPageHtml(state) {
       <h2 class="card-title">Privatudgifter</h2>
       ${personStories(who)}
       ${personLedger(withUnbudgeted(model, who), who) || '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>`;
+}
+
+/** Danish labels for the category picker on the Privatudgifter page (spending categories plus not-spending). */
+const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke forbrug)'], ['income', 'Indkomst'], ['invest', 'Investeret / opsparet']];
+
+/**
+ * Household spending → Privatudgifter: the deep dive of card 2's Ikke budgetteret for the person picked.
+ * Per category (largest first) kr a month and its postings, newest first; each posting can be moved to
+ * another category (household.bankOverrides, as on the Spending overview) or marked as a one-off
+ * (household.privateOneOffs), which leaves the monthly figures of cards 2 and 3 and is listed below.
+ * Period: card 2's own (state.privatePeriod).
+ */
+export function privatePageHtml(state) {
+  if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Privatudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu.</p></section>';
+  const model = sharedCostsModel(state, undefined, 'privatePeriod');
+  const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
+  const months = model.privMonths;
+  const inPeriod = (x) => months.includes(String(x.dato).slice(0, 7));
+  const daDate = (d) => `${Number(d.slice(8, 10))}. ${MONTHS_DA[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+  const amount = (v) => {
+    const n = Number(v) || 0;
+    return (n < 0 ? '−' : '+') + Math.abs(n).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const select = (x) =>
+    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-sp-move="${esc(x.key)}">${MOVE_TO.map(([id, label]) => `<option value="${id}"${id === x.category ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
+  const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)))}</span></div>
+      <div class="esp-activity-right"><strong>${amount(x.beloeb)}</strong></div>
+      <div class="pv-actions">${oneOff ? '' : select(x)}<button type="button" class="btn btn-secondary btn-sm" data-private-oneoff="${esc(x.key)}" data-on="${oneOff ? '' : '1'}">${oneOff ? 'Fortryd engangsudgift' : 'Engangsudgift'}</button></div></li>`;
+  const u = model.unbudgeted;
+  const cats = u.posts
+    .map((p) => ({ ...p, mine: p.postings.filter((x) => x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))
+    .filter((p) => p.mine.length || Math.abs(p.actualBy[who]) >= 0.5)
+    .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
+  const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
+  const block = (p) => `<details class="tx-detail pv-cat"><summary><span>${esc(p.label)}</span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
+      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+  const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
+  const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
+  return `<section class="card sc-card">
+      <h2 class="card-title">Ikke budgetteret</h2>
+      <p class="card-subtitle">Kr./md. · ${esc(span(months))}</p>
+      ${personStories(who)}
+      <div class="sc-toolbar">${periodPick('privatePeriod', model.period)}</div>
+      ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
+      <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke budgetteret</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
+    </section>
+    <section class="card sc-card">
+      <h2 class="card-title">Engangsudgifter</h2>
+      <p class="card-subtitle">Kr. · ${esc(who)}</p>
+      ${oneOffs.length ? `<ul class="esp-activity">${oneOffs.map((x) => item(x, true)).join('')}</ul>
+      <div class="table-wrap"><table class="tx-table sc-table"><tbody><tr class="sc-total"><th scope="row">I alt</th><td class="num">${amount(oneOffSum)}</td></tr></tbody></table></div>` : '<p class="esp-empty">Ingen.</p>'}
     </section>`;
 }
