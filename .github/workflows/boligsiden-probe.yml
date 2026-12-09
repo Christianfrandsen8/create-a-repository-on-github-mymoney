@@ -3,7 +3,7 @@ name: Boligsiden probe
 on:
   push:
     branches: [claude/project-thread-2mmdib]
-    paths: [.github/workflows/boligsiden-probe.yml]
+    paths: [.github/workflows/boligsiden-probe.yml, scripts/probe_bm011.py]
 permissions:
   contents: read
 jobs:
@@ -11,16 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
       - name: Fetch
-        run: |
-          B=https://rkr.statistikbank.dk/statbank5a
-          curl -sSL -c jar "$B/SelectVarVal/Define.asp?MainTable=BM011&PLanguage=0&PXSId=0" | iconv -f latin1 -t utf-8 > t.html
-          python3 -c "
-          import re
-          s=open('t.html').read()
-          for name,body in re.findall(r'<SELECT[^>]*NAME=\"(var[0-9])\"[^>]*>(.*?)</SELECT>',s,re.S|re.I):
-              opts=re.findall(r'<option[^>]*value=\"([^\"]*)\"[^>]*>([^<]*)',body,re.I)
-              print('SELECT',name,len(opts)); print([o for o in opts if '2100' in o[1] or 'jerlejl' in o[1].lower() or 'm2' in o[1].lower() or 'kvadrat' in o[1].lower()][:10]); print(opts[:6], opts[-4:])
-          for m in re.findall(r'<INPUT TYPE=\"hidden\" NAME=\"([^\"]*)\" VALUE=\"([^\"]*)\"',s,re.I): print('H',m)
-          print(re.findall(r'function GemTS.{0,1500}',s,re.S)[:1])
-          "
+        run: python3 scripts/probe_bm011.py
