@@ -424,10 +424,11 @@ export function sharedCostsCard(state) {
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
   const viewOf = (key) => (state[key] === 'chart' ? 'chart' : 'table');
   const view = viewOf('sharedView');
-  // A small icon on the right of the toolbar; tapping it opens the native picker (Tabel / Graf).
+  // A small icon at the right of the card title; tapping it opens the native picker (Tabel / Graf).
+  // Same icons as the Husleje card: horizontal bars for Graf, a grid for Tabel.
   const ICONS = {
-    table: '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M3 8h14M3 12h14M8 8v8"/></svg>',
-    chart: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16h14"/><rect x="4.5" y="9" width="3" height="7"/><rect x="8.5" y="5" width="3" height="11"/><rect x="12.5" y="11" width="3" height="5"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h16M4 18h7"/></svg>',
+    table: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>',
   };
   const toggle = (key) => `<label class="view-pick" title="Visning">${ICONS[viewOf(key)]}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Visning</span><select data-view-select data-view-key="${key}">${[
     ['table', 'Tabel'],
@@ -441,12 +442,11 @@ export function sharedCostsCard(state) {
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
   return `
     <section class="card sc-card">
-      <h2 class="card-title">1 Fælles udgifter</h2>
+      <div class="sc-head"><h2 class="card-title">1 Fælles udgifter</h2>${toggle('sharedView')}</div>
       <p class="card-subtitle">Kr./md.</p>
       <div class="sc-toolbar">
         ${periodTabs('sharedPeriod', period)}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="sharedBudgetEdit" aria-label="Ret budget">✎ Budget</button>
-        ${toggle('sharedView')}
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
@@ -461,13 +461,12 @@ export function sharedCostsCard(state) {
     </section>
 
     <section class="card sc-card">
-      <h2 class="card-title">2 Privatudgifter</h2>
+      <div class="sc-head"><h2 class="card-title">2 Privatudgifter</h2>${toggle('privateView')}</div>
       <p class="card-subtitle">Kr./md.</p>
       ${personStories(who)}
       <div class="sc-toolbar">
         ${periodTabs('privatePeriod', privModel.period)}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit" aria-label="Ret budget">✎ Budget</button>
-        ${toggle('privateView')}
       </div>
       ${personPart(privModel, who, viewOf('privateView'))}
       ${budgetForm(privModel, 'private')}
