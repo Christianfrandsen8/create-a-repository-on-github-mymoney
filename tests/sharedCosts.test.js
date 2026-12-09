@@ -200,13 +200,14 @@ test('overviewRows: the loan averaged over the coming year replaces next month',
   assert.equal(by.budgetTransfer.total, 22000 + 7000);
 });
 
-test('overviewRows: Janne\'s Demant net cost is already out of her løn; Christian pays her his half', async () => {
+test('overviewRows: Janne\'s Demant net cost is already out of her løn: shown, not added or deducted', async () => {
   const { overviewRows } = await import('../src/sharedCosts.js');
   const shared = { sections: [{ id: '1A', budget: { Janne: 0, Christian: 0 }, posts: [] }, { id: '1B', budget: { Janne: 0, Christian: 0 }, posts: [] }] };
   const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 30000, Christian: 40000 }, demantNet: 5681 });
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  assert.equal(by.demant.Janne, 2840.5);
-  assert.equal(by.demant.Christian, -2840.5);
-  assert.equal(by.left.Janne, 30000 + 2840.5);
-  assert.equal(by.left.Christian, 40000 - 2840.5);
+  assert.equal(by.demant.Janne, 5681);
+  assert.equal(by.demant.total, 5681);
+  assert.equal(by.left.Janne, 30000);
+  assert.equal(by.left.Christian, 40000);
+  assert.equal(by.move.Janne, 5000);
 });

@@ -486,13 +486,11 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   const food = pair(sec('1B').budget);
   const privateFixed = priv.sections.reduce((a, s) => plus(a, pair(s.budget)), { ...zero });
   const inv = pair(invest);
-  // Janne's Demant shares: the purchase is already taken from her gross pay, so her løn as paid out is
-  // lower by its net cost (amount × (1 − salary tax)); nothing more is deducted from her. The shares are
-  // the household's, so Christian pays her his half; shown like the udligning, as money received
-  // (Janne +half, Christian −half).
+  // Janne's Demant shares: bought from her gross pay, so her løn as paid out is already lower by the
+  // net cost (amount × (1 − salary tax)). Nothing is added or deducted for it: shown as an info row,
+  // and the udligning below evens the lower løn out, so Christian pays half of it in effect.
   const demant = Math.max(0, Number(demantNet) || 0);
-  const demantMove = { Janne: demant / 2, Christian: -demant / 2 };
-  const left = plus(minus(inc, rent, repay, otherShared, food, privateFixed, inv), demantMove);
+  const left = minus(inc, rent, repay, otherShared, food, privateFixed, inv);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
   const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
@@ -503,7 +501,7 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
-    ...(demant ? [row('demant', 'Aktier Demant, Christians halvdel', demantMove, 'move')] : []),
+    ...(demant ? [row('demant', 'Aktier Demant (trukket i løn)', { Janne: demant, Christian: 0 }, 'info')] : []),
     row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost'),
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
