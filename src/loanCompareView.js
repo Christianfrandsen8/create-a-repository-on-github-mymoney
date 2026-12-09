@@ -132,9 +132,10 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
       <p class="card-subtitle">${esc(offer.name)} · ${esc(offer.source)} · ${kr(offer.principal)} kr · ${pct(offer.ratePct)} (basisrente ${pct(offer.basePct)} + tillæg ${pct(offer.marginPct)}) · ${offer.years} år · skifte ${esc(daDate(offer.established))}</p>
       ${pills}
       <p class="mg-status-note">${rateNote} Begge lån efter rentefradrag med jeres egne skattesatser.</p>
-      <div class="esp-kpis">
-        ${kpi(`Pr. måned ${first.year}`, `${kr(first.next.perMonth - first.current.perMonth)} kr`, `nyt ${kr(first.next.perMonth)} mod nuværende ${kr(first.current.perMonth)} kr efter skat`)}
-        ${kpi('Tjent hjem', c.breakEven ? String(c.breakEven) : 'Aldrig', `omkostninger ${kr(c.costs)} kr, lagt oven i lånet`)}
+      <div class="esp-kpis lc-kpis">
+        ${kpi('Oprettelse', `${kr(c.costs)} kr`, 'omkostninger, lagt oven i det nye lån')}
+        ${kpi(`Besparelse pr. måned ${first.year}`, `${kr(first.current.perMonth - first.next.perMonth)} kr`, `efter skat: ${kr(first.next.perMonth)} mod ${kr(first.current.perMonth)} kr`)}
+        ${kpi('Break-even', c.breakEvenMonths != null ? `${c.breakEvenMonths} mdr.` : 'Aldrig', c.breakEvenMonths != null ? `efter skiftet ${esc(daDate(offer.established))}` : 'omkostningerne tjenes ikke hjem')}
       </div>
       ${monthlyChart(c)}
       ${gainChart(c)}

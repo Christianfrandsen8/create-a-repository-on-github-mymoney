@@ -209,6 +209,19 @@ export function compareLoans({ offer = DEFAULT_OFFER, currentRows = [], basis = 
     years.push({ year, months, current, next, saved, gain: saved + current.balance - next.balance + (offer.provenu || 0) });
   }
   const be = years.find((y) => y.gain >= 0);
-  return { start: offer.established, startYear, years, costs, startGain, breakEven: be ? be.year : null, basis };
+  // Months from the switch until the gain reaches 0: straight line between year ends (the first
+  // point is the switch itself, the end of the switch year is that many months after it).
+  const switchMonth = Number(offer.established.slice(5, 7));
+  let breakEvenMonths = null;
+  let prev = { months: 0, gain: startGain };
+  for (const y of years) {
+    const at = 12 - switchMonth + (y.year - startYear) * 12;
+    if (y.gain >= 0) {
+      breakEvenMonths = prev.gain >= 0 ? prev.months : Math.ceil(prev.months + ((at - prev.months) * -prev.gain) / (y.gain - prev.gain));
+      break;
+    }
+    prev = { months: at, gain: y.gain };
+  }
+  return { start: offer.established, startYear, years, costs, startGain, breakEven: be ? be.year : null, breakEvenMonths, basis };
 }
 

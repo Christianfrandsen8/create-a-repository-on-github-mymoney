@@ -7308,3 +7308,5 @@ li.mg-pay-new {
 .lc-area-neg { fill: rgba(181, 72, 47, 0.16); }
 .mg-marker.lc-be { fill: #4a8c4e; }
 .lc-card .hh-tabs { margin: 8px 0 4px; }
+.lc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lc-kpis .esp-kpi-value { font-size: 1.15rem; }

@@ -32,6 +32,7 @@ test('Comparison on the bank basis: starts at minus the costs, then earns them b
   const y2027 = c.years.find((y) => y.year === 2027);
   assert.ok(y2027.next.perMonth < y2027.current.perMonth);
   assert.equal(c.breakEven, 2028);
+  assert.equal(c.breakEvenMonths, 15); // 13 months after the switch still −3.2k, 25 months +32.8k
   const last = c.years.at(-1);
   assert.equal(last.current.balance, 0);
   assert.equal(last.next.balance, 0);
@@ -58,4 +59,7 @@ test('Card: charts, pills, costs and the table', () => {
   assert.match(html, /Stiftelsesprovision/);
   assert.match(html, /38\.397/);
   assert.match(html, /tjent hjem i <strong>2028<\/strong>/);
+  assert.match(html, /Oprettelse<\/span>/);
+  assert.match(html, /Besparelse pr. måned 2027/);
+  assert.match(html, /15 mdr./);
 });
