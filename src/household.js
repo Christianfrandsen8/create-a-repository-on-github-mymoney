@@ -172,8 +172,14 @@ export function propertySummary(p, mortgages = []) {
   const rent = p.kind === 'rental' ? Math.max(0, num(p.monthlyRent)) : 0;
   const costs = Math.max(0, num(p.monthlyCosts));
   const interestMonthly = loans.reduce((t, l) => t + (Math.max(0, num(l.balance)) * num(l.ratePct)) / 100 / 12, 0);
+  // Price increase since purchase (the home: purchase price typed in once on the Friværdi card).
+  const purchasePrice = Math.max(0, num(p.purchasePrice));
+  const gain = purchasePrice > 0 && value > 0 ? value - purchasePrice : 0;
   return {
     value,
+    purchasePrice,
+    gain,
+    gainPct: purchasePrice > 0 && value > 0 ? (gain / purchasePrice) * 100 : null,
     debt,
     equity: value - debt,
     loanToValuePct: value > 0 ? (debt / value) * 100 : 0,

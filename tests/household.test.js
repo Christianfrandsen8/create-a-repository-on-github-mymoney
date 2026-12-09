@@ -167,3 +167,10 @@ test('sellPriceFromForm: a changed kr/m² works the sell price out, else the typ
   assert.deepEqual(sellPriceFromForm({ value: 9000000, areaM2: 0, m2Price: 82000, m2PriceShown: 0 }), { value: 9000000, areaM2: 0 });
   assert.equal(pricePerM2({ value: 9840000, areaM2: 120 }), 82000);
 });
+
+test('propertySummary: price increase since purchase', () => {
+  const s = propertySummary({ id: 'home', kind: 'home', value: 9900000, purchasePrice: 9000000, loans: [] });
+  assert.equal(s.gain, 900000);
+  close(s.gainPct, 10);
+  assert.equal(propertySummary({ id: 'home', kind: 'home', value: 9900000, loans: [] }).gainPct, null);
+});

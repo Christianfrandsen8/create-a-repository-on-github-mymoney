@@ -2552,7 +2552,7 @@ function bindEvents() {
   });
 
   // Household forms: spending, pensions, Airbnb bookings, property values and loans
-  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'm2Price', 'm2PriceShown'];
+  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'm2Price', 'm2PriceShown', 'purchasePrice'];
   document.addEventListener('submit', (e) => {
     const form = e.target;
     const kind = form && form.dataset ? form.dataset.hhForm : '';
