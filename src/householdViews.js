@@ -763,8 +763,8 @@ export function renderPropertiesView(container, state) {
       <p class="card-subtitle">${esc(p.owner)} · ${rental ? 'rental' : 'your home'}</p>
       <div class="esp-kpis">
         ${kpi(home ? 'Friværdi' : 'Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${home && s.gainPct != null ? kpi('Price increase', esc((s.gainPct >= 0 ? '+' : '') + s.gainPct.toFixed(1)) + '<small>%</small>', `${money(s.gain, { showSign: true })} since ${p.purchaseDate ? esc(p.purchaseDate.split('-').reverse().join('.')) : 'purchase'}`, s.gain >= 0 ? 'pos' : 'neg') : ''}
-        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', home ? '' : `${money(s.interestMonthly)} interest a month`)}
+        ${home && s.gainPct != null ? kpi('Udvikling siden køb', `${kpiMoney(s.gain, ccy, { sign: true })} <small>(${esc((s.gainPct >= 0 ? '+' : '') + s.gainPct.toFixed(1))} %)</small>`, p.purchaseDate ? esc(p.purchaseDate.split('-').reverse().join('.')) : '', s.gain >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
+        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', home ? '' : `${money(s.interestMonthly)} interest a month`, '', home ? 'esp-kpi-wide' : '')}
         ${
           rental
             ? kpi('Every month', kpiMoney(s.monthlyCashFlow, ccy, { sign: true }), `Rent ${money(s.rent)} − costs − loans`, s.monthlyCashFlow >= 0 ? 'pos' : 'neg')
