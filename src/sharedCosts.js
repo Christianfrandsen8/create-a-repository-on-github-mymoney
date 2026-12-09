@@ -528,5 +528,6 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
     // Overførsel budgetkonto: the 1A budget with the loan as shown here (the 12-month average).
     row('budgetTransfer', 'Overførsel budgetkonto', plus(ydelse, sharedRest), 'info', 'overview'),
+    row('foodTransfer', 'Overførsel madkonto', food, 'info', 'overview'),
   ];
 }
