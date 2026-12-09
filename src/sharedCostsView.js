@@ -7,7 +7,7 @@ import { bankBook } from './bankBook.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
@@ -421,7 +421,7 @@ export function sharedCostsCard(state) {
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   return `
-    <section class="card sc-card">
+    <section class="card sc-card" id="sc-shared">
       ${cardHead('1 Fælles udgifter', 'sharedView', view)}
       <p class="card-subtitle">Kr./md.</p>
       <div class="sc-toolbar">
@@ -438,7 +438,7 @@ export function sharedCostsCard(state) {
       ${budgetForm(model)}
     </section>
 
-    <section class="card sc-card">
+    <section class="card sc-card" id="sc-private">
       ${cardHead('2 Privatudgifter', 'privateView', viewOf(state, 'privateView'))}
       <p class="card-subtitle">Kr./md.</p>
       ${personStories(who)}
@@ -484,5 +484,48 @@ export function postingsPageHtml(state) {
       <h2 class="card-title">Privatudgifter</h2>
       ${personStories(who)}
       ${personLedger(model.priv, who) || '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>`;
+}
+
+/**
+ * Overblik, first on Household spending: the month in one table (overviewRows), each figure taken
+ * from the table below it that holds the data (› opens it), a comment per row typed in by hand
+ * (household.overviewNotes). Income for the card's own period (state.overviewPeriod); the rest is the
+ * budget in force, kr a month.
+ */
+export function overviewCard(state) {
+  if (!bankBook.ready) return '';
+  const model = sharedCostsModel(state, undefined, 'overviewPeriod');
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: model.income });
+  const notes = (state.household && state.household.overviewNotes) || {};
+  const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
+  const link = (r) =>
+    !r.link
+      ? ''
+      : r.link.startsWith('#')
+        ? ` <a class="sc-link" href="${r.link}" aria-label="Se ${esc(r.label)}">›</a>`
+        : ` <button type="button" class="sc-link" data-subview="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>`;
+  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal' };
+  const body = rows
+    .map(
+      (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${link(r)}${notes[r.id] ? `<small class="sc-note">${esc(notes[r.id])}</small>` : ''}</th>
+        <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
+    )
+    .join('');
+  const form = `<details class="tx-detail sc-edit"><summary>Kommentarer</summary>
+      <form class="modal-form" data-overview-notes>
+        ${rows.map((r) => `<div class="form-field"><label>${esc(r.label)}</label><input name="${esc(r.id)}" value="${esc(notes[r.id] || '')}" maxlength="80" /></div>`).join('')}
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
+      </form></details>`;
+  return `<section class="card sc-card" id="sc-overview">
+      <h2 class="card-title">Overblik</h2>
+      <p class="card-subtitle">Kr./md.</p>
+      <div class="sc-toolbar">${periodPick('overviewPeriod', model.period)}</div>
+      ${model.noSalary.length ? `<p class="esp-notice">Lønkonto mangler: ${esc(model.noSalary.join(', '))}</p>` : ''}
+      <div class="table-wrap"><table class="tx-table sc-table sc-each">
+        <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+      ${form}
     </section>`;
 }

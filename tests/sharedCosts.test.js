@@ -153,3 +153,27 @@ test('withCustomLines adds lines typed in the app; a posting naming them goes th
   const priv = withCustomLines(PRIVATE_TABLE, lines, '2026-12-01');
   assert.deepEqual(placeOf(priv[0], { tekst: 'Vinklubben ApS' }), { post: 'Vinklub', line: '' });
 });
+
+test('overviewRows: disponibel, udligning and car as in the spreadsheet', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
+  const shared = {
+    sections: [
+      { id: '1A', budget: b(18487 + 3486 + 529 + 1250, 18487 + 3486 + 529 + 1250), posts: [
+        { post: 'Ydelse', budget: b(18487, 18487) },
+        { post: 'Boligudgifter', budget: b(3486, 3486) },
+        { post: 'Bil', budget: b(1250, 1250) },
+      ] },
+      { id: '1B', budget: b(1500, 2250), posts: [] },
+    ],
+  };
+  const priv = { sections: [{ budget: { Janne: 3317, Christian: 2844 } }] };
+  const rows = overviewRows({ shared, priv, income: { Janne: 38949, Christian: 49877 } });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.otherShared.Janne, 529);
+  assert.equal(by.disposable.Janne, 38949 - 18487 - 3486 - 529 - 1500 - 3317);
+  assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
+  assert.equal(by.move.Janne + by.move.Christian, 0);
+  assert.equal(by.afterCar.Janne, by.even.Janne - 1250);
+  assert.equal(by.budgetTransfer.total, shared.sections[0].budget.total);
+});

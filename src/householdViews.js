@@ -26,7 +26,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { postingsPageHtml, sharedCostsCard } from './sharedCostsView.js';
+import { overviewCard, postingsPageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { pagePick } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -216,6 +216,7 @@ function spendingOverviewPage(state) {
   const owner = 'ALL';
   const waiting = loanBook.unmatched.length;
   return `
+    ${overviewCard(state)}
     ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}

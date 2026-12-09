@@ -376,6 +376,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Overblik: the comment on one row (empty text removes it). */
+  saveOverviewNote(id, text) {
+    const h = this.getHousehold();
+    const notes = { ...(h.overviewNotes || {}) };
+    if (text) notes[id] = text;
+    else delete notes[id];
+    h.overviewNotes = notes;
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();

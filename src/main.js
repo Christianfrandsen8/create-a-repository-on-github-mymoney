@@ -2116,6 +2116,14 @@ function bindEvents() {
     rerender();
   });
 
+  // Overblik: save the comments typed in per row (household.overviewNotes)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-overview-notes]');
+    if (!form) return;
+    e.preventDefault();
+    for (const [id, text] of new FormData(form).entries()) store.saveOverviewNote(id, String(text).trim());
+  });
+
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-subview-select]');
