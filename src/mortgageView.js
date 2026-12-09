@@ -393,7 +393,6 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
       ${others.length ? `<details class="tx-detail"><summary>Andre posteringer i kategorien (${others.length})</summary><ul class="esp-activity">${others.map(otherItem).join('')}</ul></details>` : ''}
       <details class="tx-detail">
         <summary>Tilføj en betalt termin</summary>
-        <p class="mg-status-note">Til en termin, der ikke er betalt fra en uploadet konto. Tallene står på bankens terminsopgørelse.</p>
         <form class="tb-limit-form" data-loan-payment-form data-loan-id="${esc(loan.id)}" data-payment-id="">
           ${paymentFields()}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Tilføj</button></div>
@@ -476,7 +475,7 @@ const checkSummary = (items, what) => {
   const diff = items.filter((c) => Math.abs(c.b - c.a) >= 1);
   const off = diff.filter((c) => !c.explained).length;
   const known = diff.length - off;
-  const knownText = known ? `; ${known === 1 ? '1 kendt forskel' : `${known} kendte forskelle`} (≈, forklaret nedenfor)` : '';
+  const knownText = known ? `; ${known === 1 ? '1 kendt forskel' : `${known} kendte forskelle`} (≈)` : '';
   if (off) return `${off} af ${items.length} ${what} afviger${knownText}`;
   if (known) return `Resten passer (inden for 1 kr)${knownText}`;
   return items.length === 1 ? 'Passer (inden for 1 kr)' : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
@@ -498,7 +497,9 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
     title: 'Ydelse før skat pr. termin: plan mod banken',
     legend: ['Plan', 'Banken'],
     items,
-    summary: `${checkSummary(items, 'terminer')}. Planen er regnet, som den stod før hver termin blev betalt.${checks.some((c) => c.estimate) ? ' ≈ = første, korte termin: rente og bidrag for dagene fra udbetalingen, afdraget et skøn (banken oplyser ikke sin formel).' : ''}`,
+    // Each term is checked against the plan as it stood before that term was paid. ≈ = the short
+    // first term: rente and bidrag for the days from the payout, the afdrag a skøn (no formula).
+    summary: checkSummary(items, 'terminer'),
     head: ['Termin', 'Plan', 'Banken', 'Forskel'],
   });
 }
