@@ -4,6 +4,7 @@
 // or the last 12; cards 1 and 2 shown as a table or a bar chart (state.sharedView, state.privateView). The budget is typed in below ("Ret budget") and saved in budget_linjer.
 
 import { bankBook } from './bankBook.js';
+import { uploadDue } from './bankImport.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { tradeBook } from './tradeBook.js';
@@ -681,11 +682,56 @@ export function overviewCard(state) {
   return `<section class="card sc-card" id="sc-overview">
       <h2 class="card-title">Overblik</h2>
       <p class="card-subtitle">Kr./md. · gennemsnit næste 12 mdr.</p>
-      ${model.noSalary.length ? `<p class="esp-notice">Lønkonto mangler: ${esc(model.noSalary.join(', '))}</p>` : ''}
       <div class="table-wrap"><table class="tx-table sc-table sc-each">
         <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
         <tbody>${body}</tbody>
       </table></div>
       ${form}
+    </section>`;
+}
+
+/**
+ * Opgaver, on the Overview tab under Overblik: what needs Christian's action now, each with a link
+ * to where it is done. Hidden when there is nothing. Items: a Demant purchase to approve, the
+ * monthly bank upload, loan payments not registered, budget lines with spending but no budget,
+ * a person without a salary account.
+ */
+export function overviewTasks(state, today = new Date().toISOString().slice(0, 10)) {
+  const out = [];
+  const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
+  if (pending) out.push({ id: 'demant', label: `Godkend Demant-køb (${pending})`, target: 'data-tab="investments" data-investments-view="equateplus"' });
+  if (bankBook.ready) {
+    const due = uploadDue(bankBook.covered, today);
+    if (due) {
+      const [y, m] = due.until.split('-');
+      out.push({ id: 'bank', label: `Upload posteringer til og med ${Number(due.until.slice(8))}.${Number(m)}.${y}`, target: 'data-tab="spending" data-spending-view="overview"' });
+    }
+  }
+  const unmatched = (loanBook.unmatched || []).length;
+  if (unmatched) out.push({ id: 'loan', label: `Registrér lånebetaling (${unmatched})`, target: 'data-tab="spending" data-spending-view="mortgage"' });
+  if (bankBook.ready) {
+    const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
+    let open = 0;
+    for (const sec of model.table.sections || []) {
+      for (const p of sec.posts || []) {
+        if (p.loan) continue;
+        const rows = p.lines && p.lines.length ? p.lines : [p];
+        open += rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).length;
+      }
+    }
+    if (open) out.push({ id: 'budget', label: `Godkend budget for ${open} linje${open === 1 ? '' : 'r'}`, target: 'data-tab="spending" data-spending-view="overview"' });
+    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Vælg lønkonto: ${model.noSalary.join(', ')}`, target: 'data-tab="spending" data-spending-view="overview"' });
+  }
+  return out;
+}
+
+export function tasksCard(state) {
+  const tasks = overviewTasks(state);
+  if (!tasks.length) return '';
+  return `<section class="card sc-card" id="opgaver">
+      <h2 class="card-title">Opgaver <small class="ov-count">${tasks.length}</small></h2>
+      <ul class="esp-activity ov-tasks">${tasks
+        .map((t) => `<li><button type="button" class="ov-task" ${t.target}><span>${esc(t.label)}</span><span aria-hidden="true">›</span></button></li>`)
+        .join('')}</ul>
     </section>`;
 }

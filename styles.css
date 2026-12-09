@@ -6937,7 +6937,8 @@ body.nav-open {
   font-style: italic;
 }
 
-#sc-overview .sc-link {
+#sc-overview .sc-link,
+#formue .sc-link {
   border: 0;
   background: none;
   padding: 0 2px;
@@ -7695,3 +7696,20 @@ li.mg-pay-new {
 .hh-loan-plan { fill: none; stroke: var(--ink-primary, #3a2f2a); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.55; }
 .hh-loan-dot { fill: var(--ink-primary, #3a2f2a); }
 .hh-loan-axis { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--ink-muted, #8a7d70); }
+
+/* Overview → Formue */
+.fm-inv { background: #3a73b0; }
+.fm-prop { background: #4a8c4e; }
+.fm-pen { background: #c58f2e; }
+.fm-bars { display: grid; gap: 10px; margin-top: 8px; }
+.fm-bar { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
+.fm-bar-label { color: var(--ink-muted); }
+.fm-track { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--bg-subtle); }
+.fm-track i { display: block; height: 100%; }
+.fm-bar-num { font-variant-numeric: tabular-nums; }
+
+/* Overview → Opgaver */
+.ov-count { font-family: var(--font-body, inherit); font-size: 13px; color: #fff; background: #b5482f; border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.ov-tasks li { padding: 0; }
+.ov-task { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 2px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ov-task span:last-child { color: var(--ink-muted); font-weight: 700; }
