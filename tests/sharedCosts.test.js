@@ -166,7 +166,7 @@ test('unbudgetedSection: salary-account spending with no budget line, per catego
     { owner: 'Christian', category: 'food', dato: '2026-11-09', beloeb: -1000 },
   ];
   const s = unbudgetedSection(rest, months, months, { clothes: 'Tøj' });
-  assert.equal(s.title, 'Ikke budgetteret');
+  assert.equal(s.title, 'Ikke-budgetteret forbrug');
   assert.deepEqual(s.posts.map((p) => p.label), ['food', 'Tøj']);
   const clothes = s.posts.find((p) => p.category === 'clothes');
   assert.deepEqual(clothes.actualBy, { Janne: 300, Christian: 50 });
