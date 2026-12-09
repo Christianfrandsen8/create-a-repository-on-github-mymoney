@@ -28,7 +28,7 @@ import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { overviewCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
-import { pagePick } from './viewPick.js';
+import { cardHead, pagePick, viewOf } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -115,77 +115,83 @@ export function investmentsByOwner(state) {
 
 // ---------- Overview ----------
 
-export function renderHouseholdOverview(container, state) {
-  const ccy = state.displayCurrency || 'DKK';
-  const money = (v, o) => esc(formatCurrency(v, ccy, o));
-  const owner = ownerFilter(state);
-  const h = filterHousehold(normalizeHousehold(state.household), owner);
-  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner, mortgages: mortgageDebt(loanBook.loans) });
-  const parts = [
-    { key: 'inv', label: 'Investments', value: o.investments, tab: 'investments' },
-    { key: 'prop', label: 'Property equity', value: o.propertyEquity, tab: 'properties' },
-    { key: 'pen', label: 'Pension', value: o.pension, tab: 'pension' },
-  ];
-  const positive = parts.reduce((t, p) => t + Math.max(0, p.value), 0) || 1;
-  const m = o.monthly;
-  const empty = !h.properties.some((p) => Number(p.value) > 0) && !h.pensions.length && !h.spending.length;
+/**
+ * Formue: what the household owns minus what it owes, kr, Total / Janne / Christian. Joint items
+ * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Boligværdi, Realkreditlån (−),
+ * Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
+ */
+export function formueRows(household, invByOwner = {}, mortgages = []) {
+  const h = normalizeHousehold(household);
+  const blank = () => ({ investments: 0, value: 0, debt: 0, pension: 0 });
+  const per = { Janne: blank(), Christian: blank() };
+  const add = (owner, key, v) => {
+    const n = Number(v) || 0;
+    if (owner === 'Janne' || owner === 'Christian') per[owner][key] += n;
+    else {
+      per.Janne[key] += n / 2;
+      per.Christian[key] += n / 2;
+    }
+  };
+  for (const [o, v] of Object.entries(invByOwner)) add(o, 'investments', v);
+  for (const p of h.properties) {
+    const s = propertySummary(p, mortgages);
+    add(p.owner || 'Joint', 'value', s.value);
+    add(p.owner || 'Joint', 'debt', s.debt);
+  }
+  for (const [o, v] of Object.entries(pensionSummary(h.pensions).byOwner)) add(o, 'pension', v);
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.value - c.debt + c.pension });
+  const J = col(per.Janne);
+  const C = col(per.Christian);
+  const T = col({ investments: J.investments + C.investments, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
+  return { Total: T, Janne: J, Christian: C };
+}
 
-  container.innerHTML = `
-    ${overviewCard(state)}
+const FORMUE_PARTS = [
+  { key: 'investments', label: 'Investeringer', tab: 'investments', cls: 'fm-inv' },
+  { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
+  { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
+];
 
-    <section class="card">
-      <h1 class="card-title">${owner === 'ALL' ? 'Household' : esc(owner)}</h1>
-      <p class="card-subtitle">${
-        owner === 'ALL'
-          ? 'Everything you own minus what you owe, for Janne, Christian and what you own together.'
-          : `What ${esc(owner)} owns, minus what ${esc(owner)} owes.`
-      }</p>
-      <div class="esp-kpis">
-        ${kpi('Net worth', kpiMoney(o.netWorth, ccy), `Investments ${money(o.investments)} · property equity ${money(o.propertyEquity)} · pension ${money(o.pension)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${(owner === 'ALL' ? o.people : [])
-          .map((p) =>
-            kpi(
-              esc(p.owner),
-              kpiMoney(p.total, ccy),
-              [p.investments ? `investments ${money(p.investments)}` : '', p.propertyEquity ? `property ${money(p.propertyEquity)}` : '', p.pension ? `pension ${money(p.pension)}` : '']
-                .filter(Boolean)
-                .join(' · ') || 'Nothing added yet',
-              '',
-              p.owner === 'Joint' ? 'esp-kpi-wide' : ''
-            )
-          )
-          .join('')}
-      </div>
-      ${empty ? '<p class="esp-info">Add your properties, pensions and monthly spending in their tabs, and they show up here.</p>' : ''}
-    </section>
-
-    <section class="card">
-      <h2 class="card-title">What it's made of</h2>
-      <div class="hh-stack" role="img" aria-label="${parts.map((p) => `${p.label} ${formatCurrency(p.value, ccy)}`).join(', ')}">
-        ${parts.map((p) => `<i class="hh-seg hh-seg-${p.key}" style="flex-grow:${Math.max(0, p.value).toFixed(0)}"></i>`).join('')}
-      </div>
-      <ul class="esp-stats">
-        ${parts
-          .map(
-            (p) => `<li><span><i class="esp-key hh-seg-${p.key}"></i><button type="button" class="hh-link" data-tab="${p.tab}">${p.label}</button></span><strong>${money(p.value)} <em>${esc(((Math.max(0, p.value) / positive) * 100).toFixed(0))}%</em></strong></li>`
-          )
-          .join('')}
-        <li><span>Property value</span><strong>${money(o.propertyValue)}</strong></li>
-        <li><span>Mortgages and loans</span><strong class="neg">−${money(o.propertyDebt)}</strong></li>
-      </ul>
-    </section>
-
-
-    <section class="card">
-      <h2 class="card-title">Every month</h2>
-      <ul class="esp-stats">
-        <li><span><button type="button" class="hh-link" data-tab="spending">Household spending</button></span><strong class="neg">−${money(m.spending)}</strong></li>
-        <li><span><button type="button" class="hh-link" data-tab="properties">Home: loans and costs</button></span><strong class="neg">−${money(m.housingCost)}</strong></li>
-        <li><span><button type="button" class="hh-link" data-tab="properties">Rentals after loans and costs</button></span><strong class="${m.rentalCashFlow >= 0 ? 'pos' : 'neg'}">${money(m.rentalCashFlow, { showSign: true })}</strong></li>
-        <li><span><button type="button" class="hh-link" data-tab="airbnb">Airbnb, average of the last 12 months</button></span><strong class="pos">${money(m.airbnbAverage, { showSign: true })}</strong></li>
-        <li><span><button type="button" class="hh-link" data-tab="pension">Pension contributions</button></span><strong>${money(m.pensionContributions)}</strong></li>
-      </ul>
+function formueCard(state) {
+  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans));
+  const view = viewOf(state, 'formueView', 'table');
+  const krD = (v) => {
+    const n = Math.round(Number(v) || 0);
+    return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  };
+  const cols = ['Total', 'Janne', 'Christian'];
+  const link = (tab) => ` <button type="button" class="sc-link" data-tab="${tab}" aria-label="Se">›</button>`;
+  const row = (label, key, cls, tab, sign = 1) =>
+    `<tr class="${cls}"><th scope="row">${label}${tab ? link(tab) : ''}</th>${cols.map((c) => `<td class="num">${krD(sign * f[c][key])}</td>`).join('')}</tr>`;
+  const table = `<div class="table-wrap"><table class="tx-table sc-table sc-each">
+      <thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${row('Investeringer', 'investments', 'sc-post sc-single', 'investments')}
+        ${row('Boligværdi', 'value', 'sc-line', 'properties')}
+        ${row('Realkreditlån', 'debt', 'sc-line', 'spending', -1)}
+        ${row('Friværdi', 'equity', 'sc-subtotal', '')}
+        ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
+        ${row('Formue', 'total', 'sc-total', '')}
+      </tbody></table></div>`;
+  const max = Math.max(1, ...['Janne', 'Christian'].map((p) => FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
+  const chart = `<ul class="mg-chart-legend">${FORMUE_PARTS.map((x) => `<li><i class="mg-dot ${x.cls}"></i>${x.label}</li>`).join('')}</ul>
+      <div class="fm-bars">${['Total', 'Janne', 'Christian']
+        .map((p) => {
+          const scale = p === 'Total' ? Math.max(1, FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f.Total[x.key]), 0)) : max;
+          return `<div class="fm-bar"><span class="fm-bar-label">${p}</span><span class="fm-track">${FORMUE_PARTS.map(
+            (x) => `<i class="${x.cls}" style="width:${((Math.max(0, f[p][x.key]) / scale) * 100).toFixed(2)}%" title="${x.label} ${krD(f[p][x.key])}"></i>`
+          ).join('')}</span><strong class="fm-bar-num">${krD(f[p].total)}</strong></div>`;
+        })
+        .join('')}</div>`;
+  return `<section class="card sc-card" id="formue">
+      ${cardHead('Formue', 'formueView', view)}
+      <p class="card-subtitle">Kr. · fælles delt 50/50</p>
+      ${view === 'chart' ? chart : table}
     </section>`;
+}
+
+export function renderHouseholdOverview(container, state) {
+  container.innerHTML = `${overviewCard(state)}${formueCard(state)}`;
 }
 
 // ---------- Household spending ----------
