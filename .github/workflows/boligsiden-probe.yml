@@ -14,10 +14,13 @@ jobs:
       - name: Fetch
         run: |
           B=https://rkr.statistikbank.dk/statbank5a
-          for t in BM011 UDB020; do echo "=== $t"; curl -sSL -c jar "$B/SelectVarVal/Define.asp?MainTable=$t&PLanguage=0&PXSId=0" | iconv -f latin1 -t utf-8 > $t.html; grep -oiE '<form[^>]*>|<select[^>]*>|<input[^>]*>' $t.html | head -40; python3 -c "
-          import re,sys
-          s=open('$t.html').read()
-          for name,body in re.findall(r'<select[^>]*name=\"([^\"]*)\"[^>]*>(.*?)</select>',s,re.S):
-              opts=re.findall(r'<option[^>]*value=\"([^\"]*)\"[^>]*>([^<]*)',body)
-              print('SELECT',name,len(opts)); print([o for o in opts if '2100' in o[1] or 'jerlejl' in o[1] or 'm2' in o[1].lower() or 'kvadrat' in o[1].lower()][:10]); print(opts[:4], opts[-4:])
-          "; done
+          curl -sSL -c jar "$B/SelectVarVal/Define.asp?MainTable=BM011&PLanguage=0&PXSId=0" | iconv -f latin1 -t utf-8 > t.html
+          python3 -c "
+          import re
+          s=open('t.html').read()
+          for name,body in re.findall(r'<SELECT[^>]*NAME=\"(var[0-9])\"[^>]*>(.*?)</SELECT>',s,re.S|re.I):
+              opts=re.findall(r'<option[^>]*value=\"([^\"]*)\"[^>]*>([^<]*)',body,re.I)
+              print('SELECT',name,len(opts)); print([o for o in opts if '2100' in o[1] or 'jerlejl' in o[1].lower() or 'm2' in o[1].lower() or 'kvadrat' in o[1].lower()][:10]); print(opts[:6], opts[-4:])
+          for m in re.findall(r'<INPUT TYPE=\"hidden\" NAME=\"([^\"]*)\" VALUE=\"([^\"]*)\"',s,re.I): print('H',m)
+          print(re.findall(r'function GemTS.{0,1500}',s,re.S)[:1])
+          "
