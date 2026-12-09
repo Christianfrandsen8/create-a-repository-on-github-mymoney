@@ -199,7 +199,6 @@ export class PortfolioStore {
     if (key === 'spendperiod') this.state.spendingPeriod = id;
     if (key === 'spending') this.state.spendingView = id;
     if (key === 'loan') this.state.loanView = id;
-    if (key === 'loanbasis') this.state.loanCompareBasis = id;
     this.notify();
   }
 

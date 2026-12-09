@@ -23,7 +23,7 @@ test('Rentefradrag: own rates plus 8 % on the first 50,000 kr each', () => {
 
 test('Comparison on the bank basis: starts at minus the costs, then earns them back', () => {
   const c = compareLoans({ basis: 'bank', taxRateRows: TAX });
-  assert.equal(c.startGain, 8053664 - 8092100 + 38);
+  assert.equal(c.startGain, -38397); // starts at minus the oprettelse costs
   assert.ok(c.startGain < -38000);
   assert.equal(c.years[0].year, 2026);
   assert.equal(c.years[0].months, 3);
@@ -54,8 +54,8 @@ test('Card: charts, pills, costs and the table', () => {
   const html = loanCompareCard([loan], TAX, 'bank');
   assert.match(html, /Sammenlign med nyt lån/);
   assert.match(html, /Ydelse efter skat pr. måned/);
-  assert.match(html, /Gevinst ved at skifte/);
-  assert.match(html, /data-subview="loanbasis:app"/);
+  assert.match(html, /Nyt lån mod nuværende, akkumuleret/);
+  assert.doesNotMatch(html, /loanbasis/);
   assert.match(html, /Stiftelsesprovision/);
   assert.match(html, /38\.397/);
   assert.match(html, /tjent hjem i <strong>2028<\/strong>/);

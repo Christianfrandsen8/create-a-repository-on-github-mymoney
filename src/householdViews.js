@@ -215,7 +215,7 @@ function loanPageHtml(state) {
   const body =
     view.id === 'compare'
       ? loanBook.ready && loanBook.loans.length
-        ? loanCompareCard(loanBook.loans, tradeBook.taxRates, state.loanCompareBasis === 'bank' ? 'bank' : 'app')
+        ? loanCompareCard(loanBook.loans, tradeBook.taxRates)
         : mortgagePageHtml()
       : mortgagePageHtml();
   return `${picker('loan', LOAN_PAGES, view.id)}${body}`;

@@ -196,7 +196,9 @@ export function compareLoans({ offer = DEFAULT_OFFER, currentRows = [], basis = 
   const afterTax = (y) => ({ ...y, afterTax: y.total - deductionFor(y.year, y.interestAndContribution, taxRateRows) });
   const costs = offerCosts(offer);
   const startBalance = offer.payoff ? offer.payoff.balance : 0;
-  const startGain = startBalance - offer.principal + (offer.provenu || 0);
+  // At the switch the new loan stands at minus its oprettelse costs (they are what makes its
+  // restgæld higher than the current loan's; the bank's rounding leaves 1 kr either way).
+  const startGain = offer.costs && offer.costs.length ? -costs : startBalance - offer.principal + (offer.provenu || 0);
   let saved = 0;
   const years = [];
   for (let year = startYear; year <= lastYear; year += 1) {

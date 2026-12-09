@@ -7310,3 +7310,5 @@ li.mg-pay-new {
 .lc-card .hh-tabs { margin: 8px 0 4px; }
 .lc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .lc-kpis .esp-kpi-value { font-size: 1.15rem; }
+.mg-marker.lc-start { fill: #b5482f; }
+.lc-start-label { fill: #b5482f; font-weight: 600; }

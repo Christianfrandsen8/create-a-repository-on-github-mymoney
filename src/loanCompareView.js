@@ -3,10 +3,6 @@ import { compareLoans, DEFAULT_OFFER } from './loanCompare.js';
 import { loanWithTaxRates, mortgageSchedule } from './mortgage.js';
 import { W, PAD, niceStep, readout, kr, esc, kpi, daDate } from './mortgageView.js';
 
-const BASES = [
-  { id: 'app', label: 'Appens plan' },
-  { id: 'bank', label: 'Som i forslaget' },
-];
 
 const pct = (v) => `${String(+Number(v).toFixed(4)).replace('.', ',')} %`;
 const axisKr = (v) => (Math.abs(v) >= 1e6 ? `${String(+(v / 1e6).toFixed(1)).replace('.', ',')} mio.` : kr(v));
@@ -80,7 +76,7 @@ function gainChart(c) {
   const text = (p) =>
     p.r
       ? `<strong>Ultimo ${p.year}</strong>: ${p.gain < 0 ? 'mangler' : 'gevinst'} ${kr(Math.abs(p.gain))} kr · sparet i ydelse efter skat ${kr(p.r.saved)} kr · restgæld nuværende ${kr(p.r.current.balance)} / nyt ${kr(p.r.next.balance)}`
-      : `<strong>Ved skiftet ${esc(p.label)}</strong>: ${kr(p.gain)} kr, omkostningerne lagt oven i det nye lån`;
+      : `<strong>Ved skiftet ${esc(p.label)}</strong>: nyt lån ${kr(p.gain)} kr, oprettelsesomkostningerne`;
   const hits = pts
     .map((p, i) => {
       const w = plotW / (pts.length - 1 || 1);
@@ -89,24 +85,27 @@ function gainChart(c) {
     .join('');
   const beIdx = pts.findIndex((p) => p.gain >= 0);
   const last = pts.at(-1);
-  const summary = `Start <strong>${kr(c.startGain)} kr</strong> (omkostningerne) · ${c.breakEven ? `tjent hjem i <strong>${c.breakEven}</strong>` : 'tjenes ikke hjem'} · ved udløb <strong>${kr(last.gain)} kr</strong>`;
+  const summary = `Nyt lån starter på <strong>${kr(c.startGain)} kr</strong> (oprettelse) · ${c.breakEven ? `tjent hjem i <strong>${c.breakEven}</strong>` : 'tjenes ikke hjem'} · ved udløb <strong>${kr(last.gain)} kr</strong>`;
   return `<figure class="mg-chart">
-      <figcaption class="mg-housing-title">Gevinst ved at skifte, akkumuleret</figcaption>
+      <figcaption class="mg-housing-title">Nyt lån mod nuværende, akkumuleret</figcaption>
+      <ul class="mg-chart-legend"><li><i class="mg-key-line lc-key-current"></i>Nuværende lån (0)</li><li><i class="mg-key-line lc-key-next"></i>Nyt lån</li></ul>
       ${readout(summary)}
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gevinsten ved at skifte: starter på ${kr(c.startGain)} kr og ender på ${kr(last.gain)} kr.">
         <defs><clipPath id="lc-pos"><rect x="0" y="0" width="${W}" height="${y(0).toFixed(1)}"/></clipPath><clipPath id="lc-neg"><rect x="0" y="${y(0).toFixed(1)}" width="${W}" height="${H}"/></clipPath></defs>
         ${grid}
         <path class="lc-area-pos" d="${area}" clip-path="url(#lc-pos)"/>
         <path class="lc-area-neg" d="${area}" clip-path="url(#lc-neg)"/>
-        <path class="mg-line" d="${path}"/>
-        <circle class="mg-marker" cx="${x(0).toFixed(1)}" cy="${y(pts[0].gain).toFixed(1)}" r="4"/>
+        <line class="mg-line lc-current" x1="${PAD.l}" x2="${PAD.l + plotW}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
+        <path class="mg-line lc-next" d="${path}"/>
+        <circle class="mg-marker lc-start" cx="${x(0).toFixed(1)}" cy="${y(pts[0].gain).toFixed(1)}" r="4"/>
+        <text class="mg-axis lc-start-label" x="${(x(0) + 7).toFixed(1)}" y="${(y(pts[0].gain) + 14).toFixed(1)}">${kr(pts[0].gain)} kr oprettelse</text>
         ${beIdx > 0 ? `<circle class="mg-marker lc-be" cx="${x(beIdx).toFixed(1)}" cy="${y(pts[beIdx].gain).toFixed(1)}" r="4"/>` : ''}
         ${labels}${hits}
       </svg>
     </figure>`;
 }
 
-/** The comparison card: offer, basis pills, KPIs, the two charts, costs and the table per year. */
+/** The comparison card: offer, KPIs, the two charts, costs and the table per year. */
 export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', offer = DEFAULT_OFFER) {
   const base = loans[0];
   if (!base) return '<section class="card"><h2 class="card-title">Sammenlign med nyt lån</h2><p class="esp-empty">Intet lån at sammenligne med.</p></section>';
@@ -118,9 +117,6 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
     basis === 'bank'
       ? 'Nuværende lån som banken regnede det 16.11.2026: renten uændret 2,285 % + bidrag 0,6887 %.'
       : `Nuværende lån efter appens plan, med de satser der er kendt (fra 1.1.2027: ${pct(rateNow(loan, '2027-01-01'))} + bidrag). Forslaget er regnet med renten fra november; det nye lån får også ny rente 1.1.2027, så den forskel kan blive mindre.`;
-  const pills = `<nav class="hh-tabs" aria-label="Grundlag">${BASES.map(
-    (b) => `<button type="button" class="filter-pill ${b.id === basis ? 'active' : ''}" data-subview="loanbasis:${b.id}" aria-pressed="${b.id === basis}">${b.label}</button>`
-  ).join('')}</nav>`;
   const yearRows = c.years
     .map(
       (r) => `<tr><td>${r.year}${r.months < 12 ? ` (${r.months} md.)` : ''}</td><td class="num">${kr(r.current.perMonth)}</td><td class="num">${kr(r.next.perMonth)}</td><td class="num">${kr(r.current.perMonth - r.next.perMonth)}</td><td class="num ${r.gain < 0 ? 'neg' : ''}">${kr(r.gain)}</td></tr>`
@@ -130,7 +126,6 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
     <section class="card lc-card">
       <h2 class="card-title">Sammenlign med nyt lån</h2>
       <p class="card-subtitle">${esc(offer.name)} · ${esc(offer.source)} · ${kr(offer.principal)} kr · ${pct(offer.ratePct)} (basisrente ${pct(offer.basePct)} + tillæg ${pct(offer.marginPct)}) · ${offer.years} år · skifte ${esc(daDate(offer.established))}</p>
-      ${pills}
       <p class="mg-status-note">${rateNote} Begge lån efter rentefradrag med jeres egne skattesatser.</p>
       <div class="esp-kpis lc-kpis">
         ${kpi('Oprettelse', `${kr(c.costs)} kr`, 'omkostninger, lagt oven i det nye lån')}
