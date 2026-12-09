@@ -292,11 +292,13 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
   const max = Math.max(1, ...posts.flatMap((s) => s.posts.flatMap((p) => Object.values(pick(p)))));
   const pct = (v, top) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1)}%`;
   const topOf = (r) => Math.max(1, ...Object.values(pick(r)));
-  const bar = (label, r, cls = '', top = max) => {
-    const { budget, actual } = pick(r);
+  // plain: a bar with no budget and no difference (2 Privatudgifter: Ikke budgetteret, I alt forbrug).
+  const bar = (label, r, cls = '', top = max, plain = false) => {
+    const { actual } = pick(r);
+    const budget = plain ? 0 : pick(r).budget;
     const d = budget - actual;
     const over = budget ? d <= -0.5 : false;
-    const diff = budget ? `<small class="so-diff ${d >= 0.5 ? 'pos' : over ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</small>` : '<small>–</small>';
+    const diff = plain ? '' : budget ? `<small class="so-diff ${d >= 0.5 ? 'pos' : over ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</small>` : '<small>–</small>';
     return `<li class="sc-bar ${cls}">
         <span class="sc-bar-label">${label}</span>
         <span class="sc-bar-track"><span class="sc-bar-fill${over ? ' over' : ''}" style="width:${pct(actual, top)}"></span>${budget ? `<span class="sc-bar-budget" style="left:${pct(budget, top)}"></span>` : ''}</span>
@@ -309,10 +311,10 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
       ${posts
         .map(
           (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small></p>
-        <ul class="sc-bars">${s.posts.map((p) => bar(esc(p.label), p)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s)) : ''}</ul>`
+        <ul class="sc-bars">${s.posts.map((p) => bar(esc(p.label), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
         )
         .join('')}
-      <ul class="sc-bars">${bar(esc(totalLabel), totalRow, 'sc-bar-total', totalTop)}</ul>
+      <ul class="sc-bars">${bar(esc(totalLabel), totalRow, 'sc-bar-total', totalTop, totalRow.plain)}</ul>
     </figure>`;
 }
 
@@ -341,22 +343,24 @@ const personTotal = (priv) => ({
 
 /**
  * One person's private table: their budget, what they spent and the difference, no totals across people.
- * With the unbudgeted section: I alt budgetterede, its categories, I alt ikke budgetteret, then I alt.
- * Rows without a budget line show no difference; the grand total's difference is budget − all spending.
+ * With spending that has no budget line: the budgeted table ends with I alt budgetterede, then a second
+ * table with only Faktisk (per category, I alt ikke budgetteret) and I alt forbrug = all spending.
  */
 function personTable(priv, who) {
   const pick = personPick(who);
-  const row = (label, r, cls, attrs = '', noDiff = false) => {
+  const row = (label, r, cls, attrs = '') => {
     const { budget, actual } = pick(r);
-    return `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${budget ? kr(budget) : '–'}</td><td class="num">${kr(actual)}</td>${noDiff ? '<td class="num">–</td>' : diffCell(budget - actual)}</tr>`;
+    return `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${budget ? kr(budget) : '–'}</td><td class="num">${kr(actual)}</td>${diffCell(budget - actual)}</tr>`;
   };
+  const plainRow = (label, r, cls) => `<tr class="${cls}"><th scope="row">${label}</th><td class="num">${kr(pick(r).actual)}</td></tr>`;
   const none = (r) => {
     const { budget, actual } = pick(r);
     return !budget && Math.abs(actual) < 0.5;
   };
-  const total = personTotal(priv);
-  const several = priv.sections.length > 1;
-  const body = priv.sections
+  const budgeted = priv.sections.filter((s) => !s.unbudgeted);
+  const extra = priv.sections.filter((s) => s.unbudgeted);
+  const total = personTotal({ sections: budgeted });
+  const body = budgeted
     .map(
       (s) => `
         <tr class="sc-section"><th scope="row" colspan="4">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
@@ -371,19 +375,34 @@ function personTable(priv, who) {
             const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
             const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
-            return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold, s.unbudgeted)}${p.lines.map((l) => row(esc(l.label), l, lineCls, '', s.unbudgeted)).join('')}`;
+            return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold)}${p.lines.map((l) => row(esc(l.label), l, lineCls)).join('')}`;
           })
-          .join('')}
-        ${several ? row(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal', '', s.unbudgeted) : ''}`
+          .join('')}`
     )
     .join('');
-  return `<div class="table-wrap"><table class="tx-table sc-table">
+  const first = `<div class="table-wrap"><table class="tx-table sc-table">
       <thead><tr><th></th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>
       <tbody>
         ${body}
-        ${row(`I alt ${esc(who)}`, total, 'sc-total')}
+        ${row(extra.length ? 'I alt budgetterede' : `I alt ${esc(who)}`, total, 'sc-total')}
       </tbody>
     </table></div>`;
+  if (!extra.length) return first;
+  const all = personTotal(priv);
+  const second = extra
+    .map(
+      (s) => `<div class="table-wrap"><table class="tx-table sc-table sc-plain">
+      <thead><tr><th></th><th class="num">Faktisk</th></tr></thead>
+      <tbody>
+        <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
+        ${s.posts.filter((p) => !none(p)).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
+        ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
+        ${plainRow('I alt forbrug', all, 'sc-total')}
+      </tbody>
+    </table></div>`
+    )
+    .join('');
+  return first + second;
 }
 
 /** Where one person's private figures come from: their own postings per post. */
@@ -418,7 +437,7 @@ function personPart(model, who, view = 'table') {
   const pick = personPick(who);
   const priv = withUnbudgeted(model, who);
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${view === 'chart' ? budgetChart(priv, `I alt ${who}`, pick, personTotal(priv)) : personTable(priv, who)}
+      ${view === 'chart' ? budgetChart(priv, priv.sections.length > model.priv.sections.length ? 'I alt forbrug' : `I alt ${who}`, pick, { ...personTotal(priv), plain: priv.sections.length > model.priv.sections.length }) : personTable(priv, who)}
       ${editedNote(isPrivate(who))}`;
 }
 

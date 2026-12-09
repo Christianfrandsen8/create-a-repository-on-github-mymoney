@@ -7639,3 +7639,8 @@ li.mg-pay-new {
 .lc-kpis .esp-kpi-value { font-size: 1.15rem; }
 .mg-marker.lc-start { fill: #b5482f; }
 .lc-start-label { fill: #b5482f; font-weight: 600; }
+
+/* 2 Privatudgifter: the Ikke budgetteret table (Faktisk only) under the budgeted one. */
+.sc-table.sc-plain {
+  margin-top: 14px;
+}
