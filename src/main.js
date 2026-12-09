@@ -2116,6 +2116,15 @@ function bindEvents() {
     rerender();
   });
 
+  // Overblik: the monthly investments typed in per person (household.monthlyInvest)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-monthly-invest]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    store.saveMonthlyInvest({ Janne: String(fd.get('Janne') || '').replace(',', '.'), Christian: String(fd.get('Christian') || '').replace(',', '.') });
+  });
+
   // Overblik: save the comments typed in per row (household.overviewNotes)
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-notes]');

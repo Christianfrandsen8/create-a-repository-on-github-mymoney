@@ -496,7 +496,8 @@ export function postingsPageHtml(state) {
 export function overviewCard(state) {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state, undefined, 'overviewPeriod');
-  const rows = overviewRows({ shared: model.table, priv: model.priv, income: model.income });
+  const invest = (state.household && state.household.monthlyInvest) || {};
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: model.income, invest });
   const notes = (state.household && state.household.overviewNotes) || {};
   const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
@@ -508,7 +509,12 @@ export function overviewCard(state) {
         <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
     )
     .join('');
-  const form = `<details class="tx-detail sc-edit"><summary>Kommentarer</summary>
+  const form = `<details class="tx-detail sc-edit"><summary>Månedlige investeringer</summary>
+      <form class="modal-form" data-monthly-invest>
+        <div class="form-grid">${['Janne', 'Christian'].map((p) => `<div class="form-field"><label>${p}</label><input name="${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr./md." value="${invest[p] ? Math.round(invest[p]) : ''}" /></div>`).join('')}</div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
+      </form></details>
+    <details class="tx-detail sc-edit"><summary>Kommentarer</summary>
       <form class="modal-form" data-overview-notes>
         ${rows.map((r) => `<div class="form-field"><label>${esc(r.label)}</label><input name="${esc(r.id)}" value="${esc(notes[r.id] || '')}" maxlength="80" /></div>`).join('')}
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>

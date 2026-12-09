@@ -154,26 +154,28 @@ test('withCustomLines adds lines typed in the app; a posting naming them goes th
   assert.deepEqual(placeOf(priv[0], { tekst: 'Vinklubben ApS' }), { post: 'Vinklub', line: '' });
 });
 
-test('overviewRows: disponibel, udligning and car as in the spreadsheet', async () => {
+test('overviewRows: husleje = rente + bidrag + boligudgifter, afdrag apart, investments typed in', async () => {
   const { overviewRows } = await import('../src/sharedCosts.js');
   const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
   const shared = {
     sections: [
-      { id: '1A', budget: b(18487 + 3486 + 529 + 1250, 18487 + 3486 + 529 + 1250), posts: [
-        { post: 'Ydelse', budget: b(18487, 18487) },
-        { post: 'Boligudgifter', budget: b(3486, 3486) },
-        { post: 'Bil', budget: b(1250, 1250) },
+      { id: '1A', budget: b(18000 + 3500 + 1000, 18000 + 3500 + 1000), posts: [
+        { post: 'Ydelse', budget: b(18000, 18000), lines: [
+          { label: 'Rente', budget: b(9000, 9000) }, { label: 'Bidrag', budget: b(2000, 2000) }, { label: 'Afdrag', budget: b(7000, 7000) },
+        ] },
+        { post: 'Boligudgifter', budget: b(3500, 3500) },
       ] },
       { id: '1B', budget: b(1500, 2250), posts: [] },
     ],
   };
-  const priv = { sections: [{ budget: { Janne: 3317, Christian: 2844 } }] };
-  const rows = overviewRows({ shared, priv, income: { Janne: 38949, Christian: 49877 } });
+  const priv = { sections: [{ budget: { Janne: 3000, Christian: 2800 } }] };
+  const rows = overviewRows({ shared, priv, income: { Janne: 40000, Christian: 50000 }, invest: { Janne: 2000, Christian: 3000 } });
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  assert.equal(by.otherShared.Janne, 529);
-  assert.equal(by.disposable.Janne, 38949 - 18487 - 3486 - 529 - 1500 - 3317);
+  assert.equal(by.rent.Janne, 9000 + 2000 + 3500);
+  assert.equal(by.repay.Christian, 7000);
+  assert.equal(by.otherShared.Janne, 1000);
+  assert.equal(by.left.Janne, 40000 - 14500 - 7000 - 1000 - 1500 - 3000 - 2000);
   assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
   assert.equal(by.move.Janne + by.move.Christian, 0);
-  assert.equal(by.afterCar.Janne, by.even.Janne - 1250);
-  assert.equal(by.budgetTransfer.total, shared.sections[0].budget.total);
+  assert.equal(by.budgetTransfer.total, 45000);
 });

@@ -455,44 +455,49 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
 
 /**
  * Overblik: the household's month in one table, built from the underlying tables (budget kr a month
- * from cards 1 and 2, income as paid into the salary accounts in the period), as the old spreadsheet:
- * income, the fixed costs by group, disponibel indkomst, an udligning that makes the two equal, the car
- * (taken after the udligning, as in the sheet) and the transfer to the budget account.
+ * from cards 1 and 2 and the loan's plan, income as paid into the salary accounts in the period):
+ * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
+ * rentefradrag and the ejendomsskat both go through the wages, so the løn already holds them) + the
+ * Boligudgifter budget; Afdrag; Andre fælles faste udgifter (the rest of 1A); Mad (1B); Private
+ * budgetterede udgifter (2A); Månedlige investeringer (typed in, household.monthlyInvest); what is
+ * left; an udligning that makes the two equal; and the transfer to the budget account (1A budget).
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
  */
-export function overviewRows({ shared, priv, income }) {
-  const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: { Janne: 0, Christian: 0 } };
-  const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: { Janne: 0, Christian: 0 } };
-  const pair = (b) => ({ Janne: Number(b.Janne) || 0, Christian: Number(b.Christian) || 0 });
+export function overviewRows({ shared, priv, income, invest = {} }) {
+  const zero = { Janne: 0, Christian: 0 };
+  const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: zero };
+  const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: zero, lines: [] };
+  const pair = (b) => ({ Janne: Number(b && b.Janne) || 0, Christian: Number(b && b.Christian) || 0 });
+  const plus = (...bs) => bs.reduce((a, b) => ({ Janne: a.Janne + b.Janne, Christian: a.Christian + b.Christian }), { ...zero });
   const minus = (a, ...bs) => ({ Janne: bs.reduce((v, b) => v - b.Janne, a.Janne), Christian: bs.reduce((v, b) => v - b.Christian, a.Christian) });
   const row = (id, label, v, kind, link = '') => ({ id, label, Janne: v.Janne, Christian: v.Christian, total: v.Janne + v.Christian, kind, link });
 
+  const loan = post('Ydelse');
+  const loanLine = (name) => pair((loan.lines.find((l) => l.label === name) || {}).budget);
   const inc = pair(income);
-  const loan = pair(post('Ydelse').budget);
   const housing = pair(post('Boligudgifter').budget);
-  const car = pair(post('Bil').budget);
-  const otherShared = minus(pair(sec('1A').budget), loan, housing, car);
+  const rent = plus(loanLine('Rente'), loanLine('Bidrag'), housing);
+  const repay = loanLine('Afdrag');
+  const otherShared = minus(pair(sec('1A').budget), pair(loan.budget), housing);
   const food = pair(sec('1B').budget);
-  const privateFixed = priv.sections.reduce((a, s) => ({ Janne: a.Janne + (s.budget.Janne || 0), Christian: a.Christian + (s.budget.Christian || 0) }), { Janne: 0, Christian: 0 });
-  const disp = minus(inc, loan, housing, otherShared, food, privateFixed);
+  const privateFixed = priv.sections.reduce((a, s) => plus(a, pair(s.budget)), { ...zero });
+  const inv = pair(invest);
+  const left = minus(inc, rent, repay, otherShared, food, privateFixed, inv);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
-  const half = Math.round((disp.Christian - disp.Janne) / 2);
-  const move = { Janne: half, Christian: -half };
-  const even = { Janne: disp.Janne + half, Christian: disp.Christian - half };
+  const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
   return [
-    row('income', 'Indkomst efter skat', inc, 'income', 'postings'),
-    row('loan', 'Ydelse før skat', loan, 'cost', 'mortgage'),
-    row('housing', 'Faste boligudgifter', housing, 'cost', 'housing'),
+    row('income', 'Løn efter skat', inc, 'income', 'postings'),
+    row('rent', 'Husleje ekskl. ejendomsskat', rent, 'cost', 'housing'),
+    row('repay', 'Afdrag', repay, 'cost', 'mortgage'),
     row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
-    row('privateFixed', 'Andre private faste udgifter', privateFixed, 'cost', 'overview'),
-    row('disposable', 'Disponibel indkomst efter skat', disp, 'sum'),
-    row('move', `Udligning ${from}`, move, 'move'),
-    row('even', 'Disponibel indkomst, udlignet', even, 'sum'),
-    row('car', 'Bil', car, 'cost', 'overview'),
-    row('afterCar', 'Disponibel indkomst inkl. bil', minus(even, car), 'sum'),
+    row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
+    row('invest', 'Månedlige investeringer', inv, 'cost'),
+    row('left', 'Til rådighed', left, 'sum'),
+    row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
+    row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
     row('budgetTransfer', 'Overførsel budgetkonto', pair(sec('1A').budget), 'info', 'overview'),
   ];
 }

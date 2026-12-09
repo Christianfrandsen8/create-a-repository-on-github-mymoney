@@ -376,6 +376,13 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Overblik: the monthly investments typed in, kr a month per person. */
+  saveMonthlyInvest(amounts) {
+    const h = this.getHousehold();
+    h.monthlyInvest = { Janne: Math.max(0, Number(amounts.Janne) || 0), Christian: Math.max(0, Number(amounts.Christian) || 0) };
+    this.notify();
+  }
+
   /** Overblik: the comment on one row (empty text removes it). */
   saveOverviewNote(id, text) {
     const h = this.getHousehold();
