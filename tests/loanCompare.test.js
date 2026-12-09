@@ -57,6 +57,8 @@ test('Card: charts, pills, costs and the table', () => {
   assert.match(html, /Nyt lån mod nuværende, akkumuleret/);
   assert.doesNotMatch(html, /loanbasis/);
   assert.match(html, /Stiftelsesprovision/);
+  assert.match(html, /Restgæld ved skiftet/);
+  assert.match(html, /Rente 2027/);
   assert.match(html, /38\.397/);
   assert.match(html, /tjent hjem i <strong>2028<\/strong>/);
   assert.match(html, /Oprettelse<\/span>/);

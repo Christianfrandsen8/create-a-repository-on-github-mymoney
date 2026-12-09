@@ -113,10 +113,17 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
   const c = compareLoans({ offer, currentRows: mortgageSchedule(loan), basis, taxRateRows });
   const first = c.years.find((r) => r.months === 12) || c.years[0];
   const last = c.years.at(-1);
-  const rateNote =
-    basis === 'bank'
-      ? 'Nuværende lån som banken regnede det 16.11.2026: renten uændret 2,285 % + bidrag 0,6887 %.'
-      : `Nuværende lån efter appens plan, med de satser der er kendt (fra 1.1.2027: ${pct(rateNow(loan, '2027-01-01'))} + bidrag). Forslaget er regnet med renten fra november; det nye lån får også ny rente 1.1.2027, så den forskel kan blive mindre.`;
+  // The two loans side by side: restgæld at the switch and the rates for the first whole year.
+  const yr = first.year;
+  const cur = rateNow(loan, `${yr}-01-01`);
+  const facts = `<div class="table-wrap"><table class="tx-table mg-table lc-facts">
+      <thead><tr><td></td><td class="num">Nuværende</td><td class="num">${esc(offer.name)}</td></tr></thead>
+      <tbody>
+        <tr><td>Restgæld ved skiftet</td><td class="num">${kr(offer.payoff.balance)}</td><td class="num">${kr(offer.principal)}</td></tr>
+        <tr><td>Rente ${yr}</td><td class="num">${pct(cur.rate)}</td><td class="num">${pct(offer.basePct)}</td></tr>
+        <tr><td>Bidrag / tillæg</td><td class="num">${pct(cur.contribution)}</td><td class="num">${pct(offer.marginPct)}</td></tr>
+        <tr class="mg-housing-total"><td>I alt</td><td class="num">${pct(cur.rate + cur.contribution)}</td><td class="num">${pct(offer.ratePct)}</td></tr>
+      </tbody></table></div>`;
   const yearRows = c.years
     .map(
       (r) => `<tr><td>${r.year}${r.months < 12 ? ` (${r.months} md.)` : ''}</td><td class="num">${kr(r.current.perMonth)}</td><td class="num">${kr(r.next.perMonth)}</td><td class="num">${kr(r.current.perMonth - r.next.perMonth)}</td><td class="num ${r.gain < 0 ? 'neg' : ''}">${kr(r.gain)}</td></tr>`
@@ -125,8 +132,7 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
   return `
     <section class="card lc-card">
       <h2 class="card-title">Sammenlign med nyt lån</h2>
-      <p class="card-subtitle">${esc(offer.name)} · ${esc(offer.source)} · ${kr(offer.principal)} kr · ${pct(offer.ratePct)} (basisrente ${pct(offer.basePct)} + tillæg ${pct(offer.marginPct)}) · ${offer.years} år · skifte ${esc(daDate(offer.established))}</p>
-      <p class="mg-status-note">${rateNote} Begge lån efter rentefradrag med jeres egne skattesatser.</p>
+      ${facts}
       <div class="esp-kpis lc-kpis">
         ${kpi('Oprettelse', `${kr(c.costs)} kr`, 'omkostninger, lagt oven i det nye lån')}
         ${kpi(`Besparelse pr. måned ${first.year}`, `${kr(first.current.perMonth - first.next.perMonth)} kr`, `efter skat: ${kr(first.next.perMonth)} mod ${kr(first.current.perMonth)} kr`)}
@@ -151,8 +157,8 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
     </section>`;
 }
 
-// The loan's yearly rate (rente + bidrag) on a date, in %.
+// The loan's yearly rente and bidrag on a date, in %.
 function rateNow(loan, date) {
   const r = [...(loan.rates || [])].filter((x) => String(x.from) <= date).sort((a, b) => String(a.from).localeCompare(String(b.from))).at(-1);
-  return r ? Number(r.annualPct) : 0;
+  return { rate: r ? Number(r.annualPct) : 0, contribution: r ? Number(r.contributionPct || 0) : 0 };
 }
