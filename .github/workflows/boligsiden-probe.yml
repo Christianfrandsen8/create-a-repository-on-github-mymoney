@@ -1,0 +1,30 @@
+# Temporary: looks at Boligsiden's markedsindeks page to find the m² price. Removed again.
+name: Boligsiden probe
+on:
+  push:
+    branches: [claude/project-thread-2mmdib]
+    paths: [.github/workflows/boligsiden-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch
+        run: |
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+          curl -sSL -A "$UA" -o page.html -w "status %{http_code}\n" https://www.boligsiden.dk/markedsindeks || true
+          wc -c page.html
+          echo "--- script srcs"; grep -o '<script[^>]*src="[^"]*"' page.html | head -40
+          echo "--- api urls"; grep -oE 'https?://[a-zA-Z0-9.-]*boligsiden[a-zA-Z0-9./_?=&-]*' page.html | sort -u | head -60
+          echo "--- json blobs"; grep -oE '<script[^>]*(id|type)="[^"]*"[^>]*>' page.html | head
+          echo "--- 2100 / kvm"; grep -oiE '.{150}(2100|kvm|m2|m²|squareMeter|perSquare).{150}' page.html | head -30
+          python3 - <<'PY'
+          import re
+          s=open('page.html',encoding='utf-8',errors='replace').read()
+          m=re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>',s,re.S)
+          print('NEXT_DATA', bool(m), len(m.group(1)) if m else 0)
+          if m: print(m.group(1)[:6000])
+          PY
+          for u in "https://api.boligsiden.dk/statistics" "https://api.boligsiden.dk/statistics/zipcodes/2100" "https://api.boligsiden.dk/market-index" "https://api.boligsiden.dk/markedsindeks"; do echo "--- $u"; curl -s -A "$UA" -w "\nstatus %{http_code}\n" "$u" | head -c 1500; echo; done
