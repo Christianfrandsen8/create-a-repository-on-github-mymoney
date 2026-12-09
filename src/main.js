@@ -1816,13 +1816,6 @@ function bindEvents() {
     store.saveHousingSplit(split);
     showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
   });
-  // A card's Tabel / Graf picker (.view-pick): the state key it sets is on the select (as in Fælles udgifter).
-  document.addEventListener('change', (e) => {
-    const sel = e.target.closest && e.target.closest('select[data-view-select]');
-    if (!sel || !sel.dataset.viewKey) return;
-    store.getState()[sel.dataset.viewKey] = sel.value;
-    rerender();
-  });
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-housing-cut]');
     if (!form) return;
@@ -2108,10 +2101,26 @@ function bindEvents() {
   });
 
   // Budget cards: pick a card's period (all whole months, the last month, the last 12); each card has its own
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-shared-period-select]');
+    if (!sel) return;
+    store.getState()[sel.dataset.periodKey || 'sharedPeriod'] = sel.value;
+    rerender();
+  });
+
+  // Privatudgifter: whose private costs the card shows (Janne or Christian; the card only)
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-shared-period]');
+    const btn = e.target.closest('[data-private-person]');
     if (!btn) return;
-    store.getState()[btn.dataset.periodKey || 'sharedPeriod'] = btn.dataset.sharedPeriod;
+    store.getState().privatePerson = btn.dataset.privatePerson;
+    rerender();
+  });
+
+  // Every card's view picker (src/viewPick.js): show the card as a table or as a chart
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-view-select]');
+    if (!sel || !sel.dataset.viewKey) return;
+    store.getState()[sel.dataset.viewKey] = sel.value;
     rerender();
   });
 

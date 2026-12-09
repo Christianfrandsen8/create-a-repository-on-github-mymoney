@@ -6,6 +6,7 @@ import { bankBook } from './bankBook.js';
 import { loanBook } from './loanBook.js';
 import { husleje } from './mortgageView.js';
 import { tradeBook } from './tradeBook.js';
+import { cardHead, viewOf } from './viewPick.js';
 import { sharedCostsModel } from './sharedCostsView.js';
 import { EF_LINE, HOUSING_POST, ONE_OFF, efPayments, ejerskifteSuggestion, housingByMonth, moveOptions, splitOn } from './housing.js';
 
@@ -270,21 +271,13 @@ function postingsCard(m) {
 
 /** Husleje: the loan's rente and bidrag after rentefradrag and the housing costs, kr a month over the whole loan. */
 function huslejeCard(state) {
-  const view = state.huslejeView === 'table' ? 'table' : 'chart';
+  const view = viewOf(state, 'huslejeView', 'chart');
   const blocks = (loanBook.loans || [])
     .map((l) => husleje(l, tradeBook.taxRates, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, view))
     .filter(Boolean);
   if (!blocks.length) return '';
-  // A small icon at the right of the title; tapping it opens the native picker (Tabel / Graf).
-  const icon =
-    view === 'chart'
-      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h16M4 18h7"/></svg>'
-      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>';
-  const opt = (id, label) => `<option value="${id}"${view === id ? ' selected' : ''}>${label}</option>`;
   return `<section class="card hs-card">
-      <div class="hs-head"><h2 class="card-title">Husleje</h2>
-        <label class="view-pick" title="Visning">${icon}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Visning</span><select data-view-select data-view-key="huslejeView">${opt('table', 'Tabel')}${opt('chart', 'Graf')}</select></label>
-      </div>
+      ${cardHead('Husleje', 'huslejeView', view)}
       ${blocks.join('')}</section>`;
 }
 

@@ -6921,13 +6921,186 @@ body.nav-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   margin: 6px 0 12px;
 }
 
 .sc-toolbar .sc-periods {
   margin: 0;
+}
+
+/* Card 1: period dropdown, table/graf toggle */
+.sc-period select {
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 4px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+/* Table/chart picker: a small icon at the right; the native select lies over it, invisible. */
+.view-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.view-pick svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* Card title with the view picker at the right (src/viewPick.js cardHead) */
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.view-pick-caret {
+  font-size: 10px;
+}
+
+.view-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px; /* no zoom on iOS */
+  cursor: pointer;
+}
+
+.sc-toolbar .sc-edit-btn {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+/* Card 1 as a bar chart */
+.sc-chart {
+  margin: 0 0 12px;
+}
+
+.sc-chart-h {
+  margin: 12px 0 4px;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.sc-chart-h small {
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.sc-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sc-bar {
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) 1fr 64px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.sc-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.sc-bar-track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+}
+
+.sc-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+  background: #8e6e5a;
+}
+
+.sc-bar-fill.over {
+  background: var(--neg-text);
+}
+
+.sc-bar-budget {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-primary);
+}
+
+.sc-bar-num {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.sc-bar-num small {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.sc-bar-num small.pos {
+  color: var(--pos-text);
+}
+
+.sc-bar-num small.neg {
+  color: var(--neg-text);
+}
+
+.sc-bar-sub,
+.sc-bar-total {
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.sc-bar-total {
+  margin-top: 8px;
+  border-top: 2px solid var(--border-strong);
+}
+
+.sc-key {
+  display: inline-block;
+  width: 12px;
+  height: 10px;
+  border-radius: 3px;
+  background: #8e6e5a;
+}
+
+.sc-key-tick {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  background: var(--ink-primary);
 }
 
 .sc-edit > summary {
@@ -7434,47 +7607,4 @@ li.mg-pay-new {
   border-top: 1px solid #d9cbb8;
   margin-top: 4px;
   font-weight: 700;
-}
-
-/* Card title with a small view picker (icon + native dropdown) at the right */
-.hs-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.view-pick {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid var(--border-subtle, #e2d6c6);
-  border-radius: 8px;
-  color: var(--ink-secondary);
-  cursor: pointer;
-}
-
-.view-pick svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-}
-
-.view-pick-caret {
-  font-size: 10px;
-}
-
-.view-pick select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font-size: 16px;
 }

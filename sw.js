@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v168';
+const CACHE_NAME = 'mymoney-cache-v171';
 
 // Always ask the server whether a file changed (a cheap 304 when it has not), instead of using
 // the browser's copy, which GitHub Pages lets phones keep for 10 minutes after an update.
@@ -52,6 +52,7 @@ const PRECACHE_ASSETS = [
   './src/keepForm.js',
   './src/housing.js',
   './src/housingView.js',
+  './src/viewPick.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
