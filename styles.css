@@ -7058,10 +7058,6 @@ body.nav-open {
   background: #8e6e5a;
 }
 
-.sc-key.over {
-  background: var(--neg-text);
-}
-
 .sc-key-tick {
   display: inline-block;
   width: 2px;

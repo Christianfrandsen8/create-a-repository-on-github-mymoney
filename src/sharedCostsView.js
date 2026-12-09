@@ -307,7 +307,7 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
   };
   const totalTop = topOf(totalRow);
   return `<figure class="sc-chart">
-      <ul class="mg-chart-legend"><li><i class="sc-key"></i>Faktisk</li><li><i class="sc-key over"></i>Over budget</li><li><i class="sc-key-tick"></i>Budget</li><li class="sc-key-diff">± Forskel</li></ul>
+      <ul class="mg-chart-legend"><li><i class="sc-key"></i>Faktisk</li><li><i class="sc-key-tick"></i>Budget</li><li class="sc-key-diff">± Forskel</li></ul>
       ${posts
         .map(
           (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small></p>
@@ -382,16 +382,6 @@ function personTable(priv, who) {
     </table></div>`;
 }
 
-/** One person's Rådighedsbeløb: label and their own amount. */
-function personEach(title, rows, who, strong = []) {
-  return `<div class="table-wrap"><table class="tx-table sc-table sc-each">
-      <thead><tr><th scope="col">${esc(title)}</th><th class="num">${esc(who)}</th></tr></thead>
-      <tbody>${rows
-        .map((r) => `<tr class="${strong.includes(r.label) || r.kind === 'left' || r.kind === 'base' ? 'sc-total' : r.kind === 'diff' ? 'sc-subtotal' : 'sc-line'}"><th scope="row">${esc(r.label)}</th><td class="num">${kr(r[who])}</td></tr>`)
-        .join('')}</tbody>
-    </table></div>`;
-}
-
 /** Where one person's private figures come from: their own postings per post. */
 function personLedger(priv, who) {
   return priv.sections
@@ -419,7 +409,6 @@ function personPart(model, who, view = 'table') {
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
       ${view === 'chart' ? budgetChart(model.priv, `I alt ${who}`, pick, personTotal(model.priv)) : personTable(model.priv, who)}
       ${editedNote(isPrivate(who))}
-      ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
       <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
 }
 
