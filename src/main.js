@@ -2108,6 +2108,14 @@ function bindEvents() {
     rerender();
   });
 
+  // Privatudgifter: whose private costs the card shows (Janne or Christian; the card only)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-private-person]');
+    if (!btn) return;
+    store.getState().privatePerson = btn.dataset.privatePerson;
+    rerender();
+  });
+
   // Fælles udgifter and Privatudgifter: show the card as a table or as a bar chart
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-view]');

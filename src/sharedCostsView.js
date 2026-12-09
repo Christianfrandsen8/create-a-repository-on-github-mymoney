@@ -333,11 +333,9 @@ function eachTable(title, rows, { cls = '', strong = [] } = {}) {
 }
 
 const PEOPLE = ['Janne', 'Christian'];
-/** One person's figure from a { Janne, Christian } object, or both added up for 'ALL' (Both). */
-const amountOf = (obj, who) => (who === 'ALL' ? ((obj && obj.Janne) || 0) + ((obj && obj.Christian) || 0) : (obj && obj[who]) || 0);
-const personPick = (who) => (r) => ({ budget: amountOf(r.budget, who), actual: amountOf(r.actualBy, who) });
-const whoName = (who) => (who === 'ALL' ? 'Begge' : who);
-/** The private total row for one person (or both): budget and actual summed over the sections. */
+/** One person's budget and actual for a row. */
+const personPick = (who) => (r) => ({ budget: (r.budget && r.budget[who]) || 0, actual: (r.actualBy && r.actualBy[who]) || 0 });
+/** The private total row: budget and actual summed over the sections, per person. */
 const personTotal = (priv) => ({
   budget: { Janne: priv.sections.reduce((t, s) => t + (s.budget.Janne || 0), 0), Christian: priv.sections.reduce((t, s) => t + (s.budget.Christian || 0), 0) },
   actualBy: { Janne: priv.sections.reduce((t, s) => t + (s.actualBy.Janne || 0), 0), Christian: priv.sections.reduce((t, s) => t + (s.actualBy.Christian || 0), 0) },
@@ -379,7 +377,7 @@ function personTable(priv, who) {
       <thead><tr><th></th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>
       <tbody>
         ${body}
-        ${row(`I alt ${esc(whoName(who))}`, total, 'sc-total')}
+        ${row(`I alt ${esc(who)}`, total, 'sc-total')}
       </tbody>
     </table></div>`;
 }
@@ -387,9 +385,9 @@ function personTable(priv, who) {
 /** One person's Rådighedsbeløb: label and their own amount. */
 function personEach(title, rows, who, strong = []) {
   return `<div class="table-wrap"><table class="tx-table sc-table sc-each">
-      <thead><tr><th scope="col">${esc(title)}</th><th class="num">${esc(whoName(who))}</th></tr></thead>
+      <thead><tr><th scope="col">${esc(title)}</th><th class="num">${esc(who)}</th></tr></thead>
       <tbody>${rows
-        .map((r) => `<tr class="${strong.includes(r.label) || r.kind === 'left' || r.kind === 'base' ? 'sc-total' : r.kind === 'diff' ? 'sc-subtotal' : 'sc-line'}"><th scope="row">${esc(r.label)}</th><td class="num">${kr(who === 'ALL' ? r.total : r[who])}</td></tr>`)
+        .map((r) => `<tr class="${strong.includes(r.label) || r.kind === 'left' || r.kind === 'base' ? 'sc-total' : r.kind === 'diff' ? 'sc-subtotal' : 'sc-line'}"><th scope="row">${esc(r.label)}</th><td class="num">${kr(r[who])}</td></tr>`)
         .join('')}</tbody>
     </table></div>`;
 }
@@ -397,36 +395,35 @@ function personEach(title, rows, who, strong = []) {
 /** Where one person's private figures come from: their own postings per post. */
 function personLedger(priv, who) {
   return priv.sections
-    .map((s) => s.posts.map((p) => postingsList({ ...p, postings: p.postings.filter((x) => who === 'ALL' || x.owner === who) })).join(''))
+    .map((s) => s.posts.map((p) => postingsList({ ...p, postings: p.postings.filter((x) => x.owner === who) })).join(''))
     .join('');
 }
 
-/** The household circles (Both, Janne, Christian), as at the top of the other tabs; they set the person filter. */
+/** Card 2's own person circles (Janne, Christian; no Both): state.privatePerson, card 2 only. */
 function personStories(owner) {
   const tones = ['#e9dccb', '#e4d3c6', '#dfe3d4'];
   const story = (value, label, initial, i) =>
-    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-filter-owner="${value}" aria-pressed="${owner === value}">
+    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-private-person="${value}" aria-pressed="${owner === value}">
         <span class="story-ring"><span class="story-avatar" style="--story-bg:${tones[i]}">${initial}</span></span>
         <span class="story-label">${label}</span>
       </button>`;
-  return `<div class="pill-group story-group sc-people" role="group" aria-label="Person">${[story('ALL', 'Both', '♥', 0), story('Janne', 'Janne', 'J', 1), story('Christian', 'Christian', 'C', 2)].join('')}</div>`;
+  return `<div class="pill-group story-group sc-people" role="group" aria-label="Person">${[story('Janne', 'Janne', 'J', 1), story('Christian', 'Christian', 'C', 2)].join('')}</div>`;
 }
 
 /**
- * 2 Privatudgifter for the person filter: Janne or Christian alone, or Both as one table with the two
- * added up (never the two one after the other). Shown as a table or a bar chart (state.privateView).
+ * 2 Privatudgifter for one person, Janne or Christian (no Both: private money is one person's).
+ * Shown as a table or a bar chart (state.privateView).
  */
 function personPart(model, who, view = 'table') {
-  const missing = who === 'ALL' ? model.noSalary : model.noSalary.filter((p) => p === who);
   const pick = personPick(who);
-  return `${missing.map((p) => `<p class="esp-notice">${esc(p)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>`).join('')}
-      ${view === 'chart' ? budgetChart(model.priv, `I alt ${whoName(who)}`, pick, personTotal(model.priv)) : personTable(model.priv, who)}
-      ${editedNote(isPrivate(who === 'ALL' ? null : who))}
+  return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
+      ${view === 'chart' ? budgetChart(model.priv, `I alt ${who}`, pick, personTotal(model.priv)) : personTable(model.priv, who)}
+      ${editedNote(isPrivate(who))}
       ${personEach('Rådighedsbeløb', model.disposable, who, ['Rådighedsbeløb'])}
-      <details class="tx-detail sc-postings"><summary>Hvor kommer ${who === 'ALL' ? 'tallene' : `${esc(who)}s tal`} fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
+      <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
 }
 
-export function sharedCostsCard(state, owner = 'ALL') {
+export function sharedCostsCard(state) {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state);
   const { table, period, months } = model;
@@ -444,7 +441,7 @@ export function sharedCostsCard(state, owner = 'ALL') {
   ]
     .map(([id, label]) => `<button type="button" class="filter-pill ${viewOf(key) === id ? 'active' : ''}" data-shared-view="${id}" data-view-key="${key}" aria-pressed="${viewOf(key) === id}">${label}</button>`)
     .join('')}</div>`;
-  const who = PEOPLE.includes(owner) ? owner : 'ALL';
+  const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
@@ -472,7 +469,7 @@ export function sharedCostsCard(state, owner = 'ALL') {
     <section class="card sc-card">
       <h2 class="card-title">2 Privatudgifter</h2>
       <p class="card-subtitle">Kr./md.</p>
-      ${personStories(owner)}
+      ${personStories(who)}
       <div class="sc-toolbar">
         ${periodTabs('privatePeriod', privModel.period)}
         ${toggle('privateView')}
