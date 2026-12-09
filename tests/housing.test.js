@@ -35,7 +35,7 @@ test('a payment smaller than the split is left whole', () => {
 });
 
 test('a move typed in the app wins over the rules, and a move that does not fit is ignored', () => {
-  const p = { key: 'B|x', dato: '2026-01-26', tekst: 'Ejendomsskat', beloeb: -151.83, hovedkategori: 'Bolig' };
+  const p = { key: 'B|x', dato: '2026-01-26', tekst: 'Skorstensfejer', beloeb: -151.83, hovedkategori: 'Bolig' };
   assert.deepEqual(placeShared(a, [p])[0].place, { post: 'Øvrige', line: '' });
   const moved = placeShared(a, [p], { moves: { 'B|x': 'Boligudgifter|' } })[0];
   assert.deepEqual(moved.place, { post: HOUSING_POST, line: '' });
@@ -44,6 +44,11 @@ test('a move typed in the app wins over the rules, and a move that does not fit 
   assert.equal(moveTarget(a, 'Nope|'), null);
   assert.ok(moveOptions(a).some((o) => o.value === 'Boligudgifter|A/C varme'));
   assert.ok(!moveOptions(a).some((o) => o.value.startsWith('Ydelse')));
+});
+
+test('the ejendomsskattebillet goes to Boligudgifter → Ejendomsskat', () => {
+  const p = { key: 'B|y', dato: '2026-01-26', tekst: 'Ejendomsskat', beloeb: -151.83, kategori: 'Ejendomsskat', hovedkategori: 'Bolig' };
+  assert.deepEqual(placeShared(a, [p])[0].place, { post: HOUSING_POST, line: 'Ejendomsskat' });
 });
 
 test('the table counts the split pieces on their lines', () => {

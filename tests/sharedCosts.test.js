@@ -232,3 +232,14 @@ test('overviewRows: Janne\'s Demant net cost is already out of her løn: shown, 
   assert.equal(by.left.Christian, 40000);
   assert.equal(by.move.Janne, 5000);
 });
+
+test('overviewRows: rentefradrag and ejendomsskat in the løn are shown signed, totals unchanged', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const shared = { sections: [{ id: '1A', budget: { Janne: 0, Christian: 0 }, posts: [] }, { id: '1B', budget: { Janne: 0, Christian: 0 }, posts: [] }] };
+  const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 30000, Christian: 40000 }, inWage: { deduction: { Janne: 1500, Christian: 1400 }, propertyTax: { Janne: 600, Christian: 600 } } });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.wageDeduction.total, 2900);
+  assert.equal(by.wagePropertyTax.Janne, -600);
+  assert.equal(by.left.Christian, 40000);
+  assert.deepEqual(rows.slice(0, 3).map((r) => r.id), ['income', 'wageDeduction', 'wagePropertyTax']);
+});

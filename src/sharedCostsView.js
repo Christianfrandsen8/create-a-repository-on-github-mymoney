@@ -6,6 +6,9 @@
 import { bankBook } from './bankBook.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
+import { tradeBook } from './tradeBook.js';
+import { ejendomsskatForOwner } from './ejendomsskat.js';
+import { mortgageDeductionYear } from './taxes.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
@@ -590,6 +593,24 @@ export function privatePageHtml(state) {
 }
 
 /**
+ * What the løn as paid already holds, kr a month, per person, for the year the coming 12 months
+ * mostly fall in: the rentefradrag (mortgageDeductionYear ÷ 12) and the grundskyld and
+ * ejendomsværdiskat collected through the forskudsopgørelse (ejendomsskatForOwner, wages ÷ 12).
+ */
+function inWage(today) {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 6);
+  const year = d.getUTCFullYear();
+  const ded = loanBook.ready ? mortgageDeductionYear(year, tradeBook.taxRates, loanBook.loans) : null;
+  const pick = (f) => ({ Janne: f('Janne'), Christian: f('Christian') });
+  return {
+    year,
+    deduction: pick((o) => ((ded && ded.people.find((p) => p.owner === o)) || { total: 0 }).total / 12),
+    propertyTax: pick((o) => ((loanBook.propertyTax && ejendomsskatForOwner(loanBook.propertyTax, year, o)) || { wages: 0 }).wages / 12),
+  };
+}
+
+/**
  * Overblik, on the Overview tab: the coming 12 months on average, kr a month (overviewRows): the
  * budget in force, the loan's plan averaged over the next 12 months, the løn as typed in on the card
  * (household.overviewWage) or else the average of the last 12 whole months paid into the salary
@@ -609,16 +630,16 @@ export function overviewCard(state) {
   const plan = normalizeEmployeePlan(state.employeePlan).settings;
   const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
   const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
-  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet });
-  const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today) });
+  const signed = (v, kind) => ((kind === 'move' || kind === 'note') && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
   const link = (r) => (r.link ? ` <button type="button" class="sc-link" data-tab="spending" data-spending-view="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>` : '');
-  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal' };
+  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal', note: 'sc-line sc-move sc-note' };
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   const body = rows
     .map(
       (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
-        <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
+        <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
     )
     .join('');
   const field = (name, p, value, placeholder) =>
