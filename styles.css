@@ -6931,6 +6931,23 @@ body.nav-open {
 }
 
 /* Card 1: period dropdown, table/graf toggle */
+/* Page dropdown at the top of a tab with deep dives (Household spending) */
+.page-pick {
+  display: inline-block;
+  margin: 2px 0 14px;
+}
+
+.page-pick select {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 8px 34px 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--ink-primary);
+}
+
 .sc-period select {
   font: inherit;
   font-size: 12.5px;

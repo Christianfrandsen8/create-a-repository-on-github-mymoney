@@ -6,7 +6,7 @@ import { bankBook } from './bankBook.js';
 import { loanBook } from './loanBook.js';
 import { husleje } from './mortgageView.js';
 import { tradeBook } from './tradeBook.js';
-import { cardHead, viewOf } from './viewPick.js';
+import { cardHead, periodPick, viewOf } from './viewPick.js';
 import { sharedCostsModel } from './sharedCostsView.js';
 import { EF_LINE, HOUSING_POST, ONE_OFF, efPayments, ejerskifteSuggestion, housingByMonth, moveOptions, splitOn } from './housing.js';
 
@@ -25,11 +25,6 @@ const MONTHS_DA = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep'
 const monthDa = (ym) => `${MONTHS_DA[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const daDate = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('.') : '');
 const span = (months) => (months.length ? `${monthDa(months[0])}${months.length > 1 ? `–${monthDa(months.at(-1))}` : ''}` : 'ingen hele måneder endnu');
-const PERIODS = [
-  ['12', 'Seneste 12 mdr.'],
-  ['last', 'Seneste måned'],
-  ['all', 'Hele perioden'],
-];
 const signed = (v) => `${v >= 0.5 ? '+' : ''}${kr(v)}`;
 const diffCls = (d) => (d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : '');
 
@@ -137,27 +132,26 @@ export function housingChart(m) {
 
 // ---------- Cards ----------
 
-function statusCard(m) {
+function statusCard(m, view = 'table') {
   const p = m.post;
-  const periodTabs = `<div class="hh-tabs sc-periods" role="group" aria-label="Periode">${PERIODS.map(([id, label]) => `<button type="button" class="filter-pill ${m.period === id ? 'active' : ''}" data-shared-period="${id}" data-period-key="housingPeriod" aria-pressed="${m.period === id}">${label}</button>`).join('')}</div>`;
   const lineRows = p.lines
     .filter((l) => l.budget.total || Math.abs(l.actual) >= 0.5)
     .map((l) => `<tr><th scope="row">${esc(l.label)}${l.periodic ? ' <small>fordelt</small>' : ''}</th><td class="num">${l.budget.total ? kr(l.budget.total) : '–'}</td><td class="num">${kr(l.actual)}</td><td class="num so-diff ${diffCls(l.diff)}">${signed(l.diff)}</td></tr>`)
     .join('');
   const split = m.splitNow;
   return `<section class="card hs-card">
-      <h2 class="card-title">Boligudgifter</h2>
+      ${cardHead('Boligudgifter', 'housingView', view)}
       <p class="card-subtitle">Budgetkonto · kr./md. · ${esc(span(m.months))}</p>
-      ${periodTabs}
+      <div class="sc-toolbar">${periodPick('housingPeriod', m.period)}</div>
       <div class="hs-kpis">
         <div><span>Faktisk</span><strong>${kr(p.actual)} kr</strong></div>
         <div><span>Budget</span><strong>${p.budget.total ? `${kr(p.budget.total)} kr` : '–'}</strong></div>
         <div><span>Forskel</span><strong class="${diffCls(p.diff)}">${signed(p.diff)} kr</strong></div>
       </div>
-      ${lineRows ? `<div class="table-wrap"><table class="tx-table sc-table hs-table"><thead><tr><th>Linje</th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead><tbody>${lineRows}</tbody>
+      ${view === 'chart' ? housingChart(m) : lineRows ? `<div class="table-wrap"><table class="tx-table sc-table hs-table"><thead><tr><th>Linje</th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead><tbody>${lineRows}</tbody>
         <tfoot><tr><th scope="row">I alt</th><td class="num">${p.budget.total ? kr(p.budget.total) : '–'}</td><td class="num">${kr(p.actual)}</td><td class="num so-diff ${diffCls(p.diff)}">${signed(p.diff)}</td></tr></tfoot></table></div>` : '<p class="esp-empty">Ingen boligudgifter i perioden.</p>'}
       ${split ? `<p class="mg-status-note">Fordelt fra ${esc(monthDa(split.from))}</p>` : ''}
-      ${housingChart(m)}
+
     </section>`;
 }
 
@@ -285,5 +279,5 @@ function huslejeCard(state) {
 export function housingPageHtml(state, today) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Boligudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu: log ind, eller upload en Jyske Bank-fil under Overview.</p></section>';
   const m = housingModel(state, today);
-  return `${huslejeCard(state)}${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
+  return `${huslejeCard(state)}${statusCard(m, viewOf(state, 'housingView', 'table'))}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
 }

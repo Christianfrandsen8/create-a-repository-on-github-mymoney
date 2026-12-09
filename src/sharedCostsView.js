@@ -10,7 +10,7 @@ import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
-import { cardHead, viewOf } from './viewPick.js';
+import { cardHead, periodPick, viewOf } from './viewPick.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,11 +21,6 @@ const kr = (v) => {
 const MONTHS_DA = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const monthDa = (ym) => `${MONTHS_DA[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const NOT_SPENDING = ['income', 'transfer', 'invest', 'paidback'];
-const PERIODS = [
-  ['12', 'Seneste 12 mdr.'],
-  ['last', 'Seneste måned'],
-  ['all', 'Hele perioden'],
-];
 
 /** Danish names of the spending categories (table 3). */
 const CATEGORY_DA = {
@@ -420,8 +415,7 @@ export function sharedCostsCard(state) {
   const privModel = sharedCostsModel(state, undefined, 'privatePeriod');
   const leftModel = sharedCostsModel(state, undefined, 'leftPeriod');
   // Period dropdown per card: each sets only its own card's period.
-  const periodTabs = (key, current) =>
-    `<label class="sc-period"><span class="sr-only">Periode</span><select data-shared-period-select data-period-key="${key}">${PERIODS.map(([id, label]) => `<option value="${id}"${current === id ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  const periodTabs = periodPick;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
   const view = viewOf(state, 'sharedView');
   const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';

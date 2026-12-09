@@ -27,6 +27,7 @@ import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
+import { pagePick } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -184,16 +185,28 @@ export function renderHouseholdOverview(container, state) {
 
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
-  { id: 'overview', label: 'Overview' },
+  { id: 'overview', label: 'Fælles udgifter' },
   { id: 'mortgage', label: 'Lån' },
   { id: 'housing', label: 'Boligudgifter' },
 ];
 
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
-  container.innerHTML = `${picker('spending', SPENDING_PAGES, page.id)}<div class="hh-subview">${
+  container.innerHTML = `${spendingPagePick(state, page.id)}<div class="hh-subview">${
     page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : spendingOverviewPage(state)
   }</div>`;
+}
+
+/** The page dropdown: every page under Household spending, the loan's two views each as their own entry. */
+function spendingPagePick(state, pageId) {
+  const loanView = (LOAN_PAGES.find((p) => p.id === state.loanView) || LOAN_PAGES[0]).id;
+  const items = SPENDING_PAGES.flatMap((p) =>
+    p.id === 'mortgage'
+      ? LOAN_PAGES.map((l, i) => ({ value: `spending:mortgage|loan:${l.id}`, label: i ? `${p.label}: ${l.label.toLowerCase()}` : p.label }))
+      : [{ value: `spending:${p.id}`, label: p.label }]
+  );
+  const active = pageId === 'mortgage' ? `spending:mortgage|loan:${loanView}` : `spending:${pageId}`;
+  return pagePick(items, active);
 }
 
 function spendingOverviewPage(state) {
@@ -222,7 +235,7 @@ function loanPageHtml(state) {
         ? loanCompareCard(loanBook.loans, tradeBook.taxRates)
         : mortgagePageHtml()
       : mortgagePageHtml();
-  return `${picker('loan', LOAN_PAGES, view.id)}${body}`;
+  return body;
 }
 
 /** Household spending → Lån: per loan its status and plan, the bank's actual postings and the edit forms. */
