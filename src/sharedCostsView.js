@@ -232,6 +232,15 @@ const span = (months) => (months.length ? `${monthDa(months[0])}${months.length 
 
 const empty = (r) => !r.budget.total && Math.abs(r.actual) < 0.5;
 
+/** 1A without its loan post: the figure the Overblik card shows as Fælles udgifter ekskl. ydelse. */
+function exLoanRow(s, split) {
+  const loan = s.posts.find((p) => p.loan);
+  if (!loan) return '';
+  const minus = (a, b) => ({ Janne: (a.Janne || 0) - (b.Janne || 0), Christian: (a.Christian || 0) - (b.Christian || 0), total: (a.total || 0) - (b.total || 0) });
+  const r = { budget: minus(s.budget, loan.budget), actual: s.actual - loan.actual, diff: s.diff - loan.diff };
+  return rowHtml('Fælles udgifter ekskl. ydelse', r, 'sc-subtotal', '', split);
+}
+
 /** The budget/actual/difference table for a set of sections (1 or 2). */
 function budgetTable(table, totalLabel, { split = true } = {}) {
   const body = table.sections
@@ -261,6 +270,7 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
               .join('')}`;
           })
           .join('')}
+        ${exLoanRow(s, split)}
         ${table.sections.length > 1 ? rowHtml(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal', '', split) : ''}`
     )
     .join('');
@@ -389,7 +399,7 @@ function personTable(priv, who) {
       <thead><tr><th></th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>
       <tbody>
         ${body}
-        ${row(extra.length ? 'I alt budgetterede' : `I alt ${esc(who)}`, total, 'sc-total')}
+        ${row(extra.length ? 'I alt budgetteret forbrug' : `I alt ${esc(who)}`, total, 'sc-total')}
       </tbody>
     </table></div>`;
   if (!extra.length) return first;
@@ -402,7 +412,7 @@ function personTable(priv, who) {
         <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small> <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button></th></tr>
         ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
-        ${plainRow('I alt budgetterede', total, 'sc-post sc-single')}
+        ${plainRow('I alt budgetteret forbrug', total, 'sc-post sc-single')}
         ${plainRow(`I alt forbrug ${esc(who)}`, all, 'sc-total')}
       </tbody>
     </table></div>`
@@ -469,7 +479,6 @@ export function sharedCostsCard(state) {
   const model = sharedCostsModel(state);
   const { table, period, months } = model;
   const privModel = sharedCostsModel(state, undefined, 'privatePeriod');
-  const leftModel = sharedCostsModel(state, undefined, 'leftPeriod');
   // Period dropdown per card: each sets only its own card's period.
   const periodTabs = periodPick;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
@@ -495,16 +504,7 @@ export function sharedCostsCard(state) {
       ${budgetForm(model)}
     </section>
 
-    ${privateCard(state, privModel, who)}
-
-    <section class="card sc-card">
-      <h2 class="card-title">3 Rådighedsbeløb</h2>
-      <p class="card-subtitle">Kr. pr. måned, ${esc(span(leftModel.privMonths))}.</p>
-      <div class="sc-toolbar">${periodTabs('leftPeriod', leftModel.period)}</div>
-      ${eachTable('Faktisk forbrug', leftModel.left)}
-      <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
-      ${editedNote(() => true, 'Bygger på budgettet i 1 og 2. ')}
-    </section>`;
+    ${privateCard(state, privModel, who)}`;
 }
 
 /**
@@ -576,10 +576,10 @@ export function privatePageHtml(state) {
   // Card 2 itself first (its circles and period also set the cards below).
   return `${privateCard(state, model, who)}
     <section class="card sc-card">
-      <h2 class="card-title">Ikke budgetteret: posteringer</h2>
+      <h2 class="card-title">Ikke-budgetteret forbrug: posteringer</h2>
       <p class="card-subtitle">Kr./md. · ${esc(who)} · ${esc(span(months))}</p>
       ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
-      <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke budgetteret</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
+      <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke-budgetteret forbrug</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
     </section>
     <section class="card sc-card">
       <h2 class="card-title">Engangsudgifter</h2>

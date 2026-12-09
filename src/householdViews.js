@@ -191,7 +191,7 @@ export function renderHouseholdOverview(container, state) {
 
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
-  { id: 'overview', label: 'Fælles udgifter' },
+  { id: 'overview', label: 'Overview' },
   { id: 'mortgage', label: 'Lån' },
   { id: 'housing', label: 'Boligudgifter' },
   { id: 'private', label: 'Privatudgifter' },

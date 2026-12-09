@@ -255,6 +255,7 @@ export function spendingOverviewHtml(state, owner = 'ALL') {
     return `<section class="card sp-hero"><h1 class="card-title">Spending</h1><p class="card-subtitle">Upload the Jyske Bank exports below (the joint accounts and both salary accounts). Then this page shows what came in, what went out by category, and what you can put aside each month for your investments.</p></section>`;
   }
   const model = spendingModel(state);
-  const mode = ['avg', 'plan', 'month'].includes(state.spendingMode) ? state.spendingMode : 'avg';
-  return `${heroCard(model, owner)}${tableCard(model, mode)}${monthCard(model)}${trendCard(model)}${tripsCard(model)}${accountsCard(model)}`;
+  // Only the bank accounts card is shown (Christian, 2026-12-09: put aside, every month, the month,
+  // left each month and trips taken off the page; the other card functions stay for now).
+  return accountsCard(model);
 }

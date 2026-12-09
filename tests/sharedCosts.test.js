@@ -166,7 +166,7 @@ test('unbudgetedSection: salary-account spending with no budget line, per catego
     { owner: 'Christian', category: 'food', dato: '2026-11-09', beloeb: -1000 },
   ];
   const s = unbudgetedSection(rest, months, months, { clothes: 'Tøj' });
-  assert.equal(s.title, 'Ikke budgetteret');
+  assert.equal(s.title, 'Ikke-budgetteret forbrug');
   assert.deepEqual(s.posts.map((p) => p.label), ['food', 'Tøj']);
   const clothes = s.posts.find((p) => p.category === 'clothes');
   assert.deepEqual(clothes.actualBy, { Janne: 300, Christian: 50 });
@@ -175,7 +175,7 @@ test('unbudgetedSection: salary-account spending with no budget line, per catego
   assert.equal(s.actual, 1350);
 });
 
-test('overviewRows: husleje = rente + bidrag + boligudgifter, afdrag apart, investments typed in', async () => {
+test('overviewRows: ydelse før skat and fælles udgifter ekskl. ydelse, investments typed in', async () => {
   const { overviewRows } = await import('../src/sharedCosts.js');
   const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
   const shared = {
@@ -192,13 +192,14 @@ test('overviewRows: husleje = rente + bidrag + boligudgifter, afdrag apart, inve
   const priv = { sections: [{ budget: { Janne: 3000, Christian: 2800 } }] };
   const rows = overviewRows({ shared, priv, income: { Janne: 40000, Christian: 50000 }, invest: { Janne: 2000, Christian: 3000 } });
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  assert.equal(by.rent.Janne, 9000 + 2000 + 3500);
-  assert.equal(by.repay.Christian, 7000);
-  assert.equal(by.otherShared.Janne, 1000);
-  assert.equal(by.left.Janne, 40000 - 14500 - 7000 - 1000 - 1500 - 3000 - 2000);
+  assert.equal(by.loan.Janne, 18000);
+  assert.equal(by.shared.Janne, 3500 + 1000);
+  assert.equal(by.left.Janne, 40000 - 18000 - 4500 - 1500 - 3000 - 2000);
   assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
   assert.equal(by.move.Janne + by.move.Christian, 0);
   assert.equal(by.budgetTransfer.total, 45000);
+  assert.equal(by.foodTransfer.total, 3750);
+  assert.equal(by.transfers.total, 45000 + 3750);
 });
 
 test('overviewRows: the loan averaged over the coming year replaces next month', async () => {
@@ -215,9 +216,8 @@ test('overviewRows: the loan averaged over the coming year replaces next month',
   };
   const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 0, Christian: 0 }, loanYear: { owner: 'Fælles', budget: { Rente: 11000, Bidrag: 2000, Afdrag: 9000 } } });
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  assert.equal(by.rent.Janne, 5500 + 1000 + 3500);
-  assert.equal(by.repay.Christian, 4500);
-  assert.equal(by.otherShared.Janne, 0);
+  assert.equal(by.loan.Janne, 5500 + 1000 + 4500);
+  assert.equal(by.shared.Christian, 3500);
   assert.equal(by.budgetTransfer.total, 22000 + 7000);
 });
 
