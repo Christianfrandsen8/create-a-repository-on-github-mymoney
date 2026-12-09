@@ -353,7 +353,7 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
 export const PRIVATE_TABLE = [
   {
     id: '2A',
-    title: 'Budgetterede',
+    title: 'Budgetteret forbrug',
     account: 'salary',
     posts: [
       {
@@ -472,7 +472,7 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
     .sort((a, b) => b.actual - a.actual);
   const actualBy = { Janne: posts.reduce((t, p) => t + p.actualBy.Janne, 0), Christian: posts.reduce((t, p) => t + p.actualBy.Christian, 0) };
   const actual = actualBy.Janne + actualBy.Christian;
-  return { id: '2B', title: 'Ikke budgetteret', account: 'salary', months: picked, allMonths, posts, budget: none, actual, actualBy, diff: -actual };
+  return { id: '2B', title: 'Ikke-budgetteret forbrug', account: 'salary', months: picked, allMonths, posts, budget: none, actual, actualBy, diff: -actual };
 }
 
 /**
