@@ -1,4 +1,3 @@
-import { sellPriceFromForm } from './household.js';
 import {
   ASSET_TYPES,
   SUPPORTED_CURRENCIES,
@@ -2551,7 +2550,7 @@ function bindEvents() {
   });
 
   // Household forms: spending, pensions, Airbnb bookings, property values and loans
-  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'm2Price', 'm2PriceShown', 'purchasePrice'];
+  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'purchasePrice'];
   document.addEventListener('submit', (e) => {
     const form = e.target;
     const kind = form && form.dataset ? form.dataset.hhForm : '';
@@ -2562,9 +2561,8 @@ function bindEvents() {
       data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();
     }
     if (kind === 'property') {
-      const { id, m2Price, m2PriceShown, ...rest } = data;
-      // The home's Friværdi form: size + kr/m² work the sell price out (sellPriceFromForm).
-      let patch = 'areaM2' in rest ? { ...rest, ...sellPriceFromForm({ ...rest, m2Price, m2PriceShown }) } : rest;
+      const { id, ...rest } = data;
+      let patch = rest;
       if ('purchasePrice' in patch && demantDb && loanBook.propertiesReady) {
         // Facts (purchase price, size) go to the ejendom table; the sell price stays in the app state.
         const { purchasePrice, purchaseDate, areaM2, ...appPatch } = patch;

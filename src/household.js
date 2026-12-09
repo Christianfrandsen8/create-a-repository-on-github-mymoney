@@ -141,19 +141,6 @@ export function mortgageDebt(loans = [], today = new Date().toISOString().slice(
 }
 
 /**
- * The home's sell price form: the size is fixed and the price per m² is worked out from the stored
- * sell price (value ÷ m²). A kr/m² changed from that works the sell price out again (m² × kr/m²,
- * whole kroner); otherwise the sell price typed in is kept. Only `value` and `areaM2` are stored.
- * form: { value, areaM2, m2Price, m2PriceShown } as numbers. Returns { value, areaM2 }.
- */
-export function sellPriceFromForm({ value = 0, areaM2 = 0, m2Price = 0, m2PriceShown = 0 } = {}) {
-  const area = Math.max(0, num(areaM2));
-  const perM2 = Math.max(0, num(m2Price));
-  const changed = perM2 > 0 && Math.abs(perM2 - num(m2PriceShown)) >= 0.5;
-  return { value: area > 0 && changed ? Math.round(area * perM2) : Math.max(0, num(value)), areaM2: area };
-}
-
-/**
  * The property's facts from the `ejendom` table (purchase price, size) over the app state's own
  * fields; the app state is used while the table is missing or has no row. dbRow: an ejendom row.
  */
