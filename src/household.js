@@ -153,6 +153,20 @@ export function sellPriceFromForm({ value = 0, areaM2 = 0, m2Price = 0, m2PriceS
   return { value: area > 0 && changed ? Math.round(area * perM2) : Math.max(0, num(value)), areaM2: area };
 }
 
+/**
+ * The property's facts from the `ejendom` table (purchase price, size) over the app state's own
+ * fields; the app state is used while the table is missing or has no row. dbRow: an ejendom row.
+ */
+export function withPropertyFacts(p, dbRow) {
+  if (!dbRow) return p;
+  return {
+    ...p,
+    purchasePrice: dbRow.koebspris != null ? Number(dbRow.koebspris) : p.purchasePrice,
+    purchaseDate: dbRow.koebsdato || p.purchaseDate || null,
+    areaM2: dbRow.areal_m2 != null ? Number(dbRow.areal_m2) : p.areaM2,
+  };
+}
+
 /** Price per m² of a property: the sell price ÷ its size (0 without both). */
 export const pricePerM2 = (p) => (num(p.areaM2) > 0 && num(p.value) > 0 ? num(p.value) / num(p.areaM2) : 0);
 

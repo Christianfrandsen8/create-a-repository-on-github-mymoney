@@ -38,6 +38,7 @@ import {
   householdOverview,
   mortgageDebt,
   pricePerM2,
+  withPropertyFacts,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -729,6 +730,7 @@ function equityCard(p, s, mortgages, money) {
           <div class="form-field"><label>Size (m²)</label><input name="areaM2" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.areaM2 || '')}" /></div>
           <div class="form-field"><label>Price per m²</label><input name="m2Price" type="number" min="0" step="any" inputmode="decimal" value="${perM2 ? Math.round(perM2) : ''}" /></div>
           <div class="form-field"><label>Purchase price</label><input name="purchasePrice" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.purchasePrice || '')}" /></div>
+          <div class="form-field"><label>Purchase date</label><input name="purchaseDate" type="date" value="${esc(p.purchaseDate || '')}" /></div>
           <div class="form-field"><label>Sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
@@ -746,7 +748,9 @@ export function renderPropertiesView(container, state) {
     return;
   }
   const items = h.properties.map((p) => ({ id: p.id, label: p.name }));
-  const p = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
+  const picked = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
+  // The home's purchase price and size live in the ejendom table ('Hjem').
+  const p = picked.kind === 'home' ? withPropertyFacts(picked, loanBook.properties.Hjem) : picked;
   const home = p.kind === 'home';
   const mortgages = home ? mortgageDebt(loanBook.loans) : [];
   const s = propertySummary(p, mortgages);
@@ -759,7 +763,7 @@ export function renderPropertiesView(container, state) {
       <p class="card-subtitle">${esc(p.owner)} · ${rental ? 'rental' : 'your home'}</p>
       <div class="esp-kpis">
         ${kpi(home ? 'Friværdi' : 'Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${home && s.gainPct != null ? kpi('Price increase', esc((s.gainPct >= 0 ? '+' : '') + s.gainPct.toFixed(1)) + '<small>%</small>', `${money(s.gain, { showSign: true })} since purchase`, s.gain >= 0 ? 'pos' : 'neg') : ''}
+        ${home && s.gainPct != null ? kpi('Price increase', esc((s.gainPct >= 0 ? '+' : '') + s.gainPct.toFixed(1)) + '<small>%</small>', `${money(s.gain, { showSign: true })} since ${p.purchaseDate ? esc(p.purchaseDate.split('-').reverse().join('.')) : 'purchase'}`, s.gain >= 0 ? 'pos' : 'neg') : ''}
         ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', home ? '' : `${money(s.interestMonthly)} interest a month`)}
         ${
           rental

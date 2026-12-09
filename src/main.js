@@ -49,6 +49,7 @@ import {
   loanBook,
   loadLoans,
   saveEjendomsejer,
+  saveEjendom,
   saveEjendomsskat,
   saveEjendomsvurdering,
   saveLoan,
@@ -2565,7 +2566,16 @@ function bindEvents() {
     if (kind === 'property') {
       const { id, m2Price, m2PriceShown, ...rest } = data;
       // The home's Friværdi form: size + kr/m² work the sell price out (sellPriceFromForm).
-      const patch = 'areaM2' in rest ? { ...rest, ...sellPriceFromForm({ ...rest, m2Price, m2PriceShown }) } : rest;
+      let patch = 'areaM2' in rest ? { ...rest, ...sellPriceFromForm({ ...rest, m2Price, m2PriceShown }) } : rest;
+      if ('purchasePrice' in patch && demantDb && loanBook.propertiesReady) {
+        // Facts (purchase price, size) go to the ejendom table; the sell price stays in the app state.
+        const { purchasePrice, purchaseDate, areaM2, ...appPatch } = patch;
+        patch = appPatch;
+        saveEjendom(demantDb, { ejendom: 'Hjem', koebspris: purchasePrice || null, koebsdato: purchaseDate || null, areal_m2: areaM2 || null })
+          .then(() => loadLoans(demantDb))
+          .then(() => rerender())
+          .catch((err) => showToast(err.message));
+      }
       store.updateProperty(id, patch);
       showToast('Saved');
     } else if (kind === 'loan') {

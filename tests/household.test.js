@@ -10,6 +10,7 @@ import {
   mortgageDebt,
   pricePerM2,
   sellPriceFromForm,
+  withPropertyFacts,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -173,4 +174,10 @@ test('propertySummary: price increase since purchase', () => {
   assert.equal(s.gain, 900000);
   close(s.gainPct, 10);
   assert.equal(propertySummary({ id: 'home', kind: 'home', value: 9900000, loans: [] }).gainPct, null);
+});
+
+test('withPropertyFacts: the ejendom table wins over the app state', () => {
+  const p = withPropertyFacts({ id: 'home', purchasePrice: 1, areaM2: 2 }, { koebspris: '9200000', koebsdato: '2025-11-01', areal_m2: '120.00' });
+  assert.deepEqual([p.purchasePrice, p.purchaseDate, p.areaM2], [9200000, '2025-11-01', 120]);
+  assert.equal(withPropertyFacts({ purchasePrice: 5 }, undefined).purchasePrice, 5);
 });
