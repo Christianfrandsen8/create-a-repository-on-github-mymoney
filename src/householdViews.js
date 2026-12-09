@@ -21,7 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
-import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, paymentChecks, taxCheckCard } from './mortgageView.js';
+import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
@@ -207,14 +207,14 @@ function spendingOverviewPage(state) {
 function mortgagePageHtml() {
   if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
   if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
-  return loanBook.loans
-    .map(
-      (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
-      ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}
-      ${loanRatesCard(l)}
-      ${loanDetailsCard(l)}`
-    )
-    .join('') + taxCheckCard(loanBook.loans, tradeBook.skat);
+  // Per loan its status and postings; then the skat check (all loans together); then rates and details.
+  const { loans } = loanBook;
+  return (
+    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })}
+      ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}`).join('') +
+    taxCheckCard(loans, tradeBook.skat) +
+    loans.map((l) => `${loanRatesCard(l)}${loanDetailsCard(l)}`).join('')
+  );
 }
 
 // ---------- Investments ----------

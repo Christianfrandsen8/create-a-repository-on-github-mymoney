@@ -7289,3 +7289,12 @@ li.mg-pay-new {
 .mg-check-mark.off {
   fill: #b5482f;
 }
+
+/* A known, explained difference in a check (≈): grey, not an error. */
+.mg-check-mark.known {
+  fill: var(--ink-muted);
+}
+
+.mg-known {
+  color: var(--ink-muted);
+}
