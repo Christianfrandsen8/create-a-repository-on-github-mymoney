@@ -64,12 +64,12 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
 
   // 1 Fælles udgifter: the budget account and the food account.
   const sectionOf = { budget: '1A', food: '1B' };
-  // 1A: moves typed on the Housing costs page and the ejerforening payment's split (src/housing.js).
+  // 1A: moves typed on the Boligudgifter page and the ejerforening payment's split (src/housing.js).
   const budgetSection = sharedStructure.find((s) => s.id === '1A');
   const spendingOn = (id) =>
     items.filter((it) => sectionOf[it.account.role] === id && !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: id }));
   const sharedPostings = [
-    ...placeShared(budgetSection, spendingOn('1A'), { moves: h.postMoves || {}, splits: h.housingSplits || [], cuts: h.postCuts || {} }),
+    ...placeShared(budgetSection, spendingOn('1A'), { moves: h.postMoves || {}, splits: h.housingSplits || [], cuts: h.postCuts || {}, items }),
     ...spendingOn('1B'),
   ];
   const months = { '1A': monthsFor((a) => a.role === 'budget'), '1B': monthsFor((a) => a.role === 'food') };
@@ -245,7 +245,7 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
             const key = `${s.id}:${p.post}`;
             const fold = folds ? ` data-sc-fold="${esc(key)}" aria-expanded="false" tabindex="0" role="button"` : '';
             // The loan's row points to its own page (Household spending → Mortgage), with the postings and edits.
-            // Boligudgifter to its own page (Household spending → Housing costs).
+            // Boligudgifter to its own page (Household spending → Boligudgifter).
             const toLoan = p.loan
               ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>'
               : p.post === HOUSING_POST

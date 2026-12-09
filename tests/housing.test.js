@@ -81,3 +81,18 @@ test('Del op: the ejerskiftegebyr as a one-off, the rest a normal E/F payment', 
   // One-offs are left out of the table by the caller; the payment history shows the rest.
   assert.equal(efPayments(out)[0].amount, 4549.65);
 });
+
+test('an ejerskifte payment is cut by the app itself, unless a cut of [] is saved', async () => {
+  const { ONE_OFF } = await import('../src/housing.js');
+  const nov = { key: 'B|n', konto_nummer: 'B', dato: '2025-11-10', tekst: 'Ejerudg. + varme A/C + Ejerskift', beloeb: -12499.65, section: '1A' };
+  const fee = { konto_nummer: 'B', dato: '2025-11-10', tekst: 'Ejerskiftegebyr', beloeb: 3975 };
+  const items = [fee, { ...fee }];
+  const out = placeShared(a, [nov], { items });
+  assert.deepEqual(out.map((p) => [p.place.post, p.place.line, p.beloeb]), [
+    [ONE_OFF, '', -7950],
+    [HOUSING_POST, EF_LINE, -4549.65],
+  ]);
+  const whole = placeShared(a, [nov], { items, cuts: { 'B|n': [] } });
+  assert.equal(whole.length, 1);
+  assert.deepEqual(whole[0].place, { post: HOUSING_POST, line: 'A/C varme' });
+});

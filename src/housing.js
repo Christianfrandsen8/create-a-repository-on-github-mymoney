@@ -1,4 +1,4 @@
-// Boligudgifter: the deep-dive page under Household spending (Housing costs). Pure functions, no DOM.
+// Boligudgifter: the deep-dive page under Household spending (Boligudgifter). Pure functions, no DOM.
 //
 // The ejerforening sends one payment a month (BS E/F ...) that pays several lines of the post
 // Boligudgifter: ejerforeningsbidrag, a/c varme, fælleslån and admin gebyr. A split typed in the
@@ -11,7 +11,7 @@ import { OTHER_POST, placeOf } from './sharedCosts.js';
 
 export const HOUSING_POST = 'Boligudgifter';
 export const EF_LINE = 'Ejerforeningsbidrag';
-/** A one-off cost (e.g. the ejerskiftegebyr): left out of Fælles udgifter, listed on the Housing costs page. */
+/** A one-off cost (e.g. the ejerskiftegebyr): left out of Fælles udgifter, listed on the Boligudgifter page. */
 export const ONE_OFF = 'Engangsudgift';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -46,21 +46,24 @@ export function moveTarget(section, move) {
  * Ejerforeningsbidrag (`splitFrom`: the whole payment). A payment smaller than the split's lines is
  * left whole (`splitTooBig`).
  */
-export function placeShared(section, postings = [], { moves = {}, splits = [], cuts = {} } = {}) {
+export function placeShared(section, postings = [], { moves = {}, splits = [], cuts = {}, items = [] } = {}) {
   const out = [];
   for (const raw of postings) {
     // "Del op": parts of one posting sent elsewhere by hand (cuts: key -> [{ to: 'post|line', kr }]).
-    const own = (cuts[raw.key] || []).filter((c) => num(c.kr) > 0 && moveTarget(section, c.to));
+    // An ejerskifte payment without a cut of its own: the same-day ejerskiftegebyr is a one-off and
+    // the rest is the month's normal ejerforening payment (an empty list typed in turns this off).
+    const auto = cuts[raw.key] === undefined ? ejerskifteSuggestion(raw, items) : null;
+    const own = (auto ? [auto] : cuts[raw.key] || []).filter((c) => num(c.kr) > 0 && moveTarget(section, c.to));
     const cut = own.reduce((t, c) => t + num(c.kr), 0);
     let p = raw;
     if (own.length && -num(raw.beloeb) >= cut - 0.005) {
       own.forEach((c, i) => {
         out.push({ ...raw, key: `${raw.key}#cut${i}`, parentKey: raw.key, beloeb: -round2(num(c.kr)), place: moveTarget(section, c.to), part: true, cut: true });
       });
-      p = { ...raw, beloeb: round2(num(raw.beloeb) + cut), cutFrom: -num(raw.beloeb) };
+      p = { ...raw, beloeb: round2(num(raw.beloeb) + cut), cutFrom: -num(raw.beloeb), autoCut: !!auto };
     }
     const moved = moveTarget(section, moves[p.key]);
-    const place = moved || placeOf(section, p);
+    const place = moved || (auto ? { post: HOUSING_POST, line: EF_LINE } : placeOf(section, p));
     const pay = -num(p.beloeb);
     const split = place.post === HOUSING_POST && place.line === EF_LINE && pay > 0 ? splitOn(splits, p.dato) : null;
     const parts = split ? Object.entries(split.parts || {}).filter(([line, v]) => line !== EF_LINE && num(v) > 0) : [];

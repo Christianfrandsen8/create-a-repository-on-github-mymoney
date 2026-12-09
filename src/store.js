@@ -356,11 +356,12 @@ export class PortfolioStore {
     this.notify();
   }
 
-  /** "Del op": parts of one posting sent elsewhere ([{ to, kr }]); an empty list removes it. */
+  /** "Del op": parts of one posting sent elsewhere ([{ to, kr }]); [] keeps it whole, null goes back to the app. */
   setPostCuts(key, cuts) {
     const h = this.getHousehold();
     const next = { ...(h.postCuts || {}) };
-    if (cuts && cuts.length) next[key] = cuts;
+    // [] keeps the posting whole (also turns off the app's own suggestion); null forgets it.
+    if (Array.isArray(cuts)) next[key] = cuts;
     else delete next[key];
     h.postCuts = next;
     this.notify();

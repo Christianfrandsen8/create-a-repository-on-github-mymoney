@@ -213,17 +213,18 @@ function moveSelect(m, p) {
 function cutForm(m, p, total) {
   const key = p.parentKey || p.key;
   const saved = m.cuts[key] || [];
-  const hint = saved.length ? null : ejerskifteSuggestion({ ...p, beloeb: -total }, m.items);
+  // The app cuts an ejerskifte payment by itself (p.autoCut); the form shows that cut to change.
+  const hint = p.autoCut ? ejerskifteSuggestion({ ...p, beloeb: -total }, m.items) : null;
   const rows = saved.length ? saved : hint ? [hint] : [];
   const line = (c, i) => `<div class="hs-cut-row">
       <label><span class="sr-only">Del ${i + 1} til</span><select name="to${i}"><option value="">Vælg …</option>${m.options.map((o) => `<option value="${esc(o.value)}"${c && c.to === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
       <label><span class="sr-only">Del ${i + 1} kr.</span><input name="kr${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${c ? c.kr : ''}" /></label>
     </div>`;
-  return `<details class="tx-detail hs-cut"${hint ? ' open' : ''}><summary>Del op${saved.length ? ' ✓' : hint ? ' · forslag' : ''}</summary>
+  return `<details class="tx-detail hs-cut"><summary>Del op${saved.length || hint ? ' ✓' : ''}</summary>
       <form class="modal-form" data-housing-cut="${esc(key)}" data-total="${total}">
-        <p class="mg-status-note">Send en del af posteringen et andet sted hen. Resten bliver, hvor den står.${hint ? ` Forslag: ejerskiftegebyret (${ore(hint.kr)} kr, som I indbetalte samme dag) som ${ONE_OFF}.` : ''}</p>
+        <p class="mg-status-note">Send en del af posteringen et andet sted hen. Resten bliver, hvor den står.${hint ? ` Appen har sat ejerskiftegebyret (${ore(hint.kr)} kr, som I indbetalte samme dag) som ${ONE_OFF} og resten på ${EF_LINE}.` : ''}</p>
         ${line(rows[0], 0)}${line(rows[1], 1)}
-        <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button>${saved.length ? '<button type="button" class="btn btn-ghost btn-sm" data-housing-cut-clear>Fjern opdelingen</button>' : ''}</div>
+        <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button>${saved.length || hint ? '<button type="button" class="btn btn-ghost btn-sm" data-housing-cut-clear>Fjern opdelingen</button>' : ''}</div>
       </form>
     </details>`;
 }

@@ -185,7 +185,7 @@ export function renderHouseholdOverview(container, state) {
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
   { id: 'mortgage', label: 'Mortgage' },
-  { id: 'housing', label: 'Housing costs' },
+  { id: 'housing', label: 'Boligudgifter' },
 ];
 
 export function renderSpendingView(container, state) {

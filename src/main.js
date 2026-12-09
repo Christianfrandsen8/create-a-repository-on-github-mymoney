@@ -1797,7 +1797,7 @@ function bindEvents() {
     if (acc) store.setBankAccount(acc.dataset.spAccount, { [acc.dataset.field]: acc.value });
   });
 
-  // Household spending → Housing costs: move a posting to another post/line; split the ejerforening payment
+  // Household spending → Boligudgifter: move a posting to another post/line; split the ejerforening payment
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-housing-move]');
     if (!sel) return;
