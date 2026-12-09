@@ -115,12 +115,13 @@ export function loanCompareCard(loans = [], taxRateRows = null, basis = 'app', o
   const last = c.years.at(-1);
   // The two loans side by side: restgæld at the switch and the rates for the first whole year.
   const yr = first.year;
+  // The first term of the year (1.1–31.3): the rate it is charged at.
   const cur = rateNow(loan, `${yr}-01-01`);
   const facts = `<div class="table-wrap"><table class="tx-table mg-table lc-facts">
       <thead><tr><td></td><td class="num">Nuværende</td><td class="num">${esc(offer.name)}</td></tr></thead>
       <tbody>
         <tr><td>Restgæld ved skiftet</td><td class="num">${kr(offer.payoff.balance)}</td><td class="num">${kr(offer.principal)}</td></tr>
-        <tr><td>Rente ${yr}</td><td class="num">${pct(cur.rate)}</td><td class="num">${pct(offer.basePct)}</td></tr>
+        <tr><td>Rente 1. termin ${yr}</td><td class="num">${pct(cur.rate)}</td><td class="num">${pct(offer.basePct)}</td></tr>
         <tr><td>Bidrag / tillæg</td><td class="num">${pct(cur.contribution)}</td><td class="num">${pct(offer.marginPct)}</td></tr>
         <tr class="mg-housing-total"><td>I alt</td><td class="num">${pct(cur.rate + cur.contribution)}</td><td class="num">${pct(offer.ratePct)}</td></tr>
       </tbody></table></div>`;
