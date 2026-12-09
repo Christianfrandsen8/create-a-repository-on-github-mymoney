@@ -1182,6 +1182,7 @@ function bindEvents() {
 
     if (target.dataset.tab) {
       if (target.dataset.spendingView) store.getState().spendingView = target.dataset.spendingView;
+      if (target.dataset.investmentsView) store.getState().investmentsView = target.dataset.investmentsView;
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
@@ -2132,17 +2133,14 @@ function bindEvents() {
     showToast('Flyttet. Appen husker det.');
   });
 
-  // Overblik: the løn and monthly investments typed in per person (household.overviewWage, monthlyInvest)
+  // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-edit]');
     if (!form) return;
     e.preventDefault();
     const fd = new FormData(form);
     const num = (k) => String(fd.get(k) || '').replace(',', '.');
-    store.saveOverviewInputs({
-      wage: { Janne: num('wageJanne'), Christian: num('wageChristian') },
-      invest: { Janne: num('investJanne'), Christian: num('investChristian') },
-    });
+    store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') } });
   });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)

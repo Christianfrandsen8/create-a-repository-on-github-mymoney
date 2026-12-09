@@ -243,3 +243,11 @@ test('overviewRows: rentefradrag and ejendomsskat in the løn are shown signed, 
   assert.equal(by.left.Christian, 40000);
   assert.deepEqual(rows.slice(0, 3).map((r) => r.id), ['income', 'wageDeduction', 'wagePropertyTax']);
 });
+
+test('planInvest: the plan\'s monthly buys over the next 12 months, from each start month', async () => {
+  const { planInvest } = await import('../src/sharedCostsView.js');
+  const plan = { people: { Janne: { monthly: 5000 }, Christian: { monthly: 6000, startMonth: '2027-07' } } };
+  const v = planInvest(plan, '2026-12-09');
+  assert.equal(v.Janne, 5000);
+  assert.equal(v.Christian, 3000);
+});

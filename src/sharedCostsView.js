@@ -9,6 +9,7 @@ import { loanBook } from './loanBook.js';
 import { tradeBook } from './tradeBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
+import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
@@ -611,10 +612,35 @@ function inWage(today) {
 }
 
 /**
+ * The monthly buys from Investments → Plan (investPlan.people[p].monthly), kr a month per person,
+ * averaged over the coming 12 months (from next month): a person with a startMonth counts only
+ * from that month.
+ */
+export function planInvest(investPlan, today) {
+  const people = normalizeInvestPlan(investPlan || {}).people || {};
+  let [y, m] = today.slice(0, 7).split('-').map(Number);
+  const months = Array.from({ length: 12 }, () => {
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    return `${y}-${String(m).padStart(2, '0')}`;
+  });
+  const avg = (o) => {
+    const p = people[o];
+    if (!p) return 0;
+    const n = months.filter((ym) => !p.startMonth || ym >= p.startMonth).length;
+    return ((Number(p.monthly) || 0) * n) / 12;
+  };
+  return { Janne: avg('Janne'), Christian: avg('Christian') };
+}
+
+/**
  * Overblik, on the Overview tab: the coming 12 months on average, kr a month (overviewRows): the
  * budget in force, the loan's plan averaged over the next 12 months, the løn as typed in on the card
  * (household.overviewWage) or else the average of the last 12 whole months paid into the salary
- * accounts, and the monthly investments typed in (household.monthlyInvest). › opens the Household
+ * accounts, and the monthly buys from Investments → Plan (planInvest). › opens the Household
  * spending page that holds the figures.
  */
 export function overviewCard(state) {
@@ -622,7 +648,7 @@ export function overviewCard(state) {
   // No period key of its own: the model's default, the last 12 whole months, gives the actual løn.
   const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
   const h = state.household || {};
-  const invest = h.monthlyInvest || {};
+  const invest = planInvest(state.investPlan, model.today);
   const typed = h.overviewWage || {};
   const wage = { Janne: typed.Janne || model.income.Janne, Christian: typed.Christian || model.income.Christian };
   const year = loanParts(model.loans, model.today, 12);
@@ -633,7 +659,9 @@ export function overviewCard(state) {
   const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today) });
   const signed = (v, kind) => ((kind === 'move' || kind === 'note') && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
-  const link = (r) => (r.link ? ` <button type="button" class="sc-link" data-tab="spending" data-spending-view="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>` : '');
+  // r.link: a Household spending page, or 'investments:plan' for Investments → Plan.
+  const target = (l) => (l.startsWith('investments:') ? `data-tab="investments" data-investments-view="${esc(l.split(':')[1])}"` : `data-tab="spending" data-spending-view="${esc(l)}"`);
+  const link = (r) => (r.link ? ` <button type="button" class="sc-link" ${target(r.link)} aria-label="Se ${esc(r.label)}">›</button>` : '');
   const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal', note: 'sc-line sc-move sc-note' };
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   const body = rows
@@ -644,12 +672,10 @@ export function overviewCard(state) {
     .join('');
   const field = (name, p, value, placeholder) =>
     `<div class="form-field"><label>${p}</label><input name="${name}${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="${placeholder}" value="${value ? Math.round(value) : ''}" /></div>`;
-  const form = `<details class="tx-detail sc-edit"><summary>Ret løn og investeringer</summary>
+  const form = `<details class="tx-detail sc-edit"><summary>Ret løn</summary>
       <form class="modal-form" data-overview-edit>
         <p class="esp-subhead">Løn efter skat</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
-        <p class="esp-subhead">${demantNet ? 'Andre månedlige investeringer' : 'Månedlige investeringer'}</p>
-        <div class="form-grid">${['Janne', 'Christian'].map((p) => field('invest', p, invest[p], 'Kr./md.')).join('')}</div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
       </form></details>`;
   return `<section class="card sc-card" id="sc-overview">

@@ -483,7 +483,7 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
  * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
  * rentefradrag and the ejendomsskat both go through the wages, so the løn already holds them) + the
  * Boligudgifter budget; Afdrag; Andre fælles faste udgifter (the rest of 1A); Mad (1B); Private
- * budgetterede udgifter (2A); Månedlige investeringer (typed in, household.monthlyInvest); what is
+ * budgetterede udgifter (2A); Månedlige investeringer (Investments → Plan, the monthly buys); what is
  * left; an udligning that makes the two equal; and the transfer to the budget account (1A budget).
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
@@ -528,7 +528,7 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
     ...(demant ? [row('demant', 'Aktier Demant (trukket i løn)', { Janne: demant, Christian: 0 }, 'info')] : []),
-    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost'),
+    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost', 'investments:plan'),
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
