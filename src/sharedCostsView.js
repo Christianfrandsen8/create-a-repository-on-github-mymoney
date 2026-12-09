@@ -10,7 +10,7 @@ import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
-import { cardHead, viewOf } from './viewPick.js';
+import { cardHead, periodPick, viewOf } from './viewPick.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,11 +21,6 @@ const kr = (v) => {
 const MONTHS_DA = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 const monthDa = (ym) => `${MONTHS_DA[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const NOT_SPENDING = ['income', 'transfer', 'invest', 'paidback'];
-const PERIODS = [
-  ['12', 'Seneste 12 mdr.'],
-  ['last', 'Seneste måned'],
-  ['all', 'Hele perioden'],
-];
 
 /** Danish names of the spending categories (table 3). */
 const CATEGORY_DA = {
@@ -409,8 +404,7 @@ function personPart(model, who, view = 'table') {
   const pick = personPick(who);
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
       ${view === 'chart' ? budgetChart(model.priv, `I alt ${who}`, pick, personTotal(model.priv)) : personTable(model.priv, who)}
-      ${editedNote(isPrivate(who))}
-      <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
+      ${editedNote(isPrivate(who))}`;
 }
 
 export function sharedCostsCard(state) {
@@ -420,14 +414,12 @@ export function sharedCostsCard(state) {
   const privModel = sharedCostsModel(state, undefined, 'privatePeriod');
   const leftModel = sharedCostsModel(state, undefined, 'leftPeriod');
   // Period dropdown per card: each sets only its own card's period.
-  const periodTabs = (key, current) =>
-    `<label class="sc-period"><span class="sr-only">Periode</span><select data-shared-period-select data-period-key="${key}">${PERIODS.map(([id, label]) => `<option value="${id}"${current === id ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+  const periodTabs = periodPick;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
   const view = viewOf(state, 'sharedView');
   const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
-  const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
   return `
     <section class="card sc-card">
       ${cardHead('1 Fælles udgifter', 'sharedView', view)}
@@ -444,8 +436,6 @@ export function sharedCostsCard(state) {
       ${eachTable('Overførsel til', transfers)}
 
       ${budgetForm(model)}
-      <p class="esp-subhead sc-sub">Hvor kommer tallene fra?</p>
-      ${ledger(table)}
     </section>
 
     <section class="card sc-card">
@@ -467,5 +457,32 @@ export function sharedCostsCard(state) {
       ${eachTable('Faktisk forbrug', leftModel.left)}
       <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
       ${editedNote(() => true, 'Bygger på budgettet i 1 og 2. ')}
+    </section>`;
+}
+
+/**
+ * Household spending → Posteringer: where the figures of cards 1 and 2 come from, every posting per
+ * post (newest first), with its own period dropdown (state.postingsPeriod) and, for the private
+ * postings, the same Janne/Christian circles as card 2 (state.privatePerson).
+ */
+export function postingsPageHtml(state) {
+  if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Posteringer</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu.</p></section>';
+  const model = sharedCostsModel(state, undefined, 'postingsPeriod');
+  const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
+  const shared = model.table.sections
+    .map((s) => {
+      const list = s.posts.map(postingsList).join('');
+      return list ? `<p class="esp-subhead">${esc(s.title)} <small>${esc(span(s.months))}</small></p>${list}` : '';
+    })
+    .join('');
+  return `<section class="card sc-card">
+      <h2 class="card-title">Fælles udgifter</h2>
+      <div class="sc-toolbar">${periodPick('postingsPeriod', model.period)}</div>
+      ${shared || '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>
+    <section class="card sc-card">
+      <h2 class="card-title">Privatudgifter</h2>
+      ${personStories(who)}
+      ${personLedger(model.priv, who) || '<p class="esp-empty">Ingen posteringer.</p>'}
     </section>`;
 }

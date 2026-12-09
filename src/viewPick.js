@@ -33,3 +33,28 @@ export function viewPick(key, view, views = VIEWS) {
 export function cardHead(title, key, view) {
   return `<div class="card-head"><h2 class="card-title">${title}</h2>${viewPick(key, view)}</div>`;
 }
+
+/** The period every Fælles udgifter card and deep dive offers; the card's state key holds the id. */
+export const PERIODS = [
+  ['12', 'Seneste 12 mdr.'],
+  ['last', 'Seneste måned'],
+  ['all', 'Hele perioden'],
+];
+
+/** A compact period dropdown for state[key] (main.js handles data-shared-period-select). */
+export function periodPick(key, current) {
+  return `<label class="sc-period"><span class="sr-only">Periode</span><select data-shared-period-select data-period-key="${esc(key)}">${PERIODS.map(
+    ([id, label]) => `<option value="${id}"${current === id ? ' selected' : ''}>${label}</option>`
+  ).join('')}</select></label>`;
+}
+
+/**
+ * The page picker at the top of a tab with deep dives (Household spending: Fælles udgifter, Lån,
+ * Boligudgifter): a dropdown with the page's name. Each option sets one or more sub views
+ * ("spending:mortgage|loan:compare"); main.js handles data-subview-select.
+ */
+export function pagePick(items, active) {
+  return `<label class="page-pick"><span class="sr-only">Side</span><select data-subview-select>${items
+    .map((it) => `<option value="${esc(it.value)}"${it.value === active ? ' selected' : ''}>${esc(it.label)}</option>`)
+    .join('')}</select></label>`;
+}
