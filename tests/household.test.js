@@ -158,3 +158,12 @@ test('propertySummary: the home friværdi = sell price − realkreditlån, left 
   const o = householdOverview({ household: { properties: [home] }, mortgages: m });
   assert.equal(o.propertyEquity, 2000000);
 });
+
+test('propertySummary: m² benchmark is used until a sell price is typed', () => {
+  const home = { id: 'home', kind: 'home', value: 0, areaM2: 100, m2Price: 60000, loans: [] };
+  const s = propertySummary(home, [{ balance: 4000000 }]);
+  assert.equal(s.value, 6000000);
+  assert.equal(s.fromBenchmark, true);
+  assert.equal(s.equity, 2000000);
+  assert.equal(propertySummary({ ...home, value: 7000000 }).value, 7000000);
+});

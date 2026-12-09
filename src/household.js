@@ -141,6 +141,20 @@ export function mortgageDebt(loans = [], today = new Date().toISOString().slice(
 }
 
 /**
+ * Benchmark value: size × a benchmark price per m² (typed in, e.g. from Boligsiden's markedsindeks).
+ * 0 when either is missing.
+ */
+export function benchmarkValue(p) {
+  return Math.max(0, num(p.areaM2)) * Math.max(0, num(p.m2Price));
+}
+
+/** The value used for equity: the estimated sell price typed in, else the m² benchmark. */
+export function propertyValue(p) {
+  const typed = Math.max(0, num(p.value));
+  return typed > 0 ? typed : benchmarkValue(p);
+}
+
+/**
  * mortgages: mortgageDebt(...) for the home; they count as its debt next to loans typed in by hand
  * (the realkreditlån lives in the database, not in the property's own `loans`).
  */
@@ -148,16 +162,18 @@ export function propertySummary(p, mortgages = []) {
   const loans = Array.isArray(p.loans) ? p.loans : [];
   // Until a sell price is typed in, the friværdi is unknown: the realkreditlån is left out rather
   // than putting the whole restgæld into net worth as negative equity.
-  const priced = num(p.value) > 0;
+  const value = propertyValue(p);
+  const priced = value > 0;
   const dbDebt = p.kind === 'home' && priced ? mortgages.reduce((t, m) => t + Math.max(0, num(m.balance)), 0) : 0;
   const debt = loans.reduce((t, l) => t + Math.max(0, num(l.balance)), 0) + dbDebt;
   const loanPayments = loans.reduce((t, l) => t + Math.max(0, num(l.monthlyPayment)), 0);
-  const value = Math.max(0, num(p.value));
   const rent = p.kind === 'rental' ? Math.max(0, num(p.monthlyRent)) : 0;
   const costs = Math.max(0, num(p.monthlyCosts));
   const interestMonthly = loans.reduce((t, l) => t + (Math.max(0, num(l.balance)) * num(l.ratePct)) / 100 / 12, 0);
   return {
     value,
+    benchmark: benchmarkValue(p),
+    fromBenchmark: !(num(p.value) > 0) && value > 0,
     debt,
     equity: value - debt,
     loanToValuePct: value > 0 ? (debt / value) * 100 : 0,
