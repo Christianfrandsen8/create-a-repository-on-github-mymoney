@@ -469,7 +469,6 @@ export function sharedCostsCard(state) {
   const model = sharedCostsModel(state);
   const { table, period, months } = model;
   const privModel = sharedCostsModel(state, undefined, 'privatePeriod');
-  const leftModel = sharedCostsModel(state, undefined, 'leftPeriod');
   // Period dropdown per card: each sets only its own card's period.
   const periodTabs = periodPick;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
@@ -495,16 +494,7 @@ export function sharedCostsCard(state) {
       ${budgetForm(model)}
     </section>
 
-    ${privateCard(state, privModel, who)}
-
-    <section class="card sc-card">
-      <h2 class="card-title">3 Rådighedsbeløb</h2>
-      <p class="card-subtitle">Kr. pr. måned, ${esc(span(leftModel.privMonths))}.</p>
-      <div class="sc-toolbar">${periodTabs('leftPeriod', leftModel.period)}</div>
-      ${eachTable('Faktisk forbrug', leftModel.left)}
-      <p class="mg-status-note">Over/under budget på fælles udgifter deles 50/50.</p>
-      ${editedNote(() => true, 'Bygger på budgettet i 1 og 2. ')}
-    </section>`;
+    ${privateCard(state, privModel, who)}`;
 }
 
 /**
