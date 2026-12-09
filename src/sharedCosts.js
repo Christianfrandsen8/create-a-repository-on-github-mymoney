@@ -299,7 +299,7 @@ export function sharedCostsTable({ postings = [], months = {}, period = '12', li
   const sections = structure.map((section) => {
     const all = months[section.id] || [];
     const picked = periodMonths(all, period);
-    const mine = postings.filter((p) => p.section === section.id).map((p) => ({ ...p, place: placeOf(section, p) }));
+    const mine = postings.filter((p) => p.section === section.id).map((p) => ({ ...p, place: p.place || placeOf(section, p) }));
     const row = (label, budget, rows) => {
       const a = actualPerMonth(rows, all, picked);
       // Per person too (postings on Janne's or Christian's own accounts; joint accounts give 0).

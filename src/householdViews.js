@@ -24,6 +24,7 @@ import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
+import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
 import { renderCombinedView } from './combinedView.js';
@@ -185,20 +186,23 @@ export function renderHouseholdOverview(container, state) {
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
   { id: 'mortgage', label: 'Lån' },
+  { id: 'housing', label: 'Boligudgifter' },
 ];
 
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
   container.innerHTML = `${picker('spending', SPENDING_PAGES, page.id)}<div class="hh-subview">${
-    page.id === 'mortgage' ? loanPageHtml(state) : spendingOverviewPage(state)
+    page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : spendingOverviewPage(state)
   }</div>`;
 }
 
 function spendingOverviewPage(state) {
-  const owner = ownerFilter(state);
+  // The person bar is hidden on this tab and Privatudgifter has its own Janne/Christian circles, so the
+  // rest of the page always shows the household (Both).
+  const owner = 'ALL';
   const waiting = loanBook.unmatched.length;
   return `
-    ${sharedCostsCard(state, owner)}
+    ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
@@ -228,7 +232,7 @@ function mortgagePageHtml() {
   // Per loan its status and postings; then the skat check (all loans together); then rates and details.
   const { loans } = loanBook;
   return (
-    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })}
+    loans.map((l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched)}
       ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}`).join('') +
     taxCheckCard(loans, tradeBook.skat) +
     loans.map((l) => `${loanRatesCard(l)}${loanDetailsCard(l)}`).join('')

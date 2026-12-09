@@ -33,7 +33,7 @@ export function renderContextBars(store) {
   const platformPillsEl = document.getElementById('platformPills');
   // Airbnb is one shared business (both flats in one view), so the person filter is not shown there.
   const bar = document.querySelector('.context-bar');
-  // On Household spending the circles sit on the Privatudgifter card instead (Fælles udgifter is never filtered).
+  // Household spending shows the household; Privatudgifter has its own Janne/Christian circles.
   if (bar) bar.hidden = state.activeTab === 'airbnb' || state.activeTab === 'spending';
 
   const storyTones = ['#e9dccb', '#e4d3c6', '#dfe3d4', '#eadad4', '#e3dbcf'];
@@ -80,8 +80,8 @@ export function renderApp(store) {
   });
   // Phone menu: the button shows the open tab; the list marks it.
   let current = '';
-  // Rows under Household spending (Overview, Lån) also match the page that is open.
-  const spendingPage = state.spendingView === 'mortgage' ? 'mortgage' : 'overview';
+  // Rows under Household spending (Overview, Lån, Boligudgifter) also match the page that is open.
+  const spendingPage = ['mortgage', 'housing'].includes(state.spendingView) ? state.spendingView : 'overview';
   document.querySelectorAll('.nav-row').forEach((row) => {
     const on = row.dataset.tab === state.activeTab && (!row.dataset.spendingView || row.dataset.spendingView === spendingPage);
     row.classList.toggle('active', on);
