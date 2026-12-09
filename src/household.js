@@ -141,18 +141,20 @@ export function mortgageDebt(loans = [], today = new Date().toISOString().slice(
 }
 
 /**
- * Benchmark value: size × a benchmark price per m² (typed in, e.g. from Boligsiden's markedsindeks).
- * 0 when either is missing.
+ * The home's sell price form: the size is fixed and the price per m² is worked out from the stored
+ * sell price (value ÷ m²). A kr/m² changed from that works the sell price out again (m² × kr/m²,
+ * whole kroner); otherwise the sell price typed in is kept. Only `value` and `areaM2` are stored.
+ * form: { value, areaM2, m2Price, m2PriceShown } as numbers. Returns { value, areaM2 }.
  */
-export function benchmarkValue(p) {
-  return Math.max(0, num(p.areaM2)) * Math.max(0, num(p.m2Price));
+export function sellPriceFromForm({ value = 0, areaM2 = 0, m2Price = 0, m2PriceShown = 0 } = {}) {
+  const area = Math.max(0, num(areaM2));
+  const perM2 = Math.max(0, num(m2Price));
+  const changed = perM2 > 0 && Math.abs(perM2 - num(m2PriceShown)) >= 0.5;
+  return { value: area > 0 && changed ? Math.round(area * perM2) : Math.max(0, num(value)), areaM2: area };
 }
 
-/** The value used for equity: the estimated sell price typed in, else the m² benchmark. */
-export function propertyValue(p) {
-  const typed = Math.max(0, num(p.value));
-  return typed > 0 ? typed : benchmarkValue(p);
-}
+/** Price per m² of a property: the sell price ÷ its size (0 without both). */
+export const pricePerM2 = (p) => (num(p.areaM2) > 0 && num(p.value) > 0 ? num(p.value) / num(p.areaM2) : 0);
 
 /**
  * mortgages: mortgageDebt(...) for the home; they count as its debt next to loans typed in by hand
@@ -162,7 +164,7 @@ export function propertySummary(p, mortgages = []) {
   const loans = Array.isArray(p.loans) ? p.loans : [];
   // Until a sell price is typed in, the friværdi is unknown: the realkreditlån is left out rather
   // than putting the whole restgæld into net worth as negative equity.
-  const value = propertyValue(p);
+  const value = Math.max(0, num(p.value));
   const priced = value > 0;
   const dbDebt = p.kind === 'home' && priced ? mortgages.reduce((t, m) => t + Math.max(0, num(m.balance)), 0) : 0;
   const debt = loans.reduce((t, l) => t + Math.max(0, num(l.balance)), 0) + dbDebt;
@@ -172,8 +174,6 @@ export function propertySummary(p, mortgages = []) {
   const interestMonthly = loans.reduce((t, l) => t + (Math.max(0, num(l.balance)) * num(l.ratePct)) / 100 / 12, 0);
   return {
     value,
-    benchmark: benchmarkValue(p),
-    fromBenchmark: !(num(p.value) > 0) && value > 0,
     debt,
     equity: value - debt,
     loanToValuePct: value > 0 ? (debt / value) * 100 : 0,

@@ -8,6 +8,8 @@ import {
   householdOverview,
   monthlyAmount,
   mortgageDebt,
+  pricePerM2,
+  sellPriceFromForm,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -159,11 +161,9 @@ test('propertySummary: the home friværdi = sell price − realkreditlån, left 
   assert.equal(o.propertyEquity, 2000000);
 });
 
-test('propertySummary: m² benchmark is used until a sell price is typed', () => {
-  const home = { id: 'home', kind: 'home', value: 0, areaM2: 100, m2Price: 60000, loans: [] };
-  const s = propertySummary(home, [{ balance: 4000000 }]);
-  assert.equal(s.value, 6000000);
-  assert.equal(s.fromBenchmark, true);
-  assert.equal(s.equity, 2000000);
-  assert.equal(propertySummary({ ...home, value: 7000000 }).value, 7000000);
+test('sellPriceFromForm: a changed kr/m² works the sell price out, else the typed price stays', () => {
+  assert.deepEqual(sellPriceFromForm({ value: 0, areaM2: 120, m2Price: 82000, m2PriceShown: 0 }), { value: 9840000, areaM2: 120 });
+  assert.deepEqual(sellPriceFromForm({ value: 10000000, areaM2: 120, m2Price: 82000, m2PriceShown: 82000 }), { value: 10000000, areaM2: 120 });
+  assert.deepEqual(sellPriceFromForm({ value: 9000000, areaM2: 0, m2Price: 82000, m2PriceShown: 0 }), { value: 9000000, areaM2: 0 });
+  assert.equal(pricePerM2({ value: 9840000, areaM2: 120 }), 82000);
 });

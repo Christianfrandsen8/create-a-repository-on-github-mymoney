@@ -1,3 +1,4 @@
+import { sellPriceFromForm } from './household.js';
 import {
   ASSET_TYPES,
   SUPPORTED_CURRENCIES,
@@ -2551,7 +2552,7 @@ function bindEvents() {
   });
 
   // Household forms: spending, pensions, Airbnb bookings, property values and loans
-  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'm2Price'];
+  const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'm2Price', 'm2PriceShown'];
   document.addEventListener('submit', (e) => {
     const form = e.target;
     const kind = form && form.dataset ? form.dataset.hhForm : '';
@@ -2562,7 +2563,9 @@ function bindEvents() {
       data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();
     }
     if (kind === 'property') {
-      const { id, ...patch } = data;
+      const { id, m2Price, m2PriceShown, ...rest } = data;
+      // The home's Friværdi form: size + kr/m² work the sell price out (sellPriceFromForm).
+      const patch = 'areaM2' in rest ? { ...rest, ...sellPriceFromForm({ ...rest, m2Price, m2PriceShown }) } : rest;
       store.updateProperty(id, patch);
       showToast('Saved');
     } else if (kind === 'loan') {

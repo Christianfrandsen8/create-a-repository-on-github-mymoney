@@ -37,6 +37,7 @@ import {
   filterHousehold,
   householdOverview,
   mortgageDebt,
+  pricePerM2,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -691,14 +692,16 @@ export function renderInvestmentsView(container, state, uiState) {
 // ---------- Properties ----------
 
 /**
- * Friværdi of the home: the estimated sell price (typed in, `property.value`; if empty, the m²
- * benchmark = `areaM2` × `m2Price`, ✓ marks the one used) minus the restgæld
- * of the realkreditlån (mortgageDebt: the Lån page's plan, after the last term that has ended;
- * ≈ when that term is the plan's figure, not yet paid) and any loans typed in by hand.
+ * Friværdi of the home: the sell price (typed in, or worked out as m² × kr/m² on the form;
+ * `property.value`, size in `areaM2`) minus the restgæld of the realkreditlån (mortgageDebt: the
+ * Lån page's plan, after the last term that has ended; ≈ when that term is the plan's figure, not
+ * yet paid) and any loans typed in by hand.
  */
 function equityCard(p, s, mortgages, money) {
   const daDay = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+  const n0 = (v) => esc(Math.round(Number(v) || 0).toLocaleString('da-DK'));
   const loans = Array.isArray(p.loans) ? p.loans : [];
+  const perM2 = pricePerM2(p);
   const debtRows = [
     ...mortgages.map(
       (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}${m.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
@@ -706,18 +709,12 @@ function equityCard(p, s, mortgages, money) {
     ...loans.map((l) => `<tr><td>${esc(l.lender || 'Loan')}</td><td class="num neg">−${money(l.balance)}</td></tr>`),
   ].join('');
   const priced = s.value > 0;
-  const num0 = (v) => esc(Number(v || 0).toLocaleString('da-DK'));
-  const benchRow = s.benchmark > 0
-    ? `<tr><td>m² benchmark${s.fromBenchmark ? ' ✓' : ''}<br><small class="muted">${num0(p.areaM2)} m² × ${num0(p.m2Price)} kr${p.m2PriceOn ? ` · ${esc(daDay(p.m2PriceOn))}` : ''}</small></td><td class="num">${money(s.benchmark)}</td></tr>`
-    : '';
-  const typed = Number(p.value) > 0;
   return `
     <section class="card">
       <h2 class="card-title">Friværdi</h2>
       <div class="table-wrap"><table class="tx-table mg-table hh-equity-table">
         <tbody>
-          ${benchRow}
-          ${typed || !benchRow ? `<tr><td>Estimated sell price${p.valuedOn ? ` <small class="muted">${esc(daDay(p.valuedOn))}</small>` : ''}${typed ? ' ✓' : ''}</td><td class="num">${typed ? money(p.value) : '–'}</td></tr>` : ''}
+          <tr><td>Sell price${perM2 ? `<br><small class="muted">${n0(p.areaM2)} m² × ${n0(perM2)} kr</small>` : ''}</td><td class="num">${priced ? money(s.value) : '–'}</td></tr>
           ${debtRows || '<tr><td>Restgæld</td><td class="num">–</td></tr>'}
         </tbody>
         <tfoot>
@@ -727,12 +724,11 @@ function equityCard(p, s, mortgages, money) {
       </table></div>
       <form class="modal-form esp-form" data-hh-form="property">
         <input type="hidden" name="id" value="${esc(p.id)}" />
+        <input type="hidden" name="m2PriceShown" value="${perM2 ? Math.round(perM2) : ''}" />
         <div class="form-grid">
-          <div class="form-field"><label>Estimated sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
-          <div class="form-field"><label>Estimated on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
           <div class="form-field"><label>Size (m²)</label><input name="areaM2" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.areaM2 || '')}" /></div>
-          <div class="form-field"><label>Benchmark price (kr/m²)</label><input name="m2Price" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.m2Price || '')}" /></div>
-          <div class="form-field"><label>Benchmark from</label><input name="m2PriceOn" type="date" value="${esc(p.m2PriceOn || '')}" /></div>
+          <div class="form-field"><label>Price per m²</label><input name="m2Price" type="number" min="0" step="any" inputmode="decimal" value="${perM2 ? Math.round(perM2) : ''}" /></div>
+          <div class="form-field"><label>Sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
