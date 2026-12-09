@@ -13,6 +13,9 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - Work on a branch; **merge to `main` only when asked** (PR via `gh api`, then merge).
   Only `main` is deployed, and the scheduled workflow only runs from `main`.
 - Reply in the language the user writes in (Danish or English). Code, comments and docs are English.
+- **No explanatory prose in cards.** Show information as tables or charts, with short labels,
+  headings, legends and markers (✓, ≈). The logic (how a figure is worked out, why a difference is
+  expected) goes in code comments, these docs or the chat reply, not on the card.
 
 ## Layout
 
