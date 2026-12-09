@@ -180,12 +180,11 @@ export function mortgageChartsBlock(loan, rows, today) {
       return `<g class="mg-col${yr.year === thisYear ? ' mg-col-now' : ''}">${segs}${label}<rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(textFor(yr))}"/></g>`;
     })
     .join('');
-  const nowYear = years.find((yr) => yr.year === thisYear) || years[0];
   const legend = `<ul class="mg-chart-legend">${[...parts].reverse().map((p) => `<li><i class="mg-dot mg-seg-${p.cls}"></i>${p.label}</li>`).join('')}</ul>`;
   const barChart = `<figure class="mg-chart">
       <figcaption class="mg-housing-title">Ydelse pr. år</figcaption>
       ${legend}
-      ${readout(textFor(nowYear))}
+      ${readout('Tryk på et år for at se ydelsen delt i afdrag, bidrag og rente.')}
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ydelsen pr. år fra ${years[0].year} til ${years.at(-1).year}, delt i afdrag, bidrag og rente. Rentens del falder, og afdragets del stiger over lånets løbetid.">${gridAndAxis(top, step, y, plotW)}${bars}</svg>
     </figure>`;
 

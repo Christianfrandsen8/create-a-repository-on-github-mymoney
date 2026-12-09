@@ -693,7 +693,8 @@ test('Mortgage charts: one stacked bar per year and the restgæld from payout to
   assert.equal((html.match(/class="mg-hit"/g) || []).length, years * 2);
   assert.match(html, /Ydelse pr\. år/);
   assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter termin 9\.2026/);
-  assert.match(html, /<strong>2026<\/strong>: ydelse/);
+  assert.match(html, /&lt;strong&gt;2026&lt;\/strong&gt;: ydelse/); // in the tap text of the 2026 bar
+  assert.match(html, /Tryk på et år/);
   assert.doesNotMatch(html, /NaN/);
 });
 
