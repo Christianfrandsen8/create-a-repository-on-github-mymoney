@@ -2203,7 +2203,7 @@ function bindEvents() {
           aar: Number(text('aar')),
           rubrik: '41',
           post: 'Renteudgifter realkredit',
-          beloeb: amount('beloeb'),
+          beloeb: -Math.abs(amount('beloeb')), // a fradrag, negative as on the årsopgørelse
           kilde: `Årsopgørelse ${text('aar')}`,
         };
         if (!Number.isInteger(row.aar) || !Number.isFinite(row.beloeb)) {

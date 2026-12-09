@@ -521,7 +521,7 @@ export function taxChecks(loans = [], skatRows = []) {
         const y = l.years.find((x) => x.year === year);
         return t + (y && l.people.includes(r.ejer) ? y.interestAndContribution / l.people.length : 0);
       }, 0);
-      return { year, owner: r.ejer, app, skat: Number(r.beloeb) };
+      return { year, owner: r.ejer, app, skat: Math.abs(Number(r.beloeb)) }; // stored with the form's sign (a fradrag is negative)
     })
     .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
 }
@@ -552,7 +552,7 @@ export function taxCheckCard(loans = [], skatRows = []) {
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
-      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen. Fradraget selv står under Tax.</p>
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen. Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån). Fradraget selv står under Tax.</p>
       ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;

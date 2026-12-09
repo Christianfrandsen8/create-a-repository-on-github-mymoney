@@ -6,7 +6,7 @@
 --   aar      income year, e.g. 2025
 --   rubrik   the field number on the årsopgørelse, e.g. '41'
 --   post     the item, e.g. 'Renteudgifter realkredit'
---   beloeb   the amount in kr
+--   beloeb   the amount in kr, with the form's sign (a fradrag such as rubrik 41 is negative)
 --   kilde    where it comes from, e.g. 'Årsopgørelse 2025'
 --
 -- Used by the app: rubrik 41 (Renteudgifter realkredit, rente + bidrag on all realkredit loans as the
