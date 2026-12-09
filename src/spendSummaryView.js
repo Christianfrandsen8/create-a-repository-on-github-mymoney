@@ -1,4 +1,4 @@
-// Household spending → Forbrug: the high-level card (src/spendSummary.js). Table: one row per group,
+// Household spending → Overview, first card: Forbrug, the high-level card (src/spendSummary.js). Table: one row per group,
 // Janne / Christian / Total (faktisk) and Budget, kr a month, › into the page with the details;
 // Engangsudgifter below the total, not counted in it. Folded below, closed by default: Pr. måned, the
 // total per month stacked by group, the budget dashed (tap a month to read it). Own period (state.spendPeriod).
@@ -102,7 +102,7 @@ function summaryChart(s) {
 
 /** The Forbrug card (Household spending → Forbrug). */
 export function spendSummaryCard(state, today = new Date().toISOString().slice(0, 10)) {
-  if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Forbrug</h2><p class="esp-empty">Log ind og upload kontoudtog under Overview.</p></section>';
+  if (!bankBook.ready) return '';
   const model = sharedCostsModel(state, today, 'spendPeriod');
   const s = spendSummary(model);
   // The table always; the months folded below it (closed by default).

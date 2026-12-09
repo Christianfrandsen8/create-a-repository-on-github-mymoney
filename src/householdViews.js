@@ -198,7 +198,6 @@ export function renderHouseholdOverview(container, state) {
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
-  { id: 'summary', label: 'Forbrug' },
   { id: 'mortgage', label: 'Lån' },
   { id: 'housing', label: 'Boligudgifter' },
   { id: 'private', label: 'Privatudgifter' },
@@ -208,7 +207,7 @@ export const SPENDING_PAGES = [
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
   container.innerHTML = `${spendingPagePick(state, page.id)}<div class="hh-subview">${
-    page.id === 'summary' ? spendSummaryCard(state) : page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : page.id === 'postings' ? postingsPageHtml(state) : page.id === 'private' ? privatePageHtml(state) : spendingOverviewPage(state)
+    page.id === 'mortgage' ? loanPageHtml(state) : page.id === 'housing' ? housingPageHtml(state) : page.id === 'postings' ? postingsPageHtml(state) : page.id === 'private' ? privatePageHtml(state) : spendingOverviewPage(state)
   }</div>`;
 }
 
@@ -230,6 +229,7 @@ function spendingOverviewPage(state) {
   const owner = 'ALL';
   const waiting = loanBook.unmatched.length;
   return `
+    ${spendSummaryCard(state)}
     ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
