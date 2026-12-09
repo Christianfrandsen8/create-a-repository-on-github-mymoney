@@ -7437,3 +7437,99 @@ li.mg-pay-new {
 .mg-known {
   color: var(--ink-muted);
 }
+
+/* Household spending → Housing costs (Boligudgifter) */
+.hs-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.hs-kpis div {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+
+.hs-kpis span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.hs-kpis strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hs-kpis .pos,
+.hs-pay .pos { color: var(--pos-text, #2f7a3a); }
+.hs-kpis .neg,
+.hs-pay .neg { color: var(--neg-text); }
+
+.hs-pay .esp-activity-right span {
+  display: block;
+  font-size: 12px;
+}
+
+.hs-table tfoot th,
+.hs-table tfoot td {
+  font-weight: 700;
+  border-top: 1px solid #d9cbb8;
+}
+
+.hs-c0 { fill: #3a73b0; background: #3a73b0; }
+.hs-c1 { fill: #c58f2e; background: #c58f2e; }
+.hs-c2 { fill: #4a8c4e; background: #4a8c4e; }
+.hs-c3 { fill: #8a5fa8; background: #8a5fa8; }
+.hs-c4 { fill: #9a8f84; background: #9a8f84; }
+
+.hs-legend {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.hs-budget {
+  stroke: #8a7766;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.hs-post {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+
+.hs-move {
+  grid-column: 1 / -1;
+}
+
+.hs-move select {
+  width: 100%;
+  max-width: 320px;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+
+.hs-cut {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.hs-cut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hs-cut-row select,
+.hs-cut-row input {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+}

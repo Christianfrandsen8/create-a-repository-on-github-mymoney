@@ -9,6 +9,7 @@ import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
+import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -63,12 +64,18 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
 
   // 1 Fælles udgifter: the budget account and the food account.
   const sectionOf = { budget: '1A', food: '1B' };
-  const sharedPostings = items
-    .filter((it) => sectionOf[it.account.role] && !NOT_SPENDING.includes(it.category))
-    .map((it) => ({ ...it, section: sectionOf[it.account.role] }));
+  // 1A: moves typed on the Boligudgifter page and the ejerforening payment's split (src/housing.js).
+  const budgetSection = sharedStructure.find((s) => s.id === '1A');
+  const spendingOn = (id) =>
+    items.filter((it) => sectionOf[it.account.role] === id && !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: id }));
+  const sharedPostings = [
+    ...placeShared(budgetSection, spendingOn('1A'), { moves: h.postMoves || {}, splits: h.housingSplits || [], cuts: h.postCuts || {}, items }),
+    ...spendingOn('1B'),
+  ];
   const months = { '1A': monthsFor((a) => a.role === 'budget'), '1B': monthsFor((a) => a.role === 'food') };
   const sharedLines = lines.filter((l) => l.account !== 'private');
-  const table = sharedCostsTable({ postings: sharedPostings, months, period, lines: sharedLines, loans, today, structure: sharedStructure });
+  // One-off costs (Engangsudgift) are left out of the monthly figures.
+  const table = sharedCostsTable({ postings: sharedPostings.filter((p) => !p.place || p.place.post !== ONE_OFF), months, period, lines: sharedLines, loans, today, structure: sharedStructure });
 
   // 2 Privatudgifter: Janne's and Christian's own salary accounts; what 2A does not take is table 3's.
   const mine = items.filter((it) => (it.owner === 'Janne' || it.owner === 'Christian') && it.account.role === 'salary');
@@ -85,7 +92,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary };
+  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -238,7 +245,12 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
             const key = `${s.id}:${p.post}`;
             const fold = folds ? ` data-sc-fold="${esc(key)}" aria-expanded="false" tabindex="0" role="button"` : '';
             // The loan's row points to its own page (Household spending → Lån), with the postings and edits.
-            const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
+            // Boligudgifter to its own page (Household spending → Boligudgifter).
+            const toLoan = p.loan
+              ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>'
+              : p.post === HOUSING_POST
+                ? ' <button type="button" class="sc-link" data-subview="spending:housing" aria-label="Åbn boligudgifterne">Se ›</button>'
+                : '';
             const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
             return `${rowHtml(label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${folds ? ' sc-foldable' : ''}`, fold, split)}${p.lines

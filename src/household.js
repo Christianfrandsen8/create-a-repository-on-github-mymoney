@@ -47,6 +47,9 @@ export function createDefaultHousehold() {
     airbnbReviews: [],
     bankAccounts: {},
     bankOverrides: {},
+    postMoves: {},
+    postCuts: {},
+    housingSplits: [],
     trips: [],
   };
 }
@@ -85,6 +88,12 @@ export function normalizeHousehold(data) {
     bankAccounts: src.bankAccounts && typeof src.bankAccounts === 'object' ? src.bankAccounts : {},
     // Postings moved to another category by hand: 'konto|noegle' -> category id.
     bankOverrides: src.bankOverrides && typeof src.bankOverrides === 'object' ? src.bankOverrides : {},
+    // Budget account postings moved by hand to a post/line of Fælles udgifter: 'konto|noegle' -> 'post|line'.
+    postMoves: src.postMoves && typeof src.postMoves === 'object' ? src.postMoves : {},
+    // "Del op": parts of one posting sent elsewhere: 'konto|noegle' -> [{ to: 'post|line', kr }].
+    postCuts: src.postCuts && typeof src.postCuts === 'object' ? src.postCuts : {},
+    // The ejerforening payment split into lines from a month on: [{ from: 'YYYY-MM', parts: { line: kr } }].
+    housingSplits: Array.isArray(src.housingSplits) ? src.housingSplits : [],
     // Trips: spending in the period counts as Holiday: [{ id, name, from, to }].
     trips: Array.isArray(src.trips) ? src.trips : [],
   };
