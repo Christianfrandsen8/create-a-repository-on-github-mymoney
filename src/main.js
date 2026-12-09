@@ -2116,6 +2116,17 @@ function bindEvents() {
     rerender();
   });
 
+  // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-subview-select]');
+    if (!sel) return;
+    for (const part of sel.value.split('|')) {
+      const [key, id] = part.split(':');
+      store.setSubView(key, id);
+    }
+    window.scrollTo(0, 0);
+  });
+
   // Every card's view picker (src/viewPick.js): show the card as a table or as a chart
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-view-select]');

@@ -13,7 +13,7 @@ import {
 
 const BUCKET = 'csv-imports';
 const SYNC_META_KEY = 'mymoney_cloud_sync_v1';
-const UI_ONLY_KEYS = ['activeTab', 'filters', 'timeframe', 'investmentsView', 'propertyView', 'spendingMonth', 'spendingMode', 'airbnbYear', 'sharedPeriod', 'privatePeriod', 'leftPeriod', 'sharedView', 'privateView', 'privatePerson'];
+const UI_ONLY_KEYS = ['activeTab', 'filters', 'timeframe', 'investmentsView', 'propertyView', 'spendingMonth', 'spendingMode', 'airbnbYear', 'sharedPeriod', 'privatePeriod', 'leftPeriod', 'sharedView', 'privateView', 'privatePerson', 'housingView', 'postingsPeriod'];
 const SAVE_DEBOUNCE_MS = 1200;
 
 let client = null;
