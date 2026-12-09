@@ -137,7 +137,6 @@ function statusCard(m) {
     .map((l) => `<tr><th scope="row">${esc(l.label)}${l.periodic ? ' <small>fordelt</small>' : ''}</th><td class="num">${l.budget.total ? kr(l.budget.total) : '–'}</td><td class="num">${kr(l.actual)}</td><td class="num so-diff ${diffCls(l.diff)}">${signed(l.diff)}</td></tr>`)
     .join('');
   const split = m.splitNow;
-  const unsplit = !split && m.payments.length;
   return `<section class="card hs-card">
       <h2 class="card-title">Boligudgifter</h2>
       <p class="card-subtitle">Betales fra budgetkontoen. Kr. pr. måned, ${esc(span(m.months))}.</p>
@@ -149,7 +148,6 @@ function statusCard(m) {
       </div>
       ${lineRows ? `<div class="table-wrap"><table class="tx-table sc-table hs-table"><thead><tr><th>Linje</th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead><tbody>${lineRows}</tbody>
         <tfoot><tr><th scope="row">I alt</th><td class="num">${p.budget.total ? kr(p.budget.total) : '–'}</td><td class="num">${kr(p.actual)}</td><td class="num so-diff ${diffCls(p.diff)}">${signed(p.diff)}</td></tr></tfoot></table></div>` : '<p class="esp-empty">Ingen boligudgifter i perioden.</p>'}
-      ${unsplit ? `<p class="esp-notice">Hele betalingen til ejerforeningen står på ${esc(EF_LINE)}, så a/c varme, fælleslån og admin gebyr viser 0. Fordel den under "Betaling til ejerforeningen".</p>` : ''}
       ${split ? `<p class="mg-status-note">Betalingen til ejerforeningen er fordelt på linjerne fra ${esc(monthDa(split.from))}; ${esc(EF_LINE)} er resten.</p>` : ''}
       ${housingChart(m)}
     </section>`;
