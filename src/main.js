@@ -1816,10 +1816,11 @@ function bindEvents() {
     store.saveHousingSplit(split);
     showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
   });
+  // A card's Tabel / Graf picker (.view-pick): the state key it sets is on the select (as in Fælles udgifter).
   document.addEventListener('change', (e) => {
-    const sel = e.target.closest && e.target.closest('select[data-husleje-view]');
-    if (!sel) return;
-    store.getState().huslejeView = sel.value;
+    const sel = e.target.closest && e.target.closest('select[data-view-select]');
+    if (!sel || !sel.dataset.viewKey) return;
+    store.getState()[sel.dataset.viewKey] = sel.value;
     rerender();
   });
   document.addEventListener('submit', (e) => {

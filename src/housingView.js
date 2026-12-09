@@ -283,7 +283,7 @@ function huslejeCard(state) {
   const opt = (id, label) => `<option value="${id}"${view === id ? ' selected' : ''}>${label}</option>`;
   return `<section class="card hs-card">
       <div class="hs-head"><h2 class="card-title">Husleje</h2>
-        <label class="view-pick" title="Vis som">${icon}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Vis som</span><select data-husleje-view>${opt('table', 'Tabel')}${opt('chart', 'Graf')}</select></label>
+        <label class="view-pick" title="Visning">${icon}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Visning</span><select data-view-select data-view-key="huslejeView">${opt('table', 'Tabel')}${opt('chart', 'Graf')}</select></label>
       </div>
       ${blocks.join('')}</section>`;
 }
