@@ -58,11 +58,11 @@ import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
   deleteShareIncome,
-  loadTaxRates,
+  loadSkatteopgoerelse,
   loadTradeBook,
   refreshHistory,
   refreshQuotes,
-  saveTaxYear,
+  saveSkatteopgoerelse,
   tradeBook,
   withTradeHoldings,
 } from './tradeBook.js';
@@ -2166,7 +2166,7 @@ function bindEvents() {
   // (tables laan_betalinger, laan_satser, laan). The plan is worked out again from them.
   const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-tax-year-form], [data-loan-form]');
+    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-skat-form], [data-loan-form]');
     if (!form) return;
     e.preventDefault();
     if (!demantDb || loanBook.busy) return;
@@ -2197,20 +2197,21 @@ function bindEvents() {
           showToast(`Termin ${row.termin.slice(5, 7)}.${row.termin.slice(0, 4)} ${id ? 'rettet' : 'tilføjet'}`);
           await loadLoans(demantDb);
         }
-      } else if (form.matches('[data-tax-year-form]')) {
+      } else if (form.matches('[data-skat-form]')) {
         const row = {
-          owner: text('owner') === 'Janne' ? 'Janne' : 'Christian',
-          year: Number(text('year')),
-          renteudgifter: amount('renteudgifter'),
-          kommuneskat_pct: Number(text('kommuneskat_pct')),
-          kirkeskat_pct: text('kirkeskat_pct') === '' ? 0 : Number(text('kirkeskat_pct')),
+          ejer: text('ejer') === 'Janne' ? 'Janne' : 'Christian',
+          aar: Number(text('aar')),
+          rubrik: '41',
+          post: 'Renteudgifter realkredit',
+          beloeb: amount('beloeb'),
+          kilde: `Årsopgørelse ${text('aar')}`,
         };
-        if (!Number.isInteger(row.year) || !Number.isFinite(row.renteudgifter) || !Number.isFinite(row.kommuneskat_pct)) {
-          showToast('Skriv år, renteudgifter og kommuneskat');
+        if (!Number.isInteger(row.aar) || !Number.isFinite(row.beloeb)) {
+          showToast('Skriv år og beløb');
         } else {
-          await saveTaxYear(demantDb, row);
-          showToast(`${row.owner} ${row.year} gemt`);
-          await loadTaxRates(demantDb);
+          await saveSkatteopgoerelse(demantDb, row);
+          showToast(`${row.ejer} ${row.aar} gemt`);
+          await loadSkatteopgoerelse(demantDb);
         }
       } else if (form.matches('[data-loan-rate-form]')) {
         const row = {

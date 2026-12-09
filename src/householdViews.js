@@ -214,7 +214,7 @@ function mortgagePageHtml() {
       ${loanRatesCard(l)}
       ${loanDetailsCard(l)}`
     )
-    .join('') + taxCheckCard(loanBook.loans, tradeBook.taxRates);
+    .join('') + taxCheckCard(loanBook.loans, tradeBook.skat);
 }
 
 // ---------- Investments ----------

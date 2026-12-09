@@ -280,7 +280,7 @@ function mortgageCard(state, year, estimated, ccy) {
   const baseLabel = same('pct') ? `Kommune- and kirkeskat ${pctLabel(people[0].pct)}` : 'Kommune- and kirkeskat (own rate)';
   const p0 = people[0];
   const ratesFrom = people
-    .map((p) => (p.fallback ? `${esc(p.owner)}: standard ${pctLabel(p.pct)}, not on file` : p.rateYear !== year ? `${esc(p.owner)}: ${pctLabel(p.pct)} from ${p.rateYear}` : ''))
+    .map((p) => (p.fallback ? `${esc(p.owner)}: standard ${pctLabel(p.pct)}, not in tax_rates` : p.rateYear !== year ? `${esc(p.owner)}: ${pctLabel(p.pct)} from ${p.rateYear}` : ''))
     .filter(Boolean);
   return `
     <section class="card">
@@ -300,7 +300,7 @@ function mortgageCard(state, year, estimated, ccy) {
           ${row('Deduction', 'total', 'tx-subtotal')}
         </tbody>
       </table>
-      <p class="tb-note">The deduction is the tax saved: it lowers the tax on your other income. Each of you deducts half of the interest and bidrag at your own kommune- and kirkeskat (from the årsopgørelse, table aarsopgoerelse), plus ${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))} of negative capital income each; other loans would share that limit.${
+      <p class="tb-note">The deduction is the tax saved: it lowers the tax on your other income. Each of you deducts half of the interest and bidrag at your own kommune- and kirkeskat (from the årsopgørelse, table tax_rates), plus ${pctLabel(p0.extraPct)} on the first ${esc(plain(m.limit, ccy))} of negative capital income each; other loans would share that limit.${
         estimated ? ' Terms not paid yet use the payment plan.' : ''
       }${ratesFrom.length ? ` Rates: ${ratesFrom.join('; ')}.` : ''} Paid terms use the bank's figures. The interest and bidrag per person is this loan's part of rubrik 41 on the årsopgørelse; other loans and negative capital income are not in the app.</p>
     </section>`;

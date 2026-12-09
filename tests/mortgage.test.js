@@ -709,14 +709,14 @@ test('Plan vs bank: each paid term against the plan as it stood before it was pa
   assert.match(html, /2 af 4 terminer afviger/);
 });
 
-test('Skat: rente og bidrag per year and person against rubrik 41 on the årsopgørelse', () => {
+test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoerelse', () => {
   const loan = loanFromDb(LAAN, SATSER, BETALINGER);
   const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
   const half = year.interestAndContribution / 2;
   const rows = [
-    { owner: 'Christian', year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8, renteudgifter: half.toFixed(2) },
-    { owner: 'Janne', year: 2025, kommuneskat_pct: 23.5, kirkeskat_pct: 0, renteudgifter: (half + 100).toFixed(2) },
-    { owner: 'Janne', year: 2024, kommuneskat_pct: 23.5, kirkeskat_pct: 0, renteudgifter: null },
+    { ejer: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', beloeb: half.toFixed(2) },
+    { ejer: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', beloeb: (half + 100).toFixed(2) },
+    { ejer: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', beloeb: '5000' },
   ];
   const checks = taxChecks([loan], rows);
   assert.equal(checks.length, 2);
@@ -724,25 +724,6 @@ test('Skat: rente og bidrag per year and person against rubrik 41 on the årsopg
   assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
   const html = taxCheckCard([loan], rows);
   assert.match(html, /1 af 2 tal afviger/);
-  assert.match(html, /data-tax-year-form/);
-  assert.match(html, /name="kommuneskat_pct" value="23.5"/);
-  assert.match(taxCheckCard([loan], null), /kan ikke læses/);
-});
-
-test('aarsopgoerelse long rows → one record per person and year; years without rates are skipped for the fradrag', async () => {
-  const { taxYearsFromRows } = await import('../src/tradeBook.js');
-  const rows = [
-    { ejer: 'Christian', aar: 2025, rubrik: null, post: 'Kommuneskat', vaerdi: '23.500', enhed: '%' },
-    { ejer: 'Christian', aar: 2025, rubrik: null, post: 'Kirkeskat', vaerdi: '0.800', enhed: '%' },
-    { ejer: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '17278.310', enhed: 'kr' },
-    { ejer: 'Christian', aar: 2026, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '120000', enhed: 'kr' },
-    { ejer: 'Janne', aar: 2025, rubrik: null, post: 'Kommuneskat', vaerdi: '23.5', enhed: '%' },
-  ];
-  const years = taxYearsFromRows(rows);
-  assert.deepEqual(years[0], { owner: 'Christian', year: 2025, renteudgifter: 17278.31, kommuneskat_pct: 23.5, kirkeskat_pct: 0.8 });
-  assert.equal(years.length, 3);
-  // 2026 has only rubrik 41: the rates for 2026 come from 2025.
-  const rates = taxRatesFor(years, ['Christian', 'Janne']);
-  assert.deepEqual(rates.used(2026).map((u) => [u.owner, u.year, u.pct]), [['Christian', 2025, 24.3], ['Janne', 2025, 23.5]]);
-  assert.equal(taxChecks([loanFromDb(LAAN, SATSER, BETALINGER)], years).length, 2);
+  assert.match(html, /data-skat-form/);
+  assert.match(taxCheckCard([loan], null), /skatteopgoerelse er ikke oprettet/);
 });

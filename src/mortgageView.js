@@ -234,7 +234,7 @@ export function mortgageChartsBlock(loan, rows, today) {
 
 /** The payment schedule card for one loan, by year with every term behind a tap. */
 export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null, checks = null) {
-  // After-tax figures use each person's rates from the årsopgørelse (aarsopgoerelse); the deduction itself is in the Tax tab.
+  // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
   const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
   const rows = mortgageSchedule(loan);
   if (!rows.length) return '';
@@ -503,30 +503,32 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
   });
 }
 
+/** The rubrik on the årsopgørelse with rente + bidrag on realkredit loans. */
+export const RENTE_RUBRIK = { rubrik: '41', post: 'Renteudgifter realkredit' };
+
 /**
  * Rente og bidrag per year and person: the app's figure (each loan's terms in the year, split
- * equally between its owners, all loans together) next to the renteudgifter (rubrik 41) on that
- * person's årsopgørelse (post 'Renteudgifter realkredit', rubrik 41, in aarsopgoerelse). Returns [{ year, owner, app, skat }]
- * for the rows that have the figure.
+ * equally between its owners, all loans together) next to rubrik 41 on that person's årsopgørelse
+ * (skatteopgoerelse). Returns [{ year, owner, app, skat }] for the rows of that rubrik.
  */
-export function taxChecks(loans = [], taxRows = []) {
+export function taxChecks(loans = [], skatRows = []) {
   const perLoan = (loans || []).map((l) => ({ people: l.people && l.people.length ? l.people : ['Christian', 'Janne'], years: scheduleByYear(mortgageSchedule(l)) }));
-  return (taxRows || [])
-    .filter((r) => r.renteudgifter !== null && r.renteudgifter !== undefined && r.renteudgifter !== '')
+  return (skatRows || [])
+    .filter((r) => String(r.rubrik) === RENTE_RUBRIK.rubrik)
     .map((r) => {
-      const year = Number(r.year);
+      const year = Number(r.aar);
       const app = perLoan.reduce((t, l) => {
         const y = l.years.find((x) => x.year === year);
-        return t + (y && l.people.includes(r.owner) ? y.interestAndContribution / l.people.length : 0);
+        return t + (y && l.people.includes(r.ejer) ? y.interestAndContribution / l.people.length : 0);
       }, 0);
-      return { year, owner: r.owner, app, skat: Number(r.renteudgifter) };
+      return { year, owner: r.ejer, app, skat: Number(r.beloeb) };
     })
     .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
 }
 
-/** Skat: the app's rente og bidrag per year and person against the årsopgørelse, and the form. */
-export function taxCheckCard(loans = [], taxRows = []) {
-  const checks = taxChecks(loans, taxRows);
+/** Skat: the app's rente og bidrag per year and person against rubrik 41, and the form. */
+export function taxCheckCard(loans = [], skatRows = []) {
+  const checks = taxChecks(loans, skatRows);
   const thisYear = new Date().getFullYear();
   const items = checks.map((c) => ({
     label: `${c.year} ${c.owner[0]}`,
@@ -535,28 +537,23 @@ export function taxCheckCard(loans = [], taxRows = []) {
     b: c.skat,
     text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · årsopgørelsen ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
   }));
-  // The form fills in each person's latest kommuneskat and kirkeskat: a new year needs them too.
-  const latest = (owner) => [...(taxRows || [])].filter((r) => r.owner === owner && Number.isFinite(r.kommuneskat_pct)).sort((a, b) => b.year - a.year)[0] || {};
-  const c = latest('Christian');
-  const form = taxRows
+  const form = skatRows
     ? `<details class="tx-detail">
-        <summary>Tilføj eller ret tal fra årsopgørelsen</summary>
-        <p class="mg-status-note">Fra hver persons årsopgørelse: renteudgifter til realkreditinstitutter (rubrik 41, rente og bidrag for året, som banken har indberettet) og kommune- og kirkeskat, som rentefradraget regnes med. Samme år og person erstattes.</p>
-        <form class="tb-limit-form" data-tax-year-form>
-          ${field('År', 'year', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
-          <div class="form-field"><label>Hvem</label><select name="owner"><option>Christian</option><option>Janne</option></select></div>
-          ${money('Renteudgifter (kr, rubrik 41)', 'renteudgifter', '', 'required min="0"')}
-          ${field('Kommuneskat (%)', 'kommuneskat_pct', c.kommuneskat_pct ?? '', 'type="number" step="0.001" min="0" max="100" required inputmode="decimal"')}
-          ${field('Kirkeskat (%)', 'kirkeskat_pct', c.kirkeskat_pct ?? 0, 'type="number" step="0.001" min="0" max="100" inputmode="decimal"')}
+        <summary>Tilføj eller ret rubrik 41 fra årsopgørelsen</summary>
+        <p class="mg-status-note">Renteudgifter til realkreditinstitutter (rubrik 41) på hver persons årsopgørelse: rente og bidrag for året, som banken har indberettet. Samme år og person erstattes.</p>
+        <form class="tb-limit-form" data-skat-form>
+          ${field('År', 'aar', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
+          <div class="form-field"><label>Hvem</label><select name="ejer"><option>Christian</option><option>Janne</option></select></div>
+          ${money('Renteudgifter (kr, rubrik 41)', 'beloeb', '', 'required min="0"')}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
         </form>
       </details>`
-    : '<p class="esp-notice">Årsopgørelsen (tabellen aarsopgoerelse) kan ikke læses endnu.</p>';
+    : '<p class="esp-notice">Tabellen skatteopgoerelse er ikke oprettet endnu.</p>';
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
-      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod renteudgifterne på årsopgørelsen. Fradraget selv står under Tax.</p>
-      ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen renteudgifter fra årsopgørelsen endnu.</p>'}
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen. Fradraget selv står under Tax.</p>
+      ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;
 }
