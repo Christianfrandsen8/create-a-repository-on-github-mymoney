@@ -393,11 +393,9 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
 
   const otherItem = (r) => `<li><div><strong>${esc(r.tekst || '–')}</strong><span>${esc(daDate(r.dato))} · ikke en termin</span></div><div class="esp-activity-right"><strong>${ore(r.beloeb)}</strong></div></li>`;
 
-  const where = [loan.bankCategory ? `kategorien "${esc(loan.bankCategory)}"` : '', loan.bankAccount ? `konto ${esc(loan.bankAccount)}` : ''].filter(Boolean).join(' på ');
   return `
     <section class="card mg-postings" id="loanPostings-${esc(loan.id)}">
       <h2 class="card-title">Faktiske posteringer</h2>
-      <p class="card-subtitle">${where ? `Bankens betalinger til lånet (${where}), ` : 'Betalingerne på lånet, '}med terminen hver betaling dækker, delt i rente, bidrag og afdrag. Tryk på en termin for at rette den, fx når bankens terminsopgørelse viser andre tal.</p>
       ${paymentCheckBlock(loan, postings, unmatched)}
       ${waiting.length ? `<div class="bk-due"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
       ${paid.length ? `<ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
