@@ -7,7 +7,7 @@ import { bankBook } from './bankBook.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, viewOf } from './viewPick.js';
@@ -91,9 +91,11 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const income = { Janne: incomeOf('Janne'), Christian: incomeOf('Christian') };
   const disposable = disposableRows(table, priv, income);
   const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
+  // Card 2 below the budgeted posts: the same rest, per category (no budget line).
+  const unbudgeted = unbudgetedSection(rest, privMonths, picked, CATEGORY_DA);
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary };
+  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, noSalary };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -342,18 +344,23 @@ const personTotal = (priv) => ({
   actualBy: { Janne: priv.sections.reduce((t, s) => t + (s.actualBy.Janne || 0), 0), Christian: priv.sections.reduce((t, s) => t + (s.actualBy.Christian || 0), 0) },
 });
 
-/** One person's private table: their budget, what they spent and the difference, no totals across people. */
+/**
+ * One person's private table: their budget, what they spent and the difference, no totals across people.
+ * With the unbudgeted section: I alt budgetterede, its categories, I alt ikke budgetteret, then I alt.
+ * Rows without a budget line show no difference; the grand total's difference is budget − all spending.
+ */
 function personTable(priv, who) {
   const pick = personPick(who);
-  const row = (label, r, cls, attrs = '') => {
+  const row = (label, r, cls, attrs = '', noDiff = false) => {
     const { budget, actual } = pick(r);
-    return `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${budget ? kr(budget) : '–'}</td><td class="num">${kr(actual)}</td>${diffCell(budget - actual)}</tr>`;
+    return `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${budget ? kr(budget) : '–'}</td><td class="num">${kr(actual)}</td>${noDiff ? '<td class="num">–</td>' : diffCell(budget - actual)}</tr>`;
   };
   const none = (r) => {
     const { budget, actual } = pick(r);
     return !budget && Math.abs(actual) < 0.5;
   };
   const total = personTotal(priv);
+  const several = priv.sections.length > 1;
   const body = priv.sections
     .map(
       (s) => `
@@ -369,9 +376,10 @@ function personTable(priv, who) {
             const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
             const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = folds ? `sc-line sc-folded" data-sc-part="${esc(key)}` : 'sc-line';
-            return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold)}${p.lines.map((l) => row(esc(l.label), l, lineCls)).join('')}`;
+            return `${row(label, p, `sc-post${folds ? ' sc-foldable' : ' sc-single'}`, fold, s.unbudgeted)}${p.lines.map((l) => row(esc(l.label), l, lineCls, '', s.unbudgeted)).join('')}`;
           })
-          .join('')}`
+          .join('')}
+        ${several ? row(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal', '', s.unbudgeted) : ''}`
     )
     .join('');
   return `<div class="table-wrap"><table class="tx-table sc-table">
@@ -407,10 +415,13 @@ function personStories(owner) {
  */
 function personPart(model, who, view = 'table') {
   const pick = personPick(who);
+  // 2A Budgetterede, then what the person spent with no budget line (left out when there is none).
+  const extra = model.unbudgeted && model.unbudgeted.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...model.unbudgeted, unbudgeted: true }] : [];
+  const priv = { ...model.priv, sections: [...model.priv.sections, ...extra] };
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${view === 'chart' ? budgetChart(model.priv, `I alt ${who}`, pick, personTotal(model.priv)) : personTable(model.priv, who)}
+      ${view === 'chart' ? budgetChart(priv, `I alt ${who}`, pick, personTotal(priv)) : personTable(priv, who)}
       ${editedNote(isPrivate(who))}
-      <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(model.priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
+      <details class="tx-detail sc-postings"><summary>Hvor kommer ${esc(who)}s tal fra?</summary>${personLedger(priv, who) || '<p class="mg-status-note">Ingen posteringer.</p>'}</details>`;
 }
 
 export function sharedCostsCard(state) {

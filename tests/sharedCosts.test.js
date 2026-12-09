@@ -153,3 +153,24 @@ test('withCustomLines adds lines typed in the app; a posting naming them goes th
   const priv = withCustomLines(PRIVATE_TABLE, lines, '2026-12-01');
   assert.deepEqual(placeOf(priv[0], { tekst: 'Vinklubben ApS' }), { post: 'Vinklub', line: '' });
 });
+
+import { unbudgetedSection } from '../src/sharedCosts.js';
+
+test('unbudgetedSection: salary-account spending with no budget line, per category and person', () => {
+  const months = ['2026-10', '2026-11'];
+  const rest = [
+    { owner: 'Janne', category: 'clothes', dato: '2026-10-03', beloeb: -400 },
+    { owner: 'Janne', category: 'clothes', dato: '2026-11-03', beloeb: -200 },
+    { owner: 'Christian', category: 'clothes', dato: '2026-11-04', beloeb: -100 },
+    { owner: 'Christian', category: 'food', dato: '2026-10-09', beloeb: -1000 },
+    { owner: 'Christian', category: 'food', dato: '2026-11-09', beloeb: -1000 },
+  ];
+  const s = unbudgetedSection(rest, months, months, { clothes: 'Tøj' });
+  assert.equal(s.title, 'Ikke budgetteret');
+  assert.deepEqual(s.posts.map((p) => p.label), ['food', 'Tøj']);
+  const clothes = s.posts.find((p) => p.category === 'clothes');
+  assert.deepEqual(clothes.actualBy, { Janne: 300, Christian: 50 });
+  assert.equal(clothes.budget.total, 0);
+  assert.deepEqual(s.actualBy, { Janne: 300, Christian: 1050 });
+  assert.equal(s.actual, 1350);
+});
