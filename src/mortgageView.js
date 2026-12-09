@@ -295,7 +295,12 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null })) : ''}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
-        ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
+        ${(() => {
+          // This year's rente + bidrag; the whole loan (every term to the last, at the last known rate) below it.
+          const year = years.find((y) => y.year === thisYear);
+          const life = `Hele lånet til ${esc(String(last.date).slice(0, 4))}: ${kr(sum('interestAndContribution'))} (${kr(sum('costAfterTax'))} efter fradrag), ved uændret rente`;
+          return year ? kpi(`Rente og bidrag ${thisYear}`, kr(year.interestAndContribution), `${kr(year.costAfterTax)} efter rentefradrag · ${life}`) : kpi('Rente og bidrag, hele lånet', kr(sum('interestAndContribution')), life);
+        })()}
       </div>
       ${mortgageChartsBlock(loan, rows, today)}
       <details class="tx-detail mg-plan">
