@@ -347,6 +347,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Privatudgifter: mark a salary-account posting as a one-off (left out of the monthly figures), or unmark it. */
+  setPrivateOneOff(key, on) {
+    const h = this.getHousehold();
+    const next = { ...(h.privateOneOffs || {}) };
+    if (on) next[key] = true;
+    else delete next[key];
+    h.privateOneOffs = next;
+    this.notify();
+  }
+
   /** Move a budget account posting to a post/line of Fælles udgifter ('post|line'); '' puts it back. */
   setPostMove(key, target) {
     const h = this.getHousehold();

@@ -2116,6 +2116,22 @@ function bindEvents() {
     rerender();
   });
 
+  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-private-label]');
+    if (!sel) return;
+    const key = sel.dataset.privateLabel;
+    const oneOffs = store.getHousehold().privateOneOffs || {};
+    if (sel.value === 'oneoff') {
+      store.setPrivateOneOff(key, true);
+      showToast('Markeret som engangsudgift');
+      return;
+    }
+    if (oneOffs[key]) store.setPrivateOneOff(key, false);
+    store.setBankOverride(key, sel.value);
+    showToast('Flyttet. Appen husker det.');
+  });
+
   // Overblik: the løn and monthly investments typed in per person (household.overviewWage, monthlyInvest)
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-edit]');

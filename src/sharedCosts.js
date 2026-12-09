@@ -454,6 +454,28 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
 }
 
 /**
+ * 2 Privatudgifter, below the budgeted posts: what the salary accounts spent with no budget line
+ * (`rest`, the postings 2A does not take), one post per category, in the shape of a section of
+ * sharedCostsTable so the table and the chart show it like 2A. No budget, so no difference.
+ * rest: [{ owner, category, dato, beloeb }]; allMonths/picked as for actualPerMonth.
+ */
+export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels = {}) {
+  const none = { Janne: 0, Christian: 0, total: 0 };
+  const posts = [...new Set(rest.map((r) => r.category))]
+    .map((cat) => {
+      const postings = rest.filter((r) => r.category === cat);
+      const of = (who) => actualPerMonth(postings.filter((r) => r.owner === who), allMonths, picked).perMonth;
+      const actualBy = { Janne: of('Janne'), Christian: of('Christian') };
+      const actual = actualBy.Janne + actualBy.Christian;
+      return { post: cat, label: labels[cat] || cat, category: cat, lines: [], postings, budget: none, actual, actualBy, diff: -actual };
+    })
+    .sort((a, b) => b.actual - a.actual);
+  const actualBy = { Janne: posts.reduce((t, p) => t + p.actualBy.Janne, 0), Christian: posts.reduce((t, p) => t + p.actualBy.Christian, 0) };
+  const actual = actualBy.Janne + actualBy.Christian;
+  return { id: '2B', title: 'Ikke budgetteret', account: 'salary', months: picked, allMonths, posts, budget: none, actual, actualBy, diff: -actual };
+}
+
+/**
  * Overblik: the household's month in one table, the coming 12 months on average, built from the
  * underlying tables (budget kr a month from cards 1 and 2, the loan's plan over the next 12 months):
  * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
