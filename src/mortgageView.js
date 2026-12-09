@@ -318,7 +318,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
     </section>`;
 }
 
-// ---------- Household spending → Mortgage: the actual postings and the edit forms ----------
+// ---------- Household spending → Lån: the actual postings and the edit forms ----------
 
 const num2 = (v) => (v === null || v === undefined || v === '' ? '' : String(Math.round(Number(v) * 100) / 100));
 const ore = (v) => {

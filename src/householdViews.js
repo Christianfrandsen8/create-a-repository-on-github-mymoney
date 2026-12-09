@@ -183,7 +183,7 @@ export function renderHouseholdOverview(container, state) {
 /** The pages under Household spending (also listed under it in the menu). */
 export const SPENDING_PAGES = [
   { id: 'overview', label: 'Overview' },
-  { id: 'mortgage', label: 'Mortgage' },
+  { id: 'mortgage', label: 'Lån' },
 ];
 
 export function renderSpendingView(container, state) {
@@ -203,10 +203,10 @@ function spendingOverviewPage(state) {
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
 }
 
-/** Household spending → Mortgage: per loan its status and plan, the bank's actual postings and the edit forms. */
+/** Household spending → Lån: per loan its status and plan, the bank's actual postings and the edit forms. */
 function mortgagePageHtml() {
-  if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
-  if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
+  if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
+  if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Lån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
   return loanBook.loans
     .map(
       (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
