@@ -117,8 +117,8 @@ export function investmentsByOwner(state) {
 
 /**
  * Formue: what the household owns minus what it owes, kr, Total / Janne / Christian. Joint items
- * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Boligværdi, Realkreditlån (−),
- * Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
+ * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Friværdi (boligværdi − lån),
+ * Pension, Formue. Graf: one stacked bar per person.
  */
 export function formueRows(household, invByOwner = {}, mortgages = []) {
   const h = normalizeHousehold(household);
@@ -167,9 +167,7 @@ function formueCard(state) {
       <thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead>
       <tbody>
         ${row('Investeringer', 'investments', 'sc-post sc-single', 'investments')}
-        ${row('Boligværdi', 'value', 'sc-line', 'properties')}
-        ${row('Realkreditlån', 'debt', 'sc-line', 'spending', -1)}
-        ${row('Friværdi', 'equity', 'sc-subtotal', '')}
+        ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
