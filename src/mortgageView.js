@@ -233,7 +233,7 @@ export function mortgageChartsBlock(loan, rows, today) {
 }
 
 /** The payment schedule card for one loan, by year with every term behind a tap. */
-export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null) {
+export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null, checks = null) {
   // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
   const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
   const rows = mortgageSchedule(loan);
@@ -277,6 +277,15 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
 
   const head = (first) => `<thead><tr><td>${first}</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td></tr></thead>`;
 
+  // Paid terms with the bank's payment next to them (✓ within 1 kr), when the checks are given.
+  const checkOf = new Map((checks || []).map((c) => [c.date, c]));
+  const paidHead = `<thead><tr><td>Termin</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td><td class="num">Banken</td></tr></thead>`;
+  const paidRow = (r) => {
+    const c = checkOf.get(r.date);
+    const bankCell = c ? `<td class="num ${Math.abs(c.bank - r.total) < 1 ? '' : 'neg'}">${kr(c.bank)}${Math.abs(c.bank - r.total) < 1 ? ' ✓' : ''}</td>` : '<td class="num">–</td>';
+    return termRow(r).replace('</tr>', `${bankCell}</tr>`);
+  };
+
   // One card: the loan's status, then its payment plan folded away.
   return `
     <section class="card mg-overview">
@@ -294,7 +303,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
       <p class="card-subtitle">${anyPaid ? `✓ = betalt, med bankens tal; resten er planen fra restgælden efter ${esc(termLabel(lastPaid.date))}. ` : ''}Ved hver ny sats regnes ydelsen om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? daDate(lastRate.from) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
       ${paidRows.length ? `<h3 class="mg-housing-title">Betalt (${paidRows.length})</h3>
-      <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${paidRows.map(termRow).join('')}</tbody></table></div>` : ''}
+      <div class="table-wrap"><table class="tx-table mg-table">${checks ? paidHead : head('Termin')}<tbody>${paidRows.map(checks ? paidRow : termRow).join('')}</tbody></table></div>` : ''}
       ${rows.some((r) => r.stub && r.paid) ? `<p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>` : ''}
       ${comingRows.length ? `<details class="tx-detail">
         <summary>Kommende terminer (${comingRows.length})</summary>
@@ -408,15 +417,18 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
 export function paymentChecks(loan, postings = [], unmatched = []) {
   const byKey = new Map(loanPostings(loan, postings).map((r) => [`${r.konto_nummer}|${r.noegle}`, r]));
   const paid = [...(loan.paid || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const expectedRow = (date, before) => mortgageSchedule({ ...loan, paid: before }).find((r) => r.date === date) || null;
   const expected = (date, before) => {
-    const row = mortgageSchedule({ ...loan, paid: before }).find((r) => r.date === date);
+    const row = expectedRow(date, before);
     return row ? row.total : null;
   };
   const out = paid.map((p, i) => {
     const bankRow = p.bankKey ? byKey.get(p.bankKey) : null;
     const bank = bankRow ? -Number(bankRow.beloeb) : p.total;
-    const plan = expected(p.date, paid.slice(0, i));
-    return { date: p.date, plan, bank, diff: plan == null ? null : bank - plan, registered: true, fromBank: !!bankRow };
+    const row = expectedRow(p.date, paid.slice(0, i));
+    const plan = row ? row.total : null;
+    // A short first term: the bank's afdrag has no published formula, so the plan's is a skøn.
+    return { date: p.date, plan, bank, diff: plan == null ? null : bank - plan, registered: true, fromBank: !!bankRow, estimate: !!(row && row.estimate) };
   });
   for (const u of (unmatched || []).filter((x) => x.laan_id === loan.id)) {
     const plan = expected(u.termin, paid);
@@ -427,46 +439,132 @@ export function paymentChecks(loan, postings = [], unmatched = []) {
 
 const signedOre = (v) => `${v > 0.004 ? '+' : ''}${ore(v)}`;
 
+/**
+ * Paired bars with a check mark: for each item the expected figure (light) next to the actual one
+ * (dark), ✓ within 1 kr or the difference above the pair; tap a pair to read it. Then the table.
+ * items: [{ label, a, b, text, note? }], legend: [label for a, label for b].
+ */
+function checkChart({ title, legend, items, summary, head }) {
+  const H = 150;
+  const plotW = W - PAD.l - PAD.r;
+  const plotH = H - PAD.t - PAD.b;
+  const max = Math.max(...items.flatMap((c) => [c.a, c.b]), 1);
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const y = (v) => PAD.t + plotH - (v / top) * plotH;
+  const band = plotW / items.length;
+  const barW = Math.min(22, band * 0.3);
+  const ok = (c) => Math.abs(c.b - c.a) < 1;
+  const cols = items
+    .map((c, i) => {
+      const cx = PAD.l + i * band + band / 2;
+      const bar = (v, cls, dx) => `<rect class="${cls}" x="${(cx + dx).toFixed(1)}" y="${y(v).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" rx="2"/>`;
+      return `<g>${bar(c.a, 'mg-plan-bar', -barW - 1)}${bar(c.b, 'mg-bank-bar', 1)}
+        <text class="mg-axis" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(c.label)}</text>
+        <text class="mg-check-mark ${ok(c) ? 'ok' : 'off'}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.a), y(c.b)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : signedOre(c.b - c.a)}</text>
+        <rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(c.text)}"/></g>`;
+    })
+    .join('');
+  const rowsHtml = items
+    .map((c) => `<tr><td>${esc(c.rowLabel || c.label)}${c.note ? ` ${esc(c.note)}` : ''}</td><td class="num">${ore(c.a)}</td><td class="num">${ore(c.b)}</td><td class="num ${ok(c) ? '' : 'neg'}">${signedOre(c.b - c.a)}${ok(c) ? ' ✓' : ''}</td></tr>`)
+    .join('');
+  return `<figure class="mg-chart mg-check">
+      <figcaption class="mg-housing-title">${title}</figcaption>
+      <ul class="mg-chart-legend"><li><i class="mg-dot mg-plan-key"></i>${legend[0]}</li><li><i class="mg-dot mg-bank-key"></i>${legend[1]}</li></ul>
+      ${readout(summary)}
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(summary)}">${gridAndAxis(top, step, y, plotW)}${cols}</svg>
+      <div class="table-wrap"><table class="tx-table mg-table"><thead><tr>${head.map((h, i) => `<td${i ? ' class="num"' : ''}>${h}</td>`).join('')}</tr></thead><tbody>${rowsHtml}</tbody></table></div>
+    </figure>`;
+}
+
+const checkSummary = (items, what) => {
+  const off = items.filter((c) => Math.abs(c.b - c.a) >= 1).length;
+  if (off) return `${off} af ${items.length} ${what} afviger`;
+  return items.length === 1 ? 'Passer (inden for 1 kr)' : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
+};
+
 /** Chart and table: the plan's ydelse next to the bank's payment for every paid term. */
 export function paymentCheckBlock(loan, postings = [], unmatched = []) {
   const checks = paymentChecks(loan, postings, unmatched).filter((c) => c.plan != null);
   if (!checks.length) return '';
-  const H = 150;
-  const plotW = W - PAD.l - PAD.r;
-  const plotH = H - PAD.t - PAD.b;
-  const max = Math.max(...checks.flatMap((c) => [c.plan, c.bank]));
-  const step = niceStep(max);
-  const top = Math.ceil(max / step) * step;
-  const y = (v) => PAD.t + plotH - (v / top) * plotH;
-  const band = plotW / checks.length;
-  const barW = Math.min(22, band * 0.3);
-  const ok = (c) => Math.abs(c.diff) < 1; // within a krone
-  const textFor = (c) =>
-    `<strong>Termin ${esc(termLabel(c.date))}</strong>: plan ${ore(c.plan)} · banken ${ore(c.bank)} · forskel ${signedOre(c.diff)} kr${ok(c) ? ' ✓' : ''}${c.registered ? '' : ' (ikke registreret)'}`;
-  const cols = checks
-    .map((c, i) => {
-      const cx = PAD.l + i * band + band / 2;
-      const bar = (v, cls, dx) => `<rect class="${cls}" x="${(cx + dx).toFixed(1)}" y="${y(v).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" rx="2"/>`;
-      return `<g>${bar(c.plan, 'mg-plan-bar', -barW - 1)}${bar(c.bank, 'mg-bank-bar', 1)}
-        <text class="mg-axis" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(termLabel(c.date))}</text>
-        <text class="mg-check-mark ${ok(c) ? 'ok' : 'off'}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.plan), y(c.bank)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : signedOre(c.diff)}</text>
-        <rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(textFor(c))}"/></g>`;
+  const items = checks.map((c) => ({
+    label: termLabel(c.date),
+    note: [c.estimate ? '≈' : '', c.registered ? '' : '(ny)'].filter(Boolean).join(' '),
+    a: c.plan,
+    b: c.bank,
+    text: `<strong>Termin ${esc(termLabel(c.date))}</strong>: plan ${ore(c.plan)} · banken ${ore(c.bank)} · forskel ${signedOre(c.diff)} kr${Math.abs(c.diff) < 1 ? ' ✓' : ''}${c.registered ? '' : ' (ikke registreret)'}`,
+  }));
+  return checkChart({
+    title: 'Ydelse før skat pr. termin: plan mod banken',
+    legend: ['Plan', 'Banken'],
+    items,
+    summary: `${checkSummary(items, 'terminer')}. Planen er regnet, som den stod før hver termin blev betalt.${checks.some((c) => c.estimate) ? ' ≈ = første, korte termin: rente og bidrag for dagene fra udbetalingen, afdraget et skøn (banken oplyser ikke sin formel).' : ''}`,
+    head: ['Termin', 'Plan', 'Banken', 'Forskel'],
+  });
+}
+
+/** The rubrik on the årsopgørelse with rente + bidrag on realkredit loans. */
+export const RENTE_RUBRIK = { rubrik: '41', post: 'Renteudgifter realkredit' };
+
+/**
+ * Rente og bidrag per year and person: the app's figure (each loan's terms in the year, split
+ * equally between its owners, all loans together) next to rubrik 41 on that person's årsopgørelse
+ * (skatteopgoerelse). Returns [{ year, owner, app, skat }] for the rows of that rubrik.
+ */
+export function taxChecks(loans = [], skatRows = []) {
+  const perLoan = (loans || []).map((l) => ({ people: l.people && l.people.length ? l.people : ['Christian', 'Janne'], years: scheduleByYear(mortgageSchedule(l)) }));
+  // Per person and year the årsopgørelse (final), else the forskudsopgørelse (planned).
+  const best = new Map();
+  for (const r of (skatRows || []).filter((x) => String(x.rubrik) === RENTE_RUBRIK.rubrik)) {
+    const key = `${r.person}|${r.aar}`;
+    const final = (r.kilde_type || 'årsopgørelse') === 'årsopgørelse';
+    if (!best.has(key) || final) best.set(key, r);
+  }
+  return [...best.values()]
+    .map((r) => {
+      const year = Number(r.aar);
+      const app = perLoan.reduce((t, l) => {
+        const y = l.years.find((x) => x.year === year);
+        return t + (y && l.people.includes(r.person) ? y.interestAndContribution / l.people.length : 0);
+      }, 0);
+      // Stored with the form's sign (a fradrag is negative).
+      return { year, owner: r.person, app, skat: Math.abs(Number(r.vaerdi)), planned: (r.kilde_type || 'årsopgørelse') === 'forskudsopgørelse' };
     })
-    .join('');
-  const off = checks.filter((c) => !ok(c));
-  const sum = off.length
-    ? `${off.length} af ${checks.length} terminer afviger fra planen`
-    : `Alle ${checks.length} terminer passer med planen (inden for 1 kr)`;
-  const rowsHtml = checks
-    .map((c) => `<tr><td>${esc(termLabel(c.date))}${c.registered ? '' : ' (ny)'}</td><td class="num">${ore(c.plan)}</td><td class="num">${ore(c.bank)}</td><td class="num ${ok(c) ? '' : 'neg'}">${signedOre(c.diff)}${ok(c) ? ' ✓' : ''}</td></tr>`)
-    .join('');
-  return `<figure class="mg-chart mg-check">
-      <figcaption class="mg-housing-title">Ydelse: plan mod banken</figcaption>
-      <ul class="mg-chart-legend"><li><i class="mg-dot mg-plan-key"></i>Plan</li><li><i class="mg-dot mg-bank-key"></i>Banken</li></ul>
-      ${readout(`${sum}. Planen er regnet, som den stod før hver termin blev betalt.`)}
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sum)}">${gridAndAxis(top, step, y, plotW)}${cols}</svg>
-      <div class="table-wrap"><table class="tx-table mg-table"><thead><tr><td>Termin</td><td class="num">Plan</td><td class="num">Banken</td><td class="num">Forskel</td></tr></thead><tbody>${rowsHtml}</tbody></table></div>
-    </figure>`;
+    .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
+}
+
+/** Skat: the app's rente og bidrag per year and person against rubrik 41, and the form. */
+export function taxCheckCard(loans = [], skatRows = []) {
+  const checks = taxChecks(loans, skatRows);
+  const thisYear = new Date().getFullYear();
+  const items = checks.map((c) => ({
+    label: `${c.year} ${c.owner[0]}`,
+    rowLabel: `${c.year} ${c.owner}`,
+    note: c.planned ? '(forskud)' : '',
+    a: c.app,
+    b: c.skat,
+    text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · ${c.planned ? 'forskudsopgørelsen' : 'årsopgørelsen'} ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
+  }));
+  const form = skatRows
+    ? `<details class="tx-detail">
+        <summary>Tilføj eller ret rubrik 41 fra års- eller forskudsopgørelsen</summary>
+        <p class="mg-status-note">Renteudgifter til realkreditinstitutter (rubrik 41) på hver persons årsopgørelse: rente og bidrag for året, som banken har indberettet. Samme år og person erstattes.</p>
+        <form class="tb-limit-form" data-skat-form>
+          ${field('År', 'aar', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
+          <div class="form-field"><label>Dokument</label><select name="kilde_type"><option value="årsopgørelse">Årsopgørelse (endelig)</option><option value="forskudsopgørelse">Forskudsopgørelse (plan)</option></select></div>
+          <div class="form-field"><label>Hvem</label><select name="person"><option>Christian</option><option>Janne</option></select></div>
+          ${money('Renteudgifter (kr, rubrik 41)', 'vaerdi', '', 'required min="0"')}
+          <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
+        </form>
+      </details>`
+    : '<p class="esp-notice">Tabellen skatteopgoerelse er ikke oprettet endnu.</p>';
+  return `
+    <section class="card">
+      <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån). Fradraget selv står under Tax.</p>
+      ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
+      ${form}
+    </section>`;
 }
 
 /** One rate's fields (laan_satser). */

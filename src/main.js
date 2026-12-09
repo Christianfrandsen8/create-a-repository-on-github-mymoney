@@ -59,9 +59,11 @@ import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
   deleteShareIncome,
+  loadSkatteopgoerelse,
   loadTradeBook,
   refreshHistory,
   refreshQuotes,
+  saveSkatteopgoerelse,
   tradeBook,
   withTradeHoldings,
 } from './tradeBook.js';
@@ -2191,7 +2193,7 @@ function bindEvents() {
   // (tables laan_betalinger, laan_satser, laan). The plan is worked out again from them.
   const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
   document.addEventListener('submit', async (e) => {
-    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-loan-form]');
+    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-skat-form], [data-loan-form]');
     if (!form) return;
     e.preventDefault();
     if (!demantDb || loanBook.busy) return;
@@ -2221,6 +2223,24 @@ function bindEvents() {
           await saveLoanPayment(demantDb, id, row);
           showToast(`Termin ${row.termin.slice(5, 7)}.${row.termin.slice(0, 4)} ${id ? 'rettet' : 'tilføjet'}`);
           await loadLoans(demantDb);
+        }
+      } else if (form.matches('[data-skat-form]')) {
+        const row = {
+          person: text('person') === 'Janne' ? 'Janne' : 'Christian',
+          aar: Number(text('aar')),
+          rubrik: '41',
+          post: 'Renteudgifter realkredit',
+          vaerdi: -Math.abs(amount('vaerdi')),
+          enhed: 'kr',
+          kilde_type: text('kilde_type') === 'forskudsopgørelse' ? 'forskudsopgørelse' : 'årsopgørelse', // a fradrag, negative as on the årsopgørelse
+          kilde: `${text('kilde_type') === 'forskudsopgørelse' ? 'Forskudsopgørelse' : 'Årsopgørelse'} ${text('aar')}`,
+        };
+        if (!Number.isInteger(row.aar) || !Number.isFinite(row.vaerdi)) {
+          showToast('Skriv år og beløb');
+        } else {
+          await saveSkatteopgoerelse(demantDb, row);
+          showToast(`${row.person} ${row.aar} gemt`);
+          await loadSkatteopgoerelse(demantDb);
         }
       } else if (form.matches('[data-loan-rate-form]')) {
         const row = {

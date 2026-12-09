@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { taxChecks, taxCheckCard, paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -705,6 +705,29 @@ test('Plan vs bank: each paid term against the plan as it stood before it was pa
   assert.ok(Math.abs(checks[1].diff) < 1); // 3.2026 matches the plan
   assert.ok(Math.abs(checks[3].diff - 5) < 1); // the bank took 5 kr more than the term
   const html = paymentCheckBlock(loan, postings, []);
-  assert.match(html, /Ydelse: plan mod banken/);
-  assert.match(html, /terminer afviger fra planen/);
+  assert.match(html, /plan mod banken/);
+  assert.match(html, /2 af 4 terminer afviger/);
+});
+
+test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoerelse', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
+  const half = year.interestAndContribution / 2;
+  const rows = [
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-half).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-(half + 100)).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', vaerdi: '5000' },
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-99999', kilde_type: 'forskudsopgørelse' },
+    { person: 'Christian', aar: 2026, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-120000', kilde_type: 'forskudsopgørelse' },
+  ];
+  const checks = taxChecks([loan], rows);
+  assert.equal(checks.length, 3); // 2025: the årsopgørelse wins over the forskudsopgørelse
+  assert.equal(checks[2].planned, true);
+  assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
+  assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
+  const html = taxCheckCard([loan], rows);
+  assert.match(html, /2 af 3 tal afviger/);
+  assert.match(html, /data-skat-form/);
+  assert.match(html, /\(forskud\)/);
+  assert.match(taxCheckCard([loan], null), /skatteopgoerelse er ikke oprettet/);
 });
