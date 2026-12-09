@@ -21,6 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
+import { loanCompareCard } from './loanCompareView.js';
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
@@ -189,7 +190,7 @@ export const SPENDING_PAGES = [
 export function renderSpendingView(container, state) {
   const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
   container.innerHTML = `${picker('spending', SPENDING_PAGES, page.id)}<div class="hh-subview">${
-    page.id === 'mortgage' ? mortgagePageHtml(state) : spendingOverviewPage(state)
+    page.id === 'mortgage' ? loanPageHtml(state) : spendingOverviewPage(state)
   }</div>`;
 }
 
@@ -201,6 +202,23 @@ function spendingOverviewPage(state) {
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
+}
+
+/** The two views under Lån: the loan itself, and the comparison with a new loan offer. */
+export const LOAN_PAGES = [
+  { id: 'plan', label: 'Lånet' },
+  { id: 'compare', label: 'Sammenlign med nyt lån' },
+];
+
+function loanPageHtml(state) {
+  const view = LOAN_PAGES.find((p) => p.id === state.loanView) || LOAN_PAGES[0];
+  const body =
+    view.id === 'compare'
+      ? loanBook.ready && loanBook.loans.length
+        ? loanCompareCard(loanBook.loans, tradeBook.taxRates, state.loanCompareBasis === 'bank' ? 'bank' : 'app')
+        : mortgagePageHtml()
+      : mortgagePageHtml();
+  return `${picker('loan', LOAN_PAGES, view.id)}${body}`;
 }
 
 /** Household spending → Lån: per loan its status and plan, the bank's actual postings and the edit forms. */

@@ -635,3 +635,6 @@ export function loanDetailsCard(loan) {
       </details>
     </section>`;
 }
+
+// Shared with the loan comparison (src/loanCompareView.js).
+export { W, PAD, niceStep, gridAndAxis, readout, kr, esc, kpi, daDate };
