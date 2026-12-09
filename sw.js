@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v197';
+const CACHE_NAME = 'mymoney-cache-v198';
 
 // Always ask the server whether a file changed (a cheap 304 when it has not), instead of using
 // the browser's copy, which GitHub Pages lets phones keep for 10 minutes after an update.
