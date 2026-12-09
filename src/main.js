@@ -2549,6 +2549,21 @@ function bindEvents() {
     }
   });
 
+  // Amount fields with data-thousands: show English thousands separators while typing.
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (!el || !el.hasAttribute || !el.hasAttribute('data-thousands')) return;
+    const digits = el.value.replace(/[^0-9]/g, '');
+    const formatted = digits ? Number(digits).toLocaleString('en-US') : '';
+    if (formatted === el.value) return;
+    // Keep the caret after the same number of digits.
+    const before = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/[^0-9]/g, '').length;
+    el.value = formatted;
+    let pos = 0;
+    for (let seen = 0; pos < formatted.length && seen < before; pos += 1) if (/[0-9]/.test(formatted[pos])) seen += 1;
+    el.setSelectionRange?.(pos, pos);
+  });
+
   // Household forms: spending, pensions, Airbnb bookings, property values and loans
   const HH_NUMBERS = ['amount', 'balance', 'monthlyContribution', 'nights', 'payout', 'value', 'monthlyCosts', 'monthlyRent', 'ratePct', 'monthlyPayment', 'areaM2', 'purchasePrice'];
   document.addEventListener('submit', (e) => {
@@ -2558,7 +2573,10 @@ function bindEvents() {
     e.preventDefault();
     const data = {};
     for (const [k, v] of new FormData(form).entries()) {
-      data[k] = HH_NUMBERS.includes(k) ? Number(String(v).replace(',', '.')) || 0 : String(v).trim();
+      // Fields with data-thousands carry English thousands separators (9,840,000): drop them.
+      const grouped = form.querySelector(`[name="${k}"]`)?.hasAttribute('data-thousands');
+      const raw = grouped ? String(v).replace(/[,\s]/g, '') : String(v).replace(',', '.');
+      data[k] = HH_NUMBERS.includes(k) ? Number(raw) || 0 : String(v).trim();
     }
     if (kind === 'property') {
       const { id, ...rest } = data;
