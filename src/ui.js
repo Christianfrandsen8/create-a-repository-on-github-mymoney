@@ -80,7 +80,7 @@ export function renderApp(store) {
   });
   // Phone menu: the button shows the open tab; the list marks it.
   let current = '';
-  // Rows under Household spending (Overview, Mortgage, Boligudgifter) also match the page that is open.
+  // Rows under Household spending (Overview, Lån, Boligudgifter) also match the page that is open.
   const spendingPage = ['mortgage', 'housing'].includes(state.spendingView) ? state.spendingView : 'overview';
   document.querySelectorAll('.nav-row').forEach((row) => {
     const on = row.dataset.tab === state.activeTab && (!row.dataset.spendingView || row.dataset.spendingView === spendingPage);

@@ -180,12 +180,11 @@ export function mortgageChartsBlock(loan, rows, today) {
       return `<g class="mg-col${yr.year === thisYear ? ' mg-col-now' : ''}">${segs}${label}<rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(textFor(yr))}"/></g>`;
     })
     .join('');
-  const nowYear = years.find((yr) => yr.year === thisYear) || years[0];
   const legend = `<ul class="mg-chart-legend">${[...parts].reverse().map((p) => `<li><i class="mg-dot mg-seg-${p.cls}"></i>${p.label}</li>`).join('')}</ul>`;
   const barChart = `<figure class="mg-chart">
       <figcaption class="mg-housing-title">Ydelse pr. år</figcaption>
       ${legend}
-      ${readout(textFor(nowYear))}
+      ${readout('Tryk på et år for at se ydelsen delt i afdrag, bidrag og rente.')}
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ydelsen pr. år fra ${years[0].year} til ${years.at(-1).year}, delt i afdrag, bidrag og rente. Rentens del falder, og afdragets del stiger over lånets løbetid.">${gridAndAxis(top, step, y, plotW)}${bars}</svg>
     </figure>`;
 
@@ -233,7 +232,7 @@ export function mortgageChartsBlock(loan, rows, today) {
 }
 
 /** The payment schedule card for one loan, by year with every term behind a tap. */
-export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null, checks = null) {
+export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().slice(0, 10), taxRateRows = null, unmatched = [], housing = null) {
   // After-tax figures use each person's rates from tax_rates; the deduction itself is in the Tax tab.
   const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
   const rows = mortgageSchedule(loan);
@@ -277,15 +276,6 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
 
   const head = (first) => `<thead><tr><td>${first}</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td></tr></thead>`;
 
-  // Paid terms with the bank's payment next to them (✓ within 1 kr), when the checks are given.
-  const checkOf = new Map((checks || []).map((c) => [c.date, c]));
-  const paidHead = `<thead><tr><td>Termin</td><td class="num">Ydelse</td><td class="num">Rente</td><td class="num">Bidrag</td><td class="num">Afdrag</td><td class="num">Restgæld</td><td class="num">Banken</td></tr></thead>`;
-  const paidRow = (r) => {
-    const c = checkOf.get(r.date);
-    const bankCell = c ? `<td class="num ${Math.abs(c.bank - r.total) < 1 ? '' : 'neg'}">${kr(c.bank)}${Math.abs(c.bank - r.total) < 1 ? ' ✓' : ''}</td>` : '<td class="num">–</td>';
-    return termRow(r).replace('</tr>', `${bankCell}</tr>`);
-  };
-
   // One card: the loan's status, then its payment plan folded away.
   return `
     <section class="card mg-overview">
@@ -295,15 +285,19 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       ${housing ? housingBlock(averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null })) : ''}
       <div class="esp-kpis">
         ${kpi('Rente', pct(rateNow), coming ? `Fra ${esc(daDate(coming.from))}: ${pct(rateOn([coming], coming.from, perYear))}` : 'Ingen ny sats kendt')}
-        ${kpi('Rente og bidrag i alt', kr(sum('interestAndContribution')), `${kr(sum('costAfterTax'))} efter rentefradrag (se Tax)`)}
+        ${(() => {
+          // This year's rente + bidrag; the whole loan is the total row under Betalingsplan → Pr. år.
+          const year = years.find((y) => y.year === thisYear) || years.find((y) => y.year > thisYear) || years.at(-1);
+          return kpi(`Rente og bidrag ${year.year}`, kr(year.interestAndContribution), `${kr(year.costAfterTax)} efter rentefradrag`);
+        })()}
       </div>
       ${mortgageChartsBlock(loan, rows, today)}
       <details class="tx-detail mg-plan">
       <summary>Betalingsplan</summary>
       <p class="card-subtitle">${kr(loan.principal)} kr udbetalt ${esc(daDate(loan.payoutDate))} · ${rows.length} terminer · indfriet ${esc(termLabel(last.date))} · beløb i kr før skat</p>
-      <p class="card-subtitle">${anyPaid ? `✓ = betalt, med bankens tal; resten er planen fra restgælden efter ${esc(termLabel(lastPaid.date))}. ` : ''}Ved hver ny sats regnes ydelsen om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? daDate(lastRate.from) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
+      <p class="card-subtitle">${anyPaid ? `✓ = betalt, med bankens tal (tjekket mod banken under Faktiske posteringer); resten er planen fra restgælden efter ${esc(termLabel(lastPaid.date))}. ` : ''}Ved hver ny sats regnes ydelsen om, så lånet stadig er betalt ud ${esc(termLabel(last.date))}. Efter ${esc(lastRate ? daDate(lastRate.from) : '')} er regnet med uændret rente (${lastRate ? pct(rateOn([lastRate], lastRate.from, perYear)) : ''}).</p>
       ${paidRows.length ? `<h3 class="mg-housing-title">Betalt (${paidRows.length})</h3>
-      <div class="table-wrap"><table class="tx-table mg-table">${checks ? paidHead : head('Termin')}<tbody>${paidRows.map(checks ? paidRow : termRow).join('')}</tbody></table></div>` : ''}
+      <div class="table-wrap"><table class="tx-table mg-table">${head('Termin')}<tbody>${paidRows.map(termRow).join('')}</tbody></table></div>` : ''}
       ${rows.some((r) => r.stub && r.paid) ? `<p class="card-subtitle">* Første termin: ${esc(daDate(loan.payoutDate))}–${esc(daDate(loan.firstTermEnd))}, en del af et kvartal.</p>` : ''}
       ${comingRows.length ? `<details class="tx-detail">
         <summary>Kommende terminer (${comingRows.length})</summary>
@@ -312,13 +306,14 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
       </details>` : ''}
       <details class="tx-detail">
         <summary>Pr. år</summary>
-        <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody></table></div>
+        <div class="table-wrap"><table class="tx-table mg-table">${head('År')}<tbody>${yearRows}</tbody><tfoot><tr class="mg-housing-total"><td>I alt</td><td class="num">${kr(sum('total'))}</td><td class="num">${kr(sum('interest'))}</td><td class="num">${kr(sum('contribution'))}</td><td class="num">${kr(sum('repayment'))}</td><td class="num"></td></tr></tfoot></table></div>
+        <p class="card-subtitle">Rente og bidrag hele lånet: ${kr(sum('interestAndContribution'))} kr (${kr(sum('costAfterTax'))} kr efter rentefradrag), ved uændret rente efter ${esc(lastRate ? daDate(lastRate.from) : '')}.</p>
       </details>
       </details>
     </section>`;
 }
 
-// ---------- Household spending → Mortgage: the actual postings and the edit forms ----------
+// ---------- Household spending → Lån: the actual postings and the edit forms ----------
 
 const num2 = (v) => (v === null || v === undefined || v === '' ? '' : String(Math.round(Number(v) * 100) / 100));
 const ore = (v) => {
@@ -370,7 +365,7 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
     return `<li class="mg-pay">
       <details class="tx-detail">
         <summary>
-          <span class="mg-pay-main"><strong>Termin ${esc(termLabel(p.date))}</strong><span>${p.paidOn ? `betalt ${esc(daDate(p.paidOn))} · ` : ''}rente ${kr(p.interest)} · bidrag ${kr(p.contribution)} · afdrag ${kr(p.repayment)} · restgæld ${kr(p.balance)}</span></span>
+          <span class="mg-pay-main"><strong>Termin ${esc(termLabel(p.date))}</strong><span>${p.paidOn ? `betalt ${esc(daDate(p.paidOn))}` : 'ikke betalt fra en uploadet konto'}</span></span>
           <span class="mg-pay-amount"><strong>${ore(p.total)}</strong><span>${bank ? 'fra banken' : 'indtastet'}</span></span>
         </summary>
         <p class="mg-status-note">${origin}${differs ? ' · <strong>beløbet afviger fra ydelsen</strong>' : ''}.</p>
@@ -389,18 +384,15 @@ export function loanPaymentsCard(loan, postings = [], unmatched = []) {
 
   const otherItem = (r) => `<li><div><strong>${esc(r.tekst || '–')}</strong><span>${esc(daDate(r.dato))} · ikke en termin</span></div><div class="esp-activity-right"><strong>${ore(r.beloeb)}</strong></div></li>`;
 
-  const where = [loan.bankCategory ? `kategorien "${esc(loan.bankCategory)}"` : '', loan.bankAccount ? `konto ${esc(loan.bankAccount)}` : ''].filter(Boolean).join(' på ');
   return `
     <section class="card mg-postings" id="loanPostings-${esc(loan.id)}">
       <h2 class="card-title">Faktiske posteringer</h2>
-      <p class="card-subtitle">${where ? `Bankens betalinger til lånet (${where}), ` : 'Betalingerne på lånet, '}med terminen hver betaling dækker, delt i rente, bidrag og afdrag. Tryk på en termin for at rette den, fx når bankens terminsopgørelse viser andre tal.</p>
       ${paymentCheckBlock(loan, postings, unmatched)}
       ${waiting.length ? `<div class="bk-due"><strong>${waiting.length === 1 ? 'En betaling' : `${waiting.length} betalinger`} fra banken er ikke registreret</strong><ul class="esp-activity">${waiting.map(waitingItem).join('')}</ul><button type="button" class="btn btn-primary btn-sm" data-loan-register="${esc(loan.id)}">Registrér</button></div>` : ''}
-      ${paid.length ? `<ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
+      ${paid.length ? `<details class="tx-detail"><summary>Ret en betalt termin (${paid.length})</summary><ul class="esp-activity mg-pay-list">${paid.map(paidItem).join('')}</ul></details>` : '<p class="esp-empty">Ingen betalte terminer registreret endnu.</p>'}
       ${others.length ? `<details class="tx-detail"><summary>Andre posteringer i kategorien (${others.length})</summary><ul class="esp-activity">${others.map(otherItem).join('')}</ul></details>` : ''}
       <details class="tx-detail">
         <summary>Tilføj en betalt termin</summary>
-        <p class="mg-status-note">Til en termin, der ikke er betalt fra en uploadet konto. Tallene står på bankens terminsopgørelse.</p>
         <form class="tb-limit-form" data-loan-payment-form data-loan-id="${esc(loan.id)}" data-payment-id="">
           ${paymentFields()}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Tilføj</button></div>
@@ -455,18 +447,20 @@ function checkChart({ title, legend, items, summary, head }) {
   const band = plotW / items.length;
   const barW = Math.min(22, band * 0.3);
   const ok = (c) => Math.abs(c.b - c.a) < 1;
+  // A known, explained difference (c.explained) is shown in grey with ≈, not as an error.
+  const cls = (c) => (ok(c) ? 'ok' : c.explained ? 'known' : 'off');
   const cols = items
     .map((c, i) => {
       const cx = PAD.l + i * band + band / 2;
       const bar = (v, cls, dx) => `<rect class="${cls}" x="${(cx + dx).toFixed(1)}" y="${y(v).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" rx="2"/>`;
       return `<g>${bar(c.a, 'mg-plan-bar', -barW - 1)}${bar(c.b, 'mg-bank-bar', 1)}
         <text class="mg-axis" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(c.label)}</text>
-        <text class="mg-check-mark ${ok(c) ? 'ok' : 'off'}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.a), y(c.b)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : signedOre(c.b - c.a)}</text>
+        <text class="mg-check-mark ${cls(c)}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.a), y(c.b)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : `${c.explained ? '≈ ' : ''}${signedOre(c.b - c.a)}`}</text>
         <rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(c.text)}"/></g>`;
     })
     .join('');
   const rowsHtml = items
-    .map((c) => `<tr><td>${esc(c.rowLabel || c.label)}${c.note ? ` ${esc(c.note)}` : ''}</td><td class="num">${ore(c.a)}</td><td class="num">${ore(c.b)}</td><td class="num ${ok(c) ? '' : 'neg'}">${signedOre(c.b - c.a)}${ok(c) ? ' ✓' : ''}</td></tr>`)
+    .map((c) => `<tr><td>${esc(c.rowLabel || c.label)}${c.note ? ` ${esc(c.note)}` : ''}</td><td class="num">${ore(c.a)}</td><td class="num">${ore(c.b)}</td><td class="num ${ok(c) || c.explained ? (c.explained && !ok(c) ? 'mg-known' : '') : 'neg'}">${signedOre(c.b - c.a)}${ok(c) ? ' ✓' : ''}</td></tr>`)
     .join('');
   return `<figure class="mg-chart mg-check">
       <figcaption class="mg-housing-title">${title}</figcaption>
@@ -478,8 +472,12 @@ function checkChart({ title, legend, items, summary, head }) {
 }
 
 const checkSummary = (items, what) => {
-  const off = items.filter((c) => Math.abs(c.b - c.a) >= 1).length;
-  if (off) return `${off} af ${items.length} ${what} afviger`;
+  const diff = items.filter((c) => Math.abs(c.b - c.a) >= 1);
+  const off = diff.filter((c) => !c.explained).length;
+  const known = diff.length - off;
+  const knownText = known ? `; ${known === 1 ? '1 kendt forskel' : `${known} kendte forskelle`} (≈)` : '';
+  if (off) return `${off} af ${items.length} ${what} afviger${knownText}`;
+  if (known) return `Resten passer (inden for 1 kr)${knownText}`;
   return items.length === 1 ? 'Passer (inden for 1 kr)' : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
 };
 
@@ -492,13 +490,16 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
     note: [c.estimate ? '≈' : '', c.registered ? '' : '(ny)'].filter(Boolean).join(' '),
     a: c.plan,
     b: c.bank,
+    explained: !!c.estimate,
     text: `<strong>Termin ${esc(termLabel(c.date))}</strong>: plan ${ore(c.plan)} · banken ${ore(c.bank)} · forskel ${signedOre(c.diff)} kr${Math.abs(c.diff) < 1 ? ' ✓' : ''}${c.registered ? '' : ' (ikke registreret)'}`,
   }));
   return checkChart({
     title: 'Ydelse før skat pr. termin: plan mod banken',
     legend: ['Plan', 'Banken'],
     items,
-    summary: `${checkSummary(items, 'terminer')}. Planen er regnet, som den stod før hver termin blev betalt.${checks.some((c) => c.estimate) ? ' ≈ = første, korte termin: rente og bidrag for dagene fra udbetalingen, afdraget et skøn (banken oplyser ikke sin formel).' : ''}`,
+    // Each term is checked against the plan as it stood before that term was paid. ≈ = the short
+    // first term: rente and bidrag for the days from the payout, the afdrag a skøn (no formula).
+    summary: checkSummary(items, 'terminer'),
     head: ['Termin', 'Plan', 'Banken', 'Forskel'],
   });
 }
@@ -537,10 +538,14 @@ export function taxChecks(loans = [], skatRows = []) {
 export function taxCheckCard(loans = [], skatRows = []) {
   const checks = taxChecks(loans, skatRows);
   const thisYear = new Date().getFullYear();
+  const years = new Set(checks.map((c) => c.year));
+  // Rubrik 41 above the app's figure = other loans the person had (fx a sold one): explained.
+  const other = (c) => c.skat - c.app >= 1;
   const items = checks.map((c) => ({
-    label: `${c.year} ${c.owner[0]}`,
+    label: years.size > 1 ? `${c.year} ${c.owner}` : c.owner,
     rowLabel: `${c.year} ${c.owner}`,
-    note: c.planned ? '(forskud)' : '',
+    note: [c.planned ? '(forskud)' : '', other(c) ? '≈ andre lån' : ''].filter(Boolean).join(' '),
+    explained: other(c),
     a: c.app,
     b: c.skat,
     text: `<strong>${c.year}, ${esc(c.owner)}</strong>: appen ${ore(c.app)} · ${c.planned ? 'forskudsopgørelsen' : 'årsopgørelsen'} ${ore(c.skat)} · forskel ${signedOre(c.skat - c.app)} kr${Math.abs(c.skat - c.app) < 1 ? ' ✓' : ''}`,
@@ -561,7 +566,7 @@ export function taxCheckCard(loans = [], skatRows = []) {
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
-      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån). Fradraget selv står under Tax.</p>
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån): er rubrik 41 højere end appen, vises forskellen grå med ≈. Er den lavere, er det en fejl (rød). Fradraget selv står under Tax.</p>
       ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;

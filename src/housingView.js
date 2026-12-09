@@ -143,7 +143,7 @@ function statusCard(m) {
   const split = m.splitNow;
   return `<section class="card hs-card">
       <h2 class="card-title">Boligudgifter</h2>
-      <p class="card-subtitle">Betales fra budgetkontoen. Kr. pr. måned, ${esc(span(m.months))}.</p>
+      <p class="card-subtitle">Budgetkonto · kr./md. · ${esc(span(m.months))}</p>
       ${periodTabs}
       <div class="hs-kpis">
         <div><span>Faktisk</span><strong>${kr(p.actual)} kr</strong></div>
@@ -152,7 +152,7 @@ function statusCard(m) {
       </div>
       ${lineRows ? `<div class="table-wrap"><table class="tx-table sc-table hs-table"><thead><tr><th>Linje</th><th class="num">Budget</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead><tbody>${lineRows}</tbody>
         <tfoot><tr><th scope="row">I alt</th><td class="num">${p.budget.total ? kr(p.budget.total) : '–'}</td><td class="num">${kr(p.actual)}</td><td class="num so-diff ${diffCls(p.diff)}">${signed(p.diff)}</td></tr></tfoot></table></div>` : '<p class="esp-empty">Ingen boligudgifter i perioden.</p>'}
-      ${split ? `<p class="mg-status-note">Betalingen til ejerforeningen er fordelt på linjerne fra ${esc(monthDa(split.from))}; ${esc(EF_LINE)} er resten.</p>` : ''}
+      ${split ? `<p class="mg-status-note">Fordelt fra ${esc(monthDa(split.from))}</p>` : ''}
       ${housingChart(m)}
     </section>`;
 }
@@ -179,21 +179,21 @@ function paymentsCard(m) {
     .map(
       (s) => `<li><div><strong>Fra ${esc(monthDa(s.from))}</strong><span>${Object.entries(s.parts || {})
         .map(([l, v]) => `${esc(l)} ${ore(v)}`)
-        .join(' · ') || 'ingen linjer'} · resten ${esc(EF_LINE)}</span></div><div class="esp-activity-right"><button type="button" class="icon-btn danger" data-housing-split-delete="${esc(s.from)}" aria-label="Slet fordelingen fra ${esc(monthDa(s.from))}">×</button></div></li>`
+        .join(' · ') || 'ingen linjer'} · ${esc(EF_LINE)}: resten</span></div><div class="esp-activity-right"><button type="button" class="icon-btn danger" data-housing-split-delete="${esc(s.from)}" aria-label="Slet fordelingen fra ${esc(monthDa(s.from))}">×</button></div></li>`
     )
     .join('');
   return `<section class="card hs-card">
       <h2 class="card-title">Betaling til ejerforeningen</h2>
-      <p class="card-subtitle">Én betaling om måneden dækker ejerforeningsbidrag, a/c varme, fælleslån og admin gebyr. Ændringer i forhold til måneden før er markeret.</p>
+
       ${items.length ? `<ul class="esp-activity hs-pay">${items.slice(0, 6).join('')}</ul>` : ''}
       ${items.length > 6 ? `<details class="tx-detail"><summary>Ældre betalinger (${items.length - 6})</summary><ul class="esp-activity hs-pay">${items.slice(6).join('')}</ul></details>` : ''}
       ${saved ? `<p class="esp-subhead">Fordeling</p><ul class="esp-activity">${saved}</ul>` : ''}
       <details class="tx-detail"${m.splits.length ? '' : ' open'}>
         <summary>${now ? 'Ret fordelingen' : 'Fordel betalingen'}</summary>
         <form class="modal-form" data-housing-split>
-          <p class="mg-status-note">Skriv kr. pr. måned for hver linje fra ejerforeningens opkrævning. ${esc(EF_LINE)} er resten af betalingen. En ny måned gælder fra den måned; samme måned retter den.</p>
+
           <div class="form-grid">
-            <div class="form-field"><label>Gælder fra</label><input name="from" type="month" value="${esc(now ? now.from : lastMonth)}" required /></div>
+            <div class="form-field"><label>Fra måned</label><input name="from" type="month" value="${esc(now ? now.from : lastMonth)}" required /></div>
             ${fields}
           </div>
           <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem fordeling</button></div>
@@ -222,7 +222,7 @@ function cutForm(m, p, total) {
     </div>`;
   return `<details class="tx-detail hs-cut"><summary>Del op${saved.length || hint ? ' ✓' : ''}</summary>
       <form class="modal-form" data-housing-cut="${esc(key)}" data-total="${total}">
-        <p class="mg-status-note">Send en del af posteringen et andet sted hen. Resten bliver, hvor den står.${hint ? ` Appen har sat ejerskiftegebyret (${ore(hint.kr)} kr, som I indbetalte samme dag) som ${ONE_OFF} og resten på ${EF_LINE}.` : ''}</p>
+
         ${line(rows[0], 0)}${line(rows[1], 1)}
         <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button>${saved.length || hint ? '<button type="button" class="btn btn-ghost btn-sm" data-housing-cut-clear>Fjern opdelingen</button>' : ''}</div>
       </form>
@@ -234,7 +234,7 @@ function oneOffCard(m) {
   const sum = m.oneOffs.reduce((t, p) => t - Number(p.beloeb), 0);
   return `<section class="card hs-card">
       <h2 class="card-title">${ONE_OFF}er</h2>
-      <p class="card-subtitle">Betalt fra budgetkontoen, men tæller ikke med i Fælles udgifter og gennemsnittet pr. måned. I alt ${ore(sum)} kr.</p>
+      <p class="card-subtitle">Ikke i Fælles udgifter · i alt ${ore(sum)} kr.</p>
       <ul class="esp-activity">${m.oneOffs
         .map((p) => `<li><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))}${p.cut ? ' · del af posteringen' : ''}</span></div><div class="esp-activity-right"><strong>${ore(p.beloeb)}</strong></div></li>`)
         .join('')}</ul>
@@ -256,11 +256,11 @@ function postingsCard(m) {
   const other = (p) => `<li class="hs-post"><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))} · nu under ${esc(p.place.post)}${p.place.line ? `: ${esc(p.place.line)}` : ''}${p.moved ? ' · flyttet' : ''}</span></div><div class="esp-activity-right"><strong>${ore(p.beloeb)}</strong></div>${moveSelect(m, p)}</li>`;
   return `<section class="card hs-card">
       <h2 class="card-title">Posteringer</h2>
-      <p class="card-subtitle">Bankens posteringer på budgetkontoen under Boligudgifter. Vælg "Flyt til" for at sætte en postering på en anden linje eller post; Fælles udgifter følger med.</p>
+
       ${whole.length ? `<ul class="esp-activity">${whole.slice(0, 6).map(item).join('')}</ul>` : '<p class="esp-empty">Ingen posteringer endnu.</p>'}
       ${whole.length > 6 ? `<details class="tx-detail"><summary>Ældre posteringer (${whole.length - 6})</summary><ul class="esp-activity">${whole.slice(6).map(item).join('')}</ul></details>` : ''}
-      ${m.others.length ? `<details class="tx-detail"><summary>Andre boligposteringer på budgetkontoen (${m.others.length})</summary>
-        <p class="mg-status-note">Banken kalder dem Bolig, men de står under en anden post. Flyt dem hertil, hvis de hører til boligudgifterne.</p>
+      ${m.others.length ? `<details class="tx-detail"><summary>Andre posteringer med kategori Bolig (${m.others.length})</summary>
+
         <ul class="esp-activity">${[...m.others].sort((a, b) => String(b.dato).localeCompare(String(a.dato))).map(other).join('')}</ul></details>` : ''}
     </section>`;
 }
