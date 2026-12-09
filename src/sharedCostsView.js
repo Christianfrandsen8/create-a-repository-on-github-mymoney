@@ -397,7 +397,8 @@ function personTable(priv, who) {
         <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
         ${s.posts.filter((p) => !none(p)).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
-        ${plainRow('I alt forbrug', all, 'sc-total')}
+        ${plainRow('I alt budgetterede', total, 'sc-post sc-single')}
+        ${plainRow(`I alt forbrug ${esc(who)}`, all, 'sc-total')}
       </tbody>
     </table></div>`
     )
@@ -437,7 +438,7 @@ function personPart(model, who, view = 'table') {
   const pick = personPick(who);
   const priv = withUnbudgeted(model, who);
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${view === 'chart' ? budgetChart(priv, priv.sections.length > model.priv.sections.length ? 'I alt forbrug' : `I alt ${who}`, pick, { ...personTotal(priv), plain: priv.sections.length > model.priv.sections.length }) : personTable(priv, who)}
+      ${view === 'chart' ? budgetChart(priv, priv.sections.length > model.priv.sections.length ? `I alt forbrug ${who}` : `I alt ${who}`, pick, { ...personTotal(priv), plain: priv.sections.length > model.priv.sections.length }) : personTable(priv, who)}
       ${editedNote(isPrivate(who))}`;
 }
 
