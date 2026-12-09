@@ -174,3 +174,61 @@ test('unbudgetedSection: salary-account spending with no budget line, per catego
   assert.deepEqual(s.actualBy, { Janne: 300, Christian: 1050 });
   assert.equal(s.actual, 1350);
 });
+
+test('overviewRows: husleje = rente + bidrag + boligudgifter, afdrag apart, investments typed in', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
+  const shared = {
+    sections: [
+      { id: '1A', budget: b(18000 + 3500 + 1000, 18000 + 3500 + 1000), posts: [
+        { post: 'Ydelse', budget: b(18000, 18000), lines: [
+          { label: 'Rente', budget: b(9000, 9000) }, { label: 'Bidrag', budget: b(2000, 2000) }, { label: 'Afdrag', budget: b(7000, 7000) },
+        ] },
+        { post: 'Boligudgifter', budget: b(3500, 3500) },
+      ] },
+      { id: '1B', budget: b(1500, 2250), posts: [] },
+    ],
+  };
+  const priv = { sections: [{ budget: { Janne: 3000, Christian: 2800 } }] };
+  const rows = overviewRows({ shared, priv, income: { Janne: 40000, Christian: 50000 }, invest: { Janne: 2000, Christian: 3000 } });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.rent.Janne, 9000 + 2000 + 3500);
+  assert.equal(by.repay.Christian, 7000);
+  assert.equal(by.otherShared.Janne, 1000);
+  assert.equal(by.left.Janne, 40000 - 14500 - 7000 - 1000 - 1500 - 3000 - 2000);
+  assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
+  assert.equal(by.move.Janne + by.move.Christian, 0);
+  assert.equal(by.budgetTransfer.total, 45000);
+});
+
+test('overviewRows: the loan averaged over the coming year replaces next month', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const b = (j, c) => ({ Janne: j, Christian: c, total: j + c });
+  const shared = {
+    sections: [
+      { id: '1A', budget: b(10000 + 3500, 10000 + 3500), posts: [
+        { post: 'Ydelse', budget: b(10000, 10000), lines: [{ label: 'Rente', budget: b(6000, 6000) }, { label: 'Bidrag', budget: b(1000, 1000) }, { label: 'Afdrag', budget: b(3000, 3000) }] },
+        { post: 'Boligudgifter', budget: b(3500, 3500) },
+      ] },
+      { id: '1B', budget: b(0, 0), posts: [] },
+    ],
+  };
+  const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 0, Christian: 0 }, loanYear: { owner: 'Fælles', budget: { Rente: 11000, Bidrag: 2000, Afdrag: 9000 } } });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.rent.Janne, 5500 + 1000 + 3500);
+  assert.equal(by.repay.Christian, 4500);
+  assert.equal(by.otherShared.Janne, 0);
+  assert.equal(by.budgetTransfer.total, 22000 + 7000);
+});
+
+test('overviewRows: Janne\'s Demant net cost is already out of her løn: shown, not added or deducted', async () => {
+  const { overviewRows } = await import('../src/sharedCosts.js');
+  const shared = { sections: [{ id: '1A', budget: { Janne: 0, Christian: 0 }, posts: [] }, { id: '1B', budget: { Janne: 0, Christian: 0 }, posts: [] }] };
+  const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 30000, Christian: 40000 }, demantNet: 5681 });
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.demant.Janne, 5681);
+  assert.equal(by.demant.total, 5681);
+  assert.equal(by.left.Janne, 30000);
+  assert.equal(by.left.Christian, 40000);
+  assert.equal(by.move.Janne, 5000);
+});

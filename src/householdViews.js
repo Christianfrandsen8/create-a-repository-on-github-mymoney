@@ -26,7 +26,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
+import { overviewCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { pagePick } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -168,6 +168,8 @@ export function renderHouseholdOverview(container, state) {
         <li><span>Mortgages and loans</span><strong class="neg">−${money(o.propertyDebt)}</strong></li>
       </ul>
     </section>
+
+    ${overviewCard(state)}
 
     <section class="card">
       <h2 class="card-title">Every month</h2>

@@ -386,6 +386,15 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Overblik: the løn efter skat and the monthly investments typed in, kr a month per person (0 = not typed). */
+  saveOverviewInputs({ wage = {}, invest = {} }) {
+    const h = this.getHousehold();
+    const clean = (o) => ({ Janne: Math.max(0, Number(o.Janne) || 0), Christian: Math.max(0, Number(o.Christian) || 0) });
+    h.overviewWage = clean(wage);
+    h.monthlyInvest = clean(invest);
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();

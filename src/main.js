@@ -2132,6 +2132,19 @@ function bindEvents() {
     showToast('Flyttet. Appen husker det.');
   });
 
+  // Overblik: the løn and monthly investments typed in per person (household.overviewWage, monthlyInvest)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-overview-edit]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const num = (k) => String(fd.get(k) || '').replace(',', '.');
+    store.saveOverviewInputs({
+      wage: { Janne: num('wageJanne'), Christian: num('wageChristian') },
+      invest: { Janne: num('investJanne'), Christian: num('investChristian') },
+    });
+  });
+
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-subview-select]');

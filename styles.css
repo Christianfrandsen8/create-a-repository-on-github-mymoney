@@ -6931,6 +6931,20 @@ body.nav-open {
 }
 
 /* Card 1: period dropdown, table/graf toggle */
+/* Overblik */
+.sc-table tr.sc-move th,
+.sc-table tr.sc-move td {
+  font-style: italic;
+}
+
+#sc-overview .sc-link {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
 /* Page dropdown at the top of a tab with deep dives (Household spending) */
 .page-pick {
   display: inline-block;
