@@ -20,6 +20,7 @@ import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
+import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
@@ -693,6 +694,40 @@ export function renderInvestmentsView(container, state, uiState) {
 // ---------- Properties ----------
 
 /**
+ * A small restgæld chart of the home's realkreditlån (end of each year, from the Lån page's plan):
+ * paid years solid, the plan dashed, a dot at the restgæld today. The whole card opens Lån.
+ */
+function loanMiniCard(money) {
+  const loan = loanBook.loans[0];
+  if (!loan) return '';
+  const rows = mortgageSchedule(loan);
+  if (!rows.length) return '';
+  const today = new Date().toISOString().slice(0, 10);
+  const pts = [{ date: loan.payoutDate || rows[0].date, balance: loan.principal }, ...rows.filter((r) => r.date.endsWith('-12-31') || r === rows[rows.length - 1])];
+  const W = 320, H = 90, P = 6;
+  const t = (d) => Date.parse(d);
+  const t0 = t(pts[0].date), t1 = t(pts[pts.length - 1].date);
+  const x = (d) => P + ((t(d) - t0) / (t1 - t0 || 1)) * (W - 2 * P);
+  const y = (v) => P + (1 - v / (loan.principal || 1)) * (H - 2 * P);
+  const now = mortgageDebt([loan], today)[0];
+  const nowPt = { date: now.date || pts[0].date, balance: now.balance };
+  const past = pts.filter((p) => p.date <= nowPt.date).concat(nowPt);
+  const future = [nowPt, ...pts.filter((p) => p.date > nowPt.date)];
+  const line = (ps) => ps.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.balance).toFixed(1)}`).join(' ');
+  const last = rows[rows.length - 1].date.slice(0, 4);
+  return `
+    <button type="button" class="card hh-loan-mini" data-tab="spending" data-spending-view="mortgage" aria-label="Open Lån">
+      <h2 class="card-title">Lån <span class="hh-loan-go">›</span></h2>
+      <svg viewBox="0 0 ${W} ${H}" class="hh-loan-svg" role="img" aria-label="Restgæld ${money(now.balance)}">
+        <path d="${line(past)}" class="hh-loan-paid" />
+        <path d="${line(future)}" class="hh-loan-plan" />
+        <circle cx="${x(nowPt.date).toFixed(1)}" cy="${y(nowPt.balance).toFixed(1)}" r="3.5" class="hh-loan-dot" />
+      </svg>
+      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong>${now.estimate ? ' ≈' : ''}</span><span>${esc(last)}</span></div>
+    </button>`;
+}
+
+/**
  * Friværdi of the home: the sell price (typed in, or worked out as m² × kr/m² on the form;
  * `property.value`, size in `areaM2`) minus the restgæld of the realkreditlån (mortgageDebt: the
  * Lån page's plan, after the last term that has ended; ≈ when that term is the plan's figure, not
@@ -775,6 +810,7 @@ export function renderPropertiesView(container, state) {
     </section>
 
     ${home ? equityCard(p, s, mortgages, money) : ''}
+    ${home ? loanMiniCard(money) : ''}
 
     <section class="card">
       <h2 class="card-title">${home ? 'Running costs' : 'Value and running costs'}</h2>
