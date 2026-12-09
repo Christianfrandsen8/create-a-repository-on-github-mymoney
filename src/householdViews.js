@@ -131,6 +131,8 @@ export function renderHouseholdOverview(container, state) {
   const empty = !h.properties.some((p) => Number(p.value) > 0) && !h.pensions.length && !h.spending.length;
 
   container.innerHTML = `
+    ${overviewCard(state)}
+
     <section class="card">
       <h1 class="card-title">${owner === 'ALL' ? 'Household' : esc(owner)}</h1>
       <p class="card-subtitle">${
@@ -173,7 +175,6 @@ export function renderHouseholdOverview(container, state) {
       </ul>
     </section>
 
-    ${overviewCard(state)}
 
     <section class="card">
       <h2 class="card-title">Every month</h2>
