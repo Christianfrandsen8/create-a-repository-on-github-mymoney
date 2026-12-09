@@ -7608,3 +7608,17 @@ li.mg-pay-new {
   margin-top: 4px;
   font-weight: 700;
 }
+
+/* Lån → Sammenlign med nyt lån */
+.mg-line.lc-current { stroke: #8a7766; }
+.mg-line.lc-next { stroke: #3a73b0; }
+.mg-key-line.lc-key-current { border-top-color: #8a7766; }
+.mg-key-line.lc-key-next { border-top-color: #3a73b0; }
+.lc-area-pos { fill: rgba(74, 140, 78, 0.16); }
+.lc-area-neg { fill: rgba(181, 72, 47, 0.16); }
+.mg-marker.lc-be { fill: #4a8c4e; }
+.lc-card .hh-tabs { margin: 8px 0 4px; }
+.lc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lc-kpis .esp-kpi-value { font-size: 1.15rem; }
+.mg-marker.lc-start { fill: #b5482f; }
+.lc-start-label { fill: #b5482f; font-weight: 600; }
