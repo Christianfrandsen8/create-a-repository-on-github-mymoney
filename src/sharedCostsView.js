@@ -7,7 +7,8 @@ import { bankBook } from './bankBook.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
@@ -88,7 +89,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
-  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary };
+  return { period, months, lines, table, sharedPostings, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, noSalary, loans, today };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -421,7 +422,7 @@ export function sharedCostsCard(state) {
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   return `
-    <section class="card sc-card">
+    <section class="card sc-card" id="sc-shared">
       ${cardHead('1 Fælles udgifter', 'sharedView', view)}
       <p class="card-subtitle">Kr./md.</p>
       <div class="sc-toolbar">
@@ -438,7 +439,7 @@ export function sharedCostsCard(state) {
       ${budgetForm(model)}
     </section>
 
-    <section class="card sc-card">
+    <section class="card sc-card" id="sc-private">
       ${cardHead('2 Privatudgifter', 'privateView', viewOf(state, 'privateView'))}
       <p class="card-subtitle">Kr./md.</p>
       ${personStories(who)}
@@ -484,5 +485,59 @@ export function postingsPageHtml(state) {
       <h2 class="card-title">Privatudgifter</h2>
       ${personStories(who)}
       ${personLedger(model.priv, who) || '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>`;
+}
+
+/**
+ * Overblik, on the Overview tab: the coming 12 months on average, kr a month (overviewRows): the
+ * budget in force, the loan's plan averaged over the next 12 months, the løn as typed in on the card
+ * (household.overviewWage) or else the average of the last 12 whole months paid into the salary
+ * accounts, and the monthly investments typed in (household.monthlyInvest). › opens the Household
+ * spending page that holds the figures.
+ */
+export function overviewCard(state) {
+  if (!bankBook.ready) return '';
+  // No period key of its own: the model's default, the last 12 whole months, gives the actual løn.
+  const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
+  const h = state.household || {};
+  const invest = h.monthlyInvest || {};
+  const typed = h.overviewWage || {};
+  const wage = { Janne: typed.Janne || model.income.Janne, Christian: typed.Christian || model.income.Christian };
+  const year = loanParts(model.loans, model.today, 12);
+  // Janne's Demant purchase this month: salary × contribution %, rounded to whole kroner, net of salary tax.
+  const plan = normalizeEmployeePlan(state.employeePlan).settings;
+  const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
+  const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet });
+  const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
+  // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
+  const link = (r) => (r.link ? ` <button type="button" class="sc-link" data-tab="spending" data-spending-view="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>` : '');
+  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal' };
+  const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
+  const body = rows
+    .map(
+      (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
+        <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
+    )
+    .join('');
+  const field = (name, p, value, placeholder) =>
+    `<div class="form-field"><label>${p}</label><input name="${name}${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="${placeholder}" value="${value ? Math.round(value) : ''}" /></div>`;
+  const form = `<details class="tx-detail sc-edit"><summary>Ret løn og investeringer</summary>
+      <form class="modal-form" data-overview-edit>
+        <p class="esp-subhead">Løn efter skat</p>
+        <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
+        <p class="esp-subhead">${demantNet ? 'Andre månedlige investeringer' : 'Månedlige investeringer'}</p>
+        <div class="form-grid">${['Janne', 'Christian'].map((p) => field('invest', p, invest[p], 'Kr./md.')).join('')}</div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
+      </form></details>`;
+  return `<section class="card sc-card" id="sc-overview">
+      <h2 class="card-title">Overblik</h2>
+      <p class="card-subtitle">Kr./md. · gennemsnit næste 12 mdr.</p>
+      ${model.noSalary.length ? `<p class="esp-notice">Lønkonto mangler: ${esc(model.noSalary.join(', '))}</p>` : ''}
+      <div class="table-wrap"><table class="tx-table sc-table sc-each">
+        <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
+      ${form}
     </section>`;
 }
