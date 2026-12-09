@@ -12,19 +12,24 @@ export const loanBook = {
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
   propertyTaxReady: false, // false until the ejendomsskat table can be read
   propertyTax: null, // ejendomsskatBook(...): the documents' lines, the valuations and the owners
+  propertiesReady: false, // false until the ejendom table can be read
+  properties: {}, // ejendom rows by name ('Hjem'): purchase price (koebspris) and size (areal_m2)
   busy: false,
 };
 
 /** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
 export async function loadLoans(sb) {
-  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere] = await Promise.all([
+  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere, ejendom] = await Promise.all([
     sb.from('laan').select('*').order('oprettet', { ascending: true }),
     sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
     sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
     sb.from('ejendomsskat').select('*').order('aar', { ascending: true }),
     sb.from('ejendomsvurdering').select('*').order('vurderingsaar', { ascending: true }),
     sb.from('ejendomsejer').select('*').order('fra', { ascending: true }),
+    sb.from('ejendom').select('*'),
   ]);
+  loanBook.propertiesReady = !ejendom.error;
+  loanBook.properties = Object.fromEntries((ejendom.error ? [] : ejendom.data || []).map((r) => [r.ejendom, r]));
   loanBook.propertyTaxReady = !ejendomsskat.error;
   loanBook.propertyTax = ejendomsskat.error
     ? null
@@ -122,6 +127,12 @@ export async function saveEjendomsskat(sb, row) {
 export async function saveEjendomsvurdering(sb, row) {
   const { error } = await sb.from('ejendomsvurdering').upsert(row, { onConflict: 'ejendom,vurderingsaar,status' });
   if (error) throw new Error(`Vurderingen kunne ikke gemmes: ${error.message}`);
+}
+
+/** Saves a property's facts (purchase price, size); the same property is replaced field by field. */
+export async function saveEjendom(sb, row) {
+  const { error } = await sb.from('ejendom').upsert(row, { onConflict: 'ejendom' });
+  if (error) throw new Error(`Ejendommen kunne ikke gemmes: ${error.message}`);
 }
 
 /** Saves one owner's share; the same property, owner and start date is replaced. */

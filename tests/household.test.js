@@ -7,6 +7,10 @@ import {
   filterHousehold,
   householdOverview,
   monthlyAmount,
+  mortgageDebt,
+  pricePerM2,
+  sellPriceFromForm,
+  withPropertyFacts,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -132,4 +136,48 @@ test('owner filter keeps only that person, Airbnb follows the property', () => {
   const o = householdOverview({ household: h, investmentsByOwner: { Janne: 10, Christian: 20 }, owner: 'Janne' });
   assert.deepEqual(o.people.map((p) => p.owner), ['Janne']);
   assert.equal(o.investments, 10);
+});
+
+test('mortgageDebt: restgæld after the last term that has ended, ≈ when only planned', () => {
+  const loan = {
+    id: 'l1', name: 'Realkreditlån', principal: 1000000, firstTermEnd: '2026-03-31', terms: 120, termsPerYear: 4,
+    rates: [{ from: '2026-01-01', annualPct: 4 }],
+    paid: [{ date: '2026-03-31', total: 15000, interest: 10000, contribution: 0, repayment: 5000, balance: 995000 }],
+  };
+  assert.deepEqual(mortgageDebt([loan], '2026-05-01'), [{ id: 'l1', name: 'Realkreditlån', balance: 995000, date: '2026-03-31', estimate: false }]);
+  const [planned] = mortgageDebt([loan], '2026-07-15');
+  assert.equal(planned.date, '2026-06-30');
+  assert.equal(planned.estimate, true);
+  assert.ok(planned.balance < 995000);
+  assert.equal(mortgageDebt([loan], '2026-01-01')[0].balance, 1000000);
+});
+
+test('propertySummary: the home friværdi = sell price − realkreditlån, left out until priced', () => {
+  const m = [{ balance: 3000000 }];
+  const home = { id: 'home', kind: 'home', value: 5000000, loans: [] };
+  assert.equal(propertySummary(home, m).equity, 2000000);
+  assert.equal(propertySummary({ ...home, value: 0 }, m).debt, 0);
+  assert.equal(propertySummary({ ...home, kind: 'rental' }, m).debt, 0);
+  const o = householdOverview({ household: { properties: [home] }, mortgages: m });
+  assert.equal(o.propertyEquity, 2000000);
+});
+
+test('sellPriceFromForm: a changed kr/m² works the sell price out, else the typed price stays', () => {
+  assert.deepEqual(sellPriceFromForm({ value: 0, areaM2: 120, m2Price: 82000, m2PriceShown: 0 }), { value: 9840000, areaM2: 120 });
+  assert.deepEqual(sellPriceFromForm({ value: 10000000, areaM2: 120, m2Price: 82000, m2PriceShown: 82000 }), { value: 10000000, areaM2: 120 });
+  assert.deepEqual(sellPriceFromForm({ value: 9000000, areaM2: 0, m2Price: 82000, m2PriceShown: 0 }), { value: 9000000, areaM2: 0 });
+  assert.equal(pricePerM2({ value: 9840000, areaM2: 120 }), 82000);
+});
+
+test('propertySummary: price increase since purchase', () => {
+  const s = propertySummary({ id: 'home', kind: 'home', value: 9900000, purchasePrice: 9000000, loans: [] });
+  assert.equal(s.gain, 900000);
+  close(s.gainPct, 10);
+  assert.equal(propertySummary({ id: 'home', kind: 'home', value: 9900000, loans: [] }).gainPct, null);
+});
+
+test('withPropertyFacts: the ejendom table wins over the app state', () => {
+  const p = withPropertyFacts({ id: 'home', purchasePrice: 1, areaM2: 2 }, { koebspris: '9200000', koebsdato: '2025-11-01', areal_m2: '120.00' });
+  assert.deepEqual([p.purchasePrice, p.purchaseDate, p.areaM2], [9200000, '2025-11-01', 120]);
+  assert.equal(withPropertyFacts({ purchasePrice: 5 }, undefined).purchasePrice, 5);
 });

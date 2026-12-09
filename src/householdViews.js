@@ -20,6 +20,7 @@ import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
+import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
 import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, taxCheckCard } from './mortgageView.js';
@@ -36,6 +37,9 @@ import {
   airbnbSummary,
   filterHousehold,
   householdOverview,
+  mortgageDebt,
+  pricePerM2,
+  withPropertyFacts,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -116,7 +120,7 @@ export function renderHouseholdOverview(container, state) {
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const owner = ownerFilter(state);
   const h = filterHousehold(normalizeHousehold(state.household), owner);
-  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner });
+  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner, mortgages: mortgageDebt(loanBook.loans) });
   const parts = [
     { key: 'inv', label: 'Investments', value: o.investments, tab: 'investments' },
     { key: 'prop', label: 'Property equity', value: o.propertyEquity, tab: 'properties' },
@@ -689,6 +693,86 @@ export function renderInvestmentsView(container, state, uiState) {
 
 // ---------- Properties ----------
 
+/**
+ * A small restgæld chart of the home's realkreditlån (end of each year, from the Lån page's plan):
+ * paid years solid, the plan dashed, a dot at the restgæld today. The whole card opens Lån.
+ */
+function loanMiniCard(money) {
+  const loan = loanBook.loans[0];
+  if (!loan) return '';
+  const rows = mortgageSchedule(loan);
+  if (!rows.length) return '';
+  const today = new Date().toISOString().slice(0, 10);
+  const pts = [{ date: loan.payoutDate || rows[0].date, balance: loan.principal }, ...rows.filter((r) => r.date.endsWith('-12-31') || r === rows[rows.length - 1])];
+  const W = 320, H = 90, P = 6;
+  const t = (d) => Date.parse(d);
+  const t0 = t(pts[0].date), t1 = t(pts[pts.length - 1].date);
+  const x = (d) => P + ((t(d) - t0) / (t1 - t0 || 1)) * (W - 2 * P);
+  const y = (v) => P + (1 - v / (loan.principal || 1)) * (H - 2 * P);
+  const now = mortgageDebt([loan], today)[0];
+  const nowPt = { date: now.date || pts[0].date, balance: now.balance };
+  const past = pts.filter((p) => p.date <= nowPt.date).concat(nowPt);
+  const future = [nowPt, ...pts.filter((p) => p.date > nowPt.date)];
+  const line = (ps) => ps.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.balance).toFixed(1)}`).join(' ');
+  const last = rows[rows.length - 1].date.slice(0, 4);
+  return `
+    <button type="button" class="card hh-loan-mini" data-tab="spending" data-spending-view="mortgage" aria-label="Open Lån">
+      <h2 class="card-title">Lån <span class="hh-loan-go">›</span></h2>
+      <svg viewBox="0 0 ${W} ${H}" class="hh-loan-svg" role="img" aria-label="Restgæld ${money(now.balance)}">
+        <path d="${line(past)}" class="hh-loan-paid" />
+        <path d="${line(future)}" class="hh-loan-plan" />
+        <circle cx="${x(nowPt.date).toFixed(1)}" cy="${y(nowPt.balance).toFixed(1)}" r="3.5" class="hh-loan-dot" />
+      </svg>
+      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong>${now.estimate ? ' ≈' : ''}</span><span>${esc(last)}</span></div>
+    </button>`;
+}
+
+/**
+ * Friværdi of the home: the sell price (typed in, or worked out as m² × kr/m² on the form;
+ * `property.value`, size in `areaM2`) minus the restgæld of the realkreditlån (mortgageDebt: the
+ * Lån page's plan, after the last term that has ended; ≈ when that term is the plan's figure, not
+ * yet paid) and any loans typed in by hand.
+ */
+function equityCard(p, s, mortgages, money) {
+  const daDay = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+  const n0 = (v) => esc(Math.round(Number(v) || 0).toLocaleString('da-DK'));
+  const loans = Array.isArray(p.loans) ? p.loans : [];
+  const perM2 = pricePerM2(p);
+  const debtRows = [
+    ...mortgages.map(
+      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}${m.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
+    ),
+    ...loans.map((l) => `<tr><td>${esc(l.lender || 'Loan')}</td><td class="num neg">−${money(l.balance)}</td></tr>`),
+  ].join('');
+  const priced = s.value > 0;
+  return `
+    <section class="card">
+      <h2 class="card-title">Friværdi</h2>
+      <div class="table-wrap"><table class="tx-table mg-table hh-equity-table">
+        <tbody>
+          <tr><td>Sell price${perM2 ? `<br><small class="muted">${n0(p.areaM2)} m² × ${n0(perM2)} kr</small>` : ''}</td><td class="num">${priced ? money(s.value) : '–'}</td></tr>
+          ${debtRows || '<tr><td>Restgæld</td><td class="num">–</td></tr>'}
+        </tbody>
+        <tfoot>
+          <tr class="mg-housing-total"><td>Friværdi</td><td class="num ${priced ? (s.equity >= 0 ? 'pos' : 'neg') : ''}">${priced ? money(s.equity) : '–'}</td></tr>
+          <tr><td>Loan to value</td><td class="num">${priced ? esc(s.loanToValuePct.toFixed(0)) + ' %' : '–'}</td></tr>
+        </tfoot>
+      </table></div>
+      <form class="modal-form esp-form" data-hh-form="property">
+        <input type="hidden" name="id" value="${esc(p.id)}" />
+        <input type="hidden" name="m2PriceShown" value="${perM2 ? Math.round(perM2) : ''}" />
+        <div class="form-grid">
+          <div class="form-field"><label>Size (m²)</label><input name="areaM2" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.areaM2 || '')}" /></div>
+          <div class="form-field"><label>Price per m²</label><input name="m2Price" type="number" min="0" step="any" inputmode="decimal" value="${perM2 ? Math.round(perM2) : ''}" /></div>
+          <div class="form-field"><label>Purchase price</label><input name="purchasePrice" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.purchasePrice || '')}" /></div>
+          <div class="form-field"><label>Purchase date</label><input name="purchaseDate" type="date" value="${esc(p.purchaseDate || '')}" /></div>
+          <div class="form-field"><label>Sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    </section>`;
+}
+
 export function renderPropertiesView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
@@ -699,8 +783,12 @@ export function renderPropertiesView(container, state) {
     return;
   }
   const items = h.properties.map((p) => ({ id: p.id, label: p.name }));
-  const p = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
-  const s = propertySummary(p);
+  const picked = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
+  // The home's purchase price and size live in the ejendom table ('Hjem').
+  const p = picked.kind === 'home' ? withPropertyFacts(picked, loanBook.properties.Hjem) : picked;
+  const home = p.kind === 'home';
+  const mortgages = home ? mortgageDebt(loanBook.loans) : [];
+  const s = propertySummary(p, mortgages);
   const rental = p.kind === 'rental';
 
   container.innerHTML = `
@@ -709,33 +797,37 @@ export function renderPropertiesView(container, state) {
       <h1 class="card-title">${esc(p.name)}</h1>
       <p class="card-subtitle">${esc(p.owner)} · ${rental ? 'rental' : 'your home'}</p>
       <div class="esp-kpis">
-        ${kpi('Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', `${money(s.interestMonthly)} interest a month`)}
+        ${kpi(home ? 'Friværdi' : 'Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${home && s.gainPct != null ? kpi('Udvikling siden køb', `${kpiMoney(s.gain, ccy, { sign: true })} <small>(${esc((s.gainPct >= 0 ? '+' : '') + s.gainPct.toFixed(1))} %)</small>`, p.purchaseDate ? esc(p.purchaseDate.split('-').reverse().join('.')) : '', s.gain >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
+        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', home ? '' : `${money(s.interestMonthly)} interest a month`, '', home ? 'esp-kpi-wide' : '')}
         ${
           rental
             ? kpi('Every month', kpiMoney(s.monthlyCashFlow, ccy, { sign: true }), `Rent ${money(s.rent)} − costs − loans`, s.monthlyCashFlow >= 0 ? 'pos' : 'neg')
-            : kpi('Every month', kpiMoney(-(s.costs + s.loanPayments), ccy, { sign: true }), 'Loans and costs', 'neg')
+            : ''
         }
         ${rental ? kpi('Gross yield', esc(s.grossYieldPct.toFixed(1)) + '<small>%</small>', 'Rent a year ÷ value', '', 'esp-kpi-wide') : ''}
       </div>
     </section>
 
+    ${home ? equityCard(p, s, mortgages, money) : ''}
+    ${home ? loanMiniCard(money) : ''}
+
     <section class="card">
-      <h2 class="card-title">Value and running costs</h2>
+      <h2 class="card-title">${home ? 'Running costs' : 'Value and running costs'}</h2>
       <form class="modal-form esp-form" data-hh-form="property">
         <input type="hidden" name="id" value="${esc(p.id)}" />
         <div class="form-grid">
-          <div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+          ${home ? '' : `<div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>`}
           <div class="form-field"><label>Costs a month (owners' association, tax, insurance…)</label><input name="monthlyCosts" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyCosts || '')}" /></div>
           ${rental ? `<div class="form-field"><label>Rent a month</label><input name="monthlyRent" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyRent || '')}" /></div>` : ''}
-          <div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
+          ${home ? '' : `<div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>`}
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
     </section>
 
     <section class="card">
-      <h2 class="card-title">Loans</h2>
+      <h2 class="card-title">${home ? 'Other loans' : 'Loans'}</h2>
       ${
         p.loans.length
           ? `<ul class="esp-activity">${p.loans
