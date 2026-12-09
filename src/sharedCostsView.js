@@ -488,7 +488,7 @@ export function postingsPageHtml(state) {
 }
 
 /**
- * Overblik, first on Household spending: the month in one table (overviewRows), each figure taken
+ * Overblik, on the Overview tab: the month in one table (overviewRows), each figure taken
  * from the table below it that holds the data (› opens it), a comment per row typed in by hand
  * (household.overviewNotes). Income for the card's own period (state.overviewPeriod); the rest is the
  * budget in force, kr a month.
@@ -499,12 +499,8 @@ export function overviewCard(state) {
   const rows = overviewRows({ shared: model.table, priv: model.priv, income: model.income });
   const notes = (state.household && state.household.overviewNotes) || {};
   const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
-  const link = (r) =>
-    !r.link
-      ? ''
-      : r.link.startsWith('#')
-        ? ` <a class="sc-link" href="${r.link}" aria-label="Se ${esc(r.label)}">›</a>`
-        : ` <button type="button" class="sc-link" data-subview="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>`;
+  // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
+  const link = (r) => (r.link ? ` <button type="button" class="sc-link" data-tab="spending" data-spending-view="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>` : '');
   const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal' };
   const body = rows
     .map(

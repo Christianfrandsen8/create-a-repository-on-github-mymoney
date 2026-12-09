@@ -459,7 +459,7 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
  * income, the fixed costs by group, disponibel indkomst, an udligning that makes the two equal, the car
  * (taken after the udligning, as in the sheet) and the transfer to the budget account.
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
- * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: where the row's figures come from.
+ * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
  */
 export function overviewRows({ shared, priv, income }) {
   const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: { Janne: 0, Christian: 0 } };
@@ -482,17 +482,17 @@ export function overviewRows({ shared, priv, income }) {
   const even = { Janne: disp.Janne + half, Christian: disp.Christian - half };
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
   return [
-    row('income', 'Indkomst efter skat', inc, 'income', 'spending:postings'),
-    row('loan', 'Ydelse før skat', loan, 'cost', 'spending:mortgage'),
-    row('housing', 'Faste boligudgifter', housing, 'cost', 'spending:housing'),
-    row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', '#sc-shared'),
-    row('food', 'Mad', food, 'cost', '#sc-shared'),
-    row('privateFixed', 'Andre private faste udgifter', privateFixed, 'cost', '#sc-private'),
+    row('income', 'Indkomst efter skat', inc, 'income', 'postings'),
+    row('loan', 'Ydelse før skat', loan, 'cost', 'mortgage'),
+    row('housing', 'Faste boligudgifter', housing, 'cost', 'housing'),
+    row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', 'overview'),
+    row('food', 'Mad', food, 'cost', 'overview'),
+    row('privateFixed', 'Andre private faste udgifter', privateFixed, 'cost', 'overview'),
     row('disposable', 'Disponibel indkomst efter skat', disp, 'sum'),
     row('move', `Udligning ${from}`, move, 'move'),
     row('even', 'Disponibel indkomst, udlignet', even, 'sum'),
-    row('car', 'Bil', car, 'cost', '#sc-shared'),
+    row('car', 'Bil', car, 'cost', 'overview'),
     row('afterCar', 'Disponibel indkomst inkl. bil', minus(even, car), 'sum'),
-    row('budgetTransfer', 'Overførsel budgetkonto', pair(sec('1A').budget), 'info', '#sc-shared'),
+    row('budgetTransfer', 'Overførsel budgetkonto', pair(sec('1A').budget), 'info', 'overview'),
   ];
 }

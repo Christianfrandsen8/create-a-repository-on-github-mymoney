@@ -169,6 +169,8 @@ export function renderHouseholdOverview(container, state) {
       </ul>
     </section>
 
+    ${overviewCard(state)}
+
     <section class="card">
       <h2 class="card-title">Every month</h2>
       <ul class="esp-stats">
@@ -216,7 +218,6 @@ function spendingOverviewPage(state) {
   const owner = 'ALL';
   const waiting = loanBook.unmatched.length;
   return `
-    ${overviewCard(state)}
     ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
