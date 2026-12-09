@@ -1,12 +1,12 @@
 // Household spending → Forbrug: the high-level card (src/spendSummary.js). Table: one row per group,
 // Janne / Christian / Total (faktisk) and Budget, kr a month, › into the page with the details;
-// Engangsudgifter below the total, not counted in it. Graf: the total per month stacked by group, the
-// budget dashed (tap a month to read it). Own period (state.spendPeriod) and view (state.spendView).
+// Engangsudgifter below the total, not counted in it. Folded below, closed by default: Pr. måned, the
+// total per month stacked by group, the budget dashed (tap a month to read it). Own period (state.spendPeriod).
 
 import { bankBook } from './bankBook.js';
 import { sharedCostsModel } from './sharedCostsView.js';
 import { SPEND_GROUPS, spendSummary } from './spendSummary.js';
-import { cardHead, periodPick, viewOf } from './viewPick.js';
+import { periodPick } from './viewPick.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -105,11 +105,13 @@ export function spendSummaryCard(state, today = new Date().toISOString().slice(0
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Forbrug</h2><p class="esp-empty">Log ind og upload kontoudtog under Overview.</p></section>';
   const model = sharedCostsModel(state, today, 'spendPeriod');
   const s = spendSummary(model);
-  const view = viewOf(state, 'spendView');
+  // The table always; the months folded below it (closed by default).
+  const chart = summaryChart(s);
   return `<section class="card sc-card" id="spendSummary">
-      ${cardHead('Forbrug', 'spendView', view)}
+      <h2 class="card-title">Forbrug</h2>
       <p class="card-subtitle">Kr./md.${s.months.length ? ` · ${esc(span(s.months))}` : ''}</p>
       <div class="sc-toolbar">${periodPick('spendPeriod', model.period)}</div>
-      ${view === 'chart' ? summaryChart(s) : summaryTable(s)}
+      ${summaryTable(s)}
+      ${chart ? `<details class="tx-detail fo-months"><summary>Pr. måned</summary>${chart}</details>` : ''}
     </section>`;
 }
