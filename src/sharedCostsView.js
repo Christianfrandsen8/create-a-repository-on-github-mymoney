@@ -395,7 +395,7 @@ function personTable(priv, who) {
       <thead><tr><th></th><th class="num">Faktisk</th></tr></thead>
       <tbody>
         <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small></th></tr>
-        ${s.posts.filter((p) => !none(p)).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
+        ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
         ${plainRow('I alt budgetterede', total, 'sc-post sc-single')}
         ${plainRow(`I alt forbrug ${esc(who)}`, all, 'sc-total')}
@@ -426,7 +426,9 @@ function personStories(owner) {
 
 /** 2A Budgetterede, then what the person spent with no budget line (left out when there is none). */
 function withUnbudgeted(model, who) {
-  const extra = model.unbudgeted && model.unbudgeted.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...model.unbudgeted, unbudgeted: true }] : [];
+  const u = model.unbudgeted;
+  // Largest first for the person shown.
+  const extra = u && u.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...u, unbudgeted: true, posts: [...u.posts].sort((a, b) => b.actualBy[who] - a.actualBy[who]) }] : [];
   return { ...model.priv, sections: [...model.priv.sections, ...extra] };
 }
 
