@@ -2101,10 +2101,26 @@ function bindEvents() {
   });
 
   // Budget cards: pick a card's period (all whole months, the last month, the last 12); each card has its own
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-shared-period-select]');
+    if (!sel) return;
+    store.getState()[sel.dataset.periodKey || 'sharedPeriod'] = sel.value;
+    rerender();
+  });
+
+  // Privatudgifter: whose private costs the card shows (Janne or Christian; the card only)
   document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-shared-period]');
+    const btn = e.target.closest('[data-private-person]');
     if (!btn) return;
-    store.getState()[btn.dataset.periodKey || 'sharedPeriod'] = btn.dataset.sharedPeriod;
+    store.getState().privatePerson = btn.dataset.privatePerson;
+    rerender();
+  });
+
+  // Fælles udgifter and Privatudgifter: show the card as a table or as a bar chart
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-view-select]');
+    if (!sel) return;
+    store.getState()[sel.dataset.viewKey || 'sharedView'] = sel.value;
     rerender();
   });
 

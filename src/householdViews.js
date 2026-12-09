@@ -196,10 +196,12 @@ export function renderSpendingView(container, state) {
 }
 
 function spendingOverviewPage(state) {
-  const owner = ownerFilter(state);
+  // The person bar is hidden on this tab and Privatudgifter has its own Janne/Christian circles, so the
+  // rest of the page always shows the household (Both).
+  const owner = 'ALL';
   const waiting = loanBook.unmatched.length;
   return `
-    ${sharedCostsCard(state, owner)}
+    ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
     ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
