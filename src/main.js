@@ -2108,11 +2108,11 @@ function bindEvents() {
     rerender();
   });
 
-  // Fælles udgifter: show the card as a table or as a bar chart
+  // Fælles udgifter and Privatudgifter: show the card as a table or as a bar chart
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-shared-view]');
     if (!btn) return;
-    store.getState().sharedView = btn.dataset.sharedView;
+    store.getState()[btn.dataset.viewKey || 'sharedView'] = btn.dataset.sharedView;
     rerender();
   });
 
