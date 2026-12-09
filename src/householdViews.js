@@ -36,6 +36,7 @@ import {
   airbnbSummary,
   filterHousehold,
   householdOverview,
+  mortgageDebt,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -116,7 +117,7 @@ export function renderHouseholdOverview(container, state) {
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const owner = ownerFilter(state);
   const h = filterHousehold(normalizeHousehold(state.household), owner);
-  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner });
+  const o = householdOverview({ household: h, investmentsByOwner: investmentsByOwner(state), owner, mortgages: mortgageDebt(loanBook.loans) });
   const parts = [
     { key: 'inv', label: 'Investments', value: o.investments, tab: 'investments' },
     { key: 'prop', label: 'Property equity', value: o.propertyEquity, tab: 'properties' },
@@ -689,6 +690,45 @@ export function renderInvestmentsView(container, state, uiState) {
 
 // ---------- Properties ----------
 
+/**
+ * Friværdi of the home: the estimated sell price (typed in, `property.value`) minus the restgæld
+ * of the realkreditlån (mortgageDebt: the Lån page's plan, after the last term that has ended;
+ * ≈ when that term is the plan's figure, not yet paid) and any loans typed in by hand.
+ */
+function equityCard(p, s, mortgages, money) {
+  const daDay = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
+  const loans = Array.isArray(p.loans) ? p.loans : [];
+  const debtRows = [
+    ...mortgages.map(
+      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}${m.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
+    ),
+    ...loans.map((l) => `<tr><td>${esc(l.lender || 'Loan')}</td><td class="num neg">−${money(l.balance)}</td></tr>`),
+  ].join('');
+  const priced = s.value > 0;
+  return `
+    <section class="card">
+      <h2 class="card-title">Friværdi</h2>
+      <div class="table-wrap"><table class="tx-table mg-table hh-equity-table">
+        <tbody>
+          <tr><td>Estimated sell price${p.valuedOn ? ` <small class="muted">${esc(daDay(p.valuedOn))}</small>` : ''}</td><td class="num">${priced ? money(s.value) : '–'}</td></tr>
+          ${debtRows || '<tr><td>Restgæld</td><td class="num">–</td></tr>'}
+        </tbody>
+        <tfoot>
+          <tr class="mg-housing-total"><td>Friværdi</td><td class="num ${priced ? (s.equity >= 0 ? 'pos' : 'neg') : ''}">${priced ? money(s.equity) : '–'}</td></tr>
+          <tr><td>Loan to value</td><td class="num">${priced ? esc(s.loanToValuePct.toFixed(0)) + ' %' : '–'}</td></tr>
+        </tfoot>
+      </table></div>
+      <form class="modal-form esp-form" data-hh-form="property">
+        <input type="hidden" name="id" value="${esc(p.id)}" />
+        <div class="form-grid">
+          <div class="form-field"><label>Estimated sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+          <div class="form-field"><label>Estimated on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    </section>`;
+}
+
 export function renderPropertiesView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
@@ -700,7 +740,9 @@ export function renderPropertiesView(container, state) {
   }
   const items = h.properties.map((p) => ({ id: p.id, label: p.name }));
   const p = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
-  const s = propertySummary(p);
+  const home = p.kind === 'home';
+  const mortgages = home ? mortgageDebt(loanBook.loans) : [];
+  const s = propertySummary(p, mortgages);
   const rental = p.kind === 'rental';
 
   container.innerHTML = `
@@ -709,8 +751,8 @@ export function renderPropertiesView(container, state) {
       <h1 class="card-title">${esc(p.name)}</h1>
       <p class="card-subtitle">${esc(p.owner)} · ${rental ? 'rental' : 'your home'}</p>
       <div class="esp-kpis">
-        ${kpi('Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', `${money(s.interestMonthly)} interest a month`)}
+        ${kpi(home ? 'Friværdi' : 'Equity', kpiMoney(s.equity, ccy), `Value ${money(s.value)} − loans ${money(s.debt)}`, 'esp-kpi-big', 'esp-kpi-dark')}
+        ${kpi('Loan to value', esc(s.loanToValuePct.toFixed(0)) + '<small>%</small>', home ? '' : `${money(s.interestMonthly)} interest a month`)}
         ${
           rental
             ? kpi('Every month', kpiMoney(s.monthlyCashFlow, ccy, { sign: true }), `Rent ${money(s.rent)} − costs − loans`, s.monthlyCashFlow >= 0 ? 'pos' : 'neg')
@@ -720,22 +762,24 @@ export function renderPropertiesView(container, state) {
       </div>
     </section>
 
+    ${home ? equityCard(p, s, mortgages, money) : ''}
+
     <section class="card">
-      <h2 class="card-title">Value and running costs</h2>
+      <h2 class="card-title">${home ? 'Running costs' : 'Value and running costs'}</h2>
       <form class="modal-form esp-form" data-hh-form="property">
         <input type="hidden" name="id" value="${esc(p.id)}" />
         <div class="form-grid">
-          <div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>
+          ${home ? '' : `<div class="form-field"><label>Estimated value</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>`}
           <div class="form-field"><label>Costs a month (owners' association, tax, insurance…)</label><input name="monthlyCosts" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyCosts || '')}" /></div>
           ${rental ? `<div class="form-field"><label>Rent a month</label><input name="monthlyRent" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.monthlyRent || '')}" /></div>` : ''}
-          <div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>
+          ${home ? '' : `<div class="form-field"><label>Value checked on</label><input name="valuedOn" type="date" value="${esc(p.valuedOn || '')}" /></div>`}
         </div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div>
       </form>
     </section>
 
     <section class="card">
-      <h2 class="card-title">Loans</h2>
+      <h2 class="card-title">${home ? 'Other loans' : 'Loans'}</h2>
       ${
         p.loans.length
           ? `<ul class="esp-activity">${p.loans

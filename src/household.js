@@ -3,6 +3,8 @@
  * Pure functions only (no DOM), so they run in the browser and in Node tests.
  */
 
+import { mortgageSchedule } from './mortgage.js';
+
 export const OWNERS = ['Joint', 'Janne', 'Christian'];
 
 export const SPENDING_CATEGORIES = [
@@ -117,9 +119,38 @@ export function filterHousehold(h, owner = 'ALL') {
 
 // ---------- Properties ----------
 
-export function propertySummary(p) {
+/**
+ * The home's realkreditlån today, from the same payment plan as the Lån page (mortgageSchedule):
+ * restgæld after the last term that has ended by `today` (paid as the bank charged it, else the
+ * plan's figure, `estimate`), or the hovedstol before the first term.
+ * loans: loanFromDb(...) rows (loanBook.loans). Returns [{ id, name, balance, date, estimate }].
+ */
+export function mortgageDebt(loans = [], today = new Date().toISOString().slice(0, 10)) {
+  return loans.map((loan) => {
+    const rows = mortgageSchedule(loan);
+    const past = rows.filter((r) => r.date <= today);
+    const row = past[past.length - 1] || null;
+    return {
+      id: loan.id,
+      name: loan.name || 'Realkreditlån',
+      balance: row ? row.balance : num(loan.principal),
+      date: row ? row.date : null,
+      estimate: !!row && !row.paid,
+    };
+  });
+}
+
+/**
+ * mortgages: mortgageDebt(...) for the home; they count as its debt next to loans typed in by hand
+ * (the realkreditlån lives in the database, not in the property's own `loans`).
+ */
+export function propertySummary(p, mortgages = []) {
   const loans = Array.isArray(p.loans) ? p.loans : [];
-  const debt = loans.reduce((t, l) => t + Math.max(0, num(l.balance)), 0);
+  // Until a sell price is typed in, the friværdi is unknown: the realkreditlån is left out rather
+  // than putting the whole restgæld into net worth as negative equity.
+  const priced = num(p.value) > 0;
+  const dbDebt = p.kind === 'home' && priced ? mortgages.reduce((t, m) => t + Math.max(0, num(m.balance)), 0) : 0;
+  const debt = loans.reduce((t, l) => t + Math.max(0, num(l.balance)), 0) + dbDebt;
   const loanPayments = loans.reduce((t, l) => t + Math.max(0, num(l.monthlyPayment)), 0);
   const value = Math.max(0, num(p.value));
   const rent = p.kind === 'rental' ? Math.max(0, num(p.monthlyRent)) : 0;
@@ -238,7 +269,7 @@ export function airbnbSummary(bookings = [], { today = new Date() } = {}) {
  * Net worth and monthly flows across the whole household.
  * `investmentsByOwner` is the market value of holdings per owner, already in the display currency.
  */
-export function householdOverview({ household, investmentsByOwner = {}, airbnbToday = new Date(), owner = 'ALL' }) {
+export function householdOverview({ household, investmentsByOwner = {}, airbnbToday = new Date(), owner = 'ALL', mortgages = [] }) {
   const h = filterHousehold(normalizeHousehold(household), owner);
   if (owner !== 'ALL') {
     investmentsByOwner = Object.fromEntries(Object.entries(investmentsByOwner).filter(([o]) => o === owner));
@@ -258,7 +289,7 @@ export function householdOverview({ household, investmentsByOwner = {}, airbnbTo
   let rentalCashFlow = 0;
   let housingCost = 0;
   for (const p of h.properties) {
-    const s = propertySummary(p);
+    const s = propertySummary(p, mortgages);
     rows[p.owner || 'Joint'].propertyEquity += s.equity;
     propertyValue += s.value;
     propertyDebt += s.debt;

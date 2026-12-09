@@ -7,6 +7,7 @@ import {
   filterHousehold,
   householdOverview,
   monthlyAmount,
+  mortgageDebt,
   normalizeHousehold,
   pensionSummary,
   propertySummary,
@@ -132,4 +133,28 @@ test('owner filter keeps only that person, Airbnb follows the property', () => {
   const o = householdOverview({ household: h, investmentsByOwner: { Janne: 10, Christian: 20 }, owner: 'Janne' });
   assert.deepEqual(o.people.map((p) => p.owner), ['Janne']);
   assert.equal(o.investments, 10);
+});
+
+test('mortgageDebt: restgæld after the last term that has ended, ≈ when only planned', () => {
+  const loan = {
+    id: 'l1', name: 'Realkreditlån', principal: 1000000, firstTermEnd: '2026-03-31', terms: 120, termsPerYear: 4,
+    rates: [{ from: '2026-01-01', annualPct: 4 }],
+    paid: [{ date: '2026-03-31', total: 15000, interest: 10000, contribution: 0, repayment: 5000, balance: 995000 }],
+  };
+  assert.deepEqual(mortgageDebt([loan], '2026-05-01'), [{ id: 'l1', name: 'Realkreditlån', balance: 995000, date: '2026-03-31', estimate: false }]);
+  const [planned] = mortgageDebt([loan], '2026-07-15');
+  assert.equal(planned.date, '2026-06-30');
+  assert.equal(planned.estimate, true);
+  assert.ok(planned.balance < 995000);
+  assert.equal(mortgageDebt([loan], '2026-01-01')[0].balance, 1000000);
+});
+
+test('propertySummary: the home friværdi = sell price − realkreditlån, left out until priced', () => {
+  const m = [{ balance: 3000000 }];
+  const home = { id: 'home', kind: 'home', value: 5000000, loans: [] };
+  assert.equal(propertySummary(home, m).equity, 2000000);
+  assert.equal(propertySummary({ ...home, value: 0 }, m).debt, 0);
+  assert.equal(propertySummary({ ...home, kind: 'rental' }, m).debt, 0);
+  const o = householdOverview({ household: { properties: [home] }, mortgages: m });
+  assert.equal(o.propertyEquity, 2000000);
 });
