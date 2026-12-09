@@ -8,6 +8,7 @@ import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBoo
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
+import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
@@ -503,7 +504,11 @@ export function overviewCard(state) {
   const typed = h.overviewWage || {};
   const wage = { Janne: typed.Janne || model.income.Janne, Christian: typed.Christian || model.income.Christian };
   const year = loanParts(model.loans, model.today, 12);
-  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year });
+  // Janne's Demant purchase this month: salary × contribution %, rounded to whole kroner, net of salary tax.
+  const plan = normalizeEmployeePlan(state.employeePlan).settings;
+  const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
+  const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet });
   const signed = (v, kind) => (kind === 'move' && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
   const link = (r) => (r.link ? ` <button type="button" class="sc-link" data-tab="spending" data-spending-view="${esc(r.link)}" aria-label="Se ${esc(r.label)}">›</button>` : '');
@@ -511,7 +516,7 @@ export function overviewCard(state) {
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   const body = rows
     .map(
-      (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
+      (r) => `<tr class="${r.id === 'demantBack' ? 'sc-line' : cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
         <td class="num">${r.kind === 'move' ? '' : kr(r.total)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
     )
     .join('');
@@ -521,7 +526,7 @@ export function overviewCard(state) {
       <form class="modal-form" data-overview-edit>
         <p class="esp-subhead">Løn efter skat</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
-        <p class="esp-subhead">Månedlige investeringer</p>
+        <p class="esp-subhead">${demantNet ? 'Andre månedlige investeringer' : 'Månedlige investeringer'}</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('invest', p, invest[p], 'Kr./md.')).join('')}</div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
       </form></details>`;

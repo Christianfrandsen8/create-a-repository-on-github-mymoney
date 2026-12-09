@@ -464,7 +464,7 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
  */
-export function overviewRows({ shared, priv, income, invest = {}, loanYear = null }) {
+export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0 }) {
   const zero = { Janne: 0, Christian: 0 };
   const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: zero };
   const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: zero, lines: [] };
@@ -486,18 +486,26 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   const food = pair(sec('1B').budget);
   const privateFixed = priv.sections.reduce((a, s) => plus(a, pair(s.budget)), { ...zero });
   const inv = pair(invest);
-  const left = minus(inc, rent, repay, otherShared, food, privateFixed, inv);
+  // Janne's Demant shares: the purchase is taken from her gross pay, so her løn as paid out is lower by
+  // its net cost (amount × (1 − salary tax)). Added back as income, then shared as an investment 50/50,
+  // so Christian pays his half (as the old spreadsheet's Aktier Demant row: 5,681 → 2,840 each).
+  const demant = Math.max(0, Number(demantNet) || 0);
+  const demantBack = { Janne: demant, Christian: 0 };
+  const demantShare = { Janne: demant / 2, Christian: demant / 2 };
+  const left = minus(plus(inc, demantBack), rent, repay, otherShared, food, privateFixed, demantShare, inv);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
   const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
   return [
     row('income', 'Løn efter skat', inc, 'income', 'postings'),
+    ...(demant ? [row('demantBack', 'Demant-bidrag efter skat', demantBack, 'income')] : []),
     row('rent', 'Husleje ekskl. ejendomsskat', rent, 'cost', 'housing'),
     row('repay', 'Afdrag', repay, 'cost', 'mortgage'),
     row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
-    row('invest', 'Månedlige investeringer', inv, 'cost'),
+    ...(demant ? [row('demant', 'Aktier Demant', demantShare, 'cost')] : []),
+    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost'),
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
