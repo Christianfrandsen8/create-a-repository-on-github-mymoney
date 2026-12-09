@@ -14,5 +14,10 @@ jobs:
       - name: Fetch
         run: |
           B=https://rkr.statistikbank.dk/statbank5a
-          curl -sSL "$B/selecttable/omrade0.asp?PLanguage=0" | iconv -f latin1 -t utf-8 | grep -oiE '(href|onclick)="[^"]*"|>[^<]{3,120}<' | head -80
-          for o in 1 2 3 4 5; do echo "=== omrade $o"; curl -sSL "$B/selecttable/omrade0.asp?SubjectCode=$o&PLanguage=0&ShowNews=OFF" | iconv -f latin1 -t utf-8 | grep -oiE 'maintable=[A-Z0-9]+|>[^<]{3,160}<' | head -60; done
+          for t in BM011 UDB020; do echo "=== $t"; curl -sSL -c jar "$B/SelectVarVal/Define.asp?MainTable=$t&PLanguage=0&PXSId=0" | iconv -f latin1 -t utf-8 > $t.html; grep -oiE '<form[^>]*>|<select[^>]*>|<input[^>]*>' $t.html | head -40; python3 -c "
+          import re,sys
+          s=open('$t.html').read()
+          for name,body in re.findall(r'<select[^>]*name=\"([^\"]*)\"[^>]*>(.*?)</select>',s,re.S):
+              opts=re.findall(r'<option[^>]*value=\"([^\"]*)\"[^>]*>([^<]*)',body)
+              print('SELECT',name,len(opts)); print([o for o in opts if '2100' in o[1] or 'jerlejl' in o[1] or 'm2' in o[1].lower() or 'kvadrat' in o[1].lower()][:10]); print(opts[:4], opts[-4:])
+          "; done
