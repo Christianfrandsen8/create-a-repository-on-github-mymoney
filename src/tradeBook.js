@@ -182,13 +182,13 @@ export async function loadTaxRates(sb) {
 /** Rows of the skatteopgoerelse table (rubrikker from the årsopgørelse); null when it isn't there (yet). */
 export async function loadSkatteopgoerelse(sb) {
   const { data, error } = await sb.from('skatteopgoerelse').select('*').order('aar', { ascending: true });
-  tradeBook.skat = error ? null : (data || []).map((r) => ({ ...r, aar: Number(r.aar), beloeb: Number(r.beloeb) }));
+  tradeBook.skat = error ? null : (data || []).map((r) => ({ ...r, aar: Number(r.aar), vaerdi: Number(r.vaerdi) }));
   return tradeBook.skat;
 }
 
 /** Saves one rubrik from a person's årsopgørelse; the same person, year and rubrik is replaced. */
 export async function saveSkatteopgoerelse(sb, row) {
-  const { error } = await sb.from('skatteopgoerelse').upsert(row, { onConflict: 'ejer,aar,rubrik' });
+  const { error } = await sb.from('skatteopgoerelse').upsert(row, { onConflict: 'person,aar,rubrik' });
   if (error) throw new Error(`Tallet fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
 }
 

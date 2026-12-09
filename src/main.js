@@ -2199,18 +2199,19 @@ function bindEvents() {
         }
       } else if (form.matches('[data-skat-form]')) {
         const row = {
-          ejer: text('ejer') === 'Janne' ? 'Janne' : 'Christian',
+          person: text('person') === 'Janne' ? 'Janne' : 'Christian',
           aar: Number(text('aar')),
           rubrik: '41',
           post: 'Renteudgifter realkredit',
-          beloeb: -Math.abs(amount('beloeb')), // a fradrag, negative as on the årsopgørelse
+          vaerdi: -Math.abs(amount('vaerdi')),
+          enhed: 'kr', // a fradrag, negative as on the årsopgørelse
           kilde: `Årsopgørelse ${text('aar')}`,
         };
-        if (!Number.isInteger(row.aar) || !Number.isFinite(row.beloeb)) {
+        if (!Number.isInteger(row.aar) || !Number.isFinite(row.vaerdi)) {
           showToast('Skriv år og beløb');
         } else {
           await saveSkatteopgoerelse(demantDb, row);
-          showToast(`${row.ejer} ${row.aar} gemt`);
+          showToast(`${row.person} ${row.aar} gemt`);
           await loadSkatteopgoerelse(demantDb);
         }
       } else if (form.matches('[data-loan-rate-form]')) {

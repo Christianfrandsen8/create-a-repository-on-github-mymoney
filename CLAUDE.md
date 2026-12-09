@@ -92,7 +92,8 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   income year, from the årsopgørelse: the rates the app calculates with. The mortgage's rentefradrag uses
   them (a year without a row uses that person's latest earlier year).
 - `skatteopgoerelse` (`supabase/skatteopgoerelse.sql`): the årsopgørelse's rubrikker in long format, facts
-  only: one row per person (`ejer`), income year (`aar`) and `rubrik`, with `post`, `beloeb` and `kilde`. Kept
+  only: one row per `person`, income year (`aar`) and `rubrik`, with `post`, `vaerdi` (the form's sign: a
+  fradrag is negative), `enhed` (`kr`/`%`) and `kilde`. 2025 filled in from both årsopgørelser. Kept
   apart from `tax_rates` on purpose (rates are settings, rubrikker are reported amounts). Rubrik 41
   (Renteudgifter realkredit) is checked against the app's rente + bidrag on the Mortgage page.
 - `demant_salaries`: salary history, one row per change (`valid_from` = first of a month,

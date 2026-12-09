@@ -714,9 +714,9 @@ test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoe
   const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
   const half = year.interestAndContribution / 2;
   const rows = [
-    { ejer: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', beloeb: (-half).toFixed(2) },
-    { ejer: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', beloeb: (-(half + 100)).toFixed(2) },
-    { ejer: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', beloeb: '5000' },
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-half).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-(half + 100)).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', vaerdi: '5000' },
   ];
   const checks = taxChecks([loan], rows);
   assert.equal(checks.length, 2);

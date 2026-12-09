@@ -519,9 +519,9 @@ export function taxChecks(loans = [], skatRows = []) {
       const year = Number(r.aar);
       const app = perLoan.reduce((t, l) => {
         const y = l.years.find((x) => x.year === year);
-        return t + (y && l.people.includes(r.ejer) ? y.interestAndContribution / l.people.length : 0);
+        return t + (y && l.people.includes(r.person) ? y.interestAndContribution / l.people.length : 0);
       }, 0);
-      return { year, owner: r.ejer, app, skat: Math.abs(Number(r.beloeb)) }; // stored with the form's sign (a fradrag is negative)
+      return { year, owner: r.person, app, skat: Math.abs(Number(r.vaerdi)) }; // stored with the form's sign (a fradrag is negative)
     })
     .sort((a, b) => a.year - b.year || a.owner.localeCompare(b.owner));
 }
@@ -543,8 +543,8 @@ export function taxCheckCard(loans = [], skatRows = []) {
         <p class="mg-status-note">Renteudgifter til realkreditinstitutter (rubrik 41) på hver persons årsopgørelse: rente og bidrag for året, som banken har indberettet. Samme år og person erstattes.</p>
         <form class="tb-limit-form" data-skat-form>
           ${field('År', 'aar', thisYear - 1, 'type="number" min="2000" max="2100" required inputmode="numeric"')}
-          <div class="form-field"><label>Hvem</label><select name="ejer"><option>Christian</option><option>Janne</option></select></div>
-          ${money('Renteudgifter (kr, rubrik 41)', 'beloeb', '', 'required min="0"')}
+          <div class="form-field"><label>Hvem</label><select name="person"><option>Christian</option><option>Janne</option></select></div>
+          ${money('Renteudgifter (kr, rubrik 41)', 'vaerdi', '', 'required min="0"')}
           <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button></div>
         </form>
       </details>`
