@@ -3,6 +3,10 @@
 // ejerforening with their split into lines, and every posting with "Flyt til" to put it elsewhere.
 
 import { bankBook } from './bankBook.js';
+import { loanBook } from './loanBook.js';
+import { husleje } from './mortgageView.js';
+import { tradeBook } from './tradeBook.js';
+import { cardHead, viewOf } from './viewPick.js';
 import { sharedCostsModel } from './sharedCostsView.js';
 import { EF_LINE, HOUSING_POST, ONE_OFF, efPayments, ejerskifteSuggestion, housingByMonth, moveOptions, splitOn } from './housing.js';
 
@@ -265,9 +269,21 @@ function postingsCard(m) {
     </section>`;
 }
 
+/** Husleje: the loan's rente and bidrag after rentefradrag and the housing costs, kr a month over the whole loan. */
+function huslejeCard(state) {
+  const view = viewOf(state, 'huslejeView', 'chart');
+  const blocks = (loanBook.loans || [])
+    .map((l) => husleje(l, tradeBook.taxRates, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, view))
+    .filter(Boolean);
+  if (!blocks.length) return '';
+  return `<section class="card hs-card">
+      ${cardHead('Husleje', 'huslejeView', view)}
+      ${blocks.join('')}</section>`;
+}
+
 /** The whole page. */
 export function housingPageHtml(state, today) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Boligudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu: log ind, eller upload en Jyske Bank-fil under Overview.</p></section>';
   const m = housingModel(state, today);
-  return `${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
+  return `${huslejeCard(state)}${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
 }

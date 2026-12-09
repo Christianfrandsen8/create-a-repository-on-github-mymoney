@@ -10,6 +10,7 @@ import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
+import { cardHead, viewOf } from './viewPick.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -422,27 +423,14 @@ export function sharedCostsCard(state) {
   const periodTabs = (key, current) =>
     `<label class="sc-period"><span class="sr-only">Periode</span><select data-shared-period-select data-period-key="${key}">${PERIODS.map(([id, label]) => `<option value="${id}"${current === id ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
-  const viewOf = (key) => (state[key] === 'chart' ? 'chart' : 'table');
-  const view = viewOf('sharedView');
-  // A small icon at the right of the card title; tapping it opens the native picker (Tabel / Graf).
-  // Same icons as the Husleje card: horizontal bars for Graf, a grid for Tabel.
-  const ICONS = {
-    chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h16M4 18h7"/></svg>',
-    table: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>',
-  };
-  const toggle = (key) => `<label class="view-pick" title="Visning">${ICONS[viewOf(key)]}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Visning</span><select data-view-select data-view-key="${key}">${[
-    ['table', 'Tabel'],
-    ['chart', 'Graf'],
-  ]
-    .map(([id, label]) => `<option value="${id}"${viewOf(key) === id ? ' selected' : ''}>${label}</option>`)
-    .join('')}</select></label>`;
+  const view = viewOf(state, 'sharedView');
   const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
   const ledger = (tbl) => tbl.sections.map((x) => x.posts.map(postingsList).join('')).join('');
   return `
     <section class="card sc-card">
-      <div class="sc-head"><h2 class="card-title">1 Fælles udgifter</h2>${toggle('sharedView')}</div>
+      ${cardHead('1 Fælles udgifter', 'sharedView', view)}
       <p class="card-subtitle">Kr./md.</p>
       <div class="sc-toolbar">
         ${periodTabs('sharedPeriod', period)}
@@ -461,14 +449,14 @@ export function sharedCostsCard(state) {
     </section>
 
     <section class="card sc-card">
-      <div class="sc-head"><h2 class="card-title">2 Privatudgifter</h2>${toggle('privateView')}</div>
+      ${cardHead('2 Privatudgifter', 'privateView', viewOf(state, 'privateView'))}
       <p class="card-subtitle">Kr./md.</p>
       ${personStories(who)}
       <div class="sc-toolbar">
         ${periodTabs('privatePeriod', privModel.period)}
         <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit" aria-label="Ret budget">✎ Budget</button>
       </div>
-      ${personPart(privModel, who, viewOf('privateView'))}
+      ${personPart(privModel, who, viewOf(state, 'privateView'))}
       ${budgetForm(privModel, 'private')}
     </section>
 

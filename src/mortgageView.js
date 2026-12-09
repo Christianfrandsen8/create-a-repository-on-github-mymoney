@@ -115,6 +115,31 @@ export function housingBlock(h) {
     </div>`;
 }
 
+/** Husleje as horizontal bars, one per part, largest first, with the total. */
+export function housingBars(h) {
+  if (!h) return '';
+  const parts = [...h.life.parts].filter((p) => Math.abs(p.perMonth) >= 0.5).sort((a, b) => b.perMonth - a.perMonth);
+  const max = Math.max(...parts.map((p) => p.perMonth), 1);
+  return `<div class="mg-housing hl-bars" role="img" aria-label="Gns. husleje pr. måned: ${parts.map((p) => `${esc(p.label)} ${kr(p.perMonth)} kr`).join(', ')}; i alt ${kr(h.life.total)} kr">
+      <h3 class="mg-housing-title">Gns. husleje pr. måned, hele lånet</h3>
+      ${parts
+        .map(
+          (p, i) => `<div class="hl-row"><span class="hl-label">${esc(p.label)}</span><span class="hl-track"><i class="hl-bar hs-c${i % 5}" style="width:${((Math.max(0, p.perMonth) / max) * 100).toFixed(1)}%"></i></span><span class="hl-val">${kr(p.perMonth)}</span></div>`
+        )
+        .join('')}
+      <div class="hl-row hl-total"><span class="hl-label">I alt</span><span class="hl-val">${kr(h.life.total)}</span></div>
+    </div>`;
+}
+
+/** The husleje for the Boligudgifter page: per loan its average monthly husleje over the whole loan, as a table or bars. */
+export function husleje(baseLoan, taxRateRows, housing, view = 'chart') {
+  const { loan } = loanWithTaxRates(baseLoan, taxRateRows);
+  const rows = mortgageSchedule(loan);
+  if (!rows.length || !housing) return '';
+  const h = averageHousing(loan, rows, housing.rows, housing.coveredTo, { propertyTax: housing.propertyTax || null });
+  return view === 'table' ? housingBlock(h) : housingBars(h);
+}
+
 // ---------- Charts: the ydelse per year split in afdrag, bidrag and rente, and the restgæld ----------
 
 const W = 340;
