@@ -449,6 +449,21 @@ function personPart(model, who, view = 'table') {
       ${editedNote(isPrivate(who))}`;
 }
 
+/** Card 2 Privatudgifter: on the Household spending main page and at the top of the Privatudgifter page. */
+function privateCard(state, privModel, who) {
+  return `<section class="card sc-card" id="sc-private">
+      ${cardHead('2 Privatudgifter', 'privateView', viewOf(state, 'privateView'))}
+      <p class="card-subtitle">Kr./md.</p>
+      ${personStories(who)}
+      <div class="sc-toolbar">
+        ${periodPick('privatePeriod', privModel.period)}
+        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit" aria-label="Ret budget">✎ Budget</button>
+      </div>
+      ${personPart(privModel, who, viewOf(state, 'privateView'))}
+      ${budgetForm(privModel, 'private')}
+    </section>`;
+}
+
 export function sharedCostsCard(state) {
   if (!bankBook.ready) return '';
   const model = sharedCostsModel(state);
@@ -480,17 +495,7 @@ export function sharedCostsCard(state) {
       ${budgetForm(model)}
     </section>
 
-    <section class="card sc-card" id="sc-private">
-      ${cardHead('2 Privatudgifter', 'privateView', viewOf(state, 'privateView'))}
-      <p class="card-subtitle">Kr./md.</p>
-      ${personStories(who)}
-      <div class="sc-toolbar">
-        ${periodTabs('privatePeriod', privModel.period)}
-        <button type="button" class="btn btn-secondary btn-sm sc-edit-btn" data-shared-edit="privateBudgetEdit" aria-label="Ret budget">✎ Budget</button>
-      </div>
-      ${personPart(privModel, who, viewOf(state, 'privateView'))}
-      ${budgetForm(privModel, 'private')}
-    </section>
+    ${privateCard(state, privModel, who)}
 
     <section class="card sc-card">
       <h2 class="card-title">3 Rådighedsbeløb</h2>
@@ -568,11 +573,11 @@ export function privatePageHtml(state) {
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
-  return `<section class="card sc-card">
-      <h2 class="card-title">Ikke budgetteret</h2>
-      <p class="card-subtitle">Kr./md. · ${esc(span(months))}</p>
-      ${personStories(who)}
-      <div class="sc-toolbar">${periodPick('privatePeriod', model.period)}</div>
+  // Card 2 itself first (its circles and period also set the cards below).
+  return `${privateCard(state, model, who)}
+    <section class="card sc-card">
+      <h2 class="card-title">Ikke budgetteret: posteringer</h2>
+      <p class="card-subtitle">Kr./md. · ${esc(who)} · ${esc(span(months))}</p>
       ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
       <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke budgetteret</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
     </section>
