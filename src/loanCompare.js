@@ -124,16 +124,28 @@ export const offerCosts = (offer) => (offer.costs || []).reduce((t, c) => t + Nu
 const yearOf = (k) => Number(String(k).slice(0, 4));
 
 /** Sum per year of the offer's terms (a year row stays as it is). */
+// A year row covers 12 months, unless it is the loan's last and shorter year: then as many terms
+// as its ydelse holds at the year before's term payment (2054: 333,734 = 3 × 111,245 → 9 months).
+function yearMonths(rows, i) {
+  const [k, total] = rows[i];
+  if (typeof k !== 'number') return 3;
+  const prev = rows[i - 1];
+  const last = i === rows.length - 1;
+  if (!last || !prev || typeof prev[0] !== 'number') return 12;
+  const term = prev[1] / 4;
+  return Math.min(12, Math.max(1, Math.round(total / term)) * 3);
+}
+
 function offerYears(offer) {
   const out = new Map();
-  for (const [k, total, repayment, interest, balance] of offer.terms) {
+  for (const [i, [k, total, repayment, interest, balance]] of offer.terms.entries()) {
     const y = yearOf(k);
     const cur = out.get(y) || { year: y, total: 0, repayment: 0, interestAndContribution: 0, balance: 0, months: 0 };
     cur.total += total;
     cur.repayment += repayment;
     cur.interestAndContribution += interest;
     cur.balance = balance;
-    cur.months += typeof k === 'number' ? 12 : 3;
+    cur.months += yearMonths(offer.terms, i);
     out.set(y, cur);
   }
   return out;
@@ -142,14 +154,15 @@ function offerYears(offer) {
 /** The bank's forecast for the current loan, per year. */
 function bankCurrentYears(offer) {
   const out = new Map();
-  for (const [k, total, repayment, interest, contribution, balance] of offer.currentTerms || []) {
+  const rows = offer.currentTerms || [];
+  for (const [i, [k, total, repayment, interest, contribution, balance]] of rows.entries()) {
     const y = yearOf(k);
     const cur = out.get(y) || { year: y, total: 0, repayment: 0, interestAndContribution: 0, balance: 0, months: 0 };
     cur.total += total;
     cur.repayment += repayment;
     cur.interestAndContribution += interest + contribution;
     cur.balance = balance;
-    cur.months += typeof k === 'number' ? 12 : 3;
+    cur.months += yearMonths(rows, i);
     out.set(y, cur);
   }
   return out;
@@ -204,9 +217,12 @@ export function compareLoans({ offer = DEFAULT_OFFER, currentRows = [], basis = 
   for (let year = startYear; year <= lastYear; year += 1) {
     const current = afterTax(curYears.get(year) || empty(year));
     const next = afterTax(nextYears.get(year) || empty(year));
+    // The switch year: both over the same months (the new loan's months include the old loan's
+    // payoff interest). Later: each loan over the months it is paid in (a loan paid off early
+    // has a shorter last year).
     const months = year === startYear ? Math.max(current.months, next.months, 1) : 12;
-    current.perMonth = current.afterTax / months;
-    next.perMonth = next.afterTax / months;
+    current.perMonth = current.afterTax / (year === startYear ? months : current.months || 12);
+    next.perMonth = next.afterTax / (year === startYear ? months : next.months || 12);
     saved += current.afterTax - next.afterTax;
     years.push({ year, months, current, next, saved, gain: saved + current.balance - next.balance + (offer.provenu || 0) });
   }

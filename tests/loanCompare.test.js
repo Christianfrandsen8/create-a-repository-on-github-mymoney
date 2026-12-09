@@ -36,6 +36,8 @@ test('Comparison on the bank basis: starts at minus the costs, then earns them b
   const last = c.years.at(-1);
   assert.equal(last.current.balance, 0);
   assert.equal(last.next.balance, 0);
+  assert.equal(last.next.months, 9); // paid off 30.9.2054: its last year is 3 terms, not 12 months
+  assert.ok(last.next.perMonth > 30000);
   assert.ok(Math.abs(last.gain - last.saved - 38) < 0.01); // both paid off: the gain is the money saved
 });
 
