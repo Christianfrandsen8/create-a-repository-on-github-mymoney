@@ -728,7 +728,7 @@ function loanMiniCard(money) {
 }
 
 /**
- * Friværdi of the home: the sell price (typed in, or worked out as m² × kr/m² on the form;
+ * Friværdi of the home: the sell price (typed in; kr/m² = sell price ÷ size, shown, not typed;
  * `property.value`, size in `areaM2`) minus the restgæld of the realkreditlån (mortgageDebt: the
  * Lån page's plan, after the last term that has ended; ≈ when that term is the plan's figure, not
  * yet paid) and any loans typed in by hand.
@@ -760,10 +760,8 @@ function equityCard(p, s, mortgages, money) {
       </table></div>
       <form class="modal-form esp-form" data-hh-form="property">
         <input type="hidden" name="id" value="${esc(p.id)}" />
-        <input type="hidden" name="m2PriceShown" value="${perM2 ? Math.round(perM2) : ''}" />
         <div class="form-grid">
           <div class="form-field"><label>Size (m²)</label><input name="areaM2" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.areaM2 || '')}" /></div>
-          <div class="form-field"><label>Price per m²</label><input name="m2Price" type="number" min="0" step="any" inputmode="decimal" value="${perM2 ? Math.round(perM2) : ''}" /></div>
           <div class="form-field"><label>Purchase price</label><input name="purchasePrice" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.purchasePrice || '')}" /></div>
           <div class="form-field"><label>Purchase date</label><input name="purchaseDate" type="date" value="${esc(p.purchaseDate || '')}" /></div>
           <div class="form-field"><label>Sell price</label><input name="value" type="number" min="0" step="any" inputmode="decimal" value="${esc(p.value || '')}" /></div>

@@ -9,7 +9,6 @@ import {
   monthlyAmount,
   mortgageDebt,
   pricePerM2,
-  sellPriceFromForm,
   withPropertyFacts,
   normalizeHousehold,
   pensionSummary,
@@ -162,11 +161,9 @@ test('propertySummary: the home friværdi = sell price − realkreditlån, left 
   assert.equal(o.propertyEquity, 2000000);
 });
 
-test('sellPriceFromForm: a changed kr/m² works the sell price out, else the typed price stays', () => {
-  assert.deepEqual(sellPriceFromForm({ value: 0, areaM2: 120, m2Price: 82000, m2PriceShown: 0 }), { value: 9840000, areaM2: 120 });
-  assert.deepEqual(sellPriceFromForm({ value: 10000000, areaM2: 120, m2Price: 82000, m2PriceShown: 82000 }), { value: 10000000, areaM2: 120 });
-  assert.deepEqual(sellPriceFromForm({ value: 9000000, areaM2: 0, m2Price: 82000, m2PriceShown: 0 }), { value: 9000000, areaM2: 0 });
+test('pricePerM2: sell price ÷ size', () => {
   assert.equal(pricePerM2({ value: 9840000, areaM2: 120 }), 82000);
+  assert.equal(pricePerM2({ value: 9840000 }), 0);
 });
 
 test('propertySummary: price increase since purchase', () => {
