@@ -756,7 +756,7 @@ export function renderPropertiesView(container, state) {
         ${
           rental
             ? kpi('Every month', kpiMoney(s.monthlyCashFlow, ccy, { sign: true }), `Rent ${money(s.rent)} − costs − loans`, s.monthlyCashFlow >= 0 ? 'pos' : 'neg')
-            : kpi('Every month', kpiMoney(-(s.costs + s.loanPayments), ccy, { sign: true }), 'Loans and costs', 'neg')
+            : ''
         }
         ${rental ? kpi('Gross yield', esc(s.grossYieldPct.toFixed(1)) + '<small>%</small>', 'Rent a year ÷ value', '', 'esp-kpi-wide') : ''}
       </div>
