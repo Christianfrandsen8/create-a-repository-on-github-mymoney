@@ -232,6 +232,15 @@ const span = (months) => (months.length ? `${monthDa(months[0])}${months.length 
 
 const empty = (r) => !r.budget.total && Math.abs(r.actual) < 0.5;
 
+/** 1A without its loan post: the figure the Overblik card shows as Fælles udgifter ekskl. ydelse. */
+function exLoanRow(s, split) {
+  const loan = s.posts.find((p) => p.loan);
+  if (!loan) return '';
+  const minus = (a, b) => ({ Janne: (a.Janne || 0) - (b.Janne || 0), Christian: (a.Christian || 0) - (b.Christian || 0), total: (a.total || 0) - (b.total || 0) });
+  const r = { budget: minus(s.budget, loan.budget), actual: s.actual - loan.actual, diff: s.diff - loan.diff };
+  return rowHtml('Fælles udgifter ekskl. ydelse', r, 'sc-subtotal', '', split);
+}
+
 /** The budget/actual/difference table for a set of sections (1 or 2). */
 function budgetTable(table, totalLabel, { split = true } = {}) {
   const body = table.sections
@@ -261,6 +270,7 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
               .join('')}`;
           })
           .join('')}
+        ${exLoanRow(s, split)}
         ${table.sections.length > 1 ? rowHtml(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal', '', split) : ''}`
     )
     .join('');

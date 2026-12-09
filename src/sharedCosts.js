@@ -501,10 +501,9 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   const share = (v) => (own ? { Janne: own === 'Janne' ? v : 0, Christian: own === 'Christian' ? v : 0 } : { Janne: v / 2, Christian: v / 2 });
   const loanLine = (name) => (loanYear ? share(Number(loanYear.budget[name]) || 0) : pair((loan.lines.find((l) => l.label === name) || {}).budget));
   const inc = pair(income);
-  const housing = pair(post('Boligudgifter').budget);
-  const rent = plus(loanLine('Rente'), loanLine('Bidrag'), housing);
-  const repay = loanLine('Afdrag');
-  const otherShared = minus(pair(sec('1A').budget), pair(loan.budget), housing);
+  const ydelse = plus(loanLine('Rente'), loanLine('Bidrag'), loanLine('Afdrag'));
+  // Fælles udgifter ekskl. ydelse: the rest of 1A (Boligudgifter, insurance, el, car, ...), as on card 1.
+  const sharedRest = minus(pair(sec('1A').budget), pair(loan.budget));
   const food = pair(sec('1B').budget);
   const privateFixed = priv.sections.reduce((a, s) => plus(a, pair(s.budget)), { ...zero });
   const inv = pair(invest);
@@ -512,15 +511,14 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // net cost (amount × (1 − salary tax)). Nothing is added or deducted for it: shown as an info row,
   // and the udligning below evens the lower løn out, so Christian pays half of it in effect.
   const demant = Math.max(0, Number(demantNet) || 0);
-  const left = minus(inc, rent, repay, otherShared, food, privateFixed, inv);
+  const left = minus(inc, ydelse, sharedRest, food, privateFixed, inv);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
   const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
   return [
     row('income', 'Løn efter skat', inc, 'income', 'postings'),
-    row('rent', 'Husleje ekskl. ejendomsskat', rent, 'cost', 'housing'),
-    row('repay', 'Afdrag', repay, 'cost', 'mortgage'),
-    row('otherShared', 'Andre fælles faste udgifter', otherShared, 'cost', 'overview'),
+    row('loan', 'Ydelse før skat', ydelse, 'cost', 'mortgage'),
+    row('shared', 'Fælles udgifter ekskl. ydelse', sharedRest, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
     ...(demant ? [row('demant', 'Aktier Demant (trukket i løn)', { Janne: demant, Christian: 0 }, 'info')] : []),
@@ -529,6 +527,8 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
     // Overførsel budgetkonto: the 1A budget with the loan as shown here (the 12-month average).
-    row('budgetTransfer', 'Overførsel budgetkonto', plus(otherShared, housing, loanLine('Rente'), loanLine('Bidrag'), loanLine('Afdrag')), 'info', 'overview'),
+    row('transfers', 'Overførsler', plus(ydelse, sharedRest, food), 'info'),
+    row('budgetTransfer', 'Budgetkonto', plus(ydelse, sharedRest), 'cost', 'overview'),
+    row('foodTransfer', 'Madkonto', food, 'cost', 'overview'),
   ];
 }
