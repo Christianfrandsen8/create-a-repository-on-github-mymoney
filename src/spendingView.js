@@ -201,7 +201,7 @@ function accountsCard(model) {
   if (!model.accounts.length) return '';
   const sel = (nr, field, value, opts) => `<select data-sp-account="${esc(nr)}" data-field="${field}">${opts.map(([v, l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `
-    <details class="card esp-details" ${model.unknown.length ? 'open' : ''}>
+    <details class="card esp-details" id="bankAccounts" ${model.unknown.length ? 'open' : ''}>
       <summary>Our bank accounts</summary>
       
       <ul class="esp-activity sp-accounts">${model.accounts

@@ -8,7 +8,8 @@ test('Opgaver: Demant to approve and loan payments to register, hidden when noth
   loanBook.unmatched = [{ laan_id: 'L1' }];
   const tasks = overviewTasks({ employeePlan: { pending: [{}, {}] } });
   assert.deepEqual(tasks.map((t) => t.id), ['demant', 'loan']);
-  assert.match(tasks[0].label, /\(2\)/);
-  assert.match(tasksCard({ employeePlan: { pending: [{}] } }), /data-spending-view="mortgage"/);
+  assert.match(tasks[0].label, /2 Demant/);
+  assert.equal(tasks[1].goto, 'loanUnregistered');
+  assert.match(tasksCard({ employeePlan: { pending: [{}] } }), /data-goto="espPending"/);
   loanBook.unmatched = [];
 });

@@ -795,6 +795,21 @@ async function reloadSalaries() {
 }
 
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
+/** Opens (a <details>), scrolls to and briefly highlights the element with this id, once rendered. */
+function gotoElement(id, tries = 10) {
+  const el = document.getElementById(id);
+  if (!el) {
+    if (tries > 0) setTimeout(() => gotoElement(id, tries - 1), 150);
+    return;
+  }
+  for (let d = el; d; d = d.parentElement) if (d.tagName === 'DETAILS') d.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('goto-flash');
+  void el.offsetWidth;
+  el.classList.add('goto-flash');
+  setTimeout(() => el.classList.remove('goto-flash'), 2400);
+}
+
 function updatePendingBadge() {
   const count = (store.getEmployeePlan().pending || []).length;
   const menuBtn = document.getElementById('navMenuBtn');
@@ -1186,6 +1201,8 @@ function bindEvents() {
       if (target.dataset.investmentsView) store.getState().investmentsView = target.dataset.investmentsView;
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
+      // From Opgaver: open, scroll to and highlight the spot where the task is done.
+      if (target.dataset.goto) gotoElement(target.dataset.goto);
       if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
       if (target.dataset.tab === 'tax') refreshTradeQuotes();
       if (target.dataset.tab === 'markets') {

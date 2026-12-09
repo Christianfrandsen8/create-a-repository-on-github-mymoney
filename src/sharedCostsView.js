@@ -697,30 +697,33 @@ export function overviewCard(state) {
  * a person without a salary account.
  */
 export function overviewTasks(state, today = new Date().toISOString().slice(0, 10)) {
+  // Each task: what to do (label), where it is done (where), and the element to jump to (goto),
+  // which the page opens, scrolls to and highlights.
   const out = [];
+  const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
   const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
-  if (pending) out.push({ id: 'demant', label: `Godkend Demant-køb (${pending})`, target: 'data-tab="investments" data-investments-view="equateplus"' });
+  if (pending) out.push({ id: 'demant', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
   if (bankBook.ready) {
     const due = uploadDue(bankBook.covered, today);
     if (due) {
-      const [y, m] = due.until.split('-');
-      out.push({ id: 'bank', label: `Upload posteringer til og med ${Number(due.until.slice(8))}.${Number(m)}.${y}`, target: 'data-tab="spending" data-spending-view="overview"' });
+      const [y, m, d] = due.until.split('-');
+      out.push({ id: 'bank', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
     }
   }
   const unmatched = (loanBook.unmatched || []).length;
-  if (unmatched) out.push({ id: 'loan', label: `Registrér lånebetaling (${unmatched})`, target: 'data-tab="spending" data-spending-view="mortgage"' });
+  if (unmatched) out.push({ id: 'loan', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
   if (bankBook.ready) {
     const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
-    let open = 0;
+    const open = [];
     for (const sec of model.table.sections || []) {
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        open += rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).length;
+        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push(r.label));
       }
     }
-    if (open) out.push({ id: 'budget', label: `Godkend budget for ${open} linje${open === 1 ? '' : 'r'}`, target: 'data-tab="spending" data-spending-view="overview"' });
-    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Vælg lønkonto: ${model.noSalary.join(', ')}`, target: 'data-tab="spending" data-spending-view="overview"' });
+    if (open.length) out.push({ id: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
+    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
   }
   return out;
 }
@@ -731,7 +734,7 @@ export function tasksCard(state) {
   return `<section class="card sc-card" id="opgaver">
       <h2 class="card-title">Opgaver <small class="ov-count">${tasks.length}</small></h2>
       <ul class="esp-activity ov-tasks">${tasks
-        .map((t) => `<li><button type="button" class="ov-task" ${t.target}><span>${esc(t.label)}</span><span aria-hidden="true">›</span></button></li>`)
+        .map((t) => `<li><button type="button" class="ov-task" ${t.target} data-goto="${esc(t.goto)}"><span><strong>${esc(t.label)}</strong><small>${esc(t.where)}</small></span><span aria-hidden="true">›</span></button></li>`)
         .join('')}</ul>
     </section>`;
 }
