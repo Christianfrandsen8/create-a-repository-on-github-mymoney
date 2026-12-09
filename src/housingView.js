@@ -275,9 +275,16 @@ function huslejeCard(state) {
     .map((l) => husleje(l, tradeBook.taxRates, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, view))
     .filter(Boolean);
   if (!blocks.length) return '';
-  const pill = (id, label) => `<button type="button" class="filter-pill ${view === id ? 'active' : ''}" data-husleje-view="${id}" aria-pressed="${view === id}">${label}</button>`;
-  return `<section class="card hs-card"><h2 class="card-title">Husleje</h2>
-      <div class="hh-tabs sc-periods" role="group" aria-label="Vis som">${pill('table', 'Tabel')}${pill('chart', 'Graf')}</div>
+  // A small icon at the right of the title; tapping it opens the native picker (Tabel / Graf).
+  const icon =
+    view === 'chart'
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h11M4 12h16M4 18h7"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/></svg>';
+  const opt = (id, label) => `<option value="${id}"${view === id ? ' selected' : ''}>${label}</option>`;
+  return `<section class="card hs-card">
+      <div class="hs-head"><h2 class="card-title">Husleje</h2>
+        <label class="view-pick" title="Vis som">${icon}<span class="view-pick-caret" aria-hidden="true">▾</span><span class="sr-only">Vis som</span><select data-husleje-view>${opt('table', 'Tabel')}${opt('chart', 'Graf')}</select></label>
+      </div>
       ${blocks.join('')}</section>`;
 }
 

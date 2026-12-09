@@ -7435,3 +7435,46 @@ li.mg-pay-new {
   margin-top: 4px;
   font-weight: 700;
 }
+
+/* Card title with a small view picker (icon + native dropdown) at the right */
+.hs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.view-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle, #e2d6c6);
+  border-radius: 8px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.view-pick svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.view-pick-caret {
+  font-size: 10px;
+}
+
+.view-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}

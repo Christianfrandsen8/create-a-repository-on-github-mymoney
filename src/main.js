@@ -1816,10 +1816,10 @@ function bindEvents() {
     store.saveHousingSplit(split);
     showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
   });
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-husleje-view]');
-    if (!btn) return;
-    store.getState().huslejeView = btn.dataset.huslejeView;
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('select[data-husleje-view]');
+    if (!sel) return;
+    store.getState().huslejeView = sel.value;
     rerender();
   });
   document.addEventListener('submit', (e) => {
