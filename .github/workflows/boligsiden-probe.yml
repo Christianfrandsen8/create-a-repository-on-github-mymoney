@@ -13,4 +13,6 @@ jobs:
     steps:
       - name: Fetch
         run: |
-          for u in "https://rkr.statistikbank.dk/" "https://rkr.statistikbank.dk/statbank5a/default.asp?w=1920" "https://rkr.statistikbank.dk/api/v1/da/" "https://rkr.statistikbank.dk/api/v1/" "https://api.statbank.dk/v1/tables?format=JSON&lang=da&searchText=kvadratmeterpris"; do echo "=== $u"; curl -sSL -w "\nstatus %{http_code}\n" "$u" | head -c 2500; echo; done
+          B=https://rkr.statistikbank.dk/statbank5a
+          curl -sSL "$B/selecttable/omrade0.asp?PLanguage=0" | iconv -f latin1 -t utf-8 | grep -oiE '(href|onclick)="[^"]*"|>[^<]{3,120}<' | head -80
+          for o in 1 2 3 4 5; do echo "=== omrade $o"; curl -sSL "$B/selecttable/omrade0.asp?SubjectCode=$o&PLanguage=0&ShowNews=OFF" | iconv -f latin1 -t utf-8 | grep -oiE 'maintable=[A-Z0-9]+|>[^<]{3,160}<' | head -60; done
