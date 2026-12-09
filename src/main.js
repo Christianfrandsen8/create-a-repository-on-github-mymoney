@@ -41,7 +41,7 @@ import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBoo
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
-import { readSplit } from './housing.js';
+import { readCuts, readSplit } from './housing.js';
 import {
   deleteLoanPayment,
   deleteLoanRate,
@@ -1815,6 +1815,22 @@ function bindEvents() {
     if (split.error) return showToast(split.error);
     store.saveHousingSplit(split);
     showToast(`Fordeling fra ${split.from.slice(5, 7)}.${split.from.slice(0, 4)} gemt`);
+  });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-housing-cut]');
+    if (!form) return;
+    e.preventDefault();
+    const f = new FormData(form);
+    const res = readCuts([0, 1].map((i) => ({ to: f.get(`to${i}`), kr: f.get(`kr${i}`) })), Number(form.dataset.total));
+    if (res.error) return showToast(res.error);
+    store.setPostCuts(form.dataset.housingCut, res.cuts);
+    showToast(res.cuts.length ? 'Posteringen er delt op' : 'Opdelingen er fjernet');
+  });
+  document.addEventListener('click', (e) => {
+    const clear = e.target.closest('[data-housing-cut-clear]');
+    if (!clear) return;
+    store.setPostCuts(clear.closest('[data-housing-cut]').dataset.housingCut, []);
+    showToast('Opdelingen er fjernet');
   });
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-housing-split-delete]');

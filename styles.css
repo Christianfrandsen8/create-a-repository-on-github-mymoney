@@ -7365,3 +7365,23 @@ li.mg-pay-new {
   font-size: 13px;
   padding: 4px 6px;
 }
+
+.hs-cut {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.hs-cut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.hs-cut-row select,
+.hs-cut-row input {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+}

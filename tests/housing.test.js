@@ -63,3 +63,21 @@ test('readSplit checks the form', () => {
   assert.ok(readSplit('2026-05', { 'A/C varme': '-1' }).error);
   assert.deepEqual(readSplit('2026-05', { 'A/C varme': '1134,5', 'Fælleslån': '', 'Admin gebyr': '0' }), { from: '2026-05', parts: { 'A/C varme': 1134.5 } });
 });
+
+test('Del op: the ejerskiftegebyr as a one-off, the rest a normal E/F payment', async () => {
+  const { ONE_OFF, ejerskifteSuggestion, readCuts } = await import('../src/housing.js');
+  const nov = { key: 'B|n', konto_nummer: 'B', dato: '2025-11-10', tekst: 'Ejerudg. + varme A/C + Ejerskift', beloeb: -12499.65, section: '1A' };
+  const fee = { konto_nummer: 'B', dato: '2025-11-10', tekst: 'Ejerskiftegebyr', beloeb: 3975 };
+  const hint = ejerskifteSuggestion(nov, [fee, { ...fee }]);
+  assert.deepEqual(hint, { to: `${ONE_OFF}|`, kr: 7950 });
+  assert.deepEqual(readCuts([{ to: hint.to, kr: '7950' }, { to: '', kr: '' }], 12499.65), { cuts: [hint] });
+  assert.ok(readCuts([{ to: hint.to, kr: '20000' }], 12499.65).error);
+  const out = placeShared(a, [nov], { cuts: { 'B|n': [hint] }, moves: { 'B|n': `${HOUSING_POST}|${EF_LINE}` } });
+  assert.deepEqual(out.map((p) => [p.place.post, p.place.line, p.beloeb]), [
+    [ONE_OFF, '', -7950],
+    [HOUSING_POST, EF_LINE, -4549.65],
+  ]);
+  assert.equal(out[1].cutFrom, 12499.65);
+  // One-offs are left out of the table by the caller; the payment history shows the rest.
+  assert.equal(efPayments(out)[0].amount, 4549.65);
+});

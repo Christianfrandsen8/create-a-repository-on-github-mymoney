@@ -356,6 +356,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** "Del op": parts of one posting sent elsewhere ([{ to, kr }]); an empty list removes it. */
+  setPostCuts(key, cuts) {
+    const h = this.getHousehold();
+    const next = { ...(h.postCuts || {}) };
+    if (cuts && cuts.length) next[key] = cuts;
+    else delete next[key];
+    h.postCuts = next;
+    this.notify();
+  }
+
   /** Save the ejerforening payment's split from a month (replaces that month's), or remove it. */
   saveHousingSplit(split, { remove = false } = {}) {
     const h = this.getHousehold();

@@ -11,6 +11,8 @@ import { OTHER_POST, placeOf } from './sharedCosts.js';
 
 export const HOUSING_POST = 'Boligudgifter';
 export const EF_LINE = 'Ejerforeningsbidrag';
+/** A one-off cost (e.g. the ejerskiftegebyr): left out of Fælles udgifter, listed on the Housing costs page. */
+export const ONE_OFF = 'Engangsudgift';
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -30,7 +32,7 @@ export function splitOn(splits = [], date) {
 export function moveTarget(section, move) {
   if (!move || typeof move !== 'string') return null;
   const [post, line = ''] = move.split('|');
-  if (post === OTHER_POST) return { post, line: '' };
+  if (post === OTHER_POST || post === ONE_OFF) return { post, line: '' };
   const p = section.posts.find((x) => x.post === post);
   if (!p || p.loan) return null;
   if (line && !p.lines.some((l) => l.line === line)) return null;
@@ -44,9 +46,19 @@ export function moveTarget(section, move) {
  * Ejerforeningsbidrag (`splitFrom`: the whole payment). A payment smaller than the split's lines is
  * left whole (`splitTooBig`).
  */
-export function placeShared(section, postings = [], { moves = {}, splits = [] } = {}) {
+export function placeShared(section, postings = [], { moves = {}, splits = [], cuts = {} } = {}) {
   const out = [];
-  for (const p of postings) {
+  for (const raw of postings) {
+    // "Del op": parts of one posting sent elsewhere by hand (cuts: key -> [{ to: 'post|line', kr }]).
+    const own = (cuts[raw.key] || []).filter((c) => num(c.kr) > 0 && moveTarget(section, c.to));
+    const cut = own.reduce((t, c) => t + num(c.kr), 0);
+    let p = raw;
+    if (own.length && -num(raw.beloeb) >= cut - 0.005) {
+      own.forEach((c, i) => {
+        out.push({ ...raw, key: `${raw.key}#cut${i}`, parentKey: raw.key, beloeb: -round2(num(c.kr)), place: moveTarget(section, c.to), part: true, cut: true });
+      });
+      p = { ...raw, beloeb: round2(num(raw.beloeb) + cut), cutFrom: -num(raw.beloeb) };
+    }
     const moved = moveTarget(section, moves[p.key]);
     const place = moved || placeOf(section, p);
     const pay = -num(p.beloeb);
@@ -108,7 +120,33 @@ export function moveOptions(section) {
     if (p.lines.length) out.push({ value: `${p.post}|`, label: `${p.label || p.post}: Andet` });
   }
   out.push({ value: `${OTHER_POST}|`, label: OTHER_POST });
+  out.push({ value: `${ONE_OFF}|`, label: `${ONE_OFF} (tæller ikke med pr. måned)` });
   return out;
+}
+
+/** "Del op" typed in: [{ to, kr }] with amounts, or an error text when they are more than the posting. */
+export function readCuts(rows = [], total) {
+  const out = [];
+  for (const r of rows) {
+    if (!r.to || String(r.kr ?? '').trim() === '') continue;
+    const n = Number(String(r.kr).replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0) return { error: 'Skriv et beløb' };
+    if (n > 0) out.push({ to: r.to, kr: round2(n) });
+  }
+  if (out.reduce((t, c) => t + c.kr, 0) > total + 0.005) return { error: 'Delene er større end posteringen' };
+  return { cuts: out };
+}
+
+/**
+ * A suggestion for "Del op" on an ejerskifte payment: the ejerskiftegebyr paid into the same account
+ * the same day (e.g. 2 × 3,975) as a one-off. Returns { to, kr } or null.
+ */
+export function ejerskifteSuggestion(p, items = []) {
+  if (!/ejerskift/i.test(p.tekst || '')) return null;
+  const fee = items
+    .filter((x) => x.konto_nummer === p.konto_nummer && x.dato === p.dato && num(x.beloeb) > 0 && /ejerskift/i.test(x.tekst || ''))
+    .reduce((t, x) => t + num(x.beloeb), 0);
+  return fee > 0 && fee < -num(p.beloeb) ? { to: `${ONE_OFF}|`, kr: round2(fee) } : null;
 }
 
 /** A split typed in the form, checked: { from: 'YYYY-MM', parts: { line: kr } } or an error text. */

@@ -9,7 +9,7 @@ import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, wholeMonths } from './sharedCosts.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
-import { HOUSING_POST, placeShared } from './housing.js';
+import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -69,12 +69,13 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const spendingOn = (id) =>
     items.filter((it) => sectionOf[it.account.role] === id && !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: id }));
   const sharedPostings = [
-    ...placeShared(budgetSection, spendingOn('1A'), { moves: h.postMoves || {}, splits: h.housingSplits || [] }),
+    ...placeShared(budgetSection, spendingOn('1A'), { moves: h.postMoves || {}, splits: h.housingSplits || [], cuts: h.postCuts || {} }),
     ...spendingOn('1B'),
   ];
   const months = { '1A': monthsFor((a) => a.role === 'budget'), '1B': monthsFor((a) => a.role === 'food') };
   const sharedLines = lines.filter((l) => l.account !== 'private');
-  const table = sharedCostsTable({ postings: sharedPostings, months, period, lines: sharedLines, loans, today, structure: sharedStructure });
+  // One-off costs (Engangsudgift) are left out of the monthly figures.
+  const table = sharedCostsTable({ postings: sharedPostings.filter((p) => !p.place || p.place.post !== ONE_OFF), months, period, lines: sharedLines, loans, today, structure: sharedStructure });
 
   // 2 Privatudgifter: Janne's and Christian's own salary accounts; what 2A does not take is table 3's.
   const mine = items.filter((it) => (it.owner === 'Janne' || it.owner === 'Christian') && it.account.role === 'salary');

@@ -4,7 +4,7 @@
 
 import { bankBook } from './bankBook.js';
 import { sharedCostsModel } from './sharedCostsView.js';
-import { EF_LINE, HOUSING_POST, efPayments, housingByMonth, moveOptions, splitOn } from './housing.js';
+import { EF_LINE, HOUSING_POST, ONE_OFF, efPayments, ejerskifteSuggestion, housingByMonth, moveOptions, splitOn } from './housing.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -51,6 +51,10 @@ export function housingModel(state, today = new Date().toISOString().slice(0, 10
     post,
     lines,
     postings: mine,
+    placed,
+    items: model.items || [],
+    oneOffs: placed.filter((p) => p.place.post === ONE_OFF),
+    cuts: h.postCuts || {},
     others,
     payments: efPayments(placed),
     splits,
@@ -205,17 +209,48 @@ function moveSelect(m, p) {
   return `<label class="hs-move"><span class="sr-only">Flyt ${esc(p.tekst || '')}</span><select data-housing-move="${esc(key)}"><option value=""${current ? '' : ' selected'}>${current ? 'Appens forslag' : 'Flyt til …'}</option>${opts}</select></label>`;
 }
 
+/** "Del op": send parts of one posting elsewhere (e.g. the ejerskiftegebyr as a one-off); the rest stays. */
+function cutForm(m, p, total) {
+  const key = p.parentKey || p.key;
+  const saved = m.cuts[key] || [];
+  const hint = saved.length ? null : ejerskifteSuggestion({ ...p, beloeb: -total }, m.items);
+  const rows = saved.length ? saved : hint ? [hint] : [];
+  const line = (c, i) => `<div class="hs-cut-row">
+      <label><span class="sr-only">Del ${i + 1} til</span><select name="to${i}"><option value="">Vælg …</option>${m.options.map((o) => `<option value="${esc(o.value)}"${c && c.to === o.value ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>
+      <label><span class="sr-only">Del ${i + 1} kr.</span><input name="kr${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${c ? c.kr : ''}" /></label>
+    </div>`;
+  return `<details class="tx-detail hs-cut"${hint ? ' open' : ''}><summary>Del op${saved.length ? ' ✓' : hint ? ' · forslag' : ''}</summary>
+      <form class="modal-form" data-housing-cut="${esc(key)}" data-total="${total}">
+        <p class="mg-status-note">Send en del af posteringen et andet sted hen. Resten bliver, hvor den står.${hint ? ` Forslag: ejerskiftegebyret (${ore(hint.kr)} kr, som I indbetalte samme dag) som ${ONE_OFF}.` : ''}</p>
+        ${line(rows[0], 0)}${line(rows[1], 1)}
+        <div class="mg-form-actions"><button type="submit" class="btn btn-primary btn-sm">Gem</button>${saved.length ? '<button type="button" class="btn btn-ghost btn-sm" data-housing-cut-clear>Fjern opdelingen</button>' : ''}</div>
+      </form>
+    </details>`;
+}
+
+function oneOffCard(m) {
+  if (!m.oneOffs.length) return '';
+  const sum = m.oneOffs.reduce((t, p) => t - Number(p.beloeb), 0);
+  return `<section class="card hs-card">
+      <h2 class="card-title">${ONE_OFF}er</h2>
+      <p class="card-subtitle">Betalt fra budgetkontoen, men tæller ikke med i Fælles udgifter og gennemsnittet pr. måned. I alt ${ore(sum)} kr.</p>
+      <ul class="esp-activity">${m.oneOffs
+        .map((p) => `<li><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))}${p.cut ? ' · del af posteringen' : ''}</span></div><div class="esp-activity-right"><strong>${ore(p.beloeb)}</strong></div></li>`)
+        .join('')}</ul>
+    </section>`;
+}
+
 function postingsCard(m) {
   // Each bank posting once, its split pieces under it.
   const whole = m.postings.filter((p) => !p.part).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
-  const parts = (p) => m.postings.filter((x) => x.parentKey === p.key);
+  const parts = (p) => m.placed.filter((x) => x.parentKey === p.key);
   const item = (p) => {
     const pieces = parts(p);
-    const total = p.splitFrom != null ? -p.splitFrom : Number(p.beloeb);
+    const total = p.cutFrom != null ? -p.cutFrom : p.splitFrom != null ? -p.splitFrom : Number(p.beloeb);
     const where = pieces.length
-      ? [...pieces, p].map((x) => `${esc(x.place.line || 'Andet')} ${ore(-x.beloeb)}`).join(' · ')
+      ? [...pieces, p].map((x) => `${esc(x.place.post === ONE_OFF ? ONE_OFF : x.place.line || 'Andet')} ${ore(-x.beloeb)}`).join(' · ')
       : esc(p.place.line || 'Andet');
-    return `<li class="hs-post"><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))} · ${where}${p.moved ? ' · flyttet' : ''}${p.splitTooBig ? ' · mindre end fordelingen, ikke delt' : ''}</span></div><div class="esp-activity-right"><strong>${ore(total)}</strong></div>${moveSelect(m, p)}</li>`;
+    return `<li class="hs-post"><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))} · ${where}${p.moved ? ' · flyttet' : ''}${p.splitTooBig ? ' · mindre end fordelingen, ikke delt' : ''}</span></div><div class="esp-activity-right"><strong>${ore(total)}</strong></div>${moveSelect(m, p)}${cutForm(m, p, -total)}</li>`;
   };
   const other = (p) => `<li class="hs-post"><div><strong>${esc(p.tekst || '–')}</strong><span>${esc(daDate(p.dato))} · nu under ${esc(p.place.post)}${p.place.line ? `: ${esc(p.place.line)}` : ''}${p.moved ? ' · flyttet' : ''}</span></div><div class="esp-activity-right"><strong>${ore(p.beloeb)}</strong></div>${moveSelect(m, p)}</li>`;
   return `<section class="card hs-card">
@@ -233,5 +268,5 @@ function postingsCard(m) {
 export function housingPageHtml(state, today) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Boligudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu: log ind, eller upload en Jyske Bank-fil under Overview.</p></section>';
   const m = housingModel(state, today);
-  return `${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}`;
+  return `${statusCard(m)}${paymentsCard(m)}${postingsCard(m)}${oneOffCard(m)}`;
 }
