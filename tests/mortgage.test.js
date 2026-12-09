@@ -71,7 +71,7 @@ const BETALINGER = [
   bank_noegle: `k${i}`,
 }));
 const bankRow = (dato, beloeb, noegle, extra = {}) => ({ konto_nummer: '1234 5678901', noegle, dato, beloeb, kategori: 'Realkreditlån', ...extra });
-import { loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
+import { taxChecks, taxCheckCard, paymentChecks, paymentCheckBlock, mortgageChartsBlock, loanDetailsCard, loanPaymentsCard, loanPostings, loanRatesCard, loanStatusBlock, mortgageScheduleCard } from '../src/mortgageView.js';
 
 // The spreadsheet as it was: contribution rounded, no reset in 2027 (the payment kept, 2.6388%).
 const EXCEL_LOAN = {
@@ -653,4 +653,81 @@ test('Ejendomsskat card is in the Tax tab, not under Household spending', async 
   renderSpendingView(spending, state);
   assert.doesNotMatch(spending.innerHTML, /card-title">Ejendomsskat/);
   loanBook.propertyTaxReady = false;
+});
+
+test('Mortgage page: every bank posting with its term, the ones not registered, and edit forms', () => {
+  const paid = BETALINGER.map((b, i) => ({ ...b, id: `p${i}` }));
+  const loan = loanFromDb(LAAN, SATSER.map((r, i) => ({ ...r, id: `r${i}` })), paid);
+  const postings = [
+    bankRow('2025-12-30', -70852.72, 'k0', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-03-30', -111055.07, 'k1', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-06-30', -110968.88, 'k2', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-09-30', -110882.19, 'k3', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-12-30', -110795.0, 'k4', { tekst: 'Jyske Realkredit' }),
+    bankRow('2026-10-02', 120, 'k5', { tekst: 'Tilbageført gebyr' }),
+    { ...bankRow('2026-10-02', -50, 'x'), konto_nummer: 'other' },
+  ];
+  assert.equal(loanPostings(loan, postings).length, 6);
+  const unmatched = matchLoanPayments(loan, postings);
+  assert.equal(unmatched.length, 1);
+  const html = loanPaymentsCard(loan, postings, unmatched);
+  assert.match(html, /Faktiske posteringer/);
+  assert.match(html, /Termin 9\.2026/);
+  assert.match(html, /data-loan-payment-delete="p3"/);
+  assert.match(html, /ikke registreret/);
+  assert.match(html, /data-loan-register="L1"/);
+  assert.match(html, /Andre posteringer i kategorien \(1\)/);
+  assert.match(html, /Tilbageført gebyr/);
+  assert.equal((html.match(/data-loan-payment-form/g) || []).length, 5); // 4 terms + add
+  const rates = loanRatesCard(loan);
+  assert.match(rates, /data-loan-rate-delete="r2"/);
+  assert.match(rates, /Tilføj ny sats/);
+  assert.match(loanDetailsCard(loan), /name="bank_kategori" value="Realkreditlån"/);
+});
+
+test('Mortgage charts: one stacked bar per year and the restgæld from payout to the last term', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const rows = mortgageSchedule(loan);
+  const html = mortgageChartsBlock(loan, rows, '2026-12-08');
+  const years = new Set(rows.map((r) => r.date.slice(0, 4))).size;
+  assert.equal((html.match(/class="mg-hit"/g) || []).length, years * 2);
+  assert.match(html, /Ydelse pr\. år/);
+  assert.match(html, /Restgæld <strong>8\.053\.664 kr<\/strong> efter termin 9\.2026/);
+  assert.match(html, /<strong>2026<\/strong>: ydelse/);
+  assert.doesNotMatch(html, /NaN/);
+});
+
+test('Plan vs bank: each paid term against the plan as it stood before it was paid', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const postings = BETALINGER.map((b, i) => bankRow(b.termin, -b.ydelse + (i === 3 ? -5 : 0), `k${i}`));
+  const checks = paymentChecks(loan, postings, []);
+  assert.equal(checks.length, 4);
+  assert.ok(Math.abs(checks[1].diff) < 1); // 3.2026 matches the plan
+  assert.ok(Math.abs(checks[3].diff - 5) < 1); // the bank took 5 kr more than the term
+  const html = paymentCheckBlock(loan, postings, []);
+  assert.match(html, /plan mod banken/);
+  assert.match(html, /2 af 4 terminer afviger/);
+});
+
+test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoerelse', () => {
+  const loan = loanFromDb(LAAN, SATSER, BETALINGER);
+  const year = scheduleByYear(mortgageSchedule(loan)).find((y) => y.year === 2025);
+  const half = year.interestAndContribution / 2;
+  const rows = [
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-half).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: (-(half + 100)).toFixed(2) },
+    { person: 'Janne', aar: 2025, rubrik: '61', post: 'Andet', vaerdi: '5000' },
+    { person: 'Christian', aar: 2025, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-99999', kilde_type: 'forskudsopgørelse' },
+    { person: 'Christian', aar: 2026, rubrik: '41', post: 'Renteudgifter realkredit', vaerdi: '-120000', kilde_type: 'forskudsopgørelse' },
+  ];
+  const checks = taxChecks([loan], rows);
+  assert.equal(checks.length, 3); // 2025: the årsopgørelse wins over the forskudsopgørelse
+  assert.equal(checks[2].planned, true);
+  assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
+  assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
+  const html = taxCheckCard([loan], rows);
+  assert.match(html, /2 af 3 tal afviger/);
+  assert.match(html, /data-skat-form/);
+  assert.match(html, /\(forskud\)/);
+  assert.match(taxCheckCard([loan], null), /skatteopgoerelse er ikke oprettet/);
 });

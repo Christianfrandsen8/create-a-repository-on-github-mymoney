@@ -25,6 +25,7 @@ export const tradeBook = {
   shareIncome: [], // rows of the share_income table (other share income, for the 27% limit)
   shareIncomeReady: false, // false until the table could be read (e.g. not created yet)
   taxRates: null, // rows of the tax_rates table (kommuneskat, kirkeskat), null until it can be read
+  skat: null, // rows of the skatteopgoerelse table (the årsopgørelse's rubrikker), null until it can be read
   period: 'MAX', // profit chart: 1D, 1W, 1M, 3M, 6M, YTD, 1Y, 5Y or MAX, as the Yahoo buttons
   busy: false,
 };
@@ -79,6 +80,7 @@ export async function loadTradeBook(sb) {
   tradeBook.rows = rows;
   await loadShareIncome(sb);
   await loadTaxRates(sb);
+  await loadSkatteopgoerelse(sb);
   tradeBook.accounts = buildPositions(rows);
   tradeBook.error = '';
   return tradeBook.accounts;
@@ -175,6 +177,19 @@ export async function loadTaxRates(sb) {
     ? null
     : (data || []).map((r) => ({ ...r, year: Number(r.year), kommuneskat_pct: Number(r.kommuneskat_pct), kirkeskat_pct: Number(r.kirkeskat_pct) }));
   return tradeBook.taxRates;
+}
+
+/** Rows of the skatteopgoerelse table (rubrikker from the årsopgørelse); null when it isn't there (yet). */
+export async function loadSkatteopgoerelse(sb) {
+  const { data, error } = await sb.from('skatteopgoerelse').select('*').order('aar', { ascending: true });
+  tradeBook.skat = error ? null : (data || []).map((r) => ({ ...r, aar: Number(r.aar), vaerdi: Number(r.vaerdi) }));
+  return tradeBook.skat;
+}
+
+/** Saves one rubrik from a person's årsopgørelse or forskudsopgørelse; the same person, year, rubrik and document is replaced. */
+export async function saveSkatteopgoerelse(sb, row) {
+  const { error } = await sb.from('skatteopgoerelse').upsert(row, { onConflict: 'person,aar,rubrik,kilde_type' });
+  if (error) throw new Error(`Tallet fra årsopgørelsen kunne ikke gemmes: ${error.message}`);
 }
 
 /** Rows of the share_income table; an empty list when the table isn't there (yet). */

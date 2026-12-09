@@ -21,7 +21,7 @@ import { renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { bankBook } from './bankBook.js';
-import { mortgageScheduleCard } from './mortgageView.js';
+import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard, paymentChecks, taxCheckCard } from './mortgageView.js';
 import { bankImportCard } from './bankView.js';
 import { spendingOverviewHtml } from './spendingView.js';
 import { sharedCostsCard } from './sharedCostsView.js';
@@ -180,13 +180,41 @@ export function renderHouseholdOverview(container, state) {
 
 // ---------- Household spending ----------
 
+/** The pages under Household spending (also listed under it in the menu). */
+export const SPENDING_PAGES = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'mortgage', label: 'Mortgage' },
+];
+
 export function renderSpendingView(container, state) {
+  const page = SPENDING_PAGES.find((p) => p.id === state.spendingView) || SPENDING_PAGES[0];
+  container.innerHTML = `${picker('spending', SPENDING_PAGES, page.id)}<div class="hh-subview">${
+    page.id === 'mortgage' ? mortgagePageHtml(state) : spendingOverviewPage(state)
+  }</div>`;
+}
+
+function spendingOverviewPage(state) {
   const owner = ownerFilter(state);
-  container.innerHTML = `
+  const waiting = loanBook.unmatched.length;
+  return `
     ${sharedCostsCard(state, owner)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
-    ${owner === 'ALL' ? loanBook.loans.map((l) => mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax })).join('') : ''}`;
+    ${waiting ? `<p class="esp-notice">${waiting === 1 ? 'En betaling' : `${waiting} betalinger`} på realkreditlånet er ikke registreret. <button type="button" class="btn btn-secondary btn-sm" data-subview="spending:mortgage">Se lånet</button></p>` : ''}`;
+}
+
+/** Household spending → Mortgage: per loan its status and plan, the bank's actual postings and the edit forms. */
+function mortgagePageHtml() {
+  if (!loanBook.ready) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Lånene kan ikke læses endnu: log ind, eller opret tabellerne med supabase/laan.sql.</p></section>';
+  if (!loanBook.loans.length) return '<section class="card"><h2 class="card-title">Realkreditlån</h2><p class="esp-empty">Ingen lån i tabellen laan endnu.</p></section>';
+  return loanBook.loans
+    .map(
+      (l) => `${mortgageScheduleCard(l, undefined, tradeBook.taxRates, loanBook.unmatched, { rows: loanBook.housing, coveredTo: bankBook.covered[l.bankAccount], propertyTax: loanBook.propertyTax }, paymentChecks(l, loanBook.postings, loanBook.unmatched))}
+      ${loanPaymentsCard(l, loanBook.postings, loanBook.unmatched)}
+      ${loanRatesCard(l)}
+      ${loanDetailsCard(l)}`
+    )
+    .join('') + taxCheckCard(loanBook.loans, tradeBook.skat);
 }
 
 // ---------- Investments ----------

@@ -41,14 +41,28 @@ import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBoo
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
-import { loanBook, loadLoans, saveEjendomsejer, saveEjendomsskat, saveEjendomsvurdering, saveLoanPayments } from './loanBook.js';
+import {
+  deleteLoanPayment,
+  deleteLoanRate,
+  loanBook,
+  loadLoans,
+  saveEjendomsejer,
+  saveEjendomsskat,
+  saveEjendomsvurdering,
+  saveLoan,
+  saveLoanPayment,
+  saveLoanPayments,
+  saveLoanRate,
+} from './loanBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
   deleteShareIncome,
+  loadSkatteopgoerelse,
   loadTradeBook,
   refreshHistory,
   refreshQuotes,
+  saveSkatteopgoerelse,
   tradeBook,
   withTradeHoldings,
 } from './tradeBook.js';
@@ -1166,6 +1180,7 @@ function bindEvents() {
     if (!target) return;
 
     if (target.dataset.tab) {
+      if (target.dataset.spendingView) store.getState().spendingView = target.dataset.spendingView;
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       if (target.dataset.tab === 'investments' && isEquatePlusOpen()) refreshEmployeePlan();
@@ -1181,6 +1196,7 @@ function bindEvents() {
     if (target.dataset.subview) {
       const [key, id] = target.dataset.subview.split(':');
       store.setSubView(key, id);
+      if (key === 'spending') window.scrollTo(0, 0);
       if (key === 'investments' && id === 'equateplus') refreshEmployeePlan();
       else if (key === 'investments') refreshTradeQuotes();
       return;
@@ -1925,6 +1941,32 @@ function bindEvents() {
     if (seg && !seg.contains(e.relatedTarget)) loanRingFocus(seg.closest('.mg-status'), null);
   });
 
+  // Mortgage charts: tap or hover a year to read its figures above the chart
+  const mgRead = (hit) => {
+    const fig = hit.closest('.mg-chart');
+    const read = fig && fig.querySelector('[data-mg-read]');
+    if (!read) return;
+    fig.querySelectorAll('.mg-hit.on').forEach((h) => h.classList.remove('on'));
+    hit.classList.add('on');
+    read.innerHTML = hit.dataset.mgText; // built by mortgageView.js from numbers and escaped text
+  };
+  document.addEventListener('pointerover', (e) => {
+    const hit = e.target.closest && e.target.closest('.mg-hit');
+    if (hit) mgRead(hit);
+  });
+  document.addEventListener('click', (e) => {
+    const hit = e.target.closest('.mg-hit');
+    if (hit) mgRead(hit);
+  });
+  document.addEventListener('pointerout', (e) => {
+    const svg = e.target.closest && e.target.closest('.mg-chart svg');
+    if (!svg || svg.contains(e.relatedTarget) || e.pointerType === 'touch') return;
+    const fig = svg.closest('.mg-chart');
+    const read = fig.querySelector('[data-mg-read]');
+    fig.querySelectorAll('.mg-hit.on').forEach((h) => h.classList.remove('on'));
+    if (read) read.innerHTML = read.dataset.mgDefault;
+  });
+
   // Fælles udgifter: tap a post (Ydelse før skat, Boligudgifter, ...) to show or hide its lines
   const toggleSharedFold = (row) => {
     const open = row.getAttribute('aria-expanded') !== 'true';
@@ -1933,10 +1975,10 @@ function bindEvents() {
   };
   document.addEventListener('click', (e) => {
     const row = e.target.closest('[data-sc-fold]');
-    if (row) toggleSharedFold(row);
+    if (row && !e.target.closest('a, button')) toggleSharedFold(row);
   });
   document.addEventListener('keydown', (e) => {
-    const row = e.target.closest && e.target.closest('[data-sc-fold]');
+    const row = e.target.closest && !e.target.closest('a, button') && e.target.closest('[data-sc-fold]');
     if (row && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       toggleSharedFold(row);
@@ -2113,6 +2155,125 @@ function bindEvents() {
       const n = await saveLoanPayments(demantDb, rows);
       await loadLoans(demantDb);
       showToast(`Registreret: ${n} betaling${n === 1 ? '' : 'er'} på lånet`);
+    } catch (err) {
+      showToast(err.message);
+    }
+    loanBook.busy = false;
+    rerender();
+  });
+
+  // Household spending → Mortgage: correct, add or delete a paid term, a rate or the loan's details
+  // (tables laan_betalinger, laan_satser, laan). The plan is worked out again from them.
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-loan-payment-form], [data-loan-rate-form], [data-skat-form], [data-loan-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (!demantDb || loanBook.busy) return;
+    const f = new FormData(form);
+    const text = (k) => String(f.get(k) || '').trim();
+    const amount = (k) => (text(k) === '' ? null : Math.round(Number(text(k)) * 100) / 100);
+    const laanId = form.dataset.loanId;
+    loanBook.busy = true;
+    try {
+      if (form.matches('[data-loan-payment-form]')) {
+        const row = {
+          laan_id: laanId,
+          termin: text('termin'),
+          betalt_dato: isDate(text('betalt_dato')) ? text('betalt_dato') : null,
+          ydelse: amount('ydelse'),
+          rente: amount('rente'),
+          bidrag: amount('bidrag') ?? 0,
+          afdrag: amount('afdrag'),
+          restgaeld: amount('restgaeld'),
+        };
+        if (row.afdrag == null && row.ydelse != null && row.rente != null) row.afdrag = Math.round((row.ydelse - row.rente - row.bidrag) * 100) / 100;
+        if (!isDate(row.termin) || [row.ydelse, row.rente, row.afdrag, row.restgaeld].some((v) => !Number.isFinite(v))) {
+          showToast('Skriv termin, ydelse, rente og restgæld');
+        } else {
+          const id = form.dataset.paymentId;
+          if (!id) row.kilde = 'Indtastet';
+          await saveLoanPayment(demantDb, id, row);
+          showToast(`Termin ${row.termin.slice(5, 7)}.${row.termin.slice(0, 4)} ${id ? 'rettet' : 'tilføjet'}`);
+          await loadLoans(demantDb);
+        }
+      } else if (form.matches('[data-skat-form]')) {
+        const row = {
+          person: text('person') === 'Janne' ? 'Janne' : 'Christian',
+          aar: Number(text('aar')),
+          rubrik: '41',
+          post: 'Renteudgifter realkredit',
+          vaerdi: -Math.abs(amount('vaerdi')),
+          enhed: 'kr',
+          kilde_type: text('kilde_type') === 'forskudsopgørelse' ? 'forskudsopgørelse' : 'årsopgørelse', // a fradrag, negative as on the årsopgørelse
+          kilde: `${text('kilde_type') === 'forskudsopgørelse' ? 'Forskudsopgørelse' : 'Årsopgørelse'} ${text('aar')}`,
+        };
+        if (!Number.isInteger(row.aar) || !Number.isFinite(row.vaerdi)) {
+          showToast('Skriv år og beløb');
+        } else {
+          await saveSkatteopgoerelse(demantDb, row);
+          showToast(`${row.person} ${row.aar} gemt`);
+          await loadSkatteopgoerelse(demantDb);
+        }
+      } else if (form.matches('[data-loan-rate-form]')) {
+        const row = {
+          laan_id: laanId,
+          gaelder_fra: text('gaelder_fra'),
+          rentesats: Number(text('rentesats')),
+          bidragssats: text('bidragssats') === '' ? 0 : Number(text('bidragssats')),
+          skoen: f.get('skoen') === 'on',
+          afdragsfri: f.get('afdragsfri') === 'on',
+          kilde: text('kilde') || null,
+        };
+        if (!isDate(row.gaelder_fra) || !Number.isFinite(row.rentesats) || !Number.isFinite(row.bidragssats)) {
+          showToast('Skriv dato og rentesats');
+        } else {
+          await saveLoanRate(demantDb, form.dataset.rateId, row);
+          showToast(`Sats fra ${row.gaelder_fra.split('-').reverse().join('.')} gemt`);
+          await loadLoans(demantDb);
+        }
+      } else {
+        const row = {
+          navn: text('navn'),
+          laangiver: text('laangiver') || null,
+          laanenummer: text('laanenummer') || null,
+          hovedstol: amount('hovedstol'),
+          udbetalt: text('udbetalt'),
+          foerste_termin: text('foerste_termin'),
+          sidste_termin: text('sidste_termin'),
+          terminer_pr_aar: Number(text('terminer_pr_aar')) || 4,
+          bank_konto: text('bank_konto') || null,
+          bank_kategori: text('bank_kategori') || null,
+          note: text('note') || null,
+        };
+        if (!row.navn || !(row.hovedstol > 0) || ![row.udbetalt, row.foerste_termin, row.sidste_termin].every(isDate)) {
+          showToast('Skriv navn, hovedstol og datoer');
+        } else if (row.sidste_termin < row.foerste_termin) {
+          showToast('Sidste termin skal være efter første termin');
+        } else {
+          await saveLoan(demantDb, laanId, row);
+          showToast('Lånet er gemt');
+          await loadLoans(demantDb);
+        }
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+    loanBook.busy = false;
+    rerender();
+  });
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-loan-payment-delete], [data-loan-rate-delete]');
+    if (!btn || !demantDb || loanBook.busy) return;
+    const payment = btn.dataset.loanPaymentDelete;
+    if (!window.confirm(payment ? 'Slet denne termin? Bankens postering vises så som ikke registreret igen.' : 'Slet denne sats?')) return;
+    loanBook.busy = true;
+    try {
+      if (payment) await deleteLoanPayment(demantDb, payment);
+      else await deleteLoanRate(demantDb, btn.dataset.loanRateDelete);
+      showToast(payment ? 'Terminen er slettet' : 'Satsen er slettet');
+      await loadLoans(demantDb);
     } catch (err) {
       showToast(err.message);
     }

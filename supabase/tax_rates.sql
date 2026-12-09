@@ -28,3 +28,7 @@ drop policy if exists "members only" on public.tax_rates;
 create policy "members only" on public.tax_rates
   for all to authenticated
   using (public.is_household_member()) with check (public.is_household_member());
+
+
+-- An earlier version added a renteudgifter column here; rubrikker live in skatteopgoerelse now.
+alter table public.tax_rates drop column if exists renteudgifter;
