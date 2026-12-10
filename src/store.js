@@ -262,6 +262,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Keep a holding: no loss sale is suggested for it (tap again to allow it). */
+  toggleKeep(id) {
+    const plan = this.getInvestPlan();
+    const list = new Set(plan.keep || []);
+    if (list.has(id)) list.delete(id);
+    else list.add(id);
+    plan.keep = [...list];
+    this.notify();
+  }
+
   /** Tick or untick a step in the month's to-do list. */
   togglePlanStep(month, id) {
     const plan = this.getInvestPlan();
