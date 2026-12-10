@@ -5,7 +5,8 @@
 
 import { bankBook } from './bankBook.js';
 import { sharedCostsModel } from './sharedCostsView.js';
-import { SPEND_GROUPS, spendSummary } from './spendSummary.js';
+import { SPEND_GROUPS, holidayFund, spendSummary } from './spendSummary.js';
+import { computeHoldingMetrics } from './calculations.js';
 import { periodPick } from './viewPick.js';
 
 const esc = (s) =>
@@ -113,5 +114,32 @@ export function spendSummaryCard(state, today = new Date().toISOString().slice(0
       <div class="sc-toolbar">${periodPick('spendPeriod', model.period)}</div>
       ${summaryTable(s)}
       ${chart ? `<details class="tx-detail fo-months"><summary>Pr. måned</summary>${chart}</details>` : ''}
+    </section>`;
+}
+
+/** Market value in DKK of the Demant employee shares (EquatePlus holdings). */
+function demantValue(state) {
+  return (state.holdings || []).filter((h) => h.platform === 'EquatePlus').reduce((t, h) => t + (computeHoldingMetrics(h, 'DKK').marketValue || 0), 0);
+}
+
+/** Feriekasse (holidayFund): the Demant shares as holiday money against this year's holidays, kr, 50/50. */
+export function holidayFundCard(state, today = new Date().toISOString().slice(0, 10)) {
+  if (!bankBook.ready) return '';
+  const model = sharedCostsModel(state, today, 'spendPeriod');
+  const f = holidayFund({ items: model.items, demantValue: demantValue(state), today });
+  const labels = {
+    demant: '<button type="button" class="fo-name" data-tab="investments" data-investments-view="equateplus">Demant-aktier (før skat)<span aria-hidden="true">›</span></button>',
+    spent: `<button type="button" class="fo-name" data-tab="spending" data-spending-view="private">Ferie brugt ${esc(f.year)}<span aria-hidden="true">›</span></button>`,
+    left: 'Tilbage',
+  };
+  const row = (r) =>
+    `<tr class="${r.id === 'left' ? 'sc-total' : 'sc-post sc-single'}"><th scope="row">${labels[r.id]}</th><td class="num">${kr(r.Janne)}</td><td class="num">${kr(r.Christian)}</td><td class="num">${kr(r.total)}</td></tr>`;
+  return `<section class="card sc-card" id="holidayFund">
+      <h2 class="card-title">Feriekasse</h2>
+      <p class="card-subtitle">Kr. · ${esc(f.year)} til dato</p>
+      <div class="table-wrap"><table class="tx-table sc-table fo-table">
+        <thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th><th class="num">Total</th></tr></thead>
+        <tbody>${f.rows.map(row).join('')}</tbody>
+      </table></div>
     </section>`;
 }
