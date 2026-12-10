@@ -633,6 +633,11 @@ export function privatePageHtml(state) {
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
+  // Money in on the person's salary account (counted as income): a refund, e.g. from the employer for
+  // work expenses, moved to a spending category nets that category's spending instead of being income.
+  const paidIn = model.items
+    .filter((x) => x.owner === who && x.account.role === 'salary' && x.category === 'income' && inPeriod(x))
+    .sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   // Card 2 itself first (its circles and period also set the cards below).
   return `${privateCard(state, model, who)}
     <section class="card sc-card">
@@ -641,6 +646,12 @@ export function privatePageHtml(state) {
       ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
       <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke-budgetteret forbrug</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
       ${categoryForm(h)}
+    </section>
+    <section class="card sc-card" id="privatePaidIn">
+      <h2 class="card-title">Indbetalinger</h2>
+      <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
+      ${paidIn.length ? `<details class="tx-detail pv-cat"><summary><span>Indkomst</span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
+        <ul class="esp-activity">${paidIn.map((x) => item(x, false)).join('')}</ul></details>` : '<p class="esp-empty">Ingen.</p>'}
     </section>
     <section class="card sc-card">
       <h2 class="card-title">Engangsudgifter</h2>
