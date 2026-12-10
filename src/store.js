@@ -369,11 +369,37 @@ export class PortfolioStore {
     return id;
   }
 
-  /** Remove an own category; postings moved to it go back to the category the app guesses. */
+  /** Rename a category: an own one's label, or a built-in one's name (household.categoryNames; empty = its own name again). */
+  renameSpendCategory(id, label) {
+    const h = this.getHousehold();
+    const name = String(label || '').trim().slice(0, 40);
+    if (h.spendCategories.some((c) => c.id === id)) {
+      if (name) h.spendCategories = h.spendCategories.map((c) => (c.id === id ? { ...c, label: name } : c));
+    } else {
+      const next = { ...h.categoryNames };
+      if (name) next[id] = name;
+      else delete next[id];
+      h.categoryNames = next;
+    }
+    this.notify();
+  }
+
+  /**
+   * Delete a category: an own one is removed, a built-in one hidden (household.hiddenCategories; its
+   * postings then count as Fornøjelser og andet). Postings moved to it by hand go back to the app's guess.
+   */
   removeSpendCategory(id) {
     const h = this.getHousehold();
-    h.spendCategories = h.spendCategories.filter((c) => c.id !== id);
+    if (h.spendCategories.some((c) => c.id === id)) h.spendCategories = h.spendCategories.filter((c) => c.id !== id);
+    else if (!h.hiddenCategories.includes(id)) h.hiddenCategories = [...h.hiddenCategories, id];
     h.bankOverrides = Object.fromEntries(Object.entries(h.bankOverrides || {}).filter(([, cat]) => cat !== id));
+    this.notify();
+  }
+
+  /** Bring a deleted built-in category back. */
+  restoreSpendCategory(id) {
+    const h = this.getHousehold();
+    h.hiddenCategories = h.hiddenCategories.filter((x) => x !== id);
     this.notify();
   }
 

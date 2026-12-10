@@ -51,9 +51,20 @@ const CATEGORY_DA = {
 export function customCategories(h = {}) {
   return (Array.isArray(h.spendCategories) ? h.spendCategories : []).filter((c) => c && c.id && c.label);
 }
-/** Category id -> Danish name, the built-in ones and the household's own. */
+/** Built-in categories that cannot be deleted: the fallbacks (private, other) and the ones the app splits 50/50 or uses on its own cards. */
+export const LOCKED_CATEGORIES = ['private', 'other', 'holiday', 'housing'];
+/** Built-in categories deleted on the Privatudgifter page (household.hiddenCategories); their postings count as 'private'. */
+export function hiddenCategories(h = {}) {
+  return (Array.isArray(h.hiddenCategories) ? h.hiddenCategories : []).filter((id) => CATEGORY_DA[id] && !LOCKED_CATEGORIES.includes(id));
+}
+/** Category id -> Danish name: the built-in ones (renamed by household.categoryNames, deleted ones left out) and the household's own. */
 export function categoryLabels(h = {}) {
-  return { ...CATEGORY_DA, ...Object.fromEntries(customCategories(h).map((c) => [c.id, c.label])) };
+  const names = h.categoryNames && typeof h.categoryNames === 'object' ? h.categoryNames : {};
+  const hidden = hiddenCategories(h);
+  const builtIn = Object.entries(CATEGORY_DA)
+    .filter(([id]) => !hidden.includes(id))
+    .map(([id, label]) => [id, String(names[id] || '').trim() || label]);
+  return { ...Object.fromEntries(builtIn), ...Object.fromEntries(customCategories(h).map((c) => [c.id, c.label])) };
 }
 
 /** The three tables' figures from the bank postings, the budget lines and the loans. */
@@ -63,7 +74,9 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const saved = h.bankAccounts || {};
   const accounts = accountsIn(rows, saved);
   const accountOf = new Map(accounts.map((a) => [a.nr, a]));
-  const items = classify(rows, saved, h.bankOverrides || {}, h.trips || []);
+  // A deleted built-in category's postings count as Fornøjelser og andet ('private').
+  const hidden = hiddenCategories(h);
+  const items = classify(rows, saved, h.bankOverrides || {}, h.trips || []).map((it) => (hidden.includes(it.category) ? { ...it, category: 'private' } : it));
   const ranges = coverageRanges(bankBook.imports || []);
   const monthsFor = (test) => wholeMonths(Object.fromEntries(Object.entries(ranges).filter(([nr]) => accountOf.get(nr) && test(accountOf.get(nr)))));
   // Each card has its own period: sharedPeriod (1), privatePeriod (2), leftPeriod (3).
@@ -564,12 +577,23 @@ const moveTo = (h) => [...Object.entries(categoryLabels(h)), ['transfer', 'Overf
  * (household.privateOneOffs), both from one dropdown,, which leaves the monthly figures of cards 2 and 3 and is listed below.
  * Period: card 2's own (state.privatePeriod).
  */
-/** Tilføj kategori: the household's own categories for unbudgeted spending (household.spendCategories). */
+/**
+ * Kategorier: every spending category, each renamed in place (✓) or deleted (×; the locked ones
+ * cannot be); deleted built-in ones can be brought back (↺); a new one added at the bottom.
+ */
 function categoryForm(h) {
-  const own = customCategories(h);
-  return `<details class="tx-detail pv-cat" id="privateCategories"><summary><span>Kategorier</span><span class="pv-sum"><small>${own.length}</small></span></summary>
-    ${own.length ? `<ul class="esp-activity">${own
-      .map((c) => `<li><div><strong>${esc(c.label)}</strong></div><button type="button" class="icon-btn danger" data-private-category-remove="${esc(c.id)}" aria-label="Slet ${esc(c.label)}">×</button></li>`)
+  const labels = categoryLabels(h);
+  const own = new Set(customCategories(h).map((c) => c.id));
+  const hidden = hiddenCategories(h);
+  const row = ([id, label]) => `<li><form class="pv-cat-edit" data-private-category-rename="${esc(id)}">
+      <label><span class="sr-only">Navn</span><input type="text" name="label" value="${esc(label)}" maxlength="40" required></label>
+      <button type="submit" class="icon-btn" aria-label="Gem ${esc(label)}">✓</button>
+      ${LOCKED_CATEGORIES.includes(id) ? '' : `<button type="button" class="icon-btn danger" data-private-category-remove="${esc(id)}" aria-label="Slet ${esc(label)}">×</button>`}
+    </form></li>`;
+  return `<details class="tx-detail pv-cat" id="privateCategories"><summary><span>Kategorier</span><span class="pv-sum"><small>${Object.keys(labels).length}</small></span></summary>
+    <ul class="esp-activity pv-cat-list">${Object.entries(labels).map(row).join('')}</ul>
+    ${hidden.length ? `<ul class="esp-activity">${hidden
+      .map((id) => `<li><div><span>${esc(CATEGORY_DA[id])}</span></div><button type="button" class="icon-btn" data-private-category-restore="${esc(id)}" aria-label="Gendan ${esc(CATEGORY_DA[id])}">↺</button></li>`)
       .join('')}</ul>` : ''}
     <form class="esp-form ip-inline-form" data-private-category>
       <label>Ny kategori<input type="text" name="label" placeholder="Fx Børn" maxlength="40" required></label>

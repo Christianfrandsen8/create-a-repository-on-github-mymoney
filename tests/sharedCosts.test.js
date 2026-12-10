@@ -299,3 +299,18 @@ test('shareJointCategories: housing, Spotify and Tryg are half each too', () => 
   for (const k of ['h', 's', 't']) assert.deepEqual(out.filter((r) => r.key === k).map((r) => r.owner), ['Janne', 'Christian']);
   assert.deepEqual(out.filter((r) => r.key === 'n').map((r) => r.owner), ['Janne']);
 });
+
+import { categoryLabels } from '../src/sharedCostsView.js';
+
+test('categoryLabels: built-in names renamed or deleted, own ones added; locked ones stay', () => {
+  const h = {
+    categoryNames: { gifts: 'Gaver og fødselsdage' },
+    hiddenCategories: ['beauty', 'private'],
+    spendCategories: [{ id: 'x-boern', label: 'Børn' }],
+  };
+  const l = categoryLabels(h);
+  assert.equal(l.gifts, 'Gaver og fødselsdage');
+  assert.equal(l.beauty, undefined);
+  assert.equal(l.private, 'Fornøjelser og andet');
+  assert.equal(l['x-boern'], 'Børn');
+});
