@@ -29,7 +29,7 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { spendSummaryCard } from './spendSummaryView.js';
+import { holidayFundCard, spendSummaryCard } from './spendSummaryView.js';
 import { overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { cardHead, pagePick, viewOf } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
@@ -232,6 +232,7 @@ function spendingOverviewPage(state) {
   const waiting = loanBook.unmatched.length;
   return `
     ${spendSummaryCard(state)}
+    ${holidayFundCard(state)}
     ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}

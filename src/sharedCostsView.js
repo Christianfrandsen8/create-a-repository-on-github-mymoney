@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -40,10 +40,21 @@ const CATEGORY_DA = {
   sports: 'Sport',
   beauty: 'Skønhed',
   clothes: 'Tøj',
+  gifts: 'Gaver',
+  health: 'Sundhed',
   private: 'Fornøjelser og andet',
   holiday: 'Ferie',
   other: 'Øvrige',
 };
+
+/** Own categories added on the Privatudgifter page: household.spendCategories = [{ id: 'x-…', label }]. */
+export function customCategories(h = {}) {
+  return (Array.isArray(h.spendCategories) ? h.spendCategories : []).filter((c) => c && c.id && c.label);
+}
+/** Category id -> Danish name, the built-in ones and the household's own. */
+export function categoryLabels(h = {}) {
+  return { ...CATEGORY_DA, ...Object.fromEntries(customCategories(h).map((c) => [c.id, c.label])) };
+}
 
 /** The three tables' figures from the bank postings, the budget lines and the loans. */
 export function sharedCostsModel(state, today = new Date().toISOString().slice(0, 10), periodKey = 'sharedPeriod') {
@@ -88,16 +99,18 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
   const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
-  const rest = spent.filter((it) => it.place.post === OTHER_POST);
+  // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).
+  const rest = shareJointCategories(spent.filter((it) => it.place.post === OTHER_POST));
+  const labels = categoryLabels(h);
   const privLines = lines.filter((l) => l.account === 'private');
   const priv = sharedCostsTable({ postings: budgeted, months: { '2A': privMonths }, period, lines: privLines, today, structure: privateStructure });
   const picked = periodMonths(privMonths, period);
   const incomeOf = (who) => -actualPerMonth(mine.filter((it) => it.owner === who && it.category === 'income'), privMonths, picked).perMonth;
   const income = { Janne: incomeOf('Janne'), Christian: incomeOf('Christian') };
   const disposable = disposableRows(table, priv, income);
-  const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
+  const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels });
   // Card 2 below the budgeted posts: the same rest, per category (no budget line).
-  const unbudgeted = unbudgetedSection(rest, privMonths, picked, CATEGORY_DA);
+  const unbudgeted = unbudgetedSection(rest, privMonths, picked, labels);
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
   const sharedOneOffs = sharedPostings.filter((p) => p.place && p.place.post === ONE_OFF);
@@ -541,7 +554,8 @@ export function postingsPageHtml(state) {
 }
 
 /** Danish labels for the category picker on the Privatudgifter page (spending categories plus not-spending). */
-const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke forbrug)'], ['income', 'Indkomst'], ['invest', 'Investeret / opsparet']];
+/** Where a private posting can be moved: every spending category (the household's own included), then the ones that are not spending. */
+const moveTo = (h) => [...Object.entries(categoryLabels(h)), ['transfer', 'Overførsel (ikke forbrug)'], ['income', 'Indkomst'], ['invest', 'Investeret / opsparet']];
 
 /**
  * Household spending → Privatudgifter: the deep dive of card 2's Ikke budgetteret for the person picked.
@@ -550,6 +564,19 @@ const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke
  * (household.privateOneOffs), both from one dropdown,, which leaves the monthly figures of cards 2 and 3 and is listed below.
  * Period: card 2's own (state.privatePeriod).
  */
+/** Tilføj kategori: the household's own categories for unbudgeted spending (household.spendCategories). */
+function categoryForm(h) {
+  const own = customCategories(h);
+  return `<details class="tx-detail pv-cat" id="privateCategories"><summary><span>Kategorier</span><span class="pv-sum"><small>${own.length}</small></span></summary>
+    ${own.length ? `<ul class="esp-activity">${own
+      .map((c) => `<li><div><strong>${esc(c.label)}</strong></div><button type="button" class="icon-btn danger" data-private-category-remove="${esc(c.id)}" aria-label="Slet ${esc(c.label)}">×</button></li>`)
+      .join('')}</ul>` : ''}
+    <form class="esp-form ip-inline-form" data-private-category>
+      <label>Ny kategori<input type="text" name="label" placeholder="Fx Børn" maxlength="40" required></label>
+      <button type="submit" class="btn btn-primary btn-sm">Tilføj</button>
+    </form></details>`;
+}
+
 export function privatePageHtml(state) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Privatudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu.</p></section>';
   const model = sharedCostsModel(state, undefined, 'privatePeriod');
@@ -562,11 +589,14 @@ export function privatePageHtml(state) {
     return (n < 0 ? '−' : '+') + Math.abs(n).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   // One dropdown per posting: its category, or Engangsudgift (household.privateOneOffs).
+  const h = state.household || {};
   const select = (x, oneOff) =>
-    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}">${[...MOVE_TO, ['oneoff', 'Engangsudgift']]
+    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}">${[...moveTo(h), ['oneoff', 'Engangsudgift']]
       .map(([id, label]) => `<option value="${id}"${(oneOff ? id === 'oneoff' : id === x.category) ? ' selected' : ''}>${esc(label)}</option>`)
       .join('')}</select></label>`;
-  const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)))}</span></div>
+  // A holiday posting is half each (shareJointCategories): ½ of the whole amount and who paid it.
+  const shared = (x) => (x.paidBy ? ` · ½ af ${amount(x.whole)} · betalt af ${x.paidBy}` : '');
+  const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)) + shared(x))}</span></div>
       <div class="esp-activity-right"><strong>${amount(x.beloeb)}</strong></div>
       <div class="pv-actions">${select(x, oneOff)}</div></li>`;
   const u = model.unbudgeted;
@@ -586,6 +616,7 @@ export function privatePageHtml(state) {
       <p class="card-subtitle">Kr./md. · ${esc(who)} · ${esc(span(months))}</p>
       ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
       <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke-budgetteret forbrug</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
+      ${categoryForm(h)}
     </section>
     <section class="card sc-card">
       <h2 class="card-title">Engangsudgifter</h2>

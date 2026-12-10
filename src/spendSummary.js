@@ -111,3 +111,19 @@ export function spendSummary(model) {
   });
   return { rows, total, oneOff, months, series };
 }
+
+/**
+ * Feriekasse: the Demant employee shares are the household's holiday money (agreed by Janne and
+ * Christian). Their market value today (before tax; owned jointly, 50/50) against what holidays cost
+ * this year so far: every holiday posting of the year on any account, whole amounts, split 50/50
+ * (holidays are joint, whoever paid). Tilbage = value − spent. Returns rows of { id, Janne, Christian, total }.
+ */
+export function holidayFund({ items = [], demantValue = 0, today = new Date().toISOString().slice(0, 10) }) {
+  const from = `${today.slice(0, 4)}-01-01`;
+  const spent = items
+    .filter((it) => it.category === 'holiday' && String(it.dato) >= from && String(it.dato) <= today)
+    .reduce((t, it) => t - num(it.beloeb), 0);
+  const value = num(demantValue);
+  const row = (id, v) => ({ id, ...half(v), total: v });
+  return { year: today.slice(0, 4), rows: [row('demant', value), row('spent', spent), row('left', value - spent)] };
+}

@@ -357,6 +357,26 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Add an own category for unbudgeted private spending; returns its id (the same name twice gives the same one). */
+  addSpendCategory(label) {
+    const h = this.getHousehold();
+    const name = String(label || '').trim().slice(0, 40);
+    if (!name) return null;
+    const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '') || 'kategori';
+    const id = `x-${slug}`;
+    if (!h.spendCategories.some((c) => c.id === id)) h.spendCategories = [...h.spendCategories, { id, label: name }];
+    this.notify();
+    return id;
+  }
+
+  /** Remove an own category; postings moved to it go back to the category the app guesses. */
+  removeSpendCategory(id) {
+    const h = this.getHousehold();
+    h.spendCategories = h.spendCategories.filter((c) => c.id !== id);
+    h.bankOverrides = Object.fromEntries(Object.entries(h.bankOverrides || {}).filter(([, cat]) => cat !== id));
+    this.notify();
+  }
+
   /** Move a budget account posting to a post/line of Fælles udgifter ('post|line'); '' puts it back. */
   setPostMove(key, target) {
     const h = this.getHousehold();

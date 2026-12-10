@@ -53,6 +53,7 @@ export function createDefaultHousehold() {
     postCuts: {},
     housingSplits: [],
     trips: [],
+    spendCategories: [],
   };
 }
 
@@ -78,6 +79,8 @@ export function normalizeHousehold(data) {
     }
   }
   return {
+    // Fields without their own rule below (privateOneOffs, overviewWage, spendCategories, ...) are kept as stored.
+    ...src,
     properties,
     pensions: Array.isArray(src.pensions) ? src.pensions : [],
     spending: Array.isArray(src.spending) ? src.spending : [],
@@ -98,6 +101,8 @@ export function normalizeHousehold(data) {
     housingSplits: Array.isArray(src.housingSplits) ? src.housingSplits : [],
     // Trips: spending in the period counts as Holiday: [{ id, name, from, to }].
     trips: Array.isArray(src.trips) ? src.trips : [],
+    // Own categories for unbudgeted private spending: [{ id: 'x-…', label }].
+    spendCategories: Array.isArray(src.spendCategories) ? src.spendCategories : [],
   };
 }
 

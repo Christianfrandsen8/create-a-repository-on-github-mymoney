@@ -2162,6 +2162,18 @@ function bindEvents() {
     showToast('Flyttet. Appen husker det.');
   });
 
+  // Privatudgifter: add or remove an own category for unbudgeted spending (household.spendCategories)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-private-category]');
+    if (!form) return;
+    e.preventDefault();
+    if (store.addSpendCategory(new FormData(form).get('label'))) showToast('Kategori tilføjet');
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-private-category-remove]');
+    if (btn) store.removeSpendCategory(btn.dataset.privateCategoryRemove);
+  });
+
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-edit]');
