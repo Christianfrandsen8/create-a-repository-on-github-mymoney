@@ -135,13 +135,21 @@ test('sell ideas: harvest losses late in the year, switch inside the ASK, wait f
   const rows = planHoldings([
     ...holdings,
     h({ id: 'g', name: 'Winner Co', avgCost: 100, currentPrice: 200 }),
+    h({ id: 'u', name: 'Big Loser', avgCost: 3000, currentPrice: 2000 }),
   ]);
   const alloc = allocation(rows);
   const tax = [{ owner: 'Janne', marginal: 42 }];
   const ideas = sellIdeas({ rows, tax, year: 2026, month: 12, alloc });
   assert.deepEqual(ideas.map((i) => i.kind), ['harvest', 'switch', 'wait']);
-  assert.equal(ideas[0].holding.name, 'Utility Co');
-  assert.equal(ideas[0].saving, 42);
+  // Utility Co's loss saves 42, less than selling and buying back costs (60): not suggested.
+  assert.equal(ideas[0].holding.name, 'Big Loser');
+  assert.equal(ideas[0].saving, 420);
+  assert.equal(sellIdeas({ rows, tax, year: 2026, month: 12, alloc, keep: ['u'] }).filter((i) => i.kind === 'harvest').length, 0);
+  // While the owner's ASK has room, no loss sale is suggested.
+  const people = [{ owner: 'Janne', monthly: 0, askDeposited: 0 }];
+  assert.equal(sellIdeas({ rows, tax, year: 2026, month: 12, alloc, people }).filter((i) => i.kind === 'harvest').length, 0);
+  const full = [{ owner: 'Janne', monthly: 0, askDeposited: 174200 }];
+  assert.equal(sellIdeas({ rows, tax, year: 2026, month: 12, alloc, people: full }).filter((i) => i.kind === 'harvest').length, 1);
   assert.equal(sellIdeas({ rows, tax, year: 2026, month: 3, alloc }).filter((i) => i.kind === 'harvest').length, 0);
 });
 

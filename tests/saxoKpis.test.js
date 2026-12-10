@@ -33,13 +33,17 @@ test('today: change of the holdings in kr and % of yesterday', () => {
 });
 
 test('month trades: the plan steps, buys under 500 folded into the largest', () => {
-  const rows = planHoldings([{ id: 'g', name: 'Alphabet Inc.', platform: 'Saxo Bank', accountType: 'Hovedkonto', assetType: 'Stock', quantity: 1, avgCost: 1200, currentPrice: 1000, currency: 'DKK' }]);
-  const people = [{ owner: 'Janne', monthly: 4200, lumpSum: 0, askDeposited: 0 }];
+  const rows = planHoldings([{ id: 'g', name: 'Alphabet Inc.', platform: 'Saxo Bank', accountType: 'Hovedkonto', assetType: 'Stock', quantity: 1, avgCost: 12000, currentPrice: 10000, currency: 'DKK' }]);
+  // ASK full: the plan buys in the normal account, and a loss sale may be suggested.
+  const people = [{ owner: 'Janne', monthly: 4200, lumpSum: 0, askDeposited: 174200 }];
   const plan = monthlyPlan({ rows, people, year: 2026, month: 12 });
   const ideas = sellIdeas({ rows, tax: [], year: 2026, month: 12, alloc: allocation(rows), people });
   const trades = monthTrades({ plan, ideas, people });
   const buys = trades.filter((t) => t.step === 'buy');
   assert.equal(buys.reduce((t, x) => t + x.amount, 0), 4200);
+  // Room left in the ASK: Google is kept (Janne, 2026-12-10).
+  const room = [{ ...people[0], askDeposited: 0 }];
+  assert.equal(monthTrades({ plan, ideas: sellIdeas({ rows, tax: [], year: 2026, month: 12, alloc: allocation(rows), people: room }), people: room }).filter((t) => t.step === 'harvest').length, 0);
   assert.ok(buys.every((t) => t.amount >= 500));
   const sell = trades.find((t) => t.step === 'harvest');
   assert.equal(sell.name, 'Alphabet Inc.');
@@ -51,4 +55,14 @@ test('ISIN search: a Xetra listing first', () => {
   assert.equal(symbolFromSearch({ quotes: [{ symbol: 'CNDX.L' }, { symbol: 'SXRV.DE' }] }), 'SXRV.DE');
   assert.equal(symbolFromSearch({ quotes: [{ symbol: 'ABC' }] }), 'ABC');
   assert.equal(symbolFromSearch({}), '');
+});
+
+test('short names for the plan table', async () => {
+  const { shortName } = await import('../src/householdViews.js');
+  assert.equal(shortName('DSV A/S'), 'DSV');
+  assert.equal(shortName('iShares Core MSCI EM IMI UCITS ETF'), 'MSCI EM IMI');
+  assert.equal(shortName('UBS Core MSCI World UCITS ETF hCHF'), 'MSCI World');
+  assert.equal(shortName('iShares NASDAQ 100 UCITS ETF (Acc)'), 'NASDAQ 100');
+  assert.equal(shortName('Japan Exchange Group Inc.'), 'Japan Exchange');
+  assert.equal(shortName('VanEck Crypto and Blockchain Innovators UCITS ETF'), 'Crypto');
 });

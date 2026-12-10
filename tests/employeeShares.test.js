@@ -53,7 +53,8 @@ test('purchase date is the 8th, or the next trading day (Monday) on weekends', (
 test('share tax threshold per year falls back to the latest known year', () => {
   assert.equal(getShareTaxThreshold(2025, {}), 67500);
   assert.equal(getShareTaxThreshold(2026, {}), 79400);
-  assert.equal(getShareTaxThreshold(2027, {}), 79400);
+  assert.equal(getShareTaxThreshold(2027, {}), 95000);
+  assert.equal(getShareTaxThreshold(2030, {}), 113300);
   assert.equal(getShareTaxThreshold(2027, { shareTaxThresholds: { 2027: 90000 } }), 90000);
   assert.equal(getShareTaxThreshold(2026, { marriedDoubleThreshold: true }), 158800);
 });
@@ -266,7 +267,7 @@ test('normal investor comparison, forward plan and sell-now quote', () => {
     salaryMarginalTaxPct: 50,
     grossMonthlySalary: 20000,
     contributionPct: 10,
-    shareTaxThresholds: { 2026: 10000 },
+    shareTaxThresholds: { 2026: 10000, 2027: 10000, 2028: 10000 },
   });
   plan.purchases = [
     { date: '2026-01-08', amount: 2000, shares: 20, price: 100 },

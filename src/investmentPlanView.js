@@ -199,18 +199,19 @@ export function planForMonth(state, now = new Date()) {
   const taxAll = taxSummary(state, year);
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
   const waitForProfit = settings.waitForProfit || [];
+  const keep = settings.keep || [];
   const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit });
-  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit });
+  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit, keep });
   const trades = monthTrades({ plan, ideas, people: everyone });
   const done = new Set((settings.done && settings.done[monthKey]) || []);
-  return { settings, year, month, monthKey, allRows, sig, everyone, taxAll, marginal, waitForProfit, plan, ideas, trades, done };
+  return { settings, year, month, monthKey, allRows, sig, everyone, taxAll, marginal, waitForProfit, keep, plan, ideas, trades, done };
 }
 
 export function renderPlanView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const owner = (state.filters && state.filters.owner) || 'ALL';
-  const { settings, year, month, allRows, sig, everyone, taxAll, marginal, waitForProfit, plan, ideas: allIdeas } = planForMonth(state);
+  const { settings, year, month, allRows, sig, everyone, taxAll, marginal, waitForProfit, keep, plan, ideas: allIdeas } = planForMonth(state);
   const people = planPeople(settings).filter((p) => owner === 'ALL' || p.owner === owner);
   const rows = owner === 'ALL' ? allRows : allRows.filter((r) => r.owner === owner);
 
@@ -262,7 +263,7 @@ export function renderPlanView(container, state) {
 
   const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   // ---- Now and where the plan takes us in 12 months ----
-  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit }) : null;
+  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep }) : null;
   const asAlloc = (snap) => ({
     total: snap.total,
     sleeves: [...SLEEVES, OTHER_SLEEVE].map((x) => ({ ...x, value: snap.sleeves[x.id] || 0, pct: snap.total ? (snap.sleeves[x.id] || 0) / snap.total : 0 })),
@@ -347,7 +348,14 @@ export function renderPlanView(container, state) {
     else if (t.step === 'switch-buy')
       steps.push({ id: t.id, trade: tradeOf(t), sleeve: t.sleeve, title: `${esc(t.owner)}: buy ${money(t.amount)} ${what} in the ASK`, sub: `${esc(sleeveOf(t.sleeve).label)} · with the money from the sale${isin}` });
     else if (t.step === 'harvest')
-      steps.push({ id: t.id, trade: tradeOf(t), sleeve: t.sleeve, title: `${esc(t.owner)}: sell ${esc(t.name)} ${deadline}`, sub: `Loss against this year's tax · saves about ${money(t.saving)}` });
+      steps.push({
+        id: t.id,
+        trade: tradeOf(t),
+        sleeve: t.sleeve,
+        title: `${esc(t.owner)}: sell ${esc(t.name)} ${deadline}`,
+        sub: `Loss against this year's tax · saves about ${money(t.saving)}`,
+        action: `<button type="button" class="ip-link" data-plan-keep="${esc(t.holding.id)}">Keep</button>`,
+      });
   }
   stepTrades.clear();
   for (const x of steps) if (x.trade) stepTrades.set(x.id, { ...x.trade, title: x.title.replace(/<[^>]+>/g, '') });
@@ -450,6 +458,16 @@ export function renderPlanView(container, state) {
       <summary>Settings</summary>
       <p class="esp-empty">Holdings come from the Saxo Bank and Nordnet tabs. Set the account to "Aktiesparekonto" for ASK holdings.</p>
       ${settingsForms}
+      ${
+        keep.length
+          ? `<h3>Kept (no loss sale)</h3><ul class="esp-activity">${keep
+              .map((id) => {
+                const r = allRows.find((x) => x.id === id);
+                return `<li><div><strong>${esc(r ? r.name : id)}</strong></div><div class="esp-activity-right"><button type="button" class="ip-link" data-plan-keep="${esc(id)}">Undo</button></div></li>`;
+              })
+              .join('')}</ul>`
+          : ''
+      }
     </details>`;
 
   container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${cycle}${ideaSection}${etfs}${settingsSection}

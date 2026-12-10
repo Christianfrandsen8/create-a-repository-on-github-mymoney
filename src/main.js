@@ -1896,6 +1896,13 @@ function bindEvents() {
     store.toggleWaitForProfit(btn.dataset.planWait);
   });
 
+  // Plan tab: keep a holding instead of selling it at a loss for tax
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-keep]');
+    if (!btn) return;
+    store.toggleKeep(btn.dataset.planKeep);
+  });
+
   // Profit chart (trades view): touch or hover shows the day's figures under the finger
   const chartTip = (e) => {
     const chart = e.target.closest?.('[data-hover-chart]');

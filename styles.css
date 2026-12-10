@@ -7737,7 +7737,26 @@ li.mg-pay-new {
   margin-right: 6px;
 }
 
-.tb-plan li.is-done strong {
+.tb-plan th[scope='row'] small,
+.tb-plan td.num small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.tb-plan th[scope='row'] small {
+  margin-left: 16px;
+}
+
+.tb-plan td.num small.pos {
+  color: var(--pos-text);
+}
+
+.tb-plan td.num small.neg {
+  color: var(--neg-text);
+}
+
+.tb-plan tr.is-done th[scope='row'] {
   color: var(--ink-muted);
 }
 

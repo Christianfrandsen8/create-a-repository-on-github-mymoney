@@ -843,16 +843,13 @@ function renderSellCard(plan, sum, uiState) {
   const lowRoomShares = f.price > 0 ? f.thisYearRoom / f.price : 0;
   const lastThresholdYear = Object.keys(s.shareTaxThresholds || {}).sort().pop() || String(year);
 
+  // Share income up to the year's threshold is taxed at the low rate (27%), the rest at the high
+  // (42%). Selling up to the threshold every year keeps as much as possible at 27%; what the
+  // monthly buys add above it (yearlyExcess) is taxed at 42% whenever it is sold.
   const thisYearAdvice =
     f.thisYearRoom > 0
-      ? `In ${year} you still have ${money(f.thisYearRoom)} at ${f.lowPct}%: selling about <strong>${esc(fmtWhole(Math.min(lowRoomShares, sum.sharesHeld)))} shares</strong> before New Year uses it.`
-      : `${year}'s ${f.lowPct}% room is used, so anything more you sell this year is taxed at ${f.highPct}%: the same rate those extra shares would get in a later year.`;
-
-  const flowAdvice =
-    f.yearlyExcess > 0
-      ? `Your monthly purchases add about <strong>${money(f.yearlyBuy)}</strong> of shares a year, more than the ${money(f.yearlyThreshold)} you can sell each year at ${f.lowPct}%. About <strong>${money(f.yearlyExcess)} a year</strong> will be taxed at ${f.highPct}% whenever it is sold, so for that part, selling now or later is a question of the share price, not of tax.`
-      : `Your monthly purchases add about ${money(f.yearlyBuy)} of shares a year, less than the ${money(f.yearlyThreshold)} you can sell each year at ${f.lowPct}%, so everything you buy can be sold at the low rate.`;
-
+      ? `${year}: ${money(f.thisYearRoom)} left at ${f.lowPct}% ≈ <strong>${esc(fmtWhole(Math.min(lowRoomShares, sum.sharesHeld)))} shares</strong>`
+      : `${year}: ${f.lowPct}% room used`;
   const rows = f.rows
     .map(
       (r) => `
@@ -871,12 +868,12 @@ function renderSellCard(plan, sum, uiState) {
     : `${esc(fmtWhole(s.grossMonthlySalary))} ${esc(ccy)} × ${esc(s.contributionPct)}% a month`;
 
   return `
-    <p class="esp-advice">Sell up to the threshold every year: that part is taxed at ${f.lowPct}% instead of ${f.highPct}%. ${thisYearAdvice}</p>
-    <p class="esp-explain">${flowAdvice}</p>
+    <p class="esp-advice">Sell up to the threshold each year (${f.lowPct}%) · ${thisYearAdvice}</p>
+    ${f.yearlyExcess > 0 ? `<p class="esp-explain">Bought ${money(f.yearlyBuy)}/yr · threshold ${money(f.yearlyThreshold)} · over: ${money(f.yearlyExcess)} at ${f.highPct}%</p>` : ''}
 
     <p class="esp-subhead">Year by year if you sell up to the threshold</p>
     <ul class="esp-activity esp-plan">${rows}</ul>
-    <p class="esp-fine">Assumes purchases continue with ${assumption} at today's price of ${esc(fmtPrice(f.price))} ${esc(ccy)}, and that the threshold after ${esc(lastThresholdYear)} stays the same (change it in Plan settings when it's known). Other share income, like dividends or a normal depot, uses the same threshold. Estimate only, not tax advice.</p>
+    <p class="esp-fine">Estimate: ${assumption}, today's price ${esc(fmtPrice(f.price))} ${esc(ccy)}, threshold after ${esc(lastThresholdYear)} unchanged.</p>
 
     <p class="esp-subhead">What if I sell now?</p>
     <label class="esp-slider">
@@ -967,7 +964,9 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       ${uiState.message ? `<p class="esp-info">${esc(uiState.message)}</p>` : ''}
       <div class="esp-kpis">
         ${kpi('Total return', esc(formatPercent(sum.roiPct, { showSign: false })), `${money(sum.totalProfit, { showSign: true })} after tax on ${money(sum.cashNotPaidOut)} you didn't get paid out`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Extra from being an employee', kpiMoney(normal.advantage, ccy, { sign: true }), `Compared with getting the same amounts paid out as salary (after ${esc(s.salaryMarginalTaxPct)}% tax) and buying Demant on the same days, selling on the same days: that would have made ${money(normal.totalProfit, { showSign: true })} (${esc(formatPercent(normal.roiPct, { showSign: false }))}). Extra on shares sold ${money(normal.realisedAdvantage, { showSign: true })}, on shares you hold ${money(normal.unrealisedAdvantage, { showSign: true })}.`, signCls(normal.advantage), 'esp-kpi-wide esp-kpi-gold')}
+        ${/* Against the same amounts paid out as salary (after the marginal tax) and Demant bought and sold
+          on the same days (normal.totalProfit); split into shares sold and held in normal.realised/unrealisedAdvantage. */ ''}
+        ${kpi('Extra from being an employee', kpiMoney(normal.advantage, ccy, { sign: true }), `vs. salary after ${esc(s.salaryMarginalTaxPct)}% tax`, signCls(normal.advantage), 'esp-kpi-wide esp-kpi-gold')}
         ${kpi('Realised profit', kpiMoney(sum.realisedProfit, ccy, { sign: true }), sum.saleCount ? `After tax, ${esc(fmtShares(sum.sharesSold, 0))} shares sold · ${esc(formatPercent(sum.realisedRoiPct, { showSign: false }))}` : 'Nothing sold yet', signCls(sum.realisedProfit))}
         ${kpi('Unrealised profit', kpiMoney(sum.nextYear.profit, ccy, { sign: true }), `After tax if sold next year · ${esc(formatPercent(sum.nextYear.returnPct, { showSign: false }))}`, signCls(sum.nextYear.profit))}
         ${kpi('Value now', kpiMoney(sum.marketValue, ccy), `Before tax · next buy ${esc(fmtDate(sum.nextPurchase.date))}`, '', 'esp-kpi-wide')}
@@ -988,7 +987,7 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
 
     <section class="card">
       <h2 class="card-title">When to sell</h2>
-      <p class="card-subtitle">Share income up to the yearly threshold is taxed at ${esc(s.shareTaxLowPct)}%, the rest at ${esc(s.shareTaxHighPct)}%. Your monthly purchases keep adding shares.</p>
+      <p class="card-subtitle">${esc(s.shareTaxLowPct)}% up to the threshold, ${esc(s.shareTaxHighPct)}% above</p>
       ${renderSellCard(plan, sum, uiState)}
     </section>
 
