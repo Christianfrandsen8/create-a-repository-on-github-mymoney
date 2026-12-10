@@ -52,3 +52,13 @@ test('ISIN search: a Xetra listing first', () => {
   assert.equal(symbolFromSearch({ quotes: [{ symbol: 'ABC' }] }), 'ABC');
   assert.equal(symbolFromSearch({}), '');
 });
+
+test('short names for the plan table', async () => {
+  const { shortName } = await import('../src/householdViews.js');
+  assert.equal(shortName('DSV A/S'), 'DSV');
+  assert.equal(shortName('iShares Core MSCI EM IMI UCITS ETF'), 'MSCI EM IMI');
+  assert.equal(shortName('UBS Core MSCI World UCITS ETF hCHF'), 'MSCI World');
+  assert.equal(shortName('iShares NASDAQ 100 UCITS ETF (Acc)'), 'NASDAQ 100');
+  assert.equal(shortName('Japan Exchange Group Inc.'), 'Japan Exchange');
+  assert.equal(shortName('VanEck Crypto and Blockchain Innovators UCITS ETF'), 'Crypto');
+});

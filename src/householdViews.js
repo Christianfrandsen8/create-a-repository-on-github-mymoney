@@ -575,21 +575,37 @@ function pnlCard(state, accounts, history, ccy) {
 
 const holdingId = (a, p) => `tx:${a.id}:${p.key}`;
 
-/** Price in its own currency and the day's change in %, from a Yahoo quote. */
-function quoteText(q) {
-  if (!q || !(q.price > 0)) return { price: '—', day: '' };
-  const pct = q.previousClose ? (q.price / q.previousClose - 1) * 100 : null;
-  return {
-    price: `${price2(q.price)} ${esc(q.currency || '')}`,
-    day: pct === null ? '' : `<span class="${pct >= 0 ? 'pos' : 'neg'}">${esc(formatPercent(pct))}</span>`,
-  };
+/**
+ * A short name for the plan table: issuer, fund words and company suffixes dropped
+ * ("iShares Core MSCI EM IMI UCITS ETF" -> "MSCI EM IMI", "DSV A/S" -> "DSV"), whole words up to 18 characters.
+ */
+export function shortName(name) {
+  const s = String(name || '')
+    .replace(/\b(iShares|VanEck|UBS|Xtrackers|Invesco|SPDR|Global X|Amundi|Lyxor|Vanguard|WisdomTree|CoinShares)\b/gi, '')
+    .replace(/\b(Core|UCITS|ETF|Acc|Dist|hCHF|hEUR|hUSD|1C|Inc|plc|Ltd|Corp|Corporation|Class [A-C]|S\.?A|N\.?V|AG|SE)\b\.?/gi, '')
+    .replace(/A\/S/gi, '')
+    .replace(/\(\s*\)/g, '')
+    .replace(/\band\b/gi, '&')
+    .replace(/[\s-]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const out = s || String(name || '');
+  if (out.length <= 18) return out;
+  // Whole words up to 18 characters, dropping a dangling '&'.
+  let short = '';
+  for (const w of out.split(' ')) {
+    if (`${short} ${w}`.trim().length > 18) break;
+    short = `${short} ${w}`.trim();
+  }
+  return (short || out.slice(0, 18)).replace(/\s*&$/, '');
 }
 
 /**
- * This month's plan for the owners of the shown accounts: each buy or sell with its price now,
- * held or not. Plan buys not held yet get their price from tradeBook.ideaQuotes (by ISIN).
+ * This month's plan for the owners of the shown accounts, as a plain table: short name, and per
+ * row the gain/loss in total and today, kr and %. A plan buy not held yet has no total and only
+ * the price's change today (from tradeBook.ideaQuotes, by ISIN).
  */
-function planTradesCard(month, accounts, money) {
+function planTradesCard(month, accounts, dkk, ccy) {
   const owners = new Set(accounts.map((a) => a.owner));
   const trades = month.trades.filter((t) => owners.has(t.owner));
   if (!trades.length) return '';
@@ -599,21 +615,25 @@ function planTradesCard(month, accounts, money) {
     positions.find(({ p }) => t.isin && p.isin === t.isin) ||
     null;
   const sleeve = (id) => [...SLEEVES, OTHER_SLEEVE].find((x) => x.id === id) || OTHER_SLEEVE;
+  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  const signed = (v) => {
+    const n = Math.round(dkk(v));
+    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${whole(Math.abs(n))}`;
+  };
+  const cell = (kr, pct) =>
+    kr === null && pct !== null
+      ? `<td class="num"><span class="${cls(pct)}">${esc(formatPercent(pct))}</span></td>`
+      : `<td class="num"><span class="${cls(pct ?? kr)}">${kr === null ? '—' : signed(kr)}</span>${pct === null ? '' : `<small class="${cls(pct)}">${esc(formatPercent(pct))}</small>`}</td>`;
   const rows = trades
     .map((t) => {
       const hit = find(t);
       const q = hit ? tradeBook.quotes[hit.p.yahoo] : tradeBook.ideaQuotes[t.isin];
-      const { price, day } = quoteText(q);
-      const name = t.name || (t.kind === 'depot' && STOCK_IDEAS[t.sleeve] ? `${sleeve(t.sleeve).label}: single shares` : sleeve(t.sleeve).label);
-      const held = hit
-        ? `held ${money(hit.p.value)} <span class="${hit.p.gain >= 0 ? 'pos' : 'neg'}">${esc(formatPercent(hit.p.gainPct))}</span>`
-        : 'not held';
-      const action = `${t.type === 'buy' ? 'Buy' : 'Sell'} ${money(t.amount)}`;
+      const dayPct = q && q.price > 0 && q.previousClose ? (q.price / q.previousClose - 1) * 100 : null;
+      const name = t.name ? shortName(t.name) : sleeve(t.sleeve).label;
       const done = month.done.has(t.id);
-      return `<li class="${done ? 'is-done' : ''}">
-        <div><strong><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}</strong><span>${done ? '✓ ' : ''}${action} · ${t.kind === 'ask' ? 'ASK' : 'normal'} · ${held}</span></div>
-        <div class="esp-activity-right"><strong>${price}</strong>${day ? `<span>${day} today</span>` : ''}</div>
-      </li>`;
+      const total = hit ? cell(hit.p.gain, hit.p.gainPct) : cell(null, null);
+      const today = hit && !hit.p.stale ? cell(hit.p.dayChange, dayPct) : cell(null, dayPct);
+      return `<tr class="${done ? 'is-done' : ''}"><th scope="row"><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}<small>${done ? '✓ ' : ''}${t.type === 'buy' ? 'Buy' : 'Sell'}</small></th>${total}${today}</tr>`;
     })
     .join('');
   const label = new Date(`${month.monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -623,7 +643,10 @@ function planTradesCard(month, accounts, money) {
         <div><h2 class="card-title">Plan · ${esc(label)}</h2></div>
         <button type="button" class="btn btn-secondary btn-sm" data-subview="investments:plan">Plan ›</button>
       </div>
-      <ul class="esp-activity hh-holdings tb-plan">${rows}</ul>
+      <div class="table-wrap"><table class="tx-table sc-table tb-plan">
+        <thead><tr><th></th><th class="num">Total ${esc(ccy)}</th><th class="num">Today ${esc(ccy)}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
     </section>`;
 }
 
@@ -677,7 +700,7 @@ function renderTradeAccounts(container, state, account, accounts) {
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
     </section>
-    ${planTradesCard(month, shown, (v) => money(dkk(v)))}
+    ${planTradesCard(month, shown, dkk, ccy)}
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
       <p class="card-subtitle">Accumulated profit, total and realised</p>
