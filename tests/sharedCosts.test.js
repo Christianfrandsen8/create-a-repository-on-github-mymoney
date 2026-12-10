@@ -251,3 +251,23 @@ test('planInvest: the plan\'s monthly buys over the next 12 months, from each st
   assert.equal(v.Janne, 5000);
   assert.equal(v.Christian, 3000);
 });
+
+import { shareJointCategories } from '../src/sharedCosts.js';
+
+test('shareJointCategories: a holiday posting is half each, whoever paid', () => {
+  const rows = [
+    { key: 'a', owner: 'Christian', category: 'holiday', dato: '2026-07-02', beloeb: -2000 },
+    { key: 'b', owner: 'Janne', category: 'clothes', dato: '2026-07-03', beloeb: -500 },
+  ];
+  const out = shareJointCategories(rows);
+  assert.equal(out.length, 3);
+  const hol = out.filter((r) => r.key === 'a');
+  assert.deepEqual(hol.map((r) => [r.owner, r.beloeb, r.paidBy, r.whole]), [
+    ['Janne', -1000, 'Christian', -2000],
+    ['Christian', -1000, 'Christian', -2000],
+  ]);
+  assert.equal(out.find((r) => r.key === 'b').owner, 'Janne');
+  const s = unbudgetedSection(out, ['2026-07'], ['2026-07'], { holiday: 'Ferie' });
+  const ferie = s.posts.find((p) => p.category === 'holiday');
+  assert.deepEqual(ferie.actualBy, { Janne: 1000, Christian: 1000 });
+});

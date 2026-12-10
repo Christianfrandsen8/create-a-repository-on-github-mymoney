@@ -455,6 +455,21 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
   return out;
 }
 
+/** Categories always split 50/50 between Janne and Christian, whoever paid (agreed: holidays are joint). */
+export const SHARED_CATEGORIES = ['holiday'];
+
+/**
+ * Each posting of a SHARED_CATEGORIES category paid from Janne's or Christian's own account becomes
+ * two halves, one per person (`paidBy` the one who paid, `whole` the full amount); the rest as is.
+ */
+export function shareJointCategories(rows = []) {
+  return rows.flatMap((r) => {
+    if (!SHARED_CATEGORIES.includes(r.category) || (r.owner !== 'Janne' && r.owner !== 'Christian')) return [r];
+    const half = (Number(r.beloeb) || 0) / 2;
+    return ['Janne', 'Christian'].map((who) => ({ ...r, owner: who, beloeb: half, paidBy: r.owner, whole: Number(r.beloeb) || 0 }));
+  });
+}
+
 /**
  * 2 Privatudgifter, below the budgeted posts: what the salary accounts spent with no budget line
  * (`rest`, the postings 2A does not take), one post per category, in the shape of a section of
