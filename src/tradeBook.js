@@ -22,6 +22,7 @@ export const tradeBook = {
   quotesAt: 0,
   error: '',
   quoteError: '',
+  ideaQuotes: {}, // ISIN -> { symbol, price, previousClose, currency, time, at }: plan buys not held yet
   shareIncome: [], // rows of the share_income table (other share income, for the 27% limit)
   shareIncomeReady: false, // false until the table could be read (e.g. not created yet)
   taxRates: null, // rows of the tax_rates table (kommuneskat, kirkeskat), null until it can be read
@@ -120,6 +121,53 @@ export async function refreshQuotes(fetchQuote, { force = false } = {}) {
     }
   } finally {
     tradeBook.busy = false;
+  }
+  return true;
+}
+
+const IDEA_CACHE_KEY = 'mymoney_idea_quotes_v1';
+
+try {
+  const cached = JSON.parse(localStorage.getItem(IDEA_CACHE_KEY) || 'null');
+  if (cached && typeof cached === 'object') tradeBook.ideaQuotes = cached;
+} catch {
+  // No cache yet, or storage blocked.
+}
+
+/** Yahoo symbol for an ISIN from a Yahoo search result: a Xetra listing (EUR) first, then Amsterdam, London, Milan. */
+export function symbolFromSearch(payload) {
+  const symbols = (payload?.quotes || []).map((q) => q.symbol).filter(Boolean);
+  for (const suffix of ['.DE', '.AS', '.L', '.MI']) {
+    const hit = symbols.find((x) => x.endsWith(suffix));
+    if (hit) return hit;
+  }
+  return symbols[0] || '';
+}
+
+/**
+ * Live prices for securities in this month's plan that aren't held yet (no position, so no
+ * symbol): the ISIN is looked up once on Yahoo, the price at most every 10 minutes.
+ * `search(isin)` returns a Yahoo search payload, `fetchQuote(symbol, params)` a chart payload.
+ */
+export async function refreshIdeaQuotes(isins, search, fetchQuote) {
+  const due = [...new Set(isins.filter(Boolean))].filter((i) => !tradeBook.ideaQuotes[i] || Date.now() - (tradeBook.ideaQuotes[i].at || 0) >= QUOTE_MAX_AGE_MS);
+  if (!due.length) return false;
+  await Promise.all(
+    due.map(async (isin) => {
+      try {
+        const symbol = tradeBook.ideaQuotes[isin]?.symbol || symbolFromSearch(await search(isin));
+        if (!symbol) return;
+        const q = parseQuote(await fetchQuote(symbol, quoteParams(symbol)), { extended: usesUsExtendedPrice(symbol) });
+        if (q) tradeBook.ideaQuotes[isin] = { ...q, symbol, at: Date.now() };
+      } catch {
+        // No price this time; the row shows without one.
+      }
+    })
+  );
+  try {
+    localStorage.setItem(IDEA_CACHE_KEY, JSON.stringify(tradeBook.ideaQuotes));
+  } catch {
+    // Storage full or blocked: keep them in memory only.
   }
   return true;
 }

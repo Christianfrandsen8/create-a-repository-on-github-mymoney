@@ -28,7 +28,7 @@ import {
 } from './employeeShares.js';
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
-import { planSnapshot, planStepTrade } from './investmentPlanView.js';
+import { planForMonth, planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, priceLine, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
@@ -63,6 +63,7 @@ import {
   loadSkatteopgoerelse,
   loadTradeBook,
   refreshHistory,
+  refreshIdeaQuotes,
   refreshQuotes,
   saveSkatteopgoerelse,
   tradeBook,
@@ -988,6 +989,16 @@ async function refreshTradeQuotes({ force = false } = {}) {
   const started = refreshQuotes(fetchChart, { force });
   rerender(); // shows "Fetching live prices…"
   if (await started) rerender();
+  // Prices of this month's plan buys that aren't held yet, for the plan card on Saxo / Nordnet.
+  try {
+    const state = withTradeHoldings(store.getState());
+    const held = new Set((state.holdings || []).map((h) => (String(h.notes || '').match(/ISIN\s+(\S+)/) || [])[1]).filter(Boolean));
+    const isins = planForMonth(state).trades.map((t) => t.isin).filter((i) => i && !held.has(i));
+    const search = (isin) => fetchYahooJson(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=8&newsCount=0`);
+    if (await refreshIdeaQuotes(isins, search, fetchChart)) rerender();
+  } catch {
+    // The plan card shows those rows without a price.
+  }
   // Daily closes for the profit chart (cached for 6 hours).
   if (await refreshHistory(fetchChart, { force })) rerender();
 }

@@ -520,6 +520,55 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
   };
 }
 
+/**
+ * This month's trades in the order of the month's list: the buys per account (buys under 500 are
+ * not worth a trade and are folded into the account's largest), the switches inside the ASK (the
+ * sells, then the buys with that money) and the loss sales before 31 December.
+ * Each: { id, step: 'buy' | 'switch-sell' | 'switch-buy' | 'harvest', owner, kind, type, sleeve,
+ * name, isin, amount, holding?, loss?, saving? }. The ids are the ones the month's ticks are saved under.
+ */
+export function monthTrades({ plan, ideas = [], people = [] }) {
+  const out = [];
+  for (const acc of plan.accounts) {
+    const parts = acc.buys.flatMap((b) => b.parts.map((part) => ({ b, part: { ...part } })));
+    const biggest = parts.reduce((a, x) => (!a || x.part.amount > a.part.amount ? x : a), null);
+    for (const x of parts) if (x !== biggest && x.part.amount < 500) { biggest.part.amount += x.part.amount; x.part.amount = 0; }
+    for (const b of acc.buys) {
+      for (const part of parts.filter((x) => x.b === b && x.part.amount > 0).map((x) => x.part)) {
+        out.push({
+          id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
+          step: 'buy',
+          owner: acc.owner,
+          kind: acc.kind,
+          type: 'buy',
+          sleeve: b.sleeve,
+          idea: part.idea,
+          name: part.idea && part.idea.isin ? part.idea.name : '',
+          isin: part.idea ? part.idea.isin : '',
+          amount: part.amount,
+        });
+      }
+    }
+  }
+  const sw = plan.switches;
+  if (sw.total > 0 && sw.sells.length) {
+    const who = sw.sells[0].holding.owner;
+    for (const x of sw.sells) {
+      out.push({ id: `switch-sell-${who}-${x.holding.id}`, step: 'switch-sell', owner: who, kind: 'ask', type: 'sell', sleeve: 'other', holding: x.holding, name: x.holding.name, isin: x.holding.isin, amount: x.amount, loss: x.loss });
+    }
+    const whoBroad = Boolean(people.find((p) => p.owner === who)?.broadOnly);
+    for (const k of SLEEVES.map((s) => s.id).filter((x) => sw.buys[x] >= 1)) {
+      for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
+        out.push({ id: `switch-buy-${who}-${k}-${part.idea ? part.idea.isin : ''}`, step: 'switch-buy', owner: who, kind: 'ask', type: 'buy', sleeve: k, idea: part.idea, name: part.idea ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount });
+      }
+    }
+  }
+  for (const i of ideas.filter((x) => x.kind === 'harvest')) {
+    out.push({ id: `harvest-${i.holding.id}`, step: 'harvest', owner: i.holding.owner, kind: 'depot', type: 'sell', sleeve: i.holding.sleeve, holding: i.holding, name: i.holding.name, isin: i.holding.isin, amount: round(i.holding.value), saving: i.saving });
+  }
+  return out;
+}
+
 // ---------- Tax ----------
 
 /**
