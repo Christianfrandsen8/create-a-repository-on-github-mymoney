@@ -7731,3 +7731,23 @@ li.mg-pay-new {
 .ov-task small { font-size: 12px; color: var(--ink-muted); }
 @keyframes goto-flash { 0%, 60% { box-shadow: 0 0 0 3px #c58f2e; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .goto-flash { animation: goto-flash 2.4s ease-out; border-radius: 12px; }
+
+/* Saxo / Nordnet: this month's plan card and the Plan tag on holdings in it */
+.tb-plan .ip-swatch {
+  margin-right: 6px;
+}
+
+.tb-plan li.is-done strong {
+  color: var(--ink-muted);
+}
+
+.tb-plan-tag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  vertical-align: middle;
+}

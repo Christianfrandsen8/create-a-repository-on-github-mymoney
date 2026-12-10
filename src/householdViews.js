@@ -6,7 +6,9 @@ import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, 
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
 import {
   dayChangeLabel,
+  dayReturn,
   periodPnl,
+  periodReturn,
   periodStart,
   pnlBreakdown,
   profitAfterTaxSeries,
@@ -15,9 +17,9 @@ import {
   shareIncomeUsed,
 } from './positions.js';
 import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
-import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
+import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, SLEEVES, OTHER_SLEEVE, STOCK_IDEAS, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
-import { renderPlanView } from './investmentPlanView.js';
+import { planForMonth, renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
@@ -299,20 +301,22 @@ function dayText(change, quoteTime, money) {
 }
 
 /** An account whose holdings come from its trades (Saxo export), valued at live prices. */
-function tradeAccountCard(a, money, ccy) {
+function tradeAccountCard(a, money, ccy, inPlan = () => false) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   // As the top card: total profit before tax = realised + unrealised.
   const profit = a.total - a.deposits - a.transfersIn;
   const realised = a.realised + a.dividends + a.interest + a.otherIncome;
   const unrealised = profit - realised;
-  const holdings = a.positions
+  // This month's plan first (buy or sell), then by value.
+  const holdings = [...a.positions]
+    .sort((x, y) => Number(inPlan(a, y)) - Number(inPlan(a, x)))
     .map((p) => {
       const pct = p.gainPct;
       const priceText = p.stale
         ? 'no live price · shown at cost'
         : `${whole(p.quantity)} × ${price2(p.price)} ${esc(p.priceCurrency)}`;
       return `<li>
-        <div><strong>${esc(p.name)}</strong><span>${priceText} · avg cost ${money(dkk(p.avgCost))}</span></div>
+        <div><strong>${esc(p.name)}${inPlan(a, p) ? ' <em class="tb-plan-tag">Plan</em>' : ''}</strong><span>${priceText} · avg cost ${money(dkk(p.avgCost))}</span></div>
         <div class="esp-activity-right"><strong>${money(dkk(p.value))}</strong><span class="${p.gain >= 0 ? 'pos' : 'neg'}">${money(dkk(p.gain), { showSign: true })} (${esc(formatPercent(pct))})</span></div>
       </li>`;
     })
@@ -568,6 +572,60 @@ function pnlCard(state, accounts, history, ccy) {
     </section>`;
 }
 
+const holdingId = (a, p) => `tx:${a.id}:${p.key}`;
+
+/** Price in its own currency and the day's change in %, from a Yahoo quote. */
+function quoteText(q) {
+  if (!q || !(q.price > 0)) return { price: '—', day: '' };
+  const pct = q.previousClose ? (q.price / q.previousClose - 1) * 100 : null;
+  return {
+    price: `${price2(q.price)} ${esc(q.currency || '')}`,
+    day: pct === null ? '' : `<span class="${pct >= 0 ? 'pos' : 'neg'}">${esc(formatPercent(pct))}</span>`,
+  };
+}
+
+/**
+ * This month's plan for the owners of the shown accounts: each buy or sell with its price now,
+ * held or not. Plan buys not held yet get their price from tradeBook.ideaQuotes (by ISIN).
+ */
+function planTradesCard(month, accounts, money) {
+  const owners = new Set(accounts.map((a) => a.owner));
+  const trades = month.trades.filter((t) => owners.has(t.owner));
+  if (!trades.length) return '';
+  const positions = accounts.flatMap((a) => a.positions.map((p) => ({ a, p })));
+  const find = (t) =>
+    positions.find(({ a, p }) => (t.holding && t.holding.id === holdingId(a, p)) || (t.isin && p.isin === t.isin && a.owner === t.owner)) ||
+    positions.find(({ p }) => t.isin && p.isin === t.isin) ||
+    null;
+  const sleeve = (id) => [...SLEEVES, OTHER_SLEEVE].find((x) => x.id === id) || OTHER_SLEEVE;
+  const rows = trades
+    .map((t) => {
+      const hit = find(t);
+      const q = hit ? tradeBook.quotes[hit.p.yahoo] : tradeBook.ideaQuotes[t.isin];
+      const { price, day } = quoteText(q);
+      const name = t.name || (t.kind === 'depot' && STOCK_IDEAS[t.sleeve] ? `${sleeve(t.sleeve).label}: single shares` : sleeve(t.sleeve).label);
+      const held = hit
+        ? `held ${money(hit.p.value)} <span class="${hit.p.gain >= 0 ? 'pos' : 'neg'}">${esc(formatPercent(hit.p.gainPct))}</span>`
+        : 'not held';
+      const action = `${t.type === 'buy' ? 'Buy' : 'Sell'} ${money(t.amount)}`;
+      const done = month.done.has(t.id);
+      return `<li class="${done ? 'is-done' : ''}">
+        <div><strong><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}</strong><span>${done ? '✓ ' : ''}${action} · ${t.kind === 'ask' ? 'ASK' : 'normal'} · ${held}</span></div>
+        <div class="esp-activity-right"><strong>${price}</strong>${day ? `<span>${day} today</span>` : ''}</div>
+      </li>`;
+    })
+    .join('');
+  const label = new Date(`${month.monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  return `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div><h2 class="card-title">Plan · ${esc(label)}</h2></div>
+        <button type="button" class="btn btn-secondary btn-sm" data-subview="investments:plan">Plan ›</button>
+      </div>
+      <ul class="esp-activity hh-holdings tb-plan">${rows}</ul>
+    </section>`;
+}
+
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
@@ -586,6 +644,14 @@ function renderTradeAccounts(container, state, account, accounts) {
   const realised = shown.reduce((t, a) => t + a.realised + a.dividends + a.interest + a.otherIncome, 0);
   const unrealised = profit - realised;
   const missing = shown.reduce((t, a) => t + a.missing, 0);
+  // Return before tax today and since 31 Dec (year to date), kr and %.
+  const day = dayReturn(shown);
+  const hasHistory = Object.keys(tradeBook.history || {}).length > 0;
+  const ytd = hasHistory ? periodReturn(shown, history, periodStart('YTD')) : null;
+  const pctText = (pct) => (pct === null || pct === undefined ? '' : esc(formatPercent(pct)));
+  const month = planForMonth(state);
+  const planned = new Set(month.trades.flatMap((t) => [t.holding ? t.holding.id : '', t.isin ? `${t.owner}|${t.isin}` : '']).filter(Boolean));
+  const inPlan = (a, p) => planned.has(holdingId(a, p)) || (p.isin && planned.has(`${a.owner}|${p.isin}`));
   const status = tradeBook.busy
     ? 'Fetching live prices…'
     : tradeBook.quotesAt
@@ -602,19 +668,22 @@ function renderTradeAccounts(container, state, account, accounts) {
         <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
       </div>
       <div class="esp-kpis">
+        ${kpi('Today', kpiMoney(dkk(day.change), ccy, { sign: true }), pctText(day.pct), day.change >= 0 ? 'pos' : 'neg')}
+        ${kpi('Year to date', ytd ? kpiMoney(dkk(ytd.profit), ccy, { sign: true }) : '—', ytd ? pctText(ytd.pct) : '', ytd && ytd.profit < 0 ? 'neg' : 'pos')}
         ${kpi('Total', kpiMoney(dkk(profit), ccy, { sign: true }), 'profit before tax', 'esp-kpi-big', 'esp-kpi-dark')}
         ${kpi('Realised', kpiMoney(dkk(realised), ccy, { sign: true }), 'sales, dividends, interest', realised >= 0 ? 'pos' : 'neg')}
         ${kpi('Unrealised', kpiMoney(dkk(unrealised), ccy, { sign: true }), cost > 0 ? esc(formatPercent((unrealised / cost) * 100)) : 'holdings', unrealised >= 0 ? 'pos' : 'neg')}
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
     </section>
+    ${planTradesCard(month, shown, (v) => money(dkk(v)))}
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
       <p class="card-subtitle">Accumulated profit, total and realised</p>
       ${tradeProfitChart(profitAfterTax(state, shown, history), ccy)}
     </section>
     ${pnlCard(state, shown, history, ccy)}
-    ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
+    ${shown.map((a) => tradeAccountCard(a, money, ccy, inPlan)).join('')}`;
 }
 
 function renderBrokerView(container, state, account, owner = 'ALL') {

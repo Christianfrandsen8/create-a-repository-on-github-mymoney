@@ -538,6 +538,7 @@ function accountOnDay(acc, history, date) {
     profit: value + acc.cash - acc.deposits - acc.transfersIn,
     realised: acc.realised + acc.dividends + acc.interest + acc.otherIncome,
     fxExit, // currency fee if the foreign holdings were sold that day
+    invested: acc.deposits + acc.transfersIn, // put in so far, for the return in % over a period
   };
 }
 
@@ -682,6 +683,41 @@ export function periodStart(id, today = new Date()) {
     case '5Y': return back(1825);
     default: return null;
   }
+}
+
+/**
+ * Return before tax since `start` (YYYY-MM-DD, e.g. 31 Dec of last year for year to date), for
+ * valued accounts (live prices) and their profitHistory(...): kr = profit now − profit at start,
+ * the same profit as the Total KPI. % by the simple Dietz method: kr ÷ (value at start + half the
+ * money put in since), so monthly deposits count as if made mid-period and are not return.
+ * An account opened after `start` counts from zero. pct is null when there is no capital.
+ */
+export function periodReturn(live = [], history = [], start) {
+  let profit = 0;
+  let base = 0;
+  let flow = 0;
+  for (const a of live) {
+    const invested = (a.deposits || 0) + (a.transfersIn || 0);
+    let b = null;
+    for (const p of history.find((h) => h.id === a.id)?.points || []) {
+      if (p.date > start) break;
+      b = p;
+    }
+    const bProfit = b ? b.profit : 0;
+    const bInvested = b ? b.invested || 0 : 0;
+    profit += a.total - invested - bProfit;
+    base += bProfit + bInvested;
+    flow += invested - bInvested;
+  }
+  const capital = base + flow / 2;
+  return { profit, pct: capital > 0 ? (profit / capital) * 100 : null };
+}
+
+/** Today's change of valued accounts' holdings, kr and % of yesterday's value. */
+export function dayReturn(live = []) {
+  const change = live.reduce((t, a) => t + (a.today || 0), 0);
+  const before = live.reduce((t, a) => t + (a.value || 0), 0) - change;
+  return { change, pct: before > 0 ? (change / before) * 100 : null };
 }
 
 /**
