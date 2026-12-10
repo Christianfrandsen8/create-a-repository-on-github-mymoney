@@ -967,7 +967,9 @@ export function renderEmployeeSharesView(container, state, uiState = employeeUi)
       ${uiState.message ? `<p class="esp-info">${esc(uiState.message)}</p>` : ''}
       <div class="esp-kpis">
         ${kpi('Total return', esc(formatPercent(sum.roiPct, { showSign: false })), `${money(sum.totalProfit, { showSign: true })} after tax on ${money(sum.cashNotPaidOut)} you didn't get paid out`, 'esp-kpi-big', 'esp-kpi-dark')}
-        ${kpi('Extra from being an employee', kpiMoney(normal.advantage, ccy, { sign: true }), `Compared with getting the same amounts paid out as salary (after ${esc(s.salaryMarginalTaxPct)}% tax) and buying Demant on the same days, selling on the same days: that would have made ${money(normal.totalProfit, { showSign: true })} (${esc(formatPercent(normal.roiPct, { showSign: false }))}). Extra on shares sold ${money(normal.realisedAdvantage, { showSign: true })}, on shares you hold ${money(normal.unrealisedAdvantage, { showSign: true })}.`, signCls(normal.advantage), 'esp-kpi-wide esp-kpi-gold')}
+        ${/* Against the same amounts paid out as salary (after the marginal tax) and Demant bought and sold
+          on the same days (normal.totalProfit); split into shares sold and held in normal.realised/unrealisedAdvantage. */ ''}
+        ${kpi('Extra from being an employee', kpiMoney(normal.advantage, ccy, { sign: true }), `vs. salary after ${esc(s.salaryMarginalTaxPct)}% tax`, signCls(normal.advantage), 'esp-kpi-wide esp-kpi-gold')}
         ${kpi('Realised profit', kpiMoney(sum.realisedProfit, ccy, { sign: true }), sum.saleCount ? `After tax, ${esc(fmtShares(sum.sharesSold, 0))} shares sold · ${esc(formatPercent(sum.realisedRoiPct, { showSign: false }))}` : 'Nothing sold yet', signCls(sum.realisedProfit))}
         ${kpi('Unrealised profit', kpiMoney(sum.nextYear.profit, ccy, { sign: true }), `After tax if sold next year · ${esc(formatPercent(sum.nextYear.returnPct, { showSign: false }))}`, signCls(sum.nextYear.profit))}
         ${kpi('Value now', kpiMoney(sum.marketValue, ccy), `Before tax · next buy ${esc(fmtDate(sum.nextPurchase.date))}`, '', 'esp-kpi-wide')}
