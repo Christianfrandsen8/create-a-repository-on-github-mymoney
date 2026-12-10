@@ -271,3 +271,19 @@ test('shareJointCategories: a holiday posting is half each, whoever paid', () =>
   const ferie = s.posts.find((p) => p.category === 'holiday');
   assert.deepEqual(ferie.actualBy, { Janne: 1000, Christian: 1000 });
 });
+
+import { holidayFund } from '../src/spendSummary.js';
+
+test('holidayFund: Demant value against this year\'s holidays, 50/50', () => {
+  const items = [
+    { category: 'holiday', dato: '2026-07-02', beloeb: -4000 },
+    { category: 'holiday', dato: '2025-07-02', beloeb: -9000 },
+    { category: 'food', dato: '2026-07-02', beloeb: -100 },
+  ];
+  const f = holidayFund({ items, demantValue: 50000, today: '2026-12-10' });
+  assert.deepEqual(f.rows.map((r) => [r.id, r.Janne, r.Christian, r.total]), [
+    ['demant', 25000, 25000, 50000],
+    ['spent', 2000, 2000, 4000],
+    ['left', 23000, 23000, 46000],
+  ]);
+});
