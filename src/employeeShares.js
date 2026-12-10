@@ -21,7 +21,8 @@ export const SECTION_7P_BASE_CAP_PCT = 10;
 export const SECTION_7P_BROAD_CAP_PCT = 20;
 
 /** Share income thresholds (progressionsgrænse) for a single person. */
-export const DEFAULT_SHARE_TAX_THRESHOLDS = { 2025: 67500, 2026: 79400 };
+// 2027 and 2028 from the 2027 finance and tax agreement (as TAX_YEARS in investmentPlan.js).
+export const DEFAULT_SHARE_TAX_THRESHOLDS = { 2025: 67500, 2026: 79400, 2027: 95000, 2028: 113300 };
 
 export function createDefaultEmployeePlan() {
   return {
