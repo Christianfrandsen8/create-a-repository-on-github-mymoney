@@ -2169,9 +2169,18 @@ function bindEvents() {
     e.preventDefault();
     if (store.addSpendCategory(new FormData(form).get('label'))) showToast('Kategori tilføjet');
   });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-private-category-rename]');
+    if (!form) return;
+    e.preventDefault();
+    store.renameSpendCategory(form.dataset.privateCategoryRename, new FormData(form).get('label'));
+    showToast('Kategori omdøbt');
+  });
   document.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('[data-private-category-remove]');
     if (btn) store.removeSpendCategory(btn.dataset.privateCategoryRemove);
+    const back = e.target.closest && e.target.closest('[data-private-category-restore]');
+    if (back) store.restoreSpendCategory(back.dataset.privateCategoryRestore);
   });
 
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan

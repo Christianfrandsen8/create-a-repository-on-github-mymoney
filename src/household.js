@@ -54,6 +54,8 @@ export function createDefaultHousehold() {
     housingSplits: [],
     trips: [],
     spendCategories: [],
+    categoryNames: {},
+    hiddenCategories: [],
   };
 }
 
@@ -103,6 +105,10 @@ export function normalizeHousehold(data) {
     trips: Array.isArray(src.trips) ? src.trips : [],
     // Own categories for unbudgeted private spending: [{ id: 'x-…', label }].
     spendCategories: Array.isArray(src.spendCategories) ? src.spendCategories : [],
+    // Built-in categories renamed: id -> name.
+    categoryNames: src.categoryNames && typeof src.categoryNames === 'object' ? src.categoryNames : {},
+    // Built-in categories deleted (their postings count as Fornøjelser og andet): [id].
+    hiddenCategories: Array.isArray(src.hiddenCategories) ? src.hiddenCategories : [],
   };
 }
 

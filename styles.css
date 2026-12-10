@@ -7751,3 +7751,18 @@ li.mg-pay-new {
   color: var(--ink-muted);
   vertical-align: middle;
 }
+
+/* Privatudgifter → Kategorier: rename in place (✓) or delete (×) */
+.pv-cat-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+.pv-cat-edit label {
+  flex: 1;
+  min-width: 0;
+}
+.pv-cat-edit input {
+  width: 100%;
+}
