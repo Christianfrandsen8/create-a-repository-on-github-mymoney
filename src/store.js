@@ -406,6 +406,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Pick a category's icon (household.categoryIcons; empty = its default again). */
+  setCategoryIcon(id, icon) {
+    const h = this.getHousehold();
+    const next = { ...(h.categoryIcons || {}) };
+    if (icon) next[id] = icon;
+    else delete next[id];
+    h.categoryIcons = next;
+    this.notify();
+  }
+
   /** Bring a deleted built-in category back. */
   restoreSpendCategory(id) {
     const h = this.getHousehold();

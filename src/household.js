@@ -56,6 +56,7 @@ export function createDefaultHousehold() {
     spendCategories: [],
     categoryNames: {},
     hiddenCategories: [],
+    categoryIcons: {},
   };
 }
 
@@ -109,6 +110,8 @@ export function normalizeHousehold(data) {
     categoryNames: src.categoryNames && typeof src.categoryNames === 'object' ? src.categoryNames : {},
     // Built-in categories deleted (their postings count as Fornøjelser og andet): [id].
     hiddenCategories: Array.isArray(src.hiddenCategories) ? src.hiddenCategories : [],
+    // Icons picked for categories (src/categoryIcons.js): id -> icon name.
+    categoryIcons: src.categoryIcons && typeof src.categoryIcons === 'object' ? src.categoryIcons : {},
   };
 }
 

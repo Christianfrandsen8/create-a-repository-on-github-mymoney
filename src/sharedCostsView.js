@@ -17,6 +17,7 @@ import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
+import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -127,7 +128,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
   const sharedOneOffs = sharedPostings.filter((p) => p.place && p.place.post === ONE_OFF);
-  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today };
+  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today, household: h };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -262,6 +263,9 @@ function addForm(model, which = 'shared') {
 
 const span = (months) => (months.length ? `${monthDa(months[0])}${months.length > 1 ? `–${monthDa(months.at(-1))}` : ''}` : 'ingen hele måneder endnu');
 
+/** A post's name, with its category icon in front when it has one (the unbudgeted categories of card 2). */
+const postLabel = (p) => (p.icon ? `<span class="cat-name">${iconHtml(p.icon)}<span>${esc(p.label)}</span></span>` : esc(p.label));
+
 const empty = (r) => !r.budget.total && Math.abs(r.actual) < 0.5;
 
 /** 1A without its loan post: the figure the Overblik card shows as Fælles udgifter ekskl. ydelse. */
@@ -358,7 +362,7 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
       ${posts
         .map(
           (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small>${s.unbudgeted ? ' <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button>' : ''}</p>
-        <ul class="sc-bars">${s.posts.map((p) => bar(esc(p.label), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
+        <ul class="sc-bars">${s.posts.map((p) => bar(postLabel(p), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
         )
         .join('')}
       <ul class="sc-bars">${bar(esc(totalLabel), totalRow, 'sc-bar-total', totalTop, totalRow.plain)}</ul>
@@ -442,7 +446,7 @@ function personTable(priv, who) {
       <thead><tr><th></th><th class="num">Faktisk</th></tr></thead>
       <tbody>
         <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small> <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button></th></tr>
-        ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
+        ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(postLabel(p), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
         ${plainRow('I alt budgetteret forbrug', total, 'sc-post sc-single')}
         ${plainRow(`I alt forbrug ${esc(who)}`, all, 'sc-total')}
@@ -475,7 +479,9 @@ function personStories(owner) {
 function withUnbudgeted(model, who) {
   const u = model.unbudgeted;
   // Largest first for the person shown.
-  const extra = u && u.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...u, unbudgeted: true, posts: [...u.posts].sort((a, b) => b.actualBy[who] - a.actualBy[who]) }] : [];
+  // Each category with its icon (src/categoryIcons.js).
+  const posts = u ? [...u.posts].sort((a, b) => b.actualBy[who] - a.actualBy[who]).map((p) => ({ ...p, icon: iconFor(model.household, p.category, p.label) })) : [];
+  const extra = u && u.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...u, unbudgeted: true, posts }] : [];
   return { ...model.priv, sections: [...model.priv.sections, ...extra] };
 }
 
@@ -585,7 +591,15 @@ function categoryForm(h) {
   const labels = categoryLabels(h);
   const own = new Set(customCategories(h).map((c) => c.id));
   const hidden = hiddenCategories(h);
+  // The icon in front is a native select laid over it (household.categoryIcons).
+  const pick = (id, label) => {
+    const current = iconFor(h, id, label);
+    return `<label class="cat-pick">${iconHtml(current)}<span class="sr-only">Ikon for ${esc(label)}</span><select data-category-icon="${esc(id)}">${ICON_CHOICES.map(
+      ([name, text]) => `<option value="${name}"${name === current ? ' selected' : ''}>${esc(text)}</option>`
+    ).join('')}</select></label>`;
+  };
   const row = ([id, label]) => `<li><form class="pv-cat-edit" data-private-category-rename="${esc(id)}">
+      ${pick(id, label)}
       <label><span class="sr-only">Navn</span><input type="text" name="label" value="${esc(label)}" maxlength="40" required></label>
       <button type="submit" class="icon-btn" aria-label="Gem ${esc(label)}">✓</button>
       ${LOCKED_CATEGORIES.includes(id) ? '' : `<button type="button" class="icon-btn danger" data-private-category-remove="${esc(id)}" aria-label="Slet ${esc(label)}">×</button>`}
@@ -593,7 +607,7 @@ function categoryForm(h) {
   return `<details class="tx-detail pv-cat" id="privateCategories"><summary><span>Kategorier</span><span class="pv-sum"><small>${Object.keys(labels).length}</small></span></summary>
     <ul class="esp-activity pv-cat-list">${Object.entries(labels).map(row).join('')}</ul>
     ${hidden.length ? `<ul class="esp-activity">${hidden
-      .map((id) => `<li><div><span>${esc(CATEGORY_DA[id])}</span></div><button type="button" class="icon-btn" data-private-category-restore="${esc(id)}" aria-label="Gendan ${esc(CATEGORY_DA[id])}">↺</button></li>`)
+      .map((id) => `<li><div><span class="cat-name">${iconHtml(iconFor(h, id))}<span>${esc(CATEGORY_DA[id])}</span></span></div><button type="button" class="icon-btn" data-private-category-restore="${esc(id)}" aria-label="Gendan ${esc(CATEGORY_DA[id])}">↺</button></li>`)
       .join('')}</ul>` : ''}
     <form class="esp-form ip-inline-form" data-private-category>
       <label>Ny kategori<input type="text" name="label" placeholder="Fx Børn" maxlength="40" required></label>
@@ -629,7 +643,7 @@ export function privatePageHtml(state) {
     .filter((p) => p.mine.length || Math.abs(p.actualBy[who]) >= 0.5)
     .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
-  const block = (p) => `<details class="tx-detail pv-cat"><summary><span>${esc(p.label)}</span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
+  const block = (p) => `<details class="tx-detail pv-cat"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
@@ -650,7 +664,7 @@ export function privatePageHtml(state) {
     <section class="card sc-card" id="privatePaidIn">
       <h2 class="card-title">Indbetalinger</h2>
       <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
-      ${paidIn.length ? `<details class="tx-detail pv-cat"><summary><span>Indkomst</span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
+      ${paidIn.length ? `<details class="tx-detail pv-cat"><summary><span class="cat-name">${iconHtml(iconFor(h, 'income'))}<span>Indkomst</span></span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
         <ul class="esp-activity">${paidIn.map((x) => item(x, false)).join('')}</ul></details>` : '<p class="esp-empty">Ingen.</p>'}
     </section>
     <section class="card sc-card">
