@@ -455,16 +455,22 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
   return out;
 }
 
-/** Categories always split 50/50 between Janne and Christian, whoever paid (agreed: holidays are joint). */
-export const SHARED_CATEGORIES = ['holiday'];
+/**
+ * Always split 50/50 between Janne and Christian, whoever paid (agreed by both): holidays and
+ * housing (Janne usually pays), and by posting text Spotify (one plan for both) and Tryg (the
+ * insurance covers both).
+ */
+export const SHARED_CATEGORIES = ['holiday', 'housing'];
+export const SHARED_TEXT = /spotify|tryg/i;
+const isJointSpend = (r) => SHARED_CATEGORIES.includes(r.category) || SHARED_TEXT.test(String(r.tekst || ''));
 
 /**
- * Each posting of a SHARED_CATEGORIES category paid from Janne's or Christian's own account becomes
+ * Each posting of a SHARED_CATEGORIES category (or matching SHARED_TEXT) paid from Janne's or Christian's own account becomes
  * two halves, one per person (`paidBy` the one who paid, `whole` the full amount); the rest as is.
  */
 export function shareJointCategories(rows = []) {
   return rows.flatMap((r) => {
-    if (!SHARED_CATEGORIES.includes(r.category) || (r.owner !== 'Janne' && r.owner !== 'Christian')) return [r];
+    if (!isJointSpend(r) || (r.owner !== 'Janne' && r.owner !== 'Christian')) return [r];
     const half = (Number(r.beloeb) || 0) / 2;
     return ['Janne', 'Christian'].map((who) => ({ ...r, owner: who, beloeb: half, paidBy: r.owner, whole: Number(r.beloeb) || 0 }));
   });

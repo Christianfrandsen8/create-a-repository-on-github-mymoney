@@ -287,3 +287,15 @@ test('holidayFund: Demant value against this year\'s holidays, 50/50', () => {
     ['left', 23000, 23000, 46000],
   ]);
 });
+
+test('shareJointCategories: housing, Spotify and Tryg are half each too', () => {
+  const rows = [
+    { key: 'h', owner: 'Janne', category: 'housing', tekst: 'E/F Østerbro', beloeb: -3000 },
+    { key: 's', owner: 'Janne', category: 'subscriptions', tekst: 'Spotify P1234', beloeb: -180 },
+    { key: 't', owner: 'Janne', category: 'insurance', tekst: 'TRYG FORSIKRING', beloeb: -600 },
+    { key: 'n', owner: 'Janne', category: 'subscriptions', tekst: 'Netflix', beloeb: -120 },
+  ];
+  const out = shareJointCategories(rows);
+  for (const k of ['h', 's', 't']) assert.deepEqual(out.filter((r) => r.key === k).map((r) => r.owner), ['Janne', 'Christian']);
+  assert.deepEqual(out.filter((r) => r.key === 'n').map((r) => r.owner), ['Janne']);
+});

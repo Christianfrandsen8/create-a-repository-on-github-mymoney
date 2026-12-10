@@ -99,7 +99,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
   const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
-  // Holidays are joint: half of each holiday posting on each person, whoever paid (shareJointCategories).
+  // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).
   const rest = shareJointCategories(spent.filter((it) => it.place.post === OTHER_POST));
   const labels = categoryLabels(h);
   const privLines = lines.filter((l) => l.account === 'private');
