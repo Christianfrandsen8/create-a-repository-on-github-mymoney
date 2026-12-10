@@ -192,7 +192,7 @@ function formueCard(state) {
 }
 
 export function renderHouseholdOverview(container, state) {
-  container.innerHTML = `${overviewCard(state)}${tasksCard(state)}${formueCard(state)}`;
+  container.innerHTML = `${formueCard(state)}${overviewCard(state)}${tasksCard(state)}`;
 }
 
 // ---------- Household spending ----------
