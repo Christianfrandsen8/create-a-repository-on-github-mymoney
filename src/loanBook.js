@@ -19,7 +19,7 @@ export const loanBook = {
 
 /** Reads the loans, their rates and paid terms, then looks for bank payments not registered yet. */
 export async function loadLoans(sb) {
-  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere, ejendom] = await Promise.all([
+  const [laan, satser, betalinger, ejendomsskat, vurdering, ejere, ejendom, housing] = await Promise.all([
     sb.from('laan').select('*').order('oprettet', { ascending: true }),
     sb.from('laan_satser').select('*').order('gaelder_fra', { ascending: true }),
     sb.from('laan_betalinger').select('*').order('termin', { ascending: true }),
@@ -27,6 +27,11 @@ export async function loadLoans(sb) {
     sb.from('ejendomsvurdering').select('*').order('vurderingsaar', { ascending: true }),
     sb.from('ejendomsejer').select('*').order('fra', { ascending: true }),
     sb.from('ejendom').select('*'),
+    sb
+      .from('bank_transaktioner')
+      .select('konto_nummer, dato, tekst, beloeb, hovedkategori, kategori')
+      .or('hovedkategori.eq.Bolig,tekst.ilike.*indbo*,tekst.ilike.*ejerskift*') // see HOUSING_BUCKETS
+      .order('dato', { ascending: true }),
   ]);
   loanBook.propertiesReady = !ejendom.error;
   loanBook.properties = Object.fromEntries((ejendom.error ? [] : ejendom.data || []).map((r) => [r.ejendom, r]));
@@ -49,11 +54,6 @@ export async function loadLoans(sb) {
   const categories = [...new Set(loanBook.loans.map((l) => l.bankCategory).filter(Boolean))];
   loanBook.unmatched = [];
   loanBook.postings = [];
-  const housing = await sb
-    .from('bank_transaktioner')
-    .select('konto_nummer, dato, tekst, beloeb, hovedkategori, kategori')
-    .or('hovedkategori.eq.Bolig,tekst.ilike.*indbo*,tekst.ilike.*ejerskift*') // see HOUSING_BUCKETS
-    .order('dato', { ascending: true });
   loanBook.housing = housing.error ? [] : housing.data || [];
   if (categories.length) {
     const { data, error } = await sb

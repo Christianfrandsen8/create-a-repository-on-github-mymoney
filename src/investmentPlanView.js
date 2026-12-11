@@ -364,7 +364,7 @@ export function renderPlanView(container, state) {
   const monthLabel = new Date(`${monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
   const thisMonth = `
-    <section class="card ip-todo">
+    <section class="card ip-todo" id="planMonth">
       <div class="ip-todo-head">
         <div>
           <h1 class="card-title">${esc(monthLabel)}</h1>

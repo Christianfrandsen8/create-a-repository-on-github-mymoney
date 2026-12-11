@@ -186,7 +186,7 @@ function paymentsCard(m) {
       ${items.length ? `<ul class="esp-activity hs-pay">${items.slice(0, 6).join('')}</ul>` : ''}
       ${items.length > 6 ? `<details class="tx-detail"><summary>Ældre betalinger (${items.length - 6})</summary><ul class="esp-activity hs-pay">${items.slice(6).join('')}</ul></details>` : ''}
       ${saved ? `<p class="esp-subhead">Fordeling</p><ul class="esp-activity">${saved}</ul>` : ''}
-      <details class="tx-detail"${m.splits.length ? '' : ' open'}>
+      <details class="tx-detail" id="housingSplit"${m.splits.length ? '' : ' open'}>
         <summary>${now ? 'Ret fordelingen' : 'Fordel betalingen'}</summary>
         <form class="modal-form" data-housing-split>
 
