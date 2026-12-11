@@ -17,6 +17,8 @@ import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
+import { planForMonth } from './investmentPlanView.js';
+import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -758,27 +760,38 @@ export function overviewCard(state) {
 }
 
 /**
- * Opgaver, on the Overview tab under Overblik: what needs Christian's action now, each with a link
- * to where it is done. Hidden when there is nothing. Items: a Demant purchase to approve, the
- * monthly bank upload, loan payments not registered, budget lines with spending but no budget,
- * a person without a salary account.
+ * Opgaver, on the Overview tab under Overblik: what needs action now, each with a link to where it
+ * is done, in four groups (TASK_GROUPS). Hidden when there is nothing.
+ * Investeringer: a Demant purchase to approve, this month's plan trades not ticked off yet.
+ * Uploads: the monthly bank upload, loan payments not registered.
+ * Budgetkorrektioner: budget lines with spending but no budget, a person without a salary account.
+ * Forslag: the weekly review's open suggestions (table forslag, src/suggestions.js), ✓ / ×.
  */
+export const TASK_GROUPS = [
+  { id: 'invest', label: 'Investeringer' },
+  { id: 'upload', label: 'Uploads' },
+  { id: 'budget', label: 'Budgetkorrektioner' },
+  { id: 'forslag', label: 'Forslag' },
+];
+
 export function overviewTasks(state, today = new Date().toISOString().slice(0, 10)) {
-  // Each task: what to do (label), where it is done (where), and the element to jump to (goto),
-  // which the page opens, scrolls to and highlights.
+  // Each task: its group, what to do (label), where it is done (where), and the element to jump to
+  // (goto), which the page opens, scrolls to and highlights.
   const out = [];
   const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
   const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
-  if (pending) out.push({ id: 'demant', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  if (pending) out.push({ id: 'demant', group: 'invest', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  const trades = openPlanTrades(state, today);
+  if (trades) out.push({ id: 'plan', group: 'invest', label: `Udfør ${trades} handel${trades === 1 ? '' : 'er'} i ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planMonth' });
   if (bankBook.ready) {
     const due = uploadDue(bankBook.covered, today);
     if (due) {
       const [y, m, d] = due.until.split('-');
-      out.push({ id: 'bank', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
+      out.push({ id: 'bank', group: 'upload', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
     }
   }
   const unmatched = (loanBook.unmatched || []).length;
-  if (unmatched) out.push({ id: 'loan', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
+  if (unmatched) out.push({ id: 'loan', group: 'upload', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
   if (bankBook.ready) {
     const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
     const open = [];
@@ -789,19 +802,46 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
         rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push(r.label));
       }
     }
-    if (open.length) out.push({ id: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
-    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+    if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
+    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', group: 'budget', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+  }
+  for (const f of suggestionBook.rows || []) {
+    const where = [f.detalje, sideLabel(f.side)].filter(Boolean).join(' · ');
+    out.push({ id: `forslag-${f.id}`, group: 'forslag', forslag: f.id, label: f.titel, where, target: sideTarget(f.side), goto: f.goto || '' });
   }
   return out;
+}
+
+const MONTH_NAMES = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+
+/** This month's trades on Investments → Plan not ticked off yet (0 without a plan). */
+function openPlanTrades(state, today) {
+  if (!state.investPlan || !(state.holdings || []).length) return 0;
+  try {
+    const { trades, done } = planForMonth(state, new Date(`${today}T12:00:00`));
+    return trades.filter((t) => !done.has(t.id)).length;
+  } catch {
+    return 0;
+  }
 }
 
 export function tasksCard(state) {
   const tasks = overviewTasks(state);
   if (!tasks.length) return '';
+  const row = (t) => {
+    const go = `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong>${esc(t.label)}</strong>${t.where ? `<small>${esc(t.where)}</small>` : ''}</span>${t.forslag ? '' : '<span aria-hidden="true">›</span>'}</button>`;
+    if (!t.forslag) return `<li>${go}</li>`;
+    const id = esc(t.forslag);
+    return `<li class="ov-forslag">${go}<span class="ov-forslag-act"><button type="button" class="ov-mark" data-forslag-status="udfoert" data-forslag-id="${id}" aria-label="Udført">✓</button><button type="button" class="ov-mark" data-forslag-status="afvist" data-forslag-id="${id}" aria-label="Afvis">×</button></span></li>`;
+  };
+  const groups = TASK_GROUPS.map((g) => ({ ...g, tasks: tasks.filter((t) => t.group === g.id) })).filter((g) => g.tasks.length);
   return `<section class="card sc-card" id="opgaver">
       <h2 class="card-title">Opgaver <small class="ov-count">${tasks.length}</small></h2>
-      <ul class="esp-activity ov-tasks">${tasks
-        .map((t) => `<li><button type="button" class="ov-task" ${t.target} data-goto="${esc(t.goto)}"><span><strong>${esc(t.label)}</strong><small>${esc(t.where)}</small></span><span aria-hidden="true">›</span></button></li>`)
-        .join('')}</ul>
+      ${groups
+        .map(
+          (g) => `<h3 class="ov-group">${esc(g.label)} <small>${g.tasks.length}</small></h3>
+      <ul class="esp-activity ov-tasks" data-task-group="${g.id}">${g.tasks.map(row).join('')}</ul>`
+        )
+        .join('')}
     </section>`;
 }

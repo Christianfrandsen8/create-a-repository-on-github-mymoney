@@ -39,6 +39,7 @@ import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
+import { loadSuggestions, setSuggestionStatus } from './suggestions.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
 import { readCuts, readSplit } from './housing.js';
@@ -972,6 +973,12 @@ async function reloadTradeBook() {
   } catch (err) {
     bankBook.error = err.message;
   }
+  // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
+  try {
+    await loadSuggestions(demantDb);
+  } catch {
+    /* table not there yet */
+  }
   try {
     await loadTradeBook(demantDb);
   } catch (err) {
@@ -1199,6 +1206,20 @@ function bindEvents() {
   document.getElementById('openSettingsBtn').addEventListener('click', () => openSettingsModal());
   document.getElementById('installAppHeaderBtn').addEventListener('click', triggerInstallPrompt);
   document.getElementById('installAppSettingsBtn').addEventListener('click', triggerInstallPrompt);
+
+  // Opgaver → Forslag: ✓ marks a suggestion done, × dismisses it (the weekly review won't repeat it).
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-forslag-status]');
+    if (!btn || !demantDb) return;
+    btn.disabled = true;
+    try {
+      await setSuggestionStatus(demantDb, btn.dataset.forslagId, btn.dataset.forslagStatus);
+      rerender();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message);
+    }
+  });
 
   // Global delegated click handler
   document.addEventListener('click', (e) => {
