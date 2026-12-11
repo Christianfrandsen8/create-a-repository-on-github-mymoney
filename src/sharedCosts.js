@@ -396,6 +396,16 @@ export const PRIVATE_TABLE = [
 
 export const PEOPLE = ['Janne', 'Christian'];
 
+/**
+ * 2A posts the employer pays for a person: nothing leaves the salary account, so that person has no
+ * budget for it and is never asked to set one. Janne's phone: "1173 Fri telefon m.m." on the Demant
+ * payslip, a taxable benefit (291,67 kr a month in the A-indkomst, Nov 2026); the tax on it is already
+ * out of the net pay that reaches the salary account, so the løn needs no change either. The benefit
+ * itself counts in the forskudsopgørelse's løn (EMPLOYER_BENEFITS in forskud.js).
+ */
+export const EMPLOYER_PAID = { Janne: ['Telefon'] };
+export const employerPaid = (who, post) => (EMPLOYER_PAID[who] || []).includes(post);
+
 /** Overførsel til: what goes into the budget account and the food account a month (the budget). */
 export function transfersTo(shared) {
   const of = (id) => (shared.sections.find((s) => s.id === id) || { budget: { Janne: 0, Christian: 0, total: 0 } }).budget;

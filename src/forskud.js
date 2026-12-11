@@ -58,6 +58,19 @@ function shareField(source, row) {
   return 'shares';
 }
 
+/**
+ * Taxable benefits on a person's payslip: part of the A-indkomst (årsopgørelse rubrik 11) though
+ * never paid out, so they count in felt 201 on top of the salary. Janne: "1173 Fri telefon m.m."
+ * on the Demant payslip, 291,67 kr a month (3.208,37 kr Jan–Nov 2026). The phone itself is paid by
+ * the employer, so it has no budget line (EMPLOYER_PAID in sharedCosts.js).
+ */
+export const EMPLOYER_BENEFITS = { Janne: [{ label: 'Fri telefon m.m.', monthly: 291.67, from: 2026 }] };
+
+/** The benefits' parts for a year: monthly × months (12 when not given). */
+export function benefitParts(person, year, months = 12) {
+  return (EMPLOYER_BENEFITS[person] || []).filter((b) => year >= b.from).map((b) => ({ label: `${b.label}, ${months} mdr.`, amount: Math.round(b.monthly * months) }));
+}
+
 /** Wages for a year from the salary history: each month's gross salary minus the §7P purchase. */
 export function wageForYear(salaries, year, helpers) {
   const w = wageBreakdown(salaries, year, helpers);

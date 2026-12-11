@@ -339,3 +339,10 @@ test('splitHalves: a one-off paid by one person is half on each', () => {
   assert.deepEqual([j.owner, j.beloeb, j.paidBy, c.owner, c.beloeb, c.whole], ['Janne', -1000, 'Janne', 'Christian', -1000, -2000]);
   assert.equal(splitHalves({ owner: 'Joint', beloeb: -10 }).length, 1);
 });
+
+test('EMPLOYER_PAID: Janne’s phone is paid by the employer, no budget for her', async () => {
+  const { employerPaid } = await import('../src/sharedCosts.js');
+  assert.equal(employerPaid('Janne', 'Telefon'), true);
+  assert.equal(employerPaid('Christian', 'Telefon'), false);
+  assert.equal(employerPaid('Janne', 'Transport'), false);
+});

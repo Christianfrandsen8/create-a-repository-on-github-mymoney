@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -140,7 +140,8 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).
   const rest = shareJointCategories(spent.filter((it) => it.place.post === OTHER_POST));
   const labels = categoryLabels(h);
-  const privLines = lines.filter((l) => l.account === 'private');
+  // A post the employer pays for a person (EMPLOYER_PAID) has no budget for that person.
+  const privLines = lines.filter((l) => l.account === 'private' && !employerPaid(l.owner, l.post));
   const priv = sharedCostsTable({ postings: budgeted, months: { '2A': privMonths }, period, lines: privLines, today, structure: privateStructure });
   const picked = periodMonths(privMonths, period);
   const incomeOf = (who) => -actualPerMonth(mine.filter((it) => it.owner === who && it.category === 'income'), privMonths, picked).perMonth;
@@ -202,6 +203,12 @@ export function budgetRowId(which, post, line = post) {
   return `budget-${which === 'private' ? 'private' : 'shared'}-${slug(post)}${line && line !== post ? `-${slug(line)}` : ''}`;
 }
 
+/**
+ * Whether a line has a saved budget in force (a saved 0 included), for `who` or for anyone:
+ * b is budgetByLine's entry, with the budget_linjer rows behind it (a Fælles row counts for both).
+ */
+const isSet = (b, who) => ((b && b.rows) || []).some((l) => !who || l.owner === who || l.owner === 'Fælles');
+
 /** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows; one form per card. */
 function budgetForm(model, which = 'shared') {
   const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
@@ -232,6 +239,7 @@ function budgetForm(model, which = 'shared') {
           const b = row ? row.budget : { Janne: 0, Christian: 0 };
           const name = (who) => esc(JSON.stringify([p.post, line, who, p.category, konto]));
           const val = (v) => (v ? Math.round(v * 100) / 100 : '');
+          const val0 = (v) => Math.round((Number(v) || 0) * 100) / 100;
           // A line without a budget is filled in with what it actually cost a month (marked), so
           // saving the form approves the actual figures; data-was stays empty so they are saved.
           const actualOf = (v) => Math.max(0, Math.round(Number(v) || 0));
@@ -242,18 +250,29 @@ function budgetForm(model, which = 'shared') {
             // A joint line: the amount a month, and how much of it is Janne's (the rest Christian's).
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
-            const fromActual = !total && row && !p.loan ? actualOf(row.actual) : 0;
+            const set = isSet(b);
+            const fromActual = !set && row && !p.loan ? actualOf(row.actual) : 0;
             fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
-              <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total || fromActual)}" data-was="${val(total)}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
+              <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${set ? val0(total) : val(fromActual)}" data-was="${set ? val0(total) : ''}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label>${approve(fromActual)}</div>`);
             continue;
           }
-          const none = !(b.Janne || b.Christian) && row;
-          const jA = none ? actualOf(row.actualBy && row.actualBy.Janne) : 0;
-          const cA = none ? actualOf(row.actualBy && row.actualBy.Christian) : 0;
+          // Per person: a saved figure (a saved 0 too) shows as typed; none is filled in with the
+          // actual (marked); a post the employer pays for the person shows a marker, no input.
+          const cell = (who) => {
+            if (employerPaid(who, p.post)) return { html: `<span class="sc-employer" title="Betalt af arbejdsgiver">Arbejdsgiver</span>`, suggest: 0 };
+            const saved = isSet(b, who);
+            const a = !saved && row ? actualOf(row.actualBy && row.actualBy[who]) : 0;
+            return {
+              html: `<label><span class="sr-only">${esc(line)} ${who}</span><input name="${name(who)}" type="number" min="0" step="any" inputmode="decimal" placeholder="${who}" value="${saved ? val0(b[who]) : val(a)}" data-was="${saved ? val0(b[who]) : ''}"${a ? ' class="sc-suggest"' : ''} /></label>`,
+              suggest: a,
+            };
+          };
+          const j = cell('Janne');
+          const c = cell('Christian');
           fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
-            <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne || jA)}" data-was="${val(b.Janne)}"${jA ? ' class="sc-suggest"' : ''} /></label>
-            <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian || cA)}" data-was="${val(b.Christian)}"${cA ? ' class="sc-suggest"' : ''} /></label>${approve(jA || cA)}</div>`);
+            ${j.html}
+            ${c.html}${approve(j.suggest || c.suggest)}</div>`);
         }
       }
     }
@@ -872,7 +891,7 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: rows === p.lines ? `${p.label || p.post}: ${r.label}` : p.label || p.post, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
+        rows.filter((r) => !(r.budget && r.budget.total) && !isSet(r.budget) && Number(r.actual) >= 1).forEach((r) => open.push({ label: rows === p.lines ? `${p.label || p.post}: ${r.label}` : p.label || p.post, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
       }
     }
     // Jumps to the first such line in the form (the form itself when the line has no row there).

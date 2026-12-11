@@ -11,7 +11,7 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
-import { forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
+import { benefitParts, forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
@@ -281,6 +281,7 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
       const parts = [
         { label: `Demant-løn, ${w.months} mdr.`, amount: w.gross },
         { label: '§7P-aktier (bruttoløn)', amount: -w.contribution },
+        ...benefitParts(employee, year, w.months),
         ...pensionPart(employee, w.gross),
       ];
       wages[employee] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: year > current || !(salaries && salaries.length), parts };
@@ -296,6 +297,7 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
     const bonus = Number(t.bonus) || 0;
     const parts = [{ label: `Månedsløn 12 × ${kr(monthly)}`, amount: monthly * 12 }];
     if (bonus) parts.push({ label: 'Bonus', amount: bonus });
+    parts.push(...benefitParts(p, year));
     parts.push(...pensionPart(p, monthly * 12 + bonus));
     const pct = p === employee ? Number(salaryFor(list, `${year}-12-08`)?.contributionPct) || 0 : 0;
     if (pct) parts.push({ label: `§7P-aktier ${String(pct).replace('.', ',')} %`, amount: -12 * Math.round((monthly * pct) / 100) });
