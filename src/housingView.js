@@ -256,8 +256,8 @@ function postingsCard(m) {
       <h2 class="card-title">Posteringer</h2>
 
       ${whole.length ? `<ul class="esp-activity">${whole.slice(0, 6).map(item).join('')}</ul>` : '<p class="esp-empty">Ingen posteringer endnu.</p>'}
-      ${whole.length > 6 ? `<details class="tx-detail"><summary>Ældre posteringer (${whole.length - 6})</summary><ul class="esp-activity">${whole.slice(6).map(item).join('')}</ul></details>` : ''}
-      ${m.others.length ? `<details class="tx-detail"><summary>Andre posteringer med kategori Bolig (${m.others.length})</summary>
+      ${whole.length > 6 ? `<details class="tx-detail" id="housingOlderPosts"><summary>Ældre posteringer (${whole.length - 6})</summary><ul class="esp-activity">${whole.slice(6).map(item).join('')}</ul></details>` : ''}
+      ${m.others.length ? `<details class="tx-detail" id="housingOtherPosts"><summary>Andre posteringer med kategori Bolig (${m.others.length})</summary>
 
         <ul class="esp-activity">${[...m.others].sort((a, b) => String(b.dato).localeCompare(String(a.dato))).map(other).join('')}</ul></details>` : ''}
     </section>`;

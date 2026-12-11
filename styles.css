@@ -7997,3 +7997,23 @@ body:not(.locked) .boot {
   min-width: 0;
   padding: 6px 8px;
 }
+
+/* Privatudgifter / Boligudgifter: a category picked but not saved yet (pendingMoves.js) */
+.pending-row {
+  background: var(--accent-soft, rgba(196, 140, 60, 0.12));
+  border-radius: 8px;
+}
+
+.pending-pick {
+  font-weight: 600;
+}
+
+.pending-bar[hidden] {
+  display: none;
+}
+
+.pending-bar .pending-undo {
+  background: transparent;
+  color: var(--bg-card);
+  border-color: rgba(255, 253, 249, 0.4);
+}

@@ -367,6 +367,34 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /**
+   * Save many picks at once (pendingMoves.js): `labels` = { key: category | 'oneoff' } from
+   * Privatudgifter, `moves` = { key: 'post|line' | '' } from Boligudgifter. One notify, one sync.
+   */
+  applyPostingChoices({ labels = {}, moves = {} } = {}) {
+    const h = this.getHousehold();
+    const overrides = { ...h.bankOverrides };
+    const oneOffs = { ...(h.privateOneOffs || {}) };
+    for (const [key, value] of Object.entries(labels)) {
+      if (value === 'oneoff') {
+        oneOffs[key] = true;
+        continue;
+      }
+      delete oneOffs[key];
+      if (value) overrides[key] = value;
+      else delete overrides[key];
+    }
+    const postMoves = { ...(h.postMoves || {}) };
+    for (const [key, target] of Object.entries(moves)) {
+      if (target) postMoves[key] = target;
+      else delete postMoves[key];
+    }
+    h.bankOverrides = overrides;
+    h.privateOneOffs = oneOffs;
+    h.postMoves = postMoves;
+    this.notify();
+  }
+
   /** Add an own category for unbudgeted private spending; returns its id (the same name twice gives the same one). */
   addSpendCategory(label) {
     const h = this.getHousehold();
