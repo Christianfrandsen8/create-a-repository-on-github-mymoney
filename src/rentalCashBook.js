@@ -4,6 +4,7 @@
 // The maths is in src/rentalCash.js.
 
 import { fetchAll } from './fetchAll.js';
+import { categorizeRental, postingParts, rentalKey } from './rentalCash.js';
 
 export const rentalCashBook = {
   ready: false, // true once udlejning_kategori could be read
@@ -74,5 +75,27 @@ export function rentalContext(property, book, cash = rentalCashBook) {
     loanPayments: cash.loanPayments.filter((p) => konti.has(p.bank_konto)),
     picks: cash.picks.filter((p) => konti.has(p.bank_konto)),
     postings: cash.postings.filter((r) => konti.has(r.konto_nummer)),
+  };
+}
+
+/**
+ * The rentals' postings for the Tax tab (taxes.js `rentalPostings`): rows, categoryOf and partsOf,
+ * where a posting split by postingParts counts per part (loan parts all count as 'laan').
+ */
+export function rentalTaxPostings(book, cash = rentalCashBook) {
+  const byKey = new Map();
+  for (const property of (book.properties || []).filter((p) => p.type === 'udlejning')) {
+    const ctx = rentalContext(property, book, cash);
+    for (const it of categorizeRental(ctx.postings, ctx)) byKey.set(it.key, { it, ctx });
+  }
+  const find = (p) => byKey.get(p.key || rentalKey(p));
+  const LOAN = new Set(['renter', 'afdrag', 'ydelse']);
+  return {
+    rows: [...byKey.values()].map((x) => x.it),
+    categoryOf: (p) => (find(p) ? find(p).it.category : null),
+    partsOf: (p) => {
+      const x = find(p);
+      return x ? postingParts(x.it, x.ctx).map((part) => ({ category: LOAN.has(part.line) ? 'laan' : part.line, amount: part.kr })) : [];
+    },
   };
 }

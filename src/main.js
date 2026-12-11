@@ -58,8 +58,9 @@ import {
   saveLoanPayments,
   saveLoanRate,
 } from './loanBook.js';
-import { loadRentals } from './rentalBook.js';
-import { loadRentalCash, saveRentalPick } from './rentalCashBook.js';
+import { loadRentals, rentalBook } from './rentalBook.js';
+import { rentalPostings } from './taxes.js';
+import { loadRentalCash, rentalTaxPostings, saveRentalPick } from './rentalCashBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -995,7 +996,10 @@ async function reloadTradeBook({ quiet = false } = {}) {
     loadAirbnb(demantDb).catch(() => {
       airbnbDb.ready = false;
     }),
-    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb), loadRentalCash(demantDb)]).catch((err) => {
+    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb), loadRentalCash(demantDb)])
+      // The Tax tab's rental figures use the cash-flow module's categories (src/rentalCashBook.js).
+      .then(() => Object.assign(rentalPostings, rentalTaxPostings(rentalBook)))
+      .catch((err) => {
       bankBook.error = err.message;
     }),
     // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
