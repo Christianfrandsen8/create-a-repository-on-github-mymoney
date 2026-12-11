@@ -175,3 +175,27 @@ test('rentalTaxYear: in the takeover year the billet is left out and the account
   const r2 = rentalTaxYear({ year: 2023, property, book: owned, postings, categoryOf: (p) => p.kat, propertyTax, today });
   assert.equal(r2.profit.amount, 9000 - 3020);
 });
+
+test('vsoAfterTax: virksomhedsskat on the result, the rest of the marginal tax on taking it out, totals over the years', async () => {
+  const { vsoAfterTax } = await import('../src/rentalTax.js');
+  const t = vsoAfterTax([{ year: 2025, amount: 20000 }, { year: 2024, amount: 10000 }, { year: 2023, amount: -5000 }]);
+  assert.equal(t.year, 2025);
+  assert.equal(Math.round(t.tax), 4400);
+  assert.equal(Math.round(t.after), 15600);
+  assert.equal(Math.round(t.extra), 5600);
+  assert.equal(Math.round(t.personal), 10000);
+  assert.equal(Math.round(t.taxTotal), 6600);
+  assert.equal(Math.round(t.extraTotal), 8400);
+});
+
+test('ejendomsskat: the rabat on the last whole-year document is carried on in kr', async () => {
+  const { ejendomsskatFor, yearlyTax } = await import('../src/ejendomsskat.js');
+  const full = yearlyTax('Grundskyld', 1000000, 2026);
+  const tb = ejendomsskatBook(
+    [{ ejendom: 'Testvej', aar: 2026, ejer: 'Christian', post: 'Grundskyld', kilde_type: 'forskudsopgørelse', beloeb: full - 1000, grundlag: 1000000, start_periode: '2026-01-01', slut_periode: '2026-12-31' }],
+    { owners: ejendomsejere(book.owners) }
+  );
+  const line = ejendomsskatFor(tb, 2027).lines.find((l) => l.post === 'Grundskyld');
+  assert.equal(line.calculated, true);
+  assert.equal(Math.round(line.amount), Math.round(yearlyTax('Grundskyld', 1000000, 2027) - 1000));
+});
