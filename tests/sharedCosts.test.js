@@ -314,3 +314,16 @@ test('categoryLabels: built-in names renamed or deleted, own ones added; locked 
   assert.equal(l.private, 'Fornøjelser og andet');
   assert.equal(l['x-boern'], 'Børn');
 });
+
+import { movedPrivate, privateTargets } from '../src/sharedCostsView.js';
+
+test('movedPrivate: a 2A line picked by hand, "-" for not budgeted, unknown lines ignored', () => {
+  const s = PRIVATE_TABLE[0];
+  assert.deepEqual(movedPrivate(s, 'Transport|Diesel'), { post: 'Transport', line: 'Diesel' });
+  assert.deepEqual(movedPrivate(s, 'Frisør|'), { post: 'Frisør', line: '' });
+  assert.deepEqual(movedPrivate(s, '-'), { post: 'Øvrige', line: '' });
+  assert.equal(movedPrivate(s, 'Transport|Fly'), null);
+  assert.equal(movedPrivate(s, undefined), null);
+  const targets = privateTargets(s).map(([v]) => v);
+  assert.ok(targets.includes('Transport|Diesel') && targets.includes('Telefon|'));
+});

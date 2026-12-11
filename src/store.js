@@ -375,15 +375,28 @@ export class PortfolioStore {
     const h = this.getHousehold();
     const overrides = { ...h.bankOverrides };
     const oneOffs = { ...(h.privateOneOffs || {}) };
+    // Privatudgifter values: 'oneoff'; '2a:post|line' = a budgeted (2A) line; '-:category' = a
+    // category for a posting that was on a 2A line (it leaves 2A); 'category' = a category.
+    const privateMoves = { ...(h.privateMoves || {}) };
     for (const [key, value] of Object.entries(labels)) {
       if (value === 'oneoff') {
         oneOffs[key] = true;
         continue;
       }
       delete oneOffs[key];
-      if (value) overrides[key] = value;
+      if (value.startsWith('2a:')) {
+        privateMoves[key] = value.slice(3);
+        continue;
+      }
+      let category = value;
+      if (value.startsWith('-:')) {
+        privateMoves[key] = '-';
+        category = value.slice(2);
+      } else delete privateMoves[key];
+      if (category) overrides[key] = category;
       else delete overrides[key];
     }
+    h.privateMoves = privateMoves;
     const postMoves = { ...(h.postMoves || {}) };
     for (const [key, target] of Object.entries(moves)) {
       if (target) postMoves[key] = target;
