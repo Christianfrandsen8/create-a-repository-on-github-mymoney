@@ -94,7 +94,7 @@ export function nextRegulation(lease, date) {
 
 /**
  * The rent after a regulation: rent × NPI(index month, that year) ÷ NPI(index month, year before).
- * npi: nettoprisindeks rows of one base. null while either month is missing.
+ * npi: nettoprisindeks rows (any base; both months from the same one). null while either month is missing.
  */
 export function regulatedRent(rent, lease, regulationDay, npi) {
   if (!lease || !lease.indeks_maaned || !regulationDay) return null;
@@ -102,9 +102,19 @@ export function regulatedRent(rent, lease, regulationDay, npi) {
   // An index month after the regulation month belongs to the year before.
   const iy = Number(lease.indeks_maaned) < Number(regulationDay.slice(5, 7)) ? y : y - 1;
   const m = String(lease.indeks_maaned).padStart(2, '0');
-  const at = (yy) => (npi || []).find((r) => r.maaned === `${yy}-${m}-01`);
-  const now = at(iy);
-  const before = at(iy - 1);
+  // Danmarks Statistik rebases now and then (2015=100 ended in 2025; 2025=100 from 2026): take the
+  // newest base that has both months, never one month from each base.
+  const bases = [...new Set((npi || []).map((r) => r.basis || '2015=100'))].sort((a, b) => b.localeCompare(a));
+  let now = null;
+  let before = null;
+  for (const b of bases) {
+    const at = (yy) => (npi || []).find((r) => (r.basis || '2015=100') === b && r.maaned === `${yy}-${m}-01`);
+    if (at(iy) && at(iy - 1)) {
+      now = at(iy);
+      before = at(iy - 1);
+      break;
+    }
+  }
   if (!now || !before || !num(before.vaerdi)) return null;
   const factor = num(now.vaerdi) / num(before.vaerdi);
   return { kr: Math.round(num(rent) * factor), factor, index: now, indexBefore: before };
@@ -160,7 +170,7 @@ export function rentalSummary(property, book, date = new Date()) {
   const name = property.ejendom;
   const index = (book.priceIndex || []).filter((r) => r.omraade === property.prisomraade);
   const estimate = valueEstimate(property, index);
-  const npi = (book.npi || []).filter((r) => (r.basis || '2015=100') === '2015=100');
+  const npi = book.npi || [];
   const leases = (book.leases || [])
     .filter((l) => l.ejendom === name)
     .sort((a, b) => b.start_dato.localeCompare(a.start_dato))
