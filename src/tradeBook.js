@@ -1,6 +1,7 @@
 // The trades from the database (view all_transactions) and the live prices of open positions.
 // Views read `tradeBook`; main.js fills it (loadTradeBook, refreshQuotes).
 
+import { fetchAll } from './fetchAll.js';
 import {
   buildPositions,
   historySymbols,
@@ -66,22 +67,15 @@ export function withTradeHoldings(state) {
 
 /** Reads all_transactions with the signed-in client and rebuilds the positions. */
 export async function loadTradeBook(sb) {
-  const rows = [];
-  const PAGE = 1000;
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await sb
-      .from('all_transactions')
-      .select('*')
-      .order('trade_date', { ascending: true })
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(error.message);
-    rows.push(...(data || []));
-    if (!data || data.length < PAGE) break;
-  }
+  const [{ data, error }] = await Promise.all([
+    fetchAll(sb, 'all_transactions', '*', (q) => q.order('trade_date', { ascending: true })),
+    loadShareIncome(sb),
+    loadTaxRates(sb),
+    loadSkatteopgoerelse(sb),
+  ]);
+  if (error) throw new Error(error.message);
+  const rows = data || [];
   tradeBook.rows = rows;
-  await loadShareIncome(sb);
-  await loadTaxRates(sb);
-  await loadSkatteopgoerelse(sb);
   tradeBook.accounts = buildPositions(rows);
   tradeBook.error = '';
   return tradeBook.accounts;

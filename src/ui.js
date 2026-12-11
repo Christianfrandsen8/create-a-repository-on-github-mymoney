@@ -118,7 +118,7 @@ export function renderApp(store) {
   } else if (state.activeTab === 'airbnb') {
     renderAirbnbView(mainEl, state);
   } else if (state.activeTab === 'tax') {
-    renderTaxView(mainEl, state);
+    renderTaxView(mainEl, state, employeeUi);
   } else {
     renderHouseholdOverview(mainEl, state);
   }
