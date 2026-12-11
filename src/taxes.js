@@ -9,6 +9,9 @@ import { airbnbMonths, airbnbTaxYear } from './airbnb.js';
 import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
+import { ejendomsskatForOwner } from './ejendomsskat.js';
+import { forskudRows, wageForYear } from './forskud.js';
+import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
 
@@ -39,6 +42,8 @@ export function otherShareIncome(state) {
 /** Years with any taxed income, and the current year; newest first. */
 export function taxYears(state, now = new Date()) {
   const years = new Set([now.getFullYear()]);
+  // From November the next year's forskudsopgørelse is open.
+  if (now.getMonth() >= 10) years.add(now.getFullYear() + 1);
   for (const r of tradeBook.rows) if (['depot', 'ask'].includes(r.account_type) && yearOf(r.trade_date)) years.add(yearOf(r.trade_date));
   for (const e of otherShareIncome(state)) if (yearOf(e.date)) years.add(yearOf(e.date));
   const ab = airbnbSource(state);
@@ -184,4 +189,39 @@ export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, lo
     people: rows,
     total: rows.reduce((t, r) => t + r.total, 0),
   };
+}
+
+/**
+ * The forskudsopgørelse for a year, per person: what to type in each field (see forskud.js).
+ * salaries: the demant_salaries rows (employeeUi.salaries), or null to use the plan's settings.
+ * A year that has not started takes the shares and Airbnb figures of the year before.
+ */
+export function forskudsopgoerelse(state, year, { people = TAX_PEOPLE, salaries = null, propertyTax = loanBook.propertyTax, skat = tradeBook.skat, now = new Date() } = {}) {
+  const current = now.getFullYear();
+  const basis = year > current ? current : year;
+  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
+  const wages = {};
+  const plan = state.employeePlan;
+  if (plan && !plan.isDemo) {
+    const s = plan.settings || {};
+    const list = salaries && salaries.length
+      ? salaries
+      : Number(s.grossMonthlySalary) > 0
+        ? [{ validFrom: '2000-01-01', grossSalary: Number(s.grossMonthlySalary), contributionPct: Number(s.contributionPct) || 0 }]
+        : [];
+    const amount = wageForYear(list, year, { salaryFor, contribution: salaryContribution });
+    if (amount != null) wages[employee] = { amount, est: year > current || !(salaries && salaries.length) };
+  }
+  return forskudRows({
+    people,
+    year,
+    wages,
+    mortgage: mortgageDeductionYear(year),
+    shares: shareTaxYear(state, basis),
+    sharesYear: basis,
+    rentals: airbnbTax(state, basis),
+    rentalsYear: basis,
+    propertyTax: Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])),
+    skat: skat || [],
+  });
 }

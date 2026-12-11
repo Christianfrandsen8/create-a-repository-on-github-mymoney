@@ -6,11 +6,14 @@
 //  3. Mortgage interest (rentefradrag).
 //  4. Ejendomsskat (property tax, src/ejendomsskatView.js) for the tab's year and the person filter.
 //  5. Tax buffer: where the money for the tax comes from (current year only).
+//  0. For the current and coming years, first: the forskudsopgørelse, what to type in each of SKAT's
+//     fields per person (src/forskud.js), in Danish.
 
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, airbnbTax, askTaxYear, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { forskudMatches } from './forskud.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
@@ -370,7 +373,47 @@ function bufferCard(state, year, ccy) {
     </section>`;
 }
 
-export function renderTaxView(container, state) {
+const daKr = (v) => {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+
+/**
+ * Card: the forskudsopgørelse for the year: one row per field in TastSelv (felt, post) and per
+ * person the amount to type; ≈ an estimate (another year's figure or today's salary); ✓ when the
+ * forskudsopgørelse saved in the app (skatteopgoerelse) already says so, else what it says, grey.
+ * Grundskyld and ejendomsværdiskat SKAT works out itself: shown under their own heading to check.
+ */
+function forskudCard(state, year, salaries) {
+  const people = shownPeople(state);
+  const rows = forskudsopgoerelse(state, year, { people, salaries });
+  if (!rows.length) return '';
+  const cell = (c) => {
+    if (!c) return '<td class="num">—</td>';
+    const value = c.amount == null ? '—' : `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
+    const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
+    return `<td class="num">${esc(value)}${mark}</td>`;
+  };
+  const line = (r) => `<tr><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)}</td>${people.map((p) => cell(r.cells[p])).join('')}</tr>`;
+  const typed = rows.filter((r) => !r.check);
+  const checks = rows.filter((r) => r.check);
+  const head = (title) => `<tr class="tb-limit-head"><td></td><td>${title}</td>${people.map(() => '<td></td>').join('')}</tr>`;
+  return `
+    <section class="card" id="forskud">
+      <h2 class="card-title">Forskudsopgørelse ${year}</h2>
+      <p class="card-subtitle">kr pr. år · TastSelv</p>
+      <table class="tb-limit tx-table fs-table">
+        <thead><tr><td class="fs-felt">Felt</td><td></td>${people.map((p) => `<td class="num">${esc(p)}</td>`).join('')}</tr></thead>
+        <tbody>
+          ${typed.map(line).join('')}
+          ${checks.length ? head('Beregnes af SKAT') + checks.map(line).join('') : ''}
+        </tbody>
+      </table>
+      <p class="tb-note fs-legend">≈ skøn · ✓ som på forskudsopgørelsen</p>
+    </section>`;
+}
+
+export function renderTaxView(container, state, employeeUi = null) {
   const ccy = state.displayCurrency || 'DKK';
   const now = new Date();
   const years = taxYears(state, now);
@@ -379,7 +422,7 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
+  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
     ready: loanBook.propertyTaxReady,
     book: loanBook.propertyTax,
     year,

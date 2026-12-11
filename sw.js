@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v216';
+const CACHE_NAME = 'mymoney-cache-v217';
 
 // Always ask the server whether a file changed (a cheap 304 when it has not), instead of using
 // the browser's copy, which GitHub Pages lets phones keep for 10 minutes after an update.
@@ -39,6 +39,7 @@ const PRECACHE_ASSETS = [
   './src/tradeBook.js',
   './src/taxView.js',
   './src/taxes.js',
+  './src/forskud.js',
   './src/mortgage.js',
   './src/mortgageView.js',
   './src/loanCompare.js',

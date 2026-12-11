@@ -7785,3 +7785,20 @@ li.mg-pay-new {
 .pv-cat-edit input {
   width: 100%;
 }
+
+/* Tax tab: Forskudsopgørelse card (felt, post, amount per person). */
+.fs-table td.fs-felt {
+  width: 3em;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.fs-table td span.pos {
+  display: inline;
+  font-size: inherit;
+}
+.fs-table td span.fs-skat {
+  font-size: 11.5px;
+}
+.fs-legend {
+  margin-top: 6px;
+}
