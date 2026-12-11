@@ -451,6 +451,50 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Forskudsopgørelse: what a TastSelv field says now for a person and year (household.forskud); null removes it. */
+  saveForskud(year, person, felt, kr) {
+    const h = this.getHousehold();
+    const all = { ...(h.forskud || {}) };
+    const y = { ...(all[year] || {}) };
+    const mine = { ...(y[person] || {}) };
+    if (kr == null || !Number.isFinite(Number(kr))) delete mine[felt];
+    else mine[felt] = Math.round(Number(kr));
+    y[person] = mine;
+    all[year] = y;
+    h.forskud = all;
+    this.notify();
+  }
+
+  /** Forskudsopgørelse: add a TastSelv field to the card (household.forskudFields), or remove it with remove: true. */
+  saveForskudField(felt, post, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = (h.forskudFields || []).filter((f) => String(f.felt) !== String(felt));
+    h.forskudFields = remove ? rest : [...rest, { felt: String(felt), post: String(post || '').trim() || `Felt ${felt}` }].sort((a, b) => Number(a.felt) - Number(b.felt));
+    this.notify();
+  }
+
+  /** Forskudsopgørelse: månedsløn and årlig bonus typed in for a person and year (household.forskudWage); both 0 removes it. */
+  saveForskudWage(year, person, monthly, bonus, pensionPct = null) {
+    const h = this.getHousehold();
+    // The person's own pension % through work, kept for every year (household.pensionPct).
+    if (pensionPct != null) {
+      const pct = Math.max(0, Math.min(100, Number(pensionPct) || 0));
+      const next = { ...(h.pensionPct || {}) };
+      if (pct) next[person] = pct;
+      else delete next[person];
+      h.pensionPct = next;
+    }
+    const all = { ...(h.forskudWage || {}) };
+    const y = { ...(all[year] || {}) };
+    const m = Math.max(0, Math.round(Number(monthly) || 0));
+    const b = Math.max(0, Math.round(Number(bonus) || 0));
+    if (m || b) y[person] = { monthly: m, bonus: b };
+    else delete y[person];
+    all[year] = y;
+    h.forskudWage = all;
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();

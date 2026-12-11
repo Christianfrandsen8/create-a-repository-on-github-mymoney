@@ -478,11 +478,12 @@ function personLedger(priv, who) {
     .join('');
 }
 
-/** Card 2's own person circles (Janne, Christian; no Both): state.privatePerson, card 2 only. */
-function personStories(owner) {
+/** Card 2's own person circles (Janne, Christian; no Both): state.privatePerson, card 2 only.
+ * `attr` names the data attribute main.js listens to (the Forskudsopgørelse card uses its own). */
+export function personStories(owner, attr = 'private-person') {
   const tones = ['#e9dccb', '#e4d3c6', '#dfe3d4'];
   const story = (value, label, initial, i) =>
-    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-private-person="${value}" aria-pressed="${owner === value}">
+    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-${attr}="${value}" aria-pressed="${owner === value}">
         <span class="story-ring"><span class="story-avatar" style="--story-bg:${tones[i]}">${initial}</span></span>
         <span class="story-label">${label}</span>
       </button>`;

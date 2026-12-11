@@ -2184,6 +2184,51 @@ function bindEvents() {
     rerender();
   });
 
+  // Tax → Forskudsopgørelse: tap a row to see where its figure comes from (one open at a time)
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest && e.target.closest('[data-fs-row]');
+    if (!row) return;
+    const st = store.getState();
+    st.forskudOpen = st.forskudOpen === row.dataset.fsRow ? null : row.dataset.fsRow;
+    rerender();
+  });
+
+  // Tax → Forskudsopgørelse: månedsløn and bonus on the løn row (household.forskudWage)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-wage-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const num = (k) => Number(String(fd.get(k) || '').replace(/[.,\s]/g, '')) || 0;
+    const pct = Number(String(fd.get('pension') || '').replace(',', '.')) || 0;
+    store.saveForskudWage(form.dataset.forskudWageForm, String(fd.get('person')), num('monthly'), num('bonus'), pct);
+  });
+
+  // Tax → Forskudsopgørelse: add a field to the card, or remove one that was added
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-field-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const felt = String(fd.get('felt') || '').trim();
+    if (!/^\d{1,4}$/.test(felt)) return showToast('Skriv feltets nummer');
+    store.saveForskudField(felt, String(fd.get('post') || ''));
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-forskud-field-remove]');
+    if (!btn) return;
+    e.stopPropagation();
+    store.saveForskudField(btn.dataset.forskudFieldRemove, '', { remove: true });
+  });
+
+  // Tax → Forskudsopgørelse: whose fields the card shows (Janne or Christian; the card only)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-forskud-person]');
+    if (!btn) return;
+    store.getState().forskudPerson = btn.dataset.forskudPerson;
+    rerender();
+  });
+
   // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-private-label]');
@@ -2229,6 +2274,17 @@ function bindEvents() {
     const fd = new FormData(form);
     const num = (k) => String(fd.get(k) || '').replace(',', '.');
     store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') } });
+  });
+
+  // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    // Whole kroner: thousands separators (English commas from data-thousands, or Danish dots) dropped.
+    const raw = String(fd.get('kr') || '').replace(/[.,\s]/g, '').replace('−', '-');
+    store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
   });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)

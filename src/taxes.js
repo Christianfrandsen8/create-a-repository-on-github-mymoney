@@ -9,6 +9,9 @@ import { airbnbMonths, airbnbTaxYear } from './airbnb.js';
 import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
+import { ejendomsskatForOwner } from './ejendomsskat.js';
+import { forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
+import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
 
@@ -39,6 +42,8 @@ export function otherShareIncome(state) {
 /** Years with any taxed income, and the current year; newest first. */
 export function taxYears(state, now = new Date()) {
   const years = new Set([now.getFullYear()]);
+  // From November the next year's forskudsopgørelse is open.
+  if (now.getMonth() >= 10) years.add(now.getFullYear() + 1);
   for (const r of tradeBook.rows) if (['depot', 'ask'].includes(r.account_type) && yearOf(r.trade_date)) years.add(yearOf(r.trade_date));
   for (const e of otherShareIncome(state)) if (yearOf(e.date)) years.add(yearOf(e.date));
   const ab = airbnbSource(state);
@@ -184,4 +189,95 @@ export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, lo
     people: rows,
     total: rows.reduce((t, r) => t + r.total, 0),
   };
+}
+
+/**
+ * The forskudsopgørelse for a year, per person: what to type in each field (see forskud.js).
+ * salaries: the demant_salaries rows (employeeUi.salaries), or null to use the plan's settings.
+ * A year that has not started takes the shares and Airbnb figures of the year before.
+ */
+export function forskudsopgoerelse(state, year, opts = {}) {
+  const rows = forskudYear(state, year, opts);
+  const last = forskudYear(state, year - 1, { ...opts, kilde: 'årsopgørelse', typed: false });
+  const older = forskudYear(state, year - 2, { ...opts, kilde: 'årsopgørelse', typed: false, appFigures: false });
+  return withLastYear(rows, last, year - 1, older, year - 2);
+}
+
+/** One year's rows (forskud.js forskudRows) from the app's data. */
+function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, propertyTax = loanBook.propertyTax, skat = tradeBook.skat, now = new Date(), kilde = 'forskudsopgørelse', typed = true, appFigures = true } = {}) {
+  const current = now.getFullYear();
+  const basis = year > current ? current : year;
+  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
+  const wages = {};
+  const plan = state.employeePlan;
+  // The person's own pension through work (household.pensionPct = { person: % }): paid before tax and
+  // AM-bidrag, so it comes off the løn in felt 201.
+  const pensionPct = (p) => Number((((state.household || {}).pensionPct) || {})[p]) || 0;
+  const pensionPart = (p, gross) => (pensionPct(p) ? [{ label: `Egen pension ${String(pensionPct(p)).replace('.', ',')} %`, amount: -Math.round((gross * pensionPct(p)) / 100) }] : []);
+  const helpers = { salaryFor, contribution: salaryContribution };
+  const kr = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let list = [];
+  if (appFigures && plan && !plan.isDemo) {
+    const s = plan.settings || {};
+    list = salaries && salaries.length
+      ? salaries
+      : Number(s.grossMonthlySalary) > 0
+        ? [{ validFrom: '2000-01-01', grossSalary: Number(s.grossMonthlySalary), contributionPct: Number(s.contributionPct) || 0 }]
+        : [];
+    const w = wageBreakdown(list, year, helpers);
+    if (w) {
+      const parts = [
+        { label: `Demant-løn, ${w.months} mdr.`, amount: w.gross },
+        { label: '§7P-aktier (bruttoløn)', amount: -w.contribution },
+        ...pensionPart(employee, w.gross),
+      ];
+      wages[employee] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: year > current || !(salaries && salaries.length), parts };
+    }
+  }
+  // Løn typed in on the card (household.forskudWage[year][person] = { monthly, bonus }): månedsløn × 12
+  // + årlig bonus, for the employee minus the §7P purchase at the year's contribution %. Wins over the rest.
+  const typedWage = (appFigures && typed && ((state.household && state.household.forskudWage) || {})[year]) || {};
+  for (const p of people) {
+    const t = typedWage[p];
+    if (!t || !(Number(t.monthly) > 0 || Number(t.bonus) > 0)) continue;
+    const monthly = Number(t.monthly) || 0;
+    const bonus = Number(t.bonus) || 0;
+    const parts = [{ label: `Månedsløn 12 × ${kr(monthly)}`, amount: monthly * 12 }];
+    if (bonus) parts.push({ label: 'Bonus', amount: bonus });
+    parts.push(...pensionPart(p, monthly * 12 + bonus));
+    const pct = p === employee ? Number(salaryFor(list, `${year}-12-08`)?.contributionPct) || 0 : 0;
+    if (pct) parts.push({ label: `§7P-aktier ${String(pct).replace('.', ',')} %`, amount: -12 * Math.round((monthly * pct) / 100) });
+    wages[p] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: false, parts, typed: { monthly, bonus } };
+  }
+  // Realkreditrenter: rente and bidrag of each loan's terms in the year, split between its owners.
+  const mortgage = appFigures ? mortgageDeductionYear(year) : null;
+  if (mortgage) {
+    for (const m of mortgage.people) {
+      m.parts = [];
+      for (const loan of loanBook.loans || []) {
+        const y = scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === year);
+        const owners = loan.people || TAX_PEOPLE;
+        if (!y || !owners.includes(m.owner)) continue;
+        const share = owners.length > 1 ? ` ½` : '';
+        m.parts.push({ label: `${loan.name}: rente, ${y.terms} terminer${share}`, amount: y.interest / owners.length });
+        m.parts.push({ label: `${loan.name}: bidrag${share}`, amount: y.contribution / owners.length });
+      }
+    }
+  }
+  return forskudRows({
+    people,
+    year,
+    wages,
+    mortgage,
+    shares: appFigures ? shareTaxYear(state, basis) : [],
+    sharesYear: basis,
+    rentals: appFigures ? airbnbTax(state, basis) : [],
+    rentalsYear: basis,
+    propertyTax: appFigures ? Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])) : {},
+    skat: skat || [],
+    typed: typed ? ((state.household && state.household.forskud) || {})[year] || {} : {},
+    kilde,
+    keepAll: true,
+    fields: forskudFields((state.household || {}).forskudFields),
+  });
 }
