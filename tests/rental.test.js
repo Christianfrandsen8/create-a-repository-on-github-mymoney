@@ -89,3 +89,31 @@ test('rentalsFor filters by owner', () => {
   assert.equal(rentalsFor(book, 'A').length, 1);
   assert.equal(rentalsFor(book, 'B').length, 0);
 });
+
+test('loans are split by property: the home pages only see the home loans', async () => {
+  const { loadLoans, loanBook } = await import('../src/loanBook.js');
+  const rows = {
+    laan: [
+      { id: 'h', navn: 'Home', hovedstol: '100000', udbetalt: '2020-01-01', foerste_termin: '2020-03-31', sidste_termin: '2049-12-31', terminer_pr_aar: 4 },
+      { id: 'r', navn: 'Rental', ejendom: 'Udl', hovedstol: '50000', udbetalt: '2020-01-01', foerste_termin: '2020-01-31', sidste_termin: '2027-12-31', terminer_pr_aar: 12 },
+    ],
+  };
+  const q = (table) => {
+    const res = { data: rows[table] || [], error: null };
+    const chain = { select: () => chain, order: () => chain, or: () => chain, in: () => chain, then: (f, r) => Promise.resolve(res).then(f, r) };
+    return chain;
+  };
+  await loadLoans({ from: q });
+  assert.deepEqual(loanBook.loans.map((l) => l.id), ['h']);
+  assert.deepEqual(loanBook.rentalLoans.map((l) => l.id), ['r']);
+  assert.equal(loanBook.rentalLoans[0].ejendom, 'Udl');
+});
+
+test('rental debt: friværdi and belåningsgrad from the loans', async () => {
+  const { rentalDebt } = await import('../src/rentalView.js');
+  const loan = { id: 'x', name: 'L', principal: 40000, payoutDate: '2030-01-01', firstTermEnd: '2030-03-31', lastTermEnd: '2059-12-31', termsPerYear: 4, type: 'annuitet', rates: [{ from: '2030-01-01', annualPct: 4, contributionPct: 0 }], paid: [] };
+  const d = rentalDebt([loan], 100000, '2026-01-01'); // before the first term: the whole principal
+  assert.equal(d.debt, 40000);
+  assert.equal(d.equity, 60000);
+  assert.equal(d.ltvPct, 40);
+});

@@ -9,7 +9,8 @@ export const HOME = 'Hjem';
 
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
-  loans: [], // loanFromDb(...) per loan
+  loans: [], // loanFromDb(...) per loan of the home ('Hjem'): every home page reads only these
+  rentalLoans: [], // loanFromDb(...) per loan of a rental (loan.ejendom = its ejendom row)
   postings: [], // the bank's postings in the loans' bank categories (the actual payments), oldest first
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
@@ -54,13 +55,16 @@ export async function loadLoans(sb) {
   loanBook.ready = !laan.error && !satser.error && !betalinger.error;
   if (!loanBook.ready) {
     loanBook.loans = [];
+    loanBook.rentalLoans = [];
     loanBook.unmatched = [];
     loanBook.postings = [];
     loanBook.housing = [];
     return loanBook;
   }
-  loanBook.loans = (laan.data || []).map((l) => loanFromDb(l, satser.data || [], betalinger.data || []));
-  const categories = [...new Set(loanBook.loans.map((l) => l.bankCategory).filter(Boolean))];
+  const all = (laan.data || []).map((l) => loanFromDb(l, satser.data || [], betalinger.data || []));
+  loanBook.loans = all.filter((l) => l.ejendom === 'Hjem');
+  loanBook.rentalLoans = all.filter((l) => l.ejendom !== 'Hjem');
+  const categories = [...new Set(all.map((l) => l.bankCategory).filter(Boolean))];
   loanBook.unmatched = [];
   loanBook.postings = [];
   loanBook.housing = housing.error ? [] : housing.data || [];
