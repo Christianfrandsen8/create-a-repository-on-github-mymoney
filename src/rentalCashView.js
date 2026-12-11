@@ -113,7 +113,7 @@ function resultCard(items, ctx) {
   const rows = [
     { label: 'Lejeindtægt', values: years.map((y) => sumLines(y, ['husleje', 'aconto'])) },
     { label: 'Driftsudgifter', values: years.map((y) => sumLines(y, DRIFT_COSTS)) },
-    { label: 'Renter og bidrag', values: years.map((y) => sumLines(y, ['renter', 'ydelse'])) },
+    { label: 'Renter og bidrag', values: years.map((y) => (y.termsKnown ? (y.interest || 0) + (y.lines.renter || 0) : sumLines(y, ['renter', 'ydelse']))) },
     { label: 'Resultat', values: years.map((y) => y.result), cls: 'mg-housing-total' },
   ];
   return `

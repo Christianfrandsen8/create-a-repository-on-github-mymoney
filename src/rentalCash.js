@@ -237,6 +237,26 @@ export function cashFlow(items = [], ctx = {}, by = 'month') {
       p.net += part.kr;
     }
   }
+  // The loans' terms as the bank charged them (laan_betalinger of the property's loans that point at
+  // no posting: the rental pays its loans by monthly transfers, the bank charges interest per term).
+  // Where they exist, the result takes rente + bidrag from the terms, by the term's date, instead of
+  // the transfers' whole amounts; the transfers stay in the cash flow as the loan's money.
+  const ids = new Set((ctx.loans || []).map((l) => l.id));
+  const terms = (ctx.loanPayments || []).filter((t) => ids.has(t.laan_id) && !t.bank_noegle);
+  if (terms.length) {
+    for (const t of terms) {
+      const day = String(t.termin).slice(0, 10);
+      const period = by === 'year' ? day.slice(0, 4) : day.slice(0, 7);
+      if (!out.has(period)) out.set(period, { period, lines: {}, drift: 0, result: 0, loan: 0, owner: 0, net: 0, approx: false });
+      const p = out.get(period);
+      p.interest = (p.interest || 0) - (num(t.rente) + num(t.bidrag));
+    }
+    for (const p of out.values()) {
+      p.result += -(p.lines.ydelse || 0) + (p.interest || 0);
+      p.termsKnown = true;
+      p.approx = false;
+    }
+  }
   return [...out.values()].sort((a, b) => a.period.localeCompare(b.period));
 }
 
