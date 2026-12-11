@@ -4,6 +4,7 @@
 
 import { quarterLabel, rentalSummary } from './rental.js';
 import { mortgageDebt } from './household.js';
+import { rentalCashHtml } from './rentalCashView.js';
 
 function esc(v) {
   return String(v ?? '')
@@ -208,6 +209,7 @@ export function rentalPageHtml(property, book, { pickerHtml = '', date = new Dat
     </section>
     ${leaseCard(s)}
     ${loanCard(own, d, s.value)}
+    ${rentalCashHtml(property, book)}
     ${valueCard(s)}
     ${costsCard(s)}`;
 }
