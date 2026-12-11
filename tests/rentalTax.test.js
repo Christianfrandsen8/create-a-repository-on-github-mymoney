@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leaseRentYear, rentalOwners, rentalTaxYear, schemeFor, vsoMatches, vsoYear } from '../src/rentalTax.js';
+import { leaseAcontoYear, leaseRentYear, rentalOwners, rentalTaxYear, schemeFor, vsoMatches, vsoYear } from '../src/rentalTax.js';
 import { forskudRows } from '../src/forskud.js';
 import { ejendomsejere, ejendomsskatBook } from '../src/ejendomsskat.js';
 
@@ -68,6 +68,10 @@ test('rentalTaxYear: the table grundskyld replaces its postings; a year with no 
   ];
   const y25 = rentalTaxYear({ year: 2025, property, book, postings, categoryOf: (p) => p.kat, propertyTax, today });
   assert.equal(y25.profit.amount, 11000 - 1500 - 800);
+  // Grundskyld through skat only (no billet row): the account's billet postings still count.
+  const viaSkat = ejendomsskatBook([{ ejendom: 'Testvej', aar: 2025, ejer: 'Christian', post: 'Grundskyld', kilde_type: 'årsopgørelse', beloeb: 1400 }], { owners: ejendomsejere(book.owners) });
+  const y25b = rentalTaxYear({ year: 2025, property, book, postings, categoryOf: (p) => p.kat, propertyTax: viaSkat, today });
+  assert.equal(y25b.profit.amount, 11000 - 1400 - 1200 - 800);
   const y26 = rentalTaxYear({ year: 2026, property, book, postings, categoryOf: (p) => p.kat, today });
   assert.equal(y26.basis, 'lease');
   assert.equal(y26.costsFrom, 2025);
@@ -141,4 +145,13 @@ test('rentalTaxYear: a posting split by partsOf counts each part (deposit out, r
   const r = rentalTaxYear({ year: 2025, property, book, postings, partsOf, today });
   assert.equal(r.basis, 'postings');
   assert.equal(r.profit.amount, 10000);
+});
+
+test('leaseAcontoYear: each aconto type in force day by day, 0 stops it', () => {
+  const aconto = [
+    { lejemaal_id: 'L1', type: 'varme', gaelder_fra: '2024-01-01', beloeb_md: '500' },
+    { lejemaal_id: 'L1', type: 'vand', gaelder_fra: '2024-01-01', beloeb_md: '100' },
+    { lejemaal_id: 'L1', type: 'vand', gaelder_fra: '2025-07-01', beloeb_md: '0' },
+  ];
+  assert.equal(Math.round(leaseAcontoYear(book.leases, aconto, 2025)), 12 * 500 + 6 * 100);
 });

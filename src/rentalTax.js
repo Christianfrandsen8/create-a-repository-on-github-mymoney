@@ -16,14 +16,14 @@
 // Where the income and costs come from, per year:
 //   postings  the rental account's postings (ejendom_bankkonto → bank_transaktioner), each with a
 //             category (`categoryOf`, from the cash-flow module's categorisation or udlejning_kategori).
-//   lease     no categorised postings that year: the rent in force each day of the year from
-//             lejemaal_husleje (the contract's facts), and no other income; an estimate (≈).
+//   lease     no categorised postings that year: the rent and aconto in force each day of the year
+//             from lejemaal_husleje and lejemaal_aconto (the contract's facts); an estimate (≈).
 // Costs in a year without postings are carried from the latest earlier year that has them (≈).
 // Ejendomsskat: the ejendomsskat table's figures for the year when it has any (grundskyld: since
 // 2024 collected through the owner's skat like the home's, on the årsopgørelse together with the
-// home's, so the rental's row is the total less the home's; the billet's rottebekæmpelse; else the
-// calculation from the valuation), and then the year's ejendomsskat postings are left out, so they
-// are not counted twice. Everything is split between the owners by their share (ejendomsejer).
+// home's, so the rental's row is its own share of that total; the billet's rottebekæmpelse; else the
+// calculation from the valuation). The rental account's ejendomsskat postings (the billet) are left
+// out only when the table has that year's billet, so they are not counted twice. Everything is split between the owners by their share (ejendomsejer).
 
 import { inForce } from './rental.js';
 import { mortgageSchedule } from './mortgage.js';
@@ -94,6 +94,28 @@ export function leaseRentYear(leases, rent, year) {
       if (day < lease.start_dato || (lease.slut_dato && day > lease.slut_dato)) continue;
       const r = inForce(rows, day);
       if (r) total += num(r.beloeb_md) / daysInMonth(year, d.getUTCMonth() + 1);
+    }
+  }
+  return total;
+}
+
+/**
+ * The aconto the leases give in a year, day by day as the rent: per type (varme, vand, ...) the row in
+ * force that day ÷ the days of its month. aconto: lejemaal_aconto rows. Returns kr (unrounded).
+ */
+export function leaseAcontoYear(leases, aconto, year) {
+  let total = 0;
+  for (const lease of leases || []) {
+    const rows = (aconto || []).filter((r) => r.lejemaal_id === lease.id);
+    const types = [...new Set(rows.map((r) => r.type))];
+    if (!types.length) continue;
+    for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = dayIso(d);
+      if (day < lease.start_dato || (lease.slut_dato && day > lease.slut_dato)) continue;
+      for (const t of types) {
+        const r = inForce(rows.filter((x) => x.type === t), day);
+        if (r) total += num(r.beloeb_md) / daysInMonth(year, d.getUTCMonth() + 1);
+      }
     }
   }
   return total;
@@ -170,6 +192,7 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   const tax = propertyTax ? ejendomsskatFor(propertyTax, year) : null;
   const grundskyld = tax ? tax.lines.filter((l) => l.post !== VAERDISKAT) : [];
   const grundskyldEst = grundskyld.some((l) => l.calculated || l.carried);
+  const billet = grundskyld.some((l) => l.via === 'billet');
 
   const own = postingTotals(postings, categoryOf, year, kinds, partsOf);
   const basis = own.count ? 'postings' : 'lease';
@@ -180,6 +203,8 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
     const leases = (book.leases || []).filter((l) => l.ejendom === ejendom);
     const kr = leaseRentYear(leases, book.rent, year);
     if (kr) income.push({ label: 'Husleje efter lejekontrakt', amount: kr });
+    const ac = leaseAcontoYear(leases, book.aconto, year);
+    if (ac) income.push({ label: 'Aconto efter lejekontrakt', amount: ac });
   }
   // Costs: this year's postings, else the latest earlier year's (≈).
   let costsFrom = year;
@@ -197,7 +222,9 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   }
   const costParts = [];
   for (const [id, kr] of costs) {
-    if (id === 'ejendomsskat' && grundskyld.length) continue;
+    // The account's ejendomsskat postings are the billet (rottebekæmpelse; before 2024 also grundskyld):
+    // left out only when the table has that year's billet, so grundskyld through skat adds to them.
+    if (id === 'ejendomsskat' && billet) continue;
     costParts.push({ label: costsFrom === year ? kinds[id].label : `${kinds[id].label} (som ${costsFrom})`, amount: -kr });
   }
   for (const post of [...new Set(grundskyld.map((l) => l.post))]) {
