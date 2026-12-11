@@ -2284,6 +2284,16 @@ function bindEvents() {
     if (sel) store.setCategoryIcon(sel.dataset.categoryIcon, sel.value);
   });
 
+  // Formue: the savings accounts' balances typed in (household.savings)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-savings-edit]');
+    if (!form) return;
+    e.preventDefault();
+    const balances = {};
+    for (const [k, v] of new FormData(form)) balances[k] = String(v).replace(/[.,\s]/g, '');
+    store.saveSavingsBalances(balances);
+  });
+
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-edit]');

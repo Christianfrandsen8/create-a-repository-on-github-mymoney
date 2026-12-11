@@ -46,6 +46,7 @@ import {
   normalizeHousehold,
   pensionSummary,
   propertySummary,
+  savingsAccounts,
 } from './household.js';
 
 function esc(str) {
@@ -120,12 +121,12 @@ export function investmentsByOwner(state) {
 
 /**
  * Formue: what the household owns minus what it owes, kr, Total / Janne / Christian. Joint items
- * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Friværdi (boligværdi − lån),
- * Pension, Formue. Graf: one stacked bar per person.
+ * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Opsparing (bank savings
+ * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
  */
 export function formueRows(household, invByOwner = {}, mortgages = []) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, value: 0, debt: 0, pension: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, pension: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -136,21 +137,23 @@ export function formueRows(household, invByOwner = {}, mortgages = []) {
     }
   };
   for (const [o, v] of Object.entries(invByOwner)) add(o, 'investments', v);
+  for (const a of savingsAccounts(h)) add(a.owner || 'Joint', 'savings', a.balance);
   for (const p of h.properties) {
     const s = propertySummary(p, mortgages);
     add(p.owner || 'Joint', 'value', s.value);
     add(p.owner || 'Joint', 'debt', s.debt);
   }
   for (const [o, v] of Object.entries(pensionSummary(h.pensions).byOwner)) add(o, 'pension', v);
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.value - c.debt + c.pension });
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.pension });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
   return { Total: T, Janne: J, Christian: C };
 }
 
 const FORMUE_PARTS = [
   { key: 'investments', label: 'Investeringer', tab: 'investments', cls: 'fm-inv' },
+  { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
 ];
@@ -170,6 +173,7 @@ function formueCard(state) {
       <thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead>
       <tbody>
         ${row('Investeringer', 'investments', 'sc-post sc-single', 'investments')}
+        ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
@@ -184,10 +188,23 @@ function formueCard(state) {
           ).join('')}</span><strong class="fm-bar-num">${krD(f[p].total)}</strong></div>`;
         })
         .join('')}</div>`;
+  // Savings balances typed in here (household.savings); each account's balance and the day it was typed.
+  const accounts = savingsAccounts(state.household);
+  const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '');
+  const form = `<details class="tx-detail sc-edit"><summary>Ret opsparing</summary>
+      <form class="modal-form" data-savings-edit>
+        <div class="form-grid">${accounts
+          .map(
+            (a) => `<div class="form-field"><label>${esc(a.name)}${a.date ? ` <small>pr. ${dm(a.date)}</small>` : ''}</label><input name="${esc(a.id)}" type="text" inputmode="numeric" data-thousands value="${whole(a.balance)}" /></div>`
+          )
+          .join('')}</div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
+      </form></details>`;
   return `<section class="card sc-card" id="formue">
       ${cardHead('Formue', 'formueView', view)}
       <p class="card-subtitle">Kr. · fælles delt 50/50</p>
       ${view === 'chart' ? chart : table}
+      ${form}
     </section>`;
 }
 
