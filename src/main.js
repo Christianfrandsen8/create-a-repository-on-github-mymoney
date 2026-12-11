@@ -59,6 +59,7 @@ import {
   saveLoanRate,
 } from './loanBook.js';
 import { loadRentals } from './rentalBook.js';
+import { loadRentalCash, saveRentalPick } from './rentalCashBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -994,7 +995,7 @@ async function reloadTradeBook({ quiet = false } = {}) {
     loadAirbnb(demantDb).catch(() => {
       airbnbDb.ready = false;
     }),
-    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb)]).catch((err) => {
+    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb), loadRentalCash(demantDb)]).catch((err) => {
       bankBook.error = err.message;
     }),
     // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
@@ -1730,6 +1731,19 @@ function bindEvents() {
   });
 
   // Airbnb tab: pick a CSV, save or cancel the import, choose a year, add a rating
+  // A rental posting's category picked by hand (Properties → a rental → Posteringer).
+  document.addEventListener('change', async (e) => {
+    const sel = e.target.closest && e.target.closest('[data-rental-cat]');
+    if (!sel || !demantDb) return;
+    sel.disabled = true;
+    try {
+      await saveRentalPick(demantDb, sel.dataset.key, sel.value, sel.dataset.guess);
+      showToast('Kategori gemt');
+    } catch (err) {
+      showToast(err.message);
+    }
+    rerender();
+  });
   document.addEventListener('change', async (e) => {
     const input = e.target.closest && e.target.closest('[data-airbnb-file]');
     if (!input || !input.files || !input.files[0]) return;

@@ -9,6 +9,9 @@
 //       [--out preview.md]       write the preview there as well
 //       [--apply]                save (only after the owner's "go")
 //
+// A rental's own account (ejendom_bankkonto) is labelled with the rental's categories instead
+// (src/rentalCash.js: husleje, ejerforening, laan, ...); a pick there goes to udlejning_kategori.
+//
 // Without --apply nothing is written. Talks to the database through the Supabase Management API
 // (api.supabase.com; in the cloud environment the proxy adds the token, elsewhere set
 // SUPABASE_ACCESS_TOKEN). The original file is not put in the storage bucket from here (the
@@ -24,6 +27,8 @@ import { coverage, daDate, missingDays, parseJyskeCsv, splitDuplicates } from '.
 import { insertSql, labelNew, lit, overridesFor, overridesSql, totalsByCategory } from '../src/bankMonth.js';
 import { ALL_CATEGORIES } from '../src/spending.js';
 import { categoryLabels } from '../src/sharedCostsView.js';
+import { RENTAL_LABELS, categorizeRental } from '../src/rentalCash.js';
+import { rentalContext } from '../src/rentalCashBook.js';
 
 const PROJECT = process.env.SUPABASE_PROJECT || 'btsvtxlwgrikkoonewcg';
 
@@ -36,6 +41,26 @@ async function sql(query) {
   const text = await res.text();
   if (!res.ok) throw new Error(`Database ${res.status}: ${text}`);
   return JSON.parse(text);
+}
+
+/** The rentals' facts as rentalBook / rentalCashBook hold them, to guess the rental postings. */
+async function rentalBooks() {
+  const read = async (table) => {
+    try {
+      return await sql(`select * from public.${table}`);
+    } catch {
+      return [];
+    }
+  };
+  const [accounts, properties, leases, rent, aconto, deposit, prepaid, improvements, owners, loans, loanPayments, picks] = await Promise.all(
+    ['ejendom_bankkonto', 'ejendom', 'lejemaal', 'lejemaal_husleje', 'lejemaal_aconto', 'lejemaal_depositum', 'lejemaal_forudbetalt', 'ejendom_forbedring', 'ejendomsejer', 'laan', 'laan_betalinger', 'udlejning_kategori'].map(read)
+  );
+  const dates = (rows) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? v.slice(0, 10) : v])));
+  return {
+    book: { leases: dates(leases), rent: dates(rent), aconto: dates(aconto), deposit: dates(deposit), prepaid: dates(prepaid), improvements: dates(improvements), owners: dates(owners) },
+    cash: { ready: true, accounts: dates(accounts), postings: [], picks, loanPayments: loanPayments, loans },
+    properties: properties.filter((p) => p.type === 'udlejning'),
+  };
 }
 
 function args(argv) {
@@ -69,7 +94,23 @@ async function main() {
   const imports = await sql('select fra::text, til::text, konti from public.bank_importer');
   const covered = coverage(imports);
   const labels = opt.labels ? JSON.parse(readFileSync(opt.labels, 'utf8')) : {};
-  for (const [key, cat] of Object.entries(labels)) if (!names[cat]) throw new Error(`Unknown category "${cat}" for ${key}. Known: ${Object.keys(names).join(', ')}`);
+  const rentals = await rentalBooks();
+  const rentalKonti = new Set(rentals.cash.accounts.map((a) => a.konto));
+  const isRental = (key) => rentalKonti.has(key.split('|')[0]);
+  for (const [key, cat] of Object.entries(labels)) {
+    const known = isRental(key) ? RENTAL_LABELS : names;
+    if (!known[cat]) throw new Error(`Unknown category "${cat}" for ${key}. Known: ${Object.keys(known).join(', ')}`);
+  }
+  // The rental accounts' new postings with the rental categories (picks in --labels win).
+  const rentalLabel = (fresh) => {
+    const out = new Map();
+    for (const property of rentals.properties) {
+      const ctx = rentalContext(property, rentals.book, { ...rentals.cash, postings: fresh });
+      const picks = [...ctx.picks, ...Object.entries(labels).filter(([k]) => isRental(k)).map(([k, kategori]) => ({ bank_konto: k.split('|')[0], bank_noegle: k.split('|').slice(1).join('|'), kategori }))];
+      for (const it of categorizeRental(ctx.postings, { ...ctx, picks })) out.set(it.key, it);
+    }
+    return out;
+  };
 
   const lines = [];
   const plans = [];
@@ -98,20 +139,26 @@ async function main() {
       lines.push('**Refused: days missing.**', ...gaps.map((g) => `- ${g.konto_navn || g.konto_nummer}: ${daDate(g.fra)}–${daDate(g.til)}`), '');
       continue;
     }
-    const labelled = labelNew(fresh, stored, household, labels);
+    const rentalItems = rentalLabel(fresh);
+    const labelled = labelNew(fresh, stored, household, labels).map((it) => {
+      const r = rentalItems.get(it.key);
+      return r ? { ...it, rental: true, guess: r.guess, category: r.category, changed: r.category !== r.guess, unsure: r.unsure } : it;
+    });
     lines.push('| Kategori | Antal | Ud | Ind |', '|---|--:|--:|--:|');
-    for (const t of totalsByCategory(labelled)) lines.push(`| ${names[t.category] || t.category} | ${t.count} | ${kr(t.out)} | ${kr(t.in)} |`);
+    const nameOf = (it) => (it.rental ? `Udlejning: ${RENTAL_LABELS[it.category] || it.category}` : names[it.category] || it.category);
+    for (const t of totalsByCategory(labelled.map((it) => ({ ...it, category: nameOf(it) })))) lines.push(`| ${t.category} | ${t.count} | ${kr(t.out)} | ${kr(t.in)} |`);
     lines.push('', '| Dato | Konto | Tekst | Beløb | Kategori | |', '|---|---|---|--:|---|---|');
     for (const it of labelled) {
-      const mark = it.changed ? `✎ (app: ${names[it.guess] || it.guess})` : it.unsure ? '?' : '';
-      lines.push(`| ${daDate(it.dato)} | ${cell(it.konto_navn || it.konto_nummer)} | ${cell(it.tekst)} | ${kr(it.beloeb)} | ${names[it.category] || it.category} | ${mark} |`);
+      const mark = it.changed ? `✎ (app: ${(it.rental ? RENTAL_LABELS : names)[it.guess] || it.guess})` : it.unsure ? '?' : '';
+      lines.push(`| ${daDate(it.dato)} | ${cell(it.konto_navn || it.konto_nummer)} | ${cell(it.tekst)} | ${kr(it.beloeb)} | ${nameOf(it)} | ${mark} |`);
     }
     lines.push('', 'Keys of the postings marked ?:', ...labelled.filter((it) => it.unsure).map((it) => `- \`${it.key}\``), '');
     plans.push({ fileName, parsed, fresh, labelled });
   }
 
-  const overrides = Object.assign({}, ...plans.map((p) => overridesFor(p.labelled)));
-  lines.push(`Overrides to save: ${Object.keys(overrides).length}`);
+  const overrides = Object.assign({}, ...plans.map((p) => overridesFor(p.labelled.filter((it) => !it.rental))));
+  const rentalPicks = plans.flatMap((p) => p.labelled.filter((it) => it.rental && it.changed));
+  lines.push(`Overrides to save: ${Object.keys(overrides).length}`, `Rental categories to save (udlejning_kategori): ${rentalPicks.length}`);
   const preview = lines.join('\n');
   console.log(preview);
   if (opt.out) writeFileSync(opt.out, `${preview}\n`);
@@ -131,6 +178,14 @@ async function main() {
   if (q) {
     await sql(q);
     console.log(`Saved ${Object.keys(overrides).length} categories to app_state (household.bankOverrides).`);
+  }
+  if (rentalPicks.length) {
+    await sql(
+      `insert into public.udlejning_kategori (bank_konto, bank_noegle, kategori) values ${rentalPicks
+        .map((it) => `(${lit(it.konto_nummer)}, ${lit(it.noegle)}, ${lit(it.category)})`)
+        .join(', ')} on conflict (bank_konto, bank_noegle) do update set kategori = excluded.kategori`
+    );
+    console.log(`Saved ${rentalPicks.length} rental categories (udlejning_kategori).`);
   }
 }
 

@@ -8034,3 +8034,10 @@ body:not(.locked) .boot {
 .rt-key-base { background: transparent; border: 2px solid var(--ink-primary, #3a2f2a); width: 5px; height: 5px; }
 .rt-sub { font-size: 0.9rem; margin: 14px 0 4px; }
 .rt-source { font-size: 0.75rem; margin: 6px 0 0; }
+
+/* Rental cash flow (src/rentalCashView.js) */
+.rc-pos { fill: var(--pos-text); }
+.rc-neg { fill: var(--neg-text); }
+.rc-zero { stroke: var(--ink-muted, #8a7d70); stroke-width: 0.6; }
+.rc-pick { font-size: 0.8rem; max-width: 9rem; }
+.mg-table tr.muted td { color: var(--ink-muted, #8a7d70); }
