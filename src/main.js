@@ -2357,7 +2357,7 @@ function bindEvents() {
     e.preventDefault();
     const fd = new FormData(form);
     const num = (k) => String(fd.get(k) || '').replace(',', '.');
-    store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') } });
+    store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') }, loanRepay: num('loanRepay') });
   });
 
   // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
