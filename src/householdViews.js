@@ -22,6 +22,9 @@ import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { planForMonth, renderPlanView } from './investmentPlanView.js';
 import { liquidationTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
+import { rentalBook } from './rentalBook.js';
+import { rentalsFor } from './rental.js';
+import { rentalPageHtml } from './rentalView.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
@@ -901,12 +904,24 @@ export function renderPropertiesView(container, state) {
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const owner = ownerFilter(state);
   const h = filterHousehold(normalizeHousehold(state.household), owner);
-  if (!h.properties.length) {
+  // Rentals with facts in the database (supabase/udlejning.sql) get their own page; the app
+  // state's hand-typed rentals stay only while they hold something (a value, rent or loans).
+  const dbRentals = rentalBook.ready ? rentalsFor(rentalBook, owner) : [];
+  const typedIn = (p) => p.kind !== 'rental' || !rentalBook.ready || Number(p.value) > 0 || Number(p.monthlyRent) > 0 || (p.loans || []).length > 0;
+  const own = h.properties.filter(typedIn);
+  const rentalId = (r) => `udl-${r.ejendom}`;
+  if (!own.length && !dbRentals.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Properties</h1><p class="esp-empty">No properties for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
   }
-  const items = h.properties.map((p) => ({ id: p.id, label: p.name }));
-  const picked = h.properties.find((x) => x.id === state.propertyView) || h.properties[0];
+  const items = [...own.map((p) => ({ id: p.id, label: p.name })), ...dbRentals.map((r) => ({ id: rentalId(r), label: r.ejendom }))];
+  const dbPicked = dbRentals.find((r) => rentalId(r) === state.propertyView);
+  if (dbPicked || !own.length) {
+    const r = dbPicked || dbRentals[0];
+    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)) });
+    return;
+  }
+  const picked = own.find((x) => x.id === state.propertyView) || own[0];
   // The home's purchase price and size live in the ejendom table ('Hjem').
   const p = picked.kind === 'home' ? withPropertyFacts(picked, loanBook.properties.Hjem) : picked;
   const home = p.kind === 'home';

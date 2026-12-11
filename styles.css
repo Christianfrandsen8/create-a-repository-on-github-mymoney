@@ -8026,3 +8026,11 @@ body:not(.locked) .boot {
   color: var(--ink-muted);
   text-align: right;
 }
+
+/* Properties → a rental (src/rentalView.js) */
+.rt-dot-base { fill: var(--card-bg, #fff); stroke: var(--ink-primary, #3a2f2a); stroke-width: 2; }
+.rt-legend { display: flex; gap: 14px; font-size: 0.8rem; color: var(--ink-muted, #8a7d70); margin: 2px 0 8px; }
+.rt-key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-primary, #3a2f2a); margin-right: 5px; vertical-align: middle; }
+.rt-key-base { background: transparent; border: 2px solid var(--ink-primary, #3a2f2a); width: 5px; height: 5px; }
+.rt-sub { font-size: 0.9rem; margin: 14px 0 4px; }
+.rt-source { font-size: 0.75rem; margin: 6px 0 0; }

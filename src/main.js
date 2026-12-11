@@ -58,6 +58,7 @@ import {
   saveLoanPayments,
   saveLoanRate,
 } from './loanBook.js';
+import { loadRentals } from './rentalBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -993,7 +994,7 @@ async function reloadTradeBook({ quiet = false } = {}) {
     loadAirbnb(demantDb).catch(() => {
       airbnbDb.ready = false;
     }),
-    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb)]).catch((err) => {
+    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb)]).catch((err) => {
       bankBook.error = err.message;
     }),
     // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
