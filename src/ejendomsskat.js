@@ -146,8 +146,19 @@ export function yearlyTax(post, base, year) {
 
 /**
  * Calculated grundskyld and ejendomsværdiskat for one owner in a year: base × promille × days owned
- * ÷ 360 × share, to the øre. Rabat (for homes owned before 1.1.2024) is not modelled.
+ * ÷ 360 × share, to the øre. The skatterabat (owners since before 1.1.2024 keep a fixed kr discount on
+ * grundskyld and ejendomsværdiskat) is read off the latest earlier whole-year document from 2024 on:
+ * its base × promille × share − its amount, carried on in kr (`rabatFor`).
  */
+export function rabatFor(book, year, owner, post, share) {
+  const doc = book.assessed
+    .filter((l) => l.owner === owner && l.post === post && l.grundlag && l.year >= 2024 && l.year < year && l.start === `${l.year}-01-01` && l.end === `${l.year}-12-31`)
+    .sort((a, b) => b.year - a.year)[0];
+  if (!doc) return 0;
+  const rabat = yearlyTax(post, doc.grundlag, doc.year) * share - doc.amount;
+  return rabat > 1 ? rabat : 0;
+}
+
 function calculatedLines(book, year, owner) {
   const out = [];
   for (const o of book.owners.filter((x) => x.owner === owner)) {
@@ -158,8 +169,10 @@ function calculatedLines(book, year, owner) {
     for (const post of [GRUNDSKYLD, VAERDISKAT]) {
       const base = grundlagFor(book, year, post);
       if (!base) continue;
-      const amount = Math.round(yearlyTax(post, base.value, year) * dayShare * o.share * 100) / 100;
-      out.push(makeLine({ year, owner, post, kind: 'beregnet', via: 'loen', start, end, amount, grundlag: base.value, source: `beregnet af grundlag fra ${base.from}`, calculated: true }));
+      const rabat = rabatFor(book, year, owner, post, o.share);
+      const amount = Math.round(Math.max(0, yearlyTax(post, base.value, year) * o.share - rabat) * dayShare * 100) / 100;
+      const source = `beregnet af grundlag fra ${base.from}${rabat ? ` − rabat ${Math.round(rabat)} kr` : ''}`;
+      out.push(makeLine({ year, owner, post, kind: 'beregnet', via: 'loen', start, end, amount, grundlag: base.value, source, calculated: true }));
     }
   }
   return out;
