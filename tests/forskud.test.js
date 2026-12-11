@@ -57,11 +57,12 @@ test('forskudRows: fields per person, estimates and the saved forskudsopgørelse
 
 test('forskudRows: the TastSelv fields are always there; typed figures are what SKAT says', () => {
   const rows = forskudRows({ people: ['Christian'], year: 2027, typed: { Christian: { 417: 47232, 483: 120869 } }, mortgage: { people: [{ owner: 'Christian', cost: 163593 }] } });
-  assert.deepEqual(rows.map((r) => r.felt), ['201', '347', '483', '417', '429', '221', '488']);
+  assert.deepEqual(rows.map((r) => r.felt), ['201', '347', '483', '417', '429', '221', '435', '237', '488']);
   const by = Object.fromEntries(rows.map((r) => [r.felt, r]));
   assert.deepEqual(by['417'].cells.Christian, { amount: null, est: false, skat: 47232 });
   assert.deepEqual(by['483'].cells.Christian, { amount: 163593, est: false, skat: 120869 });
   assert.equal(by['221'].cells.Christian, undefined);
+  assert.deepEqual(by['221'].always, ['Christian']);
 });
 
 test('withLastYear: last year beside the suggestion; a field without an app figure takes it', () => {

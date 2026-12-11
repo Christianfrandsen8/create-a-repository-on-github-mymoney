@@ -405,16 +405,19 @@ function forskudCard(state, year, salaries) {
       ? `<td class="num fs-last">${esc(daKr(c.last))}${c.lastYear !== last ? `<span class="fs-skat">${c.lastYear}</span>` : ''}</td>`
       : '<td class="num fs-last">—</td>';
   const table = (p) => {
-    const mine = rows.filter((r) => r.always || r.cells[p]);
+    const mine = rows.filter((r) => r.always === true || (Array.isArray(r.always) && r.always.includes(p)) || r.cells[p]);
     const line = (r) => `<tr><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)}</td>${cell(r.cells[p])}${lastCell(r.cells[p])}</tr>`;
     const checks = mine.filter((r) => r.check);
+    const business = mine.filter((r) => r.group === 'business');
+    const sub = (title) => `<tr class="tb-limit-head"><td></td><td colspan="3">${title}</td></tr>`;
     return `
       ${people.length > 1 ? `<h3 class="fs-person">${esc(p)}</h3>` : ''}
       <table class="tb-limit tx-table fs-table">
         <thead><tr><td class="fs-felt">Felt</td><td></td><td class="num">Forslag</td><td class="num">${last}</td></tr></thead>
         <tbody>
-          ${mine.filter((r) => !r.check).map(line).join('')}
-          ${checks.length ? `<tr class="tb-limit-head"><td></td><td colspan="3">Beregnes af SKAT</td></tr>${checks.map(line).join('')}` : ''}
+          ${mine.filter((r) => !r.check && !r.group).map(line).join('')}
+          ${business.length ? sub('Virksomhed') + business.map(line).join('') : ''}
+          ${checks.length ? sub('Beregnes af SKAT') + checks.map(line).join('') : ''}
         </tbody>
       </table>`;
   };

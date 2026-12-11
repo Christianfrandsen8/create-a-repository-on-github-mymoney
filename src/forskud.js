@@ -13,9 +13,11 @@
 //             the full sale value) and other share income typed in.
 //   felt 345  Gevinst/tab på aktiebaserede investeringsselskaber, lager (rubrik 345): ETFs on SKAT's
 //             positive list, the change in value over the year.
-//   felt 347, 417, 429, 221, 488 (aldersopsparing via the employer, befordring, rejseudgifter,
-//             overskud and renteudgifter in a business) are not in the app: always shown, with
-//             the figure typed in from TastSelv (household.forskud) when there is one.
+//   felt 347, 417, 429 (aldersopsparing via the employer, befordring, rejseudgifter) are not in
+//             the app: always shown, with the figure typed in from TastSelv (household.forskud).
+//   Virksomhed (Christian's own business, always shown for him): 221 overskud før renter (a loss
+//             in 435), 237 renteindtægter and 488 renteudgifter in the business; typed in too.
+//             (Felt 184 picks the virksomhedsordning; it is a choice, not an amount, so not here.)
 //   Grundskyld and ejendomsværdiskat are not typed in: SKAT works them out from the valuation and
 //   collects them through the wages. Shown as a check (no felt), from ejendomsskat.js.
 //
@@ -30,12 +32,15 @@ export const FORSKUD_FIELDS = [
   { id: 'interest', felt: '483', rubrik: '41', post: 'Realkreditrenter', always: true, deduction: true },
   { id: 'commute', felt: '417', rubrik: '51', post: 'Befordring', always: true, deduction: true },
   { id: 'travel', felt: '429', rubrik: '', post: 'Rejseudgifter', always: true, deduction: true },
-  { id: 'business', felt: '221', rubrik: '', post: 'Overskud, virksomhed', always: true },
-  { id: 'businessInterest', felt: '488', rubrik: '', post: 'Renter, virksomhed', always: true, deduction: true },
   { id: 'rental', felt: '218', rubrik: '37', post: 'Udlejning via platform' },
   { id: 'dividends', felt: '501', rubrik: '61', post: 'Udbytte' },
   { id: 'shares', felt: '502', rubrik: '66', post: 'Aktier, gevinst/tab' },
   { id: 'etfs', felt: '345', rubrik: '345', post: 'ETF’er (lager)' },
+  // Christian's own business (selvstændig): typed in from TastSelv, under their own heading.
+  { id: 'business', felt: '221', rubrik: '', post: 'Overskud før renter', always: ['Christian'], group: 'business' },
+  { id: 'businessLoss', felt: '435', rubrik: '', post: 'Underskud', always: ['Christian'], group: 'business', deduction: true },
+  { id: 'businessIncome', felt: '237', rubrik: '', post: 'Renteindtægter', always: ['Christian'], group: 'business' },
+  { id: 'businessInterest', felt: '488', rubrik: '', post: 'Renteudgifter', always: ['Christian'], group: 'business', deduction: true },
   { id: 'grundskyld', felt: '', rubrik: '', post: 'Grundskyld', check: true },
   { id: 'vaerdiskat', felt: '', rubrik: '', post: 'Ejendomsværdiskat', check: true },
 ];
