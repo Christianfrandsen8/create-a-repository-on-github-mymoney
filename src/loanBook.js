@@ -36,11 +36,14 @@ export async function loadLoans(sb) {
   loanBook.propertiesReady = !ejendom.error;
   loanBook.properties = Object.fromEntries((ejendom.error ? [] : ejendom.data || []).map((r) => [r.ejendom, r]));
   loanBook.propertyTaxReady = !ejendomsskat.error;
+  // Only the home's rows ('Hjem', or no ejendom): a rental's owners and grundskyld live in the same
+  // tables and must never reach the home's figures.
+  const home = (rows) => (rows || []).filter((r) => (r.ejendom || 'Hjem') === 'Hjem');
   loanBook.propertyTax = ejendomsskat.error
     ? null
-    : ejendomsskatBook(ejendomsskat.data || [], {
-        valuations: vurdering.error ? [] : ejendomsvurderinger(vurdering.data || []),
-        owners: ejere.error ? [] : ejendomsejere(ejere.data || []),
+    : ejendomsskatBook(home(ejendomsskat.data), {
+        valuations: vurdering.error ? [] : ejendomsvurderinger(home(vurdering.data)),
+        owners: ejere.error ? [] : ejendomsejere(home(ejere.data)),
       });
   loanBook.ready = !laan.error && !satser.error && !betalinger.error;
   if (!loanBook.ready) {
