@@ -16,7 +16,8 @@ import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard }
 import { rentalCashHtml, rentalCashYears } from './rentalCashView.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
-import { mortgageScheduleCard } from './mortgageView.js';
+import { mortgageChartsBlock } from './mortgageView.js';
+import { mortgageSchedule, scheduleByYear } from './mortgage.js';
 import { rentalVso } from './taxes.js';
 import { vsoCard } from './taxView.js';
 import { ejendomsskatFor } from './ejendomsskat.js';
@@ -89,7 +90,8 @@ function keyFiguresCard(rows) {
     `<tr class="${cls}"><td>${go(label, page)}</td>${rows.map(pick).join('')}</tr>`;
   return `
     <section class="card">
-      <h2 class="card-title">Nøgletal <small class="muted">kr</small></h2>
+      <h2 class="card-title">Nøgletal</h2>
+      <p class="card-subtitle">kr</p>
       <div class="table-wrap"><table class="tx-table mg-table">
         <thead><tr><th></th>${rows.map((r) => `<th class="num">${r.year}</th>`).join('')}</tr></thead>
         <tbody>
@@ -121,7 +123,7 @@ function statusCard({ s, own, d }) {
   if (!rows.length) return '';
   return `
     <section class="card">
-      <h2 class="card-title">Status <small class="muted">${day(new Date().toISOString())}</small></h2>
+      <h2 class="card-title">Status</h2>
       <div class="table-wrap"><table class="tx-table mg-table"><tbody>${rows
         .map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`)
         .join('')}</tbody></table></div>
@@ -150,7 +152,8 @@ function propertyTaxCard(taxBook, years) {
   const posts = [...new Set(list.flatMap((t) => t.posts))];
   return `
     <section class="card">
-      <h2 class="card-title">Ejendomsskat <small class="muted">kr</small></h2>
+      <h2 class="card-title">Ejendomsskat</h2>
+      <p class="card-subtitle">kr</p>
       <div class="table-wrap"><table class="tx-table mg-table">
         <thead><tr><th></th>${list.map((t) => `<th class="num">${t.year}</th>`).join('')}</tr></thead>
         <tbody>${posts
@@ -158,6 +161,32 @@ function propertyTaxCard(taxBook, years) {
           .join('')}</tbody>
         <tfoot><tr class="mg-housing-total"><td>I alt</td>${list.map((t) => `<td class="num">${t.estimate ? '≈ ' : ''}${kr(t.total)}</td>`).join('')}</tr></tfoot>
       </table></div>
+    </section>`;
+}
+
+/**
+ * One rental loan: the Lån page's two charts (ydelse pr. år, restgæld) and the plan per year folded.
+ * Not the home's status card: a rental's interest is a business cost in the VSO, not a rentefradrag.
+ */
+function loanDetailCard(loan, today) {
+  const rows = mortgageSchedule(loan);
+  if (!rows.length) return '';
+  const years = scheduleByYear(rows);
+  const thisYear = Number(today.slice(0, 4));
+  return `
+    <section class="card mg-overview">
+      <h2 class="card-title">${esc(loan.name)}</h2>
+      <p class="card-subtitle">${[loan.lender, loan.number].filter(Boolean).map(esc).join(' · ')}</p>
+      ${mortgageChartsBlock(loan, rows, today)}
+      <details class="tx-detail mg-plan">
+        <summary>Pr. år</summary>
+        <div class="table-wrap"><table class="tx-table mg-table">
+          <thead><tr><th></th><th class="num">Ydelse</th><th class="num">Rente og bidrag</th><th class="num">Afdrag</th><th class="num">Restgæld</th></tr></thead>
+          <tbody>${years
+            .map((y) => `<tr${y.year === thisYear ? ' class="mg-now"' : ''}><td>${y.year}</td><td class="num">${kr(y.total)}</td><td class="num">${kr(y.interest + y.contribution)}</td><td class="num">${kr(y.repayment)}</td><td class="num">${kr(y.balance)}</td></tr>`)
+            .join('')}</tbody>
+        </table></div>
+      </details>
     </section>`;
 }
 
@@ -190,7 +219,7 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   }
   if (page === 'loans') {
     if (!m.own.length) return `${head}<section class="card"><p class="esp-empty">Ingen lån</p></section>`;
-    return `${head}${loanCard(m.own, m.d, m.s.value)}${m.own.map((l) => mortgageScheduleCard(l, iso)).join('')}`;
+    return `${head}${loanCard(m.own, m.d, m.s.value)}${m.own.map((l) => loanDetailCard(l, iso)).join('')}`;
   }
   if (page === 'tax') {
     const years = vsoYears(name, thisYear, vso);

@@ -8043,3 +8043,7 @@ body:not(.locked) .boot {
 .rc-zero { stroke: var(--ink-muted, #8a7d70); stroke-width: 0.6; }
 .rc-pick { font-size: 0.8rem; max-width: 9rem; }
 .mg-table tr.muted td { color: var(--ink-muted, #8a7d70); }
+
+/* Rental business overview: a row's label opens its deep dive (plain text with ›, not a pill) */
+.sc-link.rb-go { margin: 0; border: 0; background: none; padding: 0; font: inherit; color: var(--ink-primary); text-align: left; letter-spacing: normal; cursor: pointer; }
+.sc-link.rb-go span { color: var(--ink-muted); font-weight: 700; }
