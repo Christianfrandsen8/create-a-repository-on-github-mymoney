@@ -7802,3 +7802,11 @@ li.mg-pay-new {
 .fs-legend {
   margin-top: 6px;
 }
+.fs-person {
+  margin: 14px 0 2px;
+  font-size: 15px;
+}
+.fs-table td.fs-last {
+  color: var(--ink-muted);
+  padding-left: 10px;
+}

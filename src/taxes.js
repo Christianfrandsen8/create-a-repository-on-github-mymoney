@@ -10,7 +10,7 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
-import { forskudRows, wageForYear } from './forskud.js';
+import { forskudRows, wageForYear, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
@@ -196,13 +196,21 @@ export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, lo
  * salaries: the demant_salaries rows (employeeUi.salaries), or null to use the plan's settings.
  * A year that has not started takes the shares and Airbnb figures of the year before.
  */
-export function forskudsopgoerelse(state, year, { people = TAX_PEOPLE, salaries = null, propertyTax = loanBook.propertyTax, skat = tradeBook.skat, now = new Date() } = {}) {
+export function forskudsopgoerelse(state, year, opts = {}) {
+  const rows = forskudYear(state, year, opts);
+  const last = forskudYear(state, year - 1, { ...opts, kilde: 'årsopgørelse', typed: false });
+  const older = forskudYear(state, year - 2, { ...opts, kilde: 'årsopgørelse', typed: false, appFigures: false });
+  return withLastYear(rows, last, year - 1, older, year - 2);
+}
+
+/** One year's rows (forskud.js forskudRows) from the app's data. */
+function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, propertyTax = loanBook.propertyTax, skat = tradeBook.skat, now = new Date(), kilde = 'forskudsopgørelse', typed = true, appFigures = true } = {}) {
   const current = now.getFullYear();
   const basis = year > current ? current : year;
   const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
   const wages = {};
   const plan = state.employeePlan;
-  if (plan && !plan.isDemo) {
+  if (appFigures && plan && !plan.isDemo) {
     const s = plan.settings || {};
     const list = salaries && salaries.length
       ? salaries
@@ -216,13 +224,14 @@ export function forskudsopgoerelse(state, year, { people = TAX_PEOPLE, salaries 
     people,
     year,
     wages,
-    mortgage: mortgageDeductionYear(year),
-    shares: shareTaxYear(state, basis),
+    mortgage: appFigures ? mortgageDeductionYear(year) : null,
+    shares: appFigures ? shareTaxYear(state, basis) : [],
     sharesYear: basis,
-    rentals: airbnbTax(state, basis),
+    rentals: appFigures ? airbnbTax(state, basis) : [],
     rentalsYear: basis,
-    propertyTax: Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])),
+    propertyTax: appFigures ? Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])) : {},
     skat: skat || [],
-    typed: ((state.household && state.household.forskud) || {})[year] || {},
+    typed: typed ? ((state.household && state.household.forskud) || {})[year] || {} : {},
+    kilde,
   });
 }

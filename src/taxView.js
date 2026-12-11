@@ -388,28 +388,37 @@ function forskudCard(state, year, salaries) {
   const people = shownPeople(state);
   const rows = forskudsopgoerelse(state, year, { people, salaries });
   if (!rows.length) return '';
+  const last = year - 1;
   const cell = (c) => {
-    if (!c) return '<td class="num">—</td>';
-    if (c.amount == null) return `<td class="num">${c.skat == null ? '—' : `✎ ${esc(daKr(c.skat))}`}</td>`;
-    const value = c.amount == null ? '—' : `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
+    if (!c || (c.amount == null && c.skat == null)) return '<td class="num">—</td>';
+    if (c.amount == null) return `<td class="num">✎ ${esc(daKr(c.skat))}</td>`;
+    const value = `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
     const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
     return `<td class="num">${esc(value)}${mark}</td>`;
   };
-  const line = (r) => `<tr><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)}</td>${people.map((p) => cell(r.cells[p])).join('')}</tr>`;
-  const typed = rows.filter((r) => !r.check);
-  const checks = rows.filter((r) => r.check);
-  const head = (title) => `<tr class="tb-limit-head"><td></td><td>${title}</td>${people.map(() => '<td></td>').join('')}</tr>`;
+  const lastCell = (c) =>
+    c && c.last != null
+      ? `<td class="num fs-last">${esc(daKr(c.last))}${c.lastYear !== last ? `<span class="fs-skat">${c.lastYear}</span>` : ''}</td>`
+      : '<td class="num fs-last">—</td>';
+  const table = (p) => {
+    const mine = rows.filter((r) => r.always || r.cells[p]);
+    const line = (r) => `<tr><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)}</td>${cell(r.cells[p])}${lastCell(r.cells[p])}</tr>`;
+    const checks = mine.filter((r) => r.check);
+    return `
+      ${people.length > 1 ? `<h3 class="fs-person">${esc(p)}</h3>` : ''}
+      <table class="tb-limit tx-table fs-table">
+        <thead><tr><td class="fs-felt">Felt</td><td></td><td class="num">Forslag</td><td class="num">${last}</td></tr></thead>
+        <tbody>
+          ${mine.filter((r) => !r.check).map(line).join('')}
+          ${checks.length ? `<tr class="tb-limit-head"><td></td><td colspan="3">Beregnes af SKAT</td></tr>${checks.map(line).join('')}` : ''}
+        </tbody>
+      </table>`;
+  };
   return `
     <section class="card" id="forskud">
       <h2 class="card-title">Forskudsopgørelse ${year}</h2>
       <p class="card-subtitle">kr pr. år · TastSelv</p>
-      <table class="tb-limit tx-table fs-table">
-        <thead><tr><td class="fs-felt">Felt</td><td></td>${people.map((p) => `<td class="num">${esc(p)}</td>`).join('')}</tr></thead>
-        <tbody>
-          ${typed.map(line).join('')}
-          ${checks.length ? head('Beregnes af SKAT') + checks.map(line).join('') : ''}
-        </tbody>
-      </table>
+      ${people.map(table).join('')}
       <p class="tb-note fs-legend">≈ skøn · ✓ som i TastSelv · ✎ indtastet fra TastSelv</p>
       <details class="esp-details">
         <summary>Indtast fra TastSelv</summary>

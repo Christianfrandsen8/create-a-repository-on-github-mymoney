@@ -27,11 +27,11 @@
 export const FORSKUD_FIELDS = [
   { id: 'wage', felt: '201', rubrik: '11', post: 'Løn før AM-bidrag', always: true },
   { id: 'pension', felt: '347', rubrik: '', post: 'Aldersopsparing via løn', always: true },
-  { id: 'interest', felt: '483', rubrik: '41', post: 'Realkreditrenter', always: true },
-  { id: 'commute', felt: '417', rubrik: '51', post: 'Befordring', always: true },
-  { id: 'travel', felt: '429', rubrik: '', post: 'Rejseudgifter', always: true },
+  { id: 'interest', felt: '483', rubrik: '41', post: 'Realkreditrenter', always: true, deduction: true },
+  { id: 'commute', felt: '417', rubrik: '51', post: 'Befordring', always: true, deduction: true },
+  { id: 'travel', felt: '429', rubrik: '', post: 'Rejseudgifter', always: true, deduction: true },
   { id: 'business', felt: '221', rubrik: '', post: 'Overskud, virksomhed', always: true },
-  { id: 'businessInterest', felt: '488', rubrik: '', post: 'Renter, virksomhed', always: true },
+  { id: 'businessInterest', felt: '488', rubrik: '', post: 'Renter, virksomhed', always: true, deduction: true },
   { id: 'rental', felt: '218', rubrik: '37', post: 'Udlejning via platform' },
   { id: 'dividends', felt: '501', rubrik: '61', post: 'Udbytte' },
   { id: 'shares', felt: '502', rubrik: '66', post: 'Aktier, gevinst/tab' },
@@ -73,11 +73,12 @@ export function wageForYear(salaries, year, { salaryFor, contribution }) {
  *   propertyTax   { person: ejendomsskatForOwner(book, year, person) or null }
  *   skat          rows of skatteopgoerelse (any year; this year's forskudsopgørelse is used)
  *   typed         { person: { felt: kr } }: what TastSelv shows now, typed in (household.forskud[year])
+ *   kilde         which skatteopgoerelse rows give `skat`: 'forskudsopgørelse' (now) or 'årsopgørelse' (a past year)
  * Returns [{ id, felt, rubrik, post, check, cells: { person: { amount, est, skat } } }]: amount is
  * the app's figure (null when it has none), skat what the forskudsopgørelse says. Fields with no
  * figure for anyone are left out, except the `always` ones.
  */
-export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {} }) {
+export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {}, kilde = 'forskudsopgørelse' }) {
   const cells = Object.fromEntries(FORSKUD_FIELDS.map((f) => [f.id, {}]));
   const put = (id, person, amount, est = false) => {
     if (amount == null || !Number.isFinite(amount)) return;
@@ -104,7 +105,7 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
       if (sum('Ejendomsværdiskat')) put('vaerdiskat', p, sum('Ejendomsværdiskat'), est);
     }
   }
-  const saved = (skat || []).filter((r) => r.kilde_type === 'forskudsopgørelse' && Number(r.aar) === year);
+  const saved = (skat || []).filter((r) => r.kilde_type === kilde && Number(r.aar) === year);
   return FORSKUD_FIELDS.map((f) => {
     const out = {};
     for (const p of people) {
@@ -114,7 +115,7 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
       if (!c && !s && t == null) continue;
       // A fradrag is stored with the form's sign (negative); the card shows amounts as typed.
       // What was typed in from TastSelv wins over the skatteopgoerelse row.
-      const skatValue = t != null && Number.isFinite(Number(t)) ? Number(t) : s ? (f.id === 'interest' ? Math.abs(Number(s.vaerdi)) : Number(s.vaerdi)) : null;
+      const skatValue = t != null && Number.isFinite(Number(t)) ? Number(t) : s ? (f.deduction ? Math.abs(Number(s.vaerdi)) : Number(s.vaerdi)) : null;
       out[p] = { amount: c ? Math.round(c.amount) : null, est: Boolean(c && c.est), skat: skatValue };
     }
     return { ...f, cells: out };
@@ -123,3 +124,41 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
 
 /** Whether a saved figure matches the suggestion: within 2 % or 500 kr. */
 export const forskudMatches = (amount, skat) => amount != null && skat != null && Math.abs(amount - skat) <= Math.max(500, Math.abs(amount) * 0.02);
+
+/**
+ * Adds last year to the rows: each cell gets `last` (the årsopgørelse when it is saved, else the
+ * app's own figure for that year) and `lastYear`. A field the app has no figure for takes last
+ * year's as its suggestion, marked as an estimate. `older`: rows of an earlier year still, used for
+ * a field last year has nothing for (its year shown beside the figure).
+ */
+export function withLastYear(rows, lastRows, lastYear, older = null, olderYear = null) {
+  const pick = (list, id, p) => {
+    const c = list && list.find((r) => r.id === id)?.cells[p];
+    if (!c) return null;
+    const v = c.skat != null ? c.skat : c.amount;
+    return v == null || Math.abs(v) < 1 ? null : Math.round(v);
+  };
+  return rows.map((r) => {
+    const cells = {};
+    const people = new Set([...Object.keys(r.cells), ...lastRows.flatMap((x) => (x.id === r.id ? Object.keys(x.cells) : [])), ...(older || []).flatMap((x) => (x.id === r.id ? Object.keys(x.cells) : []))]);
+    for (const p of people) {
+      const c = { amount: null, est: false, skat: null, ...(r.cells[p] || {}) };
+      let last = pick(lastRows, r.id, p);
+      let from = last == null ? null : lastYear;
+      if (last == null && older) {
+        last = pick(older, r.id, p);
+        from = last == null ? null : olderYear;
+      }
+      if (last != null) {
+        c.last = last;
+        c.lastYear = from;
+        if (c.amount == null && c.skat == null) {
+          c.amount = last;
+          c.est = true;
+        }
+      }
+      cells[p] = c;
+    }
+    return { ...r, cells };
+  });
+}

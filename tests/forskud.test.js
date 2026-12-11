@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forskudMatches, forskudRows, wageForYear } from '../src/forskud.js';
+import { forskudMatches, forskudRows, wageForYear, withLastYear } from '../src/forskud.js';
 import { salaryContribution, salaryFor } from '../src/demantTransactions.js';
 
 test('wageForYear: each month the gross salary minus the §7P purchase', () => {
@@ -62,4 +62,16 @@ test('forskudRows: the TastSelv fields are always there; typed figures are what 
   assert.deepEqual(by['417'].cells.Christian, { amount: null, est: false, skat: 47232 });
   assert.deepEqual(by['483'].cells.Christian, { amount: 163593, est: false, skat: 120869 });
   assert.equal(by['221'].cells.Christian, undefined);
+});
+
+test('withLastYear: last year beside the suggestion; a field without an app figure takes it', () => {
+  const year = forskudRows({ people: ['Christian'], year: 2027, mortgage: { people: [{ owner: 'Christian', cost: 163593 }] }, typed: { Christian: { 429: 0 } } });
+  const last = forskudRows({ people: ['Christian'], year: 2026, mortgage: { people: [{ owner: 'Christian', cost: 120500 }] }, kilde: 'årsopgørelse', skat: [{ person: 'Christian', aar: 2026, rubrik: '51', vaerdi: -46000, kilde_type: 'årsopgørelse' }] });
+  const older = forskudRows({ people: ['Christian'], year: 2025, kilde: 'årsopgørelse', skat: [{ person: 'Christian', aar: 2025, rubrik: '11', vaerdi: 1400000, kilde_type: 'årsopgørelse' }] });
+  const rows = withLastYear(year, last, 2026, older, 2025);
+  const by = Object.fromEntries(rows.map((r) => [r.felt, r.cells.Christian]));
+  assert.deepEqual(by['483'], { amount: 163593, est: false, skat: null, last: 120500, lastYear: 2026 });
+  assert.deepEqual(by['417'], { amount: 46000, est: true, skat: null, last: 46000, lastYear: 2026 });
+  assert.deepEqual(by['201'], { amount: 1400000, est: true, skat: null, last: 1400000, lastYear: 2025 });
+  assert.deepEqual(by['429'], { amount: null, est: false, skat: 0 });
 });
