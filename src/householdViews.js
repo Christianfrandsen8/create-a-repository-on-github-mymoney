@@ -6,7 +6,9 @@ import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, 
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
 import {
   dayChangeLabel,
+  dayReturn,
   periodPnl,
+  periodReturn,
   periodStart,
   pnlBreakdown,
   profitAfterTaxSeries,
@@ -15,9 +17,9 @@ import {
   shareIncomeUsed,
 } from './positions.js';
 import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
-import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
+import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, SLEEVES, OTHER_SLEEVE, STOCK_IDEAS, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
-import { renderPlanView } from './investmentPlanView.js';
+import { planForMonth, renderPlanView } from './investmentPlanView.js';
 import { otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { mortgageSchedule } from './mortgage.js';
@@ -27,8 +29,8 @@ import { loanDetailsCard, loanPaymentsCard, loanRatesCard, mortgageScheduleCard,
 import { bankImportCard } from './bankView.js';
 import { housingPageHtml } from './housingView.js';
 import { spendingOverviewHtml } from './spendingView.js';
-import { spendSummaryCard } from './spendSummaryView.js';
-import { overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
+import { holidayFundCard, spendSummaryCard } from './spendSummaryView.js';
+import { operationsCard, overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { cardHead, pagePick, viewOf } from './viewPick.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
@@ -44,6 +46,7 @@ import {
   normalizeHousehold,
   pensionSummary,
   propertySummary,
+  savingsAccounts,
 } from './household.js';
 
 function esc(str) {
@@ -118,12 +121,12 @@ export function investmentsByOwner(state) {
 
 /**
  * Formue: what the household owns minus what it owes, kr, Total / Janne / Christian. Joint items
- * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Friværdi (boligværdi − lån),
- * Pension, Formue. Graf: one stacked bar per person.
+ * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer, Opsparing (bank savings
+ * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
  */
 export function formueRows(household, invByOwner = {}, mortgages = []) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, value: 0, debt: 0, pension: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, pension: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -134,21 +137,23 @@ export function formueRows(household, invByOwner = {}, mortgages = []) {
     }
   };
   for (const [o, v] of Object.entries(invByOwner)) add(o, 'investments', v);
+  for (const a of savingsAccounts(h)) add(a.owner || 'Joint', 'savings', a.balance);
   for (const p of h.properties) {
     const s = propertySummary(p, mortgages);
     add(p.owner || 'Joint', 'value', s.value);
     add(p.owner || 'Joint', 'debt', s.debt);
   }
   for (const [o, v] of Object.entries(pensionSummary(h.pensions).byOwner)) add(o, 'pension', v);
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.value - c.debt + c.pension });
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.pension });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
   return { Total: T, Janne: J, Christian: C };
 }
 
 const FORMUE_PARTS = [
   { key: 'investments', label: 'Investeringer', tab: 'investments', cls: 'fm-inv' },
+  { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
 ];
@@ -168,6 +173,7 @@ function formueCard(state) {
       <thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead>
       <tbody>
         ${row('Investeringer', 'investments', 'sc-post sc-single', 'investments')}
+        ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
@@ -182,15 +188,28 @@ function formueCard(state) {
           ).join('')}</span><strong class="fm-bar-num">${krD(f[p].total)}</strong></div>`;
         })
         .join('')}</div>`;
+  // Savings balances typed in here (household.savings); each account's balance and the day it was typed.
+  const accounts = savingsAccounts(state.household);
+  const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '');
+  const form = `<details class="tx-detail sc-edit"><summary>Ret opsparing</summary>
+      <form class="modal-form" data-savings-edit>
+        <div class="form-grid">${accounts
+          .map(
+            (a) => `<div class="form-field"><label>${esc(a.name)}${a.date ? ` <small>pr. ${dm(a.date)}</small>` : ''}</label><input name="${esc(a.id)}" type="text" inputmode="numeric" data-thousands value="${whole(a.balance)}" /></div>`
+          )
+          .join('')}</div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
+      </form></details>`;
   return `<section class="card sc-card" id="formue">
       ${cardHead('Formue', 'formueView', view)}
       <p class="card-subtitle">Kr. · fælles delt 50/50</p>
       ${view === 'chart' ? chart : table}
+      ${form}
     </section>`;
 }
 
 export function renderHouseholdOverview(container, state) {
-  container.innerHTML = `${overviewCard(state)}${tasksCard(state)}${formueCard(state)}`;
+  container.innerHTML = `${formueCard(state)}${overviewCard(state)}${tasksCard(state)}${operationsCard(state)}`;
 }
 
 // ---------- Household spending ----------
@@ -230,6 +249,7 @@ function spendingOverviewPage(state) {
   const waiting = loanBook.unmatched.length;
   return `
     ${spendSummaryCard(state)}
+    ${holidayFundCard(state)}
     ${sharedCostsCard(state)}
     ${spendingOverviewHtml(state, owner)}
     ${owner === 'ALL' ? bankImportCard() : ''}
@@ -299,20 +319,22 @@ function dayText(change, quoteTime, money) {
 }
 
 /** An account whose holdings come from its trades (Saxo export), valued at live prices. */
-function tradeAccountCard(a, money, ccy) {
+function tradeAccountCard(a, money, ccy, inPlan = () => false) {
   const dkk = (v) => convertCurrency(v, 'DKK', ccy);
   // As the top card: total profit before tax = realised + unrealised.
   const profit = a.total - a.deposits - a.transfersIn;
   const realised = a.realised + a.dividends + a.interest + a.otherIncome;
   const unrealised = profit - realised;
-  const holdings = a.positions
+  // This month's plan first (buy or sell), then by value.
+  const holdings = [...a.positions]
+    .sort((x, y) => Number(inPlan(a, y)) - Number(inPlan(a, x)))
     .map((p) => {
       const pct = p.gainPct;
       const priceText = p.stale
         ? 'no live price · shown at cost'
         : `${whole(p.quantity)} × ${price2(p.price)} ${esc(p.priceCurrency)}`;
       return `<li>
-        <div><strong>${esc(p.name)}</strong><span>${priceText} · avg cost ${money(dkk(p.avgCost))}</span></div>
+        <div><strong>${esc(p.name)}${inPlan(a, p) ? ' <em class="tb-plan-tag">Plan</em>' : ''}</strong><span>${priceText} · avg cost ${money(dkk(p.avgCost))}</span></div>
         <div class="esp-activity-right"><strong>${money(dkk(p.value))}</strong><span class="${p.gain >= 0 ? 'pos' : 'neg'}">${money(dkk(p.gain), { showSign: true })} (${esc(formatPercent(pct))})</span></div>
       </li>`;
     })
@@ -568,6 +590,83 @@ function pnlCard(state, accounts, history, ccy) {
     </section>`;
 }
 
+const holdingId = (a, p) => `tx:${a.id}:${p.key}`;
+
+/**
+ * A short name for the plan table: issuer, fund words and company suffixes dropped
+ * ("iShares Core MSCI EM IMI UCITS ETF" -> "MSCI EM IMI", "DSV A/S" -> "DSV"), whole words up to 18 characters.
+ */
+export function shortName(name) {
+  const s = String(name || '')
+    .replace(/\b(iShares|VanEck|UBS|Xtrackers|Invesco|SPDR|Global X|Amundi|Lyxor|Vanguard|WisdomTree|CoinShares)\b/gi, '')
+    .replace(/\b(Core|UCITS|ETF|Acc|Dist|hCHF|hEUR|hUSD|1C|Inc|plc|Ltd|Corp|Corporation|Class [A-C]|S\.?A|N\.?V|AG|SE)\b\.?/gi, '')
+    .replace(/A\/S/gi, '')
+    .replace(/\(\s*\)/g, '')
+    .replace(/\band\b/gi, '&')
+    .replace(/[\s-]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const out = s || String(name || '');
+  if (out.length <= 18) return out;
+  // Whole words up to 18 characters, dropping a dangling '&'.
+  let short = '';
+  for (const w of out.split(' ')) {
+    if (`${short} ${w}`.trim().length > 18) break;
+    short = `${short} ${w}`.trim();
+  }
+  return (short || out.slice(0, 18)).replace(/\s*&$/, '');
+}
+
+/**
+ * This month's plan for the owners of the shown accounts, as a plain table: short name, and per
+ * row the gain/loss in total and today, kr and %. A plan buy not held yet has no total and only
+ * the price's change today (from tradeBook.ideaQuotes, by ISIN).
+ */
+function planTradesCard(month, accounts, dkk, ccy) {
+  const owners = new Set(accounts.map((a) => a.owner));
+  const trades = month.trades.filter((t) => owners.has(t.owner));
+  if (!trades.length) return '';
+  const positions = accounts.flatMap((a) => a.positions.map((p) => ({ a, p })));
+  const find = (t) =>
+    positions.find(({ a, p }) => (t.holding && t.holding.id === holdingId(a, p)) || (t.isin && p.isin === t.isin && a.owner === t.owner)) ||
+    positions.find(({ p }) => t.isin && p.isin === t.isin) ||
+    null;
+  const sleeve = (id) => [...SLEEVES, OTHER_SLEEVE].find((x) => x.id === id) || OTHER_SLEEVE;
+  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  const signed = (v) => {
+    const n = Math.round(dkk(v));
+    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${whole(Math.abs(n))}`;
+  };
+  const cell = (kr, pct) =>
+    kr === null && pct !== null
+      ? `<td class="num"><span class="${cls(pct)}">${esc(formatPercent(pct))}</span></td>`
+      : `<td class="num"><span class="${cls(pct ?? kr)}">${kr === null ? '—' : signed(kr)}</span>${pct === null ? '' : `<small class="${cls(pct)}">${esc(formatPercent(pct))}</small>`}</td>`;
+  const rows = trades
+    .map((t) => {
+      const hit = find(t);
+      const q = hit ? tradeBook.quotes[hit.p.yahoo] : tradeBook.ideaQuotes[t.isin];
+      const dayPct = q && q.price > 0 && q.previousClose ? (q.price / q.previousClose - 1) * 100 : null;
+      const name = t.name ? shortName(t.name) : sleeve(t.sleeve).label;
+      const done = month.done.has(t.id);
+      const total = hit ? cell(hit.p.gain, hit.p.gainPct) : cell(null, null);
+      const today = hit && !hit.p.stale ? cell(hit.p.dayChange, dayPct) : cell(null, dayPct);
+      return `<tr class="${done ? 'is-done' : ''}"><th scope="row"><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}<small>${done ? '✓ ' : ''}${t.type === 'buy' ? 'Buy' : 'Sell'}</small></th>${total}${today}</tr>`;
+    })
+    .join('');
+  const label = new Date(`${month.monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  return `
+    <section class="card">
+      <div class="esp-hero-head">
+        <div><h2 class="card-title">Plan · ${esc(label)}</h2></div>
+        <button type="button" class="btn btn-secondary btn-sm" data-subview="investments:plan">Plan ›</button>
+      </div>
+      <div class="table-wrap"><table class="tx-table sc-table tb-plan">
+        <thead><tr><th></th><th class="num">Total ${esc(ccy)}</th><th class="num">Today ${esc(ccy)}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </section>`;
+}
+
 /** Saxo Bank (or any platform with imported trades): one card per account. */
 function renderTradeAccounts(container, state, account, accounts) {
   const ccy = state.displayCurrency || 'DKK';
@@ -586,6 +685,14 @@ function renderTradeAccounts(container, state, account, accounts) {
   const realised = shown.reduce((t, a) => t + a.realised + a.dividends + a.interest + a.otherIncome, 0);
   const unrealised = profit - realised;
   const missing = shown.reduce((t, a) => t + a.missing, 0);
+  // Return before tax today and since 31 Dec (year to date), kr and %.
+  const day = dayReturn(shown);
+  const hasHistory = Object.keys(tradeBook.history || {}).length > 0;
+  const ytd = hasHistory ? periodReturn(shown, history, periodStart('YTD')) : null;
+  const pctText = (pct) => (pct === null || pct === undefined ? '' : esc(formatPercent(pct)));
+  const month = planForMonth(state);
+  const planned = new Set(month.trades.flatMap((t) => [t.holding ? t.holding.id : '', t.isin ? `${t.owner}|${t.isin}` : '']).filter(Boolean));
+  const inPlan = (a, p) => planned.has(holdingId(a, p)) || (p.isin && planned.has(`${a.owner}|${p.isin}`));
   const status = tradeBook.busy
     ? 'Fetching live prices…'
     : tradeBook.quotesAt
@@ -602,19 +709,22 @@ function renderTradeAccounts(container, state, account, accounts) {
         <button type="button" class="btn btn-secondary btn-sm" data-refresh-quotes ${tradeBook.busy ? 'disabled' : ''}>Refresh</button>
       </div>
       <div class="esp-kpis">
+        ${kpi('Today', kpiMoney(dkk(day.change), ccy, { sign: true }), pctText(day.pct), day.change >= 0 ? 'pos' : 'neg')}
+        ${kpi('Year to date', ytd ? kpiMoney(dkk(ytd.profit), ccy, { sign: true }) : '—', ytd ? pctText(ytd.pct) : '', ytd && ytd.profit < 0 ? 'neg' : 'pos')}
         ${kpi('Total', kpiMoney(dkk(profit), ccy, { sign: true }), 'profit before tax', 'esp-kpi-big', 'esp-kpi-dark')}
         ${kpi('Realised', kpiMoney(dkk(realised), ccy, { sign: true }), 'sales, dividends, interest', realised >= 0 ? 'pos' : 'neg')}
         ${kpi('Unrealised', kpiMoney(dkk(unrealised), ccy, { sign: true }), cost > 0 ? esc(formatPercent((unrealised / cost) * 100)) : 'holdings', unrealised >= 0 ? 'pos' : 'neg')}
       </div>
       ${tradeBook.quoteError ? `<p class="esp-empty">${esc(tradeBook.quoteError)}</p>` : ''}
     </section>
+    ${planTradesCard(month, shown, dkk, ccy)}
     <section class="card">
       <h2 class="card-title">Profit after tax</h2>
       <p class="card-subtitle">Accumulated profit, total and realised</p>
       ${tradeProfitChart(profitAfterTax(state, shown, history), ccy)}
     </section>
     ${pnlCard(state, shown, history, ccy)}
-    ${shown.map((a) => tradeAccountCard(a, money, ccy)).join('')}`;
+    ${shown.map((a) => tradeAccountCard(a, money, ccy, inPlan)).join('')}`;
 }
 
 function renderBrokerView(container, state, account, owner = 'ALL') {

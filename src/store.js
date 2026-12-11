@@ -6,7 +6,7 @@ import {
   toISODate,
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
-import { createDefaultHousehold, normalizeHousehold } from './household.js';
+import { createDefaultHousehold, normalizeHousehold, savingsAccounts } from './household.js';
 import {
   DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
@@ -262,6 +262,16 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Keep a holding: no loss sale is suggested for it (tap again to allow it). */
+  toggleKeep(id) {
+    const plan = this.getInvestPlan();
+    const list = new Set(plan.keep || []);
+    if (list.has(id)) list.delete(id);
+    else list.add(id);
+    plan.keep = [...list];
+    this.notify();
+  }
+
   /** Tick or untick a step in the month's to-do list. */
   togglePlanStep(month, id) {
     const plan = this.getInvestPlan();
@@ -357,6 +367,103 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /**
+   * Save many picks at once (pendingMoves.js): `labels` = { key: category | 'oneoff' } from
+   * Privatudgifter, `moves` = { key: 'post|line' | '' } from Boligudgifter. One notify, one sync.
+   */
+  applyPostingChoices({ labels = {}, moves = {} } = {}) {
+    const h = this.getHousehold();
+    const overrides = { ...h.bankOverrides };
+    const oneOffs = { ...(h.privateOneOffs || {}) };
+    // Privatudgifter values: 'oneoff'; '2a:post|line' = a budgeted (2A) line; '-:category' = a
+    // category for a posting that was on a 2A line (it leaves 2A); 'category' = a category.
+    const privateMoves = { ...(h.privateMoves || {}) };
+    for (const [key, value] of Object.entries(labels)) {
+      if (value === 'oneoff') {
+        oneOffs[key] = true;
+        continue;
+      }
+      delete oneOffs[key];
+      if (value.startsWith('2a:')) {
+        privateMoves[key] = value.slice(3);
+        continue;
+      }
+      let category = value;
+      if (value.startsWith('-:')) {
+        privateMoves[key] = '-';
+        category = value.slice(2);
+      } else delete privateMoves[key];
+      if (category) overrides[key] = category;
+      else delete overrides[key];
+    }
+    h.privateMoves = privateMoves;
+    const postMoves = { ...(h.postMoves || {}) };
+    for (const [key, target] of Object.entries(moves)) {
+      if (target) postMoves[key] = target;
+      else delete postMoves[key];
+    }
+    h.bankOverrides = overrides;
+    h.privateOneOffs = oneOffs;
+    h.postMoves = postMoves;
+    this.notify();
+  }
+
+  /** Add an own category for unbudgeted private spending; returns its id (the same name twice gives the same one). */
+  addSpendCategory(label) {
+    const h = this.getHousehold();
+    const name = String(label || '').trim().slice(0, 40);
+    if (!name) return null;
+    const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9æøå]+/g, '-').replace(/^-|-$/g, '') || 'kategori';
+    const id = `x-${slug}`;
+    if (!h.spendCategories.some((c) => c.id === id)) h.spendCategories = [...h.spendCategories, { id, label: name }];
+    this.notify();
+    return id;
+  }
+
+  /** Rename a category: an own one's label, or a built-in one's name (household.categoryNames; empty = its own name again). */
+  renameSpendCategory(id, label) {
+    const h = this.getHousehold();
+    const name = String(label || '').trim().slice(0, 40);
+    if (h.spendCategories.some((c) => c.id === id)) {
+      if (name) h.spendCategories = h.spendCategories.map((c) => (c.id === id ? { ...c, label: name } : c));
+    } else {
+      const next = { ...h.categoryNames };
+      if (name) next[id] = name;
+      else delete next[id];
+      h.categoryNames = next;
+    }
+    this.notify();
+  }
+
+  /**
+   * Delete a category: an own one is removed, a built-in one hidden (household.hiddenCategories; its
+   * postings then count as Fornøjelser og andet). Postings moved to it by hand go back to the app's guess.
+   */
+  removeSpendCategory(id) {
+    const h = this.getHousehold();
+    if (h.spendCategories.some((c) => c.id === id)) h.spendCategories = h.spendCategories.filter((c) => c.id !== id);
+    else if (!h.hiddenCategories.includes(id)) h.hiddenCategories = [...h.hiddenCategories, id];
+    h.bankOverrides = Object.fromEntries(Object.entries(h.bankOverrides || {}).filter(([, cat]) => cat !== id));
+    this.notify();
+  }
+
+  /** Pick a category's icon (household.categoryIcons; empty = its default again). */
+  setCategoryIcon(id, icon) {
+    const h = this.getHousehold();
+    const next = { ...(h.categoryIcons || {}) };
+    if (icon) next[id] = icon;
+    else delete next[id];
+    h.categoryIcons = next;
+    this.notify();
+  }
+
+  /** Bring a deleted built-in category back. */
+  restoreSpendCategory(id) {
+    const h = this.getHousehold();
+    h.hiddenCategories = h.hiddenCategories.filter((x) => x !== id);
+    this.notify();
+  }
+
   /** Move a budget account posting to a post/line of Fælles udgifter ('post|line'); '' puts it back. */
   setPostMove(key, target) {
     const h = this.getHousehold();
@@ -386,12 +493,67 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Formue: the savings accounts' balances, kr by account id (household.savings); the day typed is kept. */
+  saveSavingsBalances(balances, today = new Date().toISOString().slice(0, 10)) {
+    const h = this.getHousehold();
+    h.savings = savingsAccounts(h).map((a) => {
+      if (!(a.id in balances)) return a;
+      const kr = Math.max(0, Math.round(Number(balances[a.id]) || 0));
+      return kr === Math.round(Number(a.balance) || 0) ? a : { ...a, balance: kr, date: today };
+    });
+    this.notify();
+  }
+
   /** Overblik: the løn efter skat and the monthly investments typed in, kr a month per person (0 = not typed). */
   saveOverviewInputs({ wage = {}, invest = null }) {
     const h = this.getHousehold();
     const clean = (o) => ({ Janne: Math.max(0, Number(o.Janne) || 0), Christian: Math.max(0, Number(o.Christian) || 0) });
     h.overviewWage = clean(wage);
     if (invest) h.monthlyInvest = clean(invest);
+    this.notify();
+  }
+
+  /** Forskudsopgørelse: what a TastSelv field says now for a person and year (household.forskud); null removes it. */
+  saveForskud(year, person, felt, kr) {
+    const h = this.getHousehold();
+    const all = { ...(h.forskud || {}) };
+    const y = { ...(all[year] || {}) };
+    const mine = { ...(y[person] || {}) };
+    if (kr == null || !Number.isFinite(Number(kr))) delete mine[felt];
+    else mine[felt] = Math.round(Number(kr));
+    y[person] = mine;
+    all[year] = y;
+    h.forskud = all;
+    this.notify();
+  }
+
+  /** Forskudsopgørelse: add a TastSelv field to the card (household.forskudFields), or remove it with remove: true. */
+  saveForskudField(felt, post, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = (h.forskudFields || []).filter((f) => String(f.felt) !== String(felt));
+    h.forskudFields = remove ? rest : [...rest, { felt: String(felt), post: String(post || '').trim() || `Felt ${felt}` }].sort((a, b) => Number(a.felt) - Number(b.felt));
+    this.notify();
+  }
+
+  /** Forskudsopgørelse: månedsløn and årlig bonus typed in for a person and year (household.forskudWage); both 0 removes it. */
+  saveForskudWage(year, person, monthly, bonus, pensionPct = null) {
+    const h = this.getHousehold();
+    // The person's own pension % through work, kept for every year (household.pensionPct).
+    if (pensionPct != null) {
+      const pct = Math.max(0, Math.min(100, Number(pensionPct) || 0));
+      const next = { ...(h.pensionPct || {}) };
+      if (pct) next[person] = pct;
+      else delete next[person];
+      h.pensionPct = next;
+    }
+    const all = { ...(h.forskudWage || {}) };
+    const y = { ...(all[year] || {}) };
+    const m = Math.max(0, Math.round(Number(monthly) || 0));
+    const b = Math.max(0, Math.round(Number(bonus) || 0));
+    if (m || b) y[person] = { monthly: m, bonus: b };
+    else delete y[person];
+    all[year] = y;
+    h.forskudWage = all;
     this.notify();
   }
 

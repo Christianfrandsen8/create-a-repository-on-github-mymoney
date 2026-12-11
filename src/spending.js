@@ -17,6 +17,8 @@ export const SPEND_CATEGORIES = [
   { id: 'sports', label: 'Sports' },
   { id: 'beauty', label: 'Beauty' },
   { id: 'clothes', label: 'Clothes' },
+  { id: 'gifts', label: 'Gifts' },
+  { id: 'health', label: 'Health' },
   { id: 'private', label: 'Other private' },
   { id: 'holiday', label: 'Holiday' },
   { id: 'other', label: 'Other' },
@@ -168,10 +170,14 @@ const RULES = [
   ['subscriptions', /netflix|spotify|yousee|hbo|max\b|viaplay|disney|tv 2|tv2|abonnement|telia|telenor|3 \(tre\)|apple\.com|icloud|podimo|microsoft|claude|anthropic|google|youtube|mofibo|storytel|audible|chatgpt|openai/],
   ['food', /dagligvare|supermarked|netto|føtex|foetex|bilka|rema|lidl|irma|meny|coop|kvickly|salling|løvbjerg|aldi|lagkagehuset|bager|nemlig|wolt|just eat|mad\b/],
   ['transport', /transport|dsb|rejsekort|taxa|uber|bolt|metro|tog\b|lime\*|donkeyrepublic|voi\b|movia|flixbus/],
-  ['sports', /fitness|sport|fodbold|boldspil|boldklub|b(ø|oe)dekasse|padel|tennis|golf|sv(ø|oe)mm|puregym|sats\b|fitness world|strava|crossfit|yoga|pilates|fysioterap|outdooradventure|l(ø|oe)b\b/],
-  ['beauty', /fris(ø|oe)r|matas|normal\b|lyko|kosmetik|beauty|salon|negle|parfume|apotek|personlig|pleje|spa\b/],
+  ['health', /apotek|l(æ|ae)gehus|l(æ|ae)ge\b|tandl(æ|ae)ge|optiker|synoptik|psykolog|kiropraktor|fysioterap|sundhed|hospital|sygehus/],
+  ['sports', /fitness|sport|fodbold|boldspil|boldklub|b(ø|oe)dekasse|padel|tennis|golf|sv(ø|oe)mm|puregym|sats\b|fitness world|strava|crossfit|yoga|pilates|outdooradventure|l(ø|oe)b\b/],
+  ['beauty', /fris(ø|oe)r|matas|normal\b|lyko|kosmetik|beauty|salon|negle|parfume|personlig|pleje|spa\b/],
   ['clothes', /t(ø|oe)j|\bsko\b|zalando|boozt|hummel|h&m|\bcos\b|arket|zara|magasin|nike|adidas|weekday|mango|uniqlo|jack & jones|vero moda|only\b|sportmaster/],
-  ['private', /fritid|restaurant|café|cafe|bar\b|ferie|rejse|hotel|fly|underholdning|bøger|boeger|gave|shopping|zalando|amazon|elgiganten|power/],
+  ['gifts', /gave|blomster|interflora/],
+  // Airbnb is left out: money from Airbnb is the rentals' income.
+  ['holiday', /ferie|rejse|hotel|hostel|booking\.com|expedia|momondo|ryanair|easyjet|norwegian air|lufthavn|airport|camping/],
+  ['private', /fritid|restaurant|café|cafe|bar\b|fly|underholdning|bøger|boeger|shopping|zalando|amazon|elgiganten|power/],
 ];
 
 /** Our category for a posting, before any move by hand. */

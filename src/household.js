@@ -53,6 +53,10 @@ export function createDefaultHousehold() {
     postCuts: {},
     housingSplits: [],
     trips: [],
+    spendCategories: [],
+    categoryNames: {},
+    hiddenCategories: [],
+    categoryIcons: {},
   };
 }
 
@@ -78,6 +82,8 @@ export function normalizeHousehold(data) {
     }
   }
   return {
+    // Fields without their own rule below (privateOneOffs, overviewWage, spendCategories, ...) are kept as stored.
+    ...src,
     properties,
     pensions: Array.isArray(src.pensions) ? src.pensions : [],
     spending: Array.isArray(src.spending) ? src.spending : [],
@@ -98,7 +104,31 @@ export function normalizeHousehold(data) {
     housingSplits: Array.isArray(src.housingSplits) ? src.housingSplits : [],
     // Trips: spending in the period counts as Holiday: [{ id, name, from, to }].
     trips: Array.isArray(src.trips) ? src.trips : [],
+    // Own categories for unbudgeted private spending: [{ id: 'x-…', label }].
+    spendCategories: Array.isArray(src.spendCategories) ? src.spendCategories : [],
+    // Built-in categories renamed: id -> name.
+    categoryNames: src.categoryNames && typeof src.categoryNames === 'object' ? src.categoryNames : {},
+    // Built-in categories deleted (their postings count as Fornøjelser og andet): [id].
+    hiddenCategories: Array.isArray(src.hiddenCategories) ? src.hiddenCategories : [],
+    // Icons picked for categories (src/categoryIcons.js): id -> icon name.
+    categoryIcons: src.categoryIcons && typeof src.categoryIcons === 'object' ? src.categoryIcons : {},
   };
+}
+
+// ---------- Savings accounts (bank balances counted in Formue) ----------
+
+/**
+ * Savings accounts typed in on the Formue card: [{ id, name, owner, balance, date }]
+ * (household.savings). Until something is typed, the joint Jyske savings account with the
+ * balance Janne gave on 2026-12-11. Joint accounts are split 50/50 in Formue.
+ */
+export const DEFAULT_SAVINGS = [
+  { id: 'jyske-faelles', name: 'Fælles opsparing (Jyske Bank)', owner: 'Joint', balance: 140000, date: '2026-12-11' },
+];
+
+export function savingsAccounts(h) {
+  const stored = h && Array.isArray(h.savings) ? h.savings : null;
+  return (stored || DEFAULT_SAVINGS).map((a) => ({ ...a }));
 }
 
 // ---------- Owner filter (Both / Janne / Christian; Both includes joint items) ----------

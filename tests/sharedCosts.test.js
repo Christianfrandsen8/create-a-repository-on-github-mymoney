@@ -255,3 +255,87 @@ test('planInvest: the plan\'s monthly buys over the next 12 months, from each st
   assert.equal(v.Janne, 5000);
   assert.equal(v.Christian, 3000);
 });
+
+import { shareJointCategories } from '../src/sharedCosts.js';
+
+test('shareJointCategories: a holiday posting is half each, whoever paid', () => {
+  const rows = [
+    { key: 'a', owner: 'Christian', category: 'holiday', dato: '2026-07-02', beloeb: -2000 },
+    { key: 'b', owner: 'Janne', category: 'clothes', dato: '2026-07-03', beloeb: -500 },
+  ];
+  const out = shareJointCategories(rows);
+  assert.equal(out.length, 3);
+  const hol = out.filter((r) => r.key === 'a');
+  assert.deepEqual(hol.map((r) => [r.owner, r.beloeb, r.paidBy, r.whole]), [
+    ['Janne', -1000, 'Christian', -2000],
+    ['Christian', -1000, 'Christian', -2000],
+  ]);
+  assert.equal(out.find((r) => r.key === 'b').owner, 'Janne');
+  const s = unbudgetedSection(out, ['2026-07'], ['2026-07'], { holiday: 'Ferie' });
+  const ferie = s.posts.find((p) => p.category === 'holiday');
+  assert.deepEqual(ferie.actualBy, { Janne: 1000, Christian: 1000 });
+});
+
+import { holidayFund } from '../src/spendSummary.js';
+
+test('holidayFund: Demant value against this year\'s holidays, 50/50', () => {
+  const items = [
+    { category: 'holiday', dato: '2026-07-02', beloeb: -4000 },
+    { category: 'holiday', dato: '2025-07-02', beloeb: -9000 },
+    { category: 'food', dato: '2026-07-02', beloeb: -100 },
+  ];
+  const f = holidayFund({ items, demantValue: 50000, today: '2026-12-10' });
+  assert.deepEqual(f.rows.map((r) => [r.id, r.Janne, r.Christian, r.total]), [
+    ['demant', 25000, 25000, 50000],
+    ['spent', 2000, 2000, 4000],
+    ['left', 23000, 23000, 46000],
+  ]);
+});
+
+test('shareJointCategories: housing, Spotify and Tryg are half each too', () => {
+  const rows = [
+    { key: 'h', owner: 'Janne', category: 'housing', tekst: 'E/F Østerbro', beloeb: -3000 },
+    { key: 's', owner: 'Janne', category: 'subscriptions', tekst: 'Spotify P1234', beloeb: -180 },
+    { key: 't', owner: 'Janne', category: 'insurance', tekst: 'TRYG FORSIKRING', beloeb: -600 },
+    { key: 'n', owner: 'Janne', category: 'subscriptions', tekst: 'Netflix', beloeb: -120 },
+  ];
+  const out = shareJointCategories(rows);
+  for (const k of ['h', 's', 't']) assert.deepEqual(out.filter((r) => r.key === k).map((r) => r.owner), ['Janne', 'Christian']);
+  assert.deepEqual(out.filter((r) => r.key === 'n').map((r) => r.owner), ['Janne']);
+});
+
+import { categoryLabels } from '../src/sharedCostsView.js';
+
+test('categoryLabels: built-in names renamed or deleted, own ones added; locked ones stay', () => {
+  const h = {
+    categoryNames: { gifts: 'Gaver og fødselsdage' },
+    hiddenCategories: ['beauty', 'private'],
+    spendCategories: [{ id: 'x-boern', label: 'Børn' }],
+  };
+  const l = categoryLabels(h);
+  assert.equal(l.gifts, 'Gaver og fødselsdage');
+  assert.equal(l.beauty, undefined);
+  assert.equal(l.private, 'Fornøjelser og andet');
+  assert.equal(l['x-boern'], 'Børn');
+});
+
+import { movedPrivate, privateTargets } from '../src/sharedCostsView.js';
+
+test('movedPrivate: a 2A line picked by hand, "-" for not budgeted, unknown lines ignored', () => {
+  const s = PRIVATE_TABLE[0];
+  assert.deepEqual(movedPrivate(s, 'Transport|Diesel'), { post: 'Transport', line: 'Diesel' });
+  assert.deepEqual(movedPrivate(s, 'Frisør|'), { post: 'Frisør', line: '' });
+  assert.deepEqual(movedPrivate(s, '-'), { post: 'Øvrige', line: '' });
+  assert.equal(movedPrivate(s, 'Transport|Fly'), null);
+  assert.equal(movedPrivate(s, undefined), null);
+  const targets = privateTargets(s).map(([v]) => v);
+  assert.ok(targets.includes('Transport|Diesel') && targets.includes('Telefon|'));
+});
+
+import { splitHalves } from '../src/sharedCosts.js';
+
+test('splitHalves: a one-off paid by one person is half on each', () => {
+  const [j, c] = splitHalves({ owner: 'Janne', beloeb: -2000, key: 'k' });
+  assert.deepEqual([j.owner, j.beloeb, j.paidBy, c.owner, c.beloeb, c.whole], ['Janne', -1000, 'Janne', 'Christian', -1000, -2000]);
+  assert.equal(splitHalves({ owner: 'Joint', beloeb: -10 }).length, 1);
+});

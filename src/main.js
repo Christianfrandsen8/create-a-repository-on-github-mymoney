@@ -28,7 +28,7 @@ import {
 } from './employeeShares.js';
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
-import { planSnapshot, planStepTrade } from './investmentPlanView.js';
+import { planForMonth, planSnapshot, planStepTrade } from './investmentPlanView.js';
 import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, priceLine, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
@@ -39,8 +39,10 @@ import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
+import { loadSuggestions, setSuggestionStatus } from './suggestions.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
+import { clearPending, notePick, pendingByKind, pendingCount, renderPendingBar, resetPending, restorePending } from './pendingMoves.js';
 import { readCuts, readSplit } from './housing.js';
 import {
   deleteLoanPayment,
@@ -63,6 +65,7 @@ import {
   loadSkatteopgoerelse,
   loadTradeBook,
   refreshHistory,
+  refreshIdeaQuotes,
   refreshQuotes,
   saveSkatteopgoerelse,
   tradeBook,
@@ -146,6 +149,8 @@ function rerender() {
     refreshBudgetApprove(mainEl);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
   }
+  // Categories picked but not saved yet (Privatudgifter, Boligudgifter) stay picked.
+  restorePending(mainEl);
   // Save today's value once a day for the plan's return chart.
   const snap = planSnapshot(withTradeHoldings(store.getState()));
   if (snap.value > 0) store.recordPlanSnapshot(snap);
@@ -410,73 +415,67 @@ function initPWA() {
   });
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
+    const register = () =>
       navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
         console.warn('Service worker registration failed:', err);
       });
-    });
+    if (document.readyState === 'complete') register();
+    else window.addEventListener('load', register);
   }
   watchForNewVersion();
 }
 
 /**
- * New versions show up at once: the version (CACHE_NAME in sw.js) is read when the app starts, and
- * again whenever the app comes back to the screen and every 2 minutes while it is open. When it
- * has changed, the app reloads by itself on coming back (nothing is being typed then); while in
- * use it shows a button to reload. A phone otherwise keeps the old app in memory until it is
- * really closed.
+ * New versions show up at once. The app's files come from the service worker's cache, one cache
+ * per version (CACHE_NAME in sw.js), so the worker is asked for a new sw.js when the app starts,
+ * whenever it comes back to the screen, and every 2 minutes while it is open. A new worker
+ * fetches the new files and takes over (controllerchange): the app then reloads by itself when
+ * it has just started or come back (nothing is being typed then); while in use it shows a button
+ * to reload. A phone otherwise keeps the old app in memory until it is really closed.
  */
 function watchForNewVersion() {
-  const readVersion = async () => {
-    try {
-      const res = await fetch(`./sw.js?v=${Date.now()}`, { cache: 'no-store' });
-      const m = /CACHE_NAME\s*=\s*'([^']+)'/.exec(await res.text());
-      return m ? m[1] : null;
-    } catch {
-      return null; // offline: try again later
-    }
-  };
-  let running = null;
+  const sw = navigator.serviceWorker;
+  if (!sw) return;
+  const QUIET_MS = 15000;
+  let hadController = Boolean(sw.controller);
+  let quietSince = Date.now();
   let offered = false;
-  readVersion().then((v) => {
-    running = v;
-  });
-  const reload = async () => {
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration();
-      await reg?.update();
-    } catch {
-      /* the page itself is fetched fresh anyway */
-    }
-    location.reload();
-  };
-  const check = async (comingBack) => {
-    const v = await readVersion();
-    if (!v) return;
-    if (!running) {
-      running = v;
+  sw.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true; // the first install: this page is already the newest
       return;
     }
-    if (v === running) return;
-    if (comingBack) return reload();
+    if (document.visibilityState !== 'visible' || Date.now() - quietSince < QUIET_MS) return location.reload();
     if (offered) return;
     offered = true;
     const bar = document.createElement('div');
     bar.className = 'update-bar';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>Der er en ny version af appen.</span><button type="button" class="btn btn-primary btn-sm">Opdatér nu</button>';
-    bar.querySelector('button').addEventListener('click', reload);
+    bar.querySelector('button').addEventListener('click', () => location.reload());
     document.body.appendChild(bar);
+  });
+  const check = async () => {
+    try {
+      const reg = await sw.getRegistration();
+      await reg?.update();
+    } catch {
+      /* offline: try again later */
+    }
+  };
+  const comeBack = () => {
+    quietSince = Date.now();
+    check();
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') check(true);
+    if (document.visibilityState === 'visible') comeBack();
   });
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) check(true);
+    if (e.persisted) comeBack();
   });
   setInterval(() => {
-    if (document.visibilityState === 'visible') check(false);
-  }, 120000);
+    if (document.visibilityState === 'visible') check();
+  }, 2 * 60 * 1000);
 }
 
 function showToast(message) {
@@ -746,9 +745,9 @@ function downloadFile(filename, content, mimeType) {
 // demant_transactions table and are added through its add_demant_transaction function.
 let demantDb = null;
 
-async function reloadDemantTrades({ migrate = false } = {}) {
+async function reloadDemantTrades({ migrate = false, quiet = false } = {}) {
   if (!demantDb) return;
-  try {
+  const trades = async () => {
     let rows = await demant.fetchTrades(demantDb);
     if (migrate && !rows.length && !store.getEmployeePlan().isDemo) {
       // First run with the table: move trades saved in the old app data into it.
@@ -766,23 +765,26 @@ async function reloadDemantTrades({ migrate = false } = {}) {
     }
     store.setEmployeeTransactions(demant.rowsToPlan(rows));
     updatePendingBadge();
-  } catch (err) {
-    showToast(`Could not load Demant trades: ${err.message}`);
-  }
-  await reloadSalaries();
+  };
+  await Promise.all([
+    trades().catch((err) => {
+      if (!quiet) showToast(`Could not load Demant trades: ${err.message}`);
+    }),
+    reloadSalaries({ quiet }),
+  ]);
 }
 
 /**
  * Salary history from the database. The salary that applies now is also copied into the
  * plan settings, which the contribution cap and the summary figures read.
  */
-async function reloadSalaries() {
+async function reloadSalaries({ quiet = false } = {}) {
   if (!demantDb) return;
   try {
     employeeUi.salaries = await demant.fetchSalaries(demantDb);
   } catch (err) {
     employeeUi.salaries = null;
-    showToast(`Could not load the salary history: ${err.message}`);
+    if (!quiet) showToast(`Could not load the salary history: ${err.message}`);
     return;
   }
   const now = demant.salaryFor(employeeUi.salaries, new Date().toISOString().slice(0, 10));
@@ -797,7 +799,9 @@ async function reloadSalaries() {
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
 /** Opens (a <details>), scrolls to and briefly highlights the element with this id, once rendered. */
 function gotoElement(id, tries = 10) {
-  const el = document.getElementById(id);
+  // A budget line id (budget-shared-… / budget-private-…) that the form doesn't have: the form itself.
+  const fallback = id.startsWith('budget-private-') ? 'privateBudgetEdit' : id.startsWith('budget-shared-') ? 'sharedBudgetEdit' : null;
+  const el = document.getElementById(id) || (fallback ? document.getElementById(fallback) : null);
   if (!el) {
     if (tries > 0) setTimeout(() => gotoElement(id, tries - 1), 150);
     return;
@@ -956,30 +960,47 @@ async function openTradeModal(month, stepId, trade) {
 
 // ---- Trades from the database (all_transactions) and live prices of open positions ----
 
-async function reloadTradeBook() {
+// The thin bar at the top runs while anything is read from the database (index.html starts
+// with it on, so it shows from the first paint until the first load is done).
+let loadingCount = 0;
+async function withLoading(task) {
+  loadingCount += 1;
+  document.body.classList.add('loading');
+  try {
+    return await task();
+  } finally {
+    loadingCount -= 1;
+    if (!loadingCount) document.body.classList.remove('loading');
+  }
+}
+
+/**
+ * Reads every database table the views use, all at once. `quiet` (the start-up pass drawn from
+ * the device's cache) shows no toasts and leaves the live prices for the network pass.
+ */
+async function reloadTradeBook({ quiet = false } = {}) {
   if (!demantDb) return;
-  // Airbnb tables (supabase/airbnb.sql); missing tables just mean the app state is used.
-  try {
-    await loadAirbnb(demantDb);
-  } catch {
-    airbnbDb.ready = false;
-  }
-  try {
-    await loadBank(demantDb);
-    await loadLoans(demantDb);
-    await loadBudget(demantDb);
-  } catch (err) {
-    bankBook.error = err.message;
-  }
-  try {
-    await loadTradeBook(demantDb);
-  } catch (err) {
-    tradeBook.error = err.message;
-    showToast(`Could not load the trades: ${err.message}`);
-    return;
+  const [, , , trades] = await Promise.all([
+    // Airbnb tables (supabase/airbnb.sql); missing tables just mean the app state is used.
+    loadAirbnb(demantDb).catch(() => {
+      airbnbDb.ready = false;
+    }),
+    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb)]).catch((err) => {
+      bankBook.error = err.message;
+    }),
+    // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
+    loadSuggestions(demantDb).catch(() => {}),
+    loadTradeBook(demantDb).then(
+      () => null,
+      (err) => err
+    ),
+  ]);
+  if (trades) {
+    tradeBook.error = trades.message;
+    if (!quiet) showToast(`Could not load the trades: ${trades.message}`);
   }
   rerender();
-  await refreshTradeQuotes();
+  if (!trades && !quiet) await refreshTradeQuotes();
 }
 
 async function refreshTradeQuotes({ force = false } = {}) {
@@ -988,6 +1009,16 @@ async function refreshTradeQuotes({ force = false } = {}) {
   const started = refreshQuotes(fetchChart, { force });
   rerender(); // shows "Fetching live prices…"
   if (await started) rerender();
+  // Prices of this month's plan buys that aren't held yet, for the plan card on Saxo / Nordnet.
+  try {
+    const state = withTradeHoldings(store.getState());
+    const held = new Set((state.holdings || []).map((h) => (String(h.notes || '').match(/ISIN\s+(\S+)/) || [])[1]).filter(Boolean));
+    const isins = planForMonth(state).trades.map((t) => t.isin).filter((i) => i && !held.has(i));
+    const search = (isin) => fetchYahooJson(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(isin)}&quotesCount=8&newsCount=0`);
+    if (await refreshIdeaQuotes(isins, search, fetchChart)) rerender();
+  } catch {
+    // The plan card shows those rows without a price.
+  }
   // Daily closes for the profit chart (cached for 6 hours).
   if (await refreshHistory(fetchChart, { force })) rerender();
 }
@@ -1188,6 +1219,20 @@ function bindEvents() {
   document.getElementById('openSettingsBtn').addEventListener('click', () => openSettingsModal());
   document.getElementById('installAppHeaderBtn').addEventListener('click', triggerInstallPrompt);
   document.getElementById('installAppSettingsBtn').addEventListener('click', triggerInstallPrompt);
+
+  // Opgaver → Forslag: ✓ marks a suggestion done, × dismisses it (the weekly review won't repeat it).
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-forslag-status]');
+    if (!btn || !demantDb) return;
+    btn.disabled = true;
+    try {
+      await setSuggestionStatus(demantDb, btn.dataset.forslagId, btn.dataset.forslagStatus);
+      rerender();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message);
+    }
+  });
 
   // Global delegated click handler
   document.addEventListener('click', (e) => {
@@ -1818,10 +1863,11 @@ function bindEvents() {
 
   // Household spending → Boligudgifter: move a posting to another post/line; split the ejerforening payment
   document.addEventListener('change', (e) => {
+    // "Flyt til" waits for Gem in the bar at the bottom (pendingMoves.js), so many can be moved at once.
     const sel = e.target.closest && e.target.closest('[data-housing-move]');
     if (!sel) return;
-    store.setPostMove(sel.dataset.housingMove, sel.value);
-    showToast(sel.value ? 'Flyttet. Appen husker det.' : 'Tilbage på appens forslag');
+    notePick(sel);
+    renderPendingBar();
   });
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-housing-split]');
@@ -1883,6 +1929,13 @@ function bindEvents() {
     const btn = e.target.closest('[data-plan-wait]');
     if (!btn) return;
     store.toggleWaitForProfit(btn.dataset.planWait);
+  });
+
+  // Plan tab: keep a holding instead of selling it at a loss for tax
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-plan-keep]');
+    if (!btn) return;
+    store.toggleKeep(btn.dataset.planKeep);
   });
 
   // Profit chart (trades view): touch or hover shows the day's figures under the finger
@@ -2135,20 +2188,110 @@ function bindEvents() {
     rerender();
   });
 
-  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
+  // Tax → Forskudsopgørelse: tap a row to see where its figure comes from (one open at a time)
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest && e.target.closest('[data-fs-row]');
+    if (!row) return;
+    const st = store.getState();
+    st.forskudOpen = st.forskudOpen === row.dataset.fsRow ? null : row.dataset.fsRow;
+    rerender();
+  });
+
+  // Tax → Forskudsopgørelse: månedsløn and bonus on the løn row (household.forskudWage)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-wage-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const num = (k) => Number(String(fd.get(k) || '').replace(/[.,\s]/g, '')) || 0;
+    const pct = Number(String(fd.get('pension') || '').replace(',', '.')) || 0;
+    store.saveForskudWage(form.dataset.forskudWageForm, String(fd.get('person')), num('monthly'), num('bonus'), pct);
+  });
+
+  // Tax → Forskudsopgørelse: add a field to the card, or remove one that was added
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-field-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const felt = String(fd.get('felt') || '').trim();
+    if (!/^\d{1,4}$/.test(felt)) return showToast('Skriv feltets nummer');
+    store.saveForskudField(felt, String(fd.get('post') || ''));
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-forskud-field-remove]');
+    if (!btn) return;
+    e.stopPropagation();
+    store.saveForskudField(btn.dataset.forskudFieldRemove, '', { remove: true });
+  });
+
+  // Tax → Forskudsopgørelse: whose fields the card shows (Janne or Christian; the card only)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-forskud-person]');
+    if (!btn) return;
+    store.getState().forskudPerson = btn.dataset.forskudPerson;
+    rerender();
+  });
+
+  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift.
+  // A pick waits for Gem in the bar at the bottom (pendingMoves.js): many postings can be allocated
+  // before the page is drawn again, so the open category stays open.
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-private-label]');
     if (!sel) return;
-    const key = sel.dataset.privateLabel;
-    const oneOffs = store.getHousehold().privateOneOffs || {};
-    if (sel.value === 'oneoff') {
-      store.setPrivateOneOff(key, true);
-      showToast('Markeret som engangsudgift');
+    notePick(sel);
+    renderPendingBar();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-pending-undo]')) {
+      resetPending(document.getElementById('mainContent'));
+      renderPendingBar();
       return;
     }
-    if (oneOffs[key]) store.setPrivateOneOff(key, false);
-    store.setBankOverride(key, sel.value);
-    showToast('Flyttet. Appen husker det.');
+    if (!(e.target.closest && e.target.closest('[data-pending-save]'))) return;
+    const n = pendingCount();
+    const picks = pendingByKind();
+    clearPending();
+    renderPendingBar();
+    store.applyPostingChoices({ labels: picks['data-private-label'], moves: picks['data-housing-move'] });
+    showToast(`${n} ${n === 1 ? 'postering' : 'posteringer'} gemt`);
+  });
+
+  // Privatudgifter: add or remove an own category for unbudgeted spending (household.spendCategories)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-private-category]');
+    if (!form) return;
+    e.preventDefault();
+    if (store.addSpendCategory(new FormData(form).get('label'))) showToast('Kategori tilføjet');
+  });
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-private-category-rename]');
+    if (!form) return;
+    e.preventDefault();
+    store.renameSpendCategory(form.dataset.privateCategoryRename, new FormData(form).get('label'));
+    showToast('Kategori omdøbt');
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-private-category-remove]');
+    if (btn) store.removeSpendCategory(btn.dataset.privateCategoryRemove);
+    const back = e.target.closest && e.target.closest('[data-private-category-restore]');
+    if (back) store.restoreSpendCategory(back.dataset.privateCategoryRestore);
+  });
+
+  // Privatudgifter → Kategorier: the icon picked for a category (household.categoryIcons)
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-category-icon]');
+    if (sel) store.setCategoryIcon(sel.dataset.categoryIcon, sel.value);
+  });
+
+  // Formue: the savings accounts' balances typed in (household.savings)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-savings-edit]');
+    if (!form) return;
+    e.preventDefault();
+    const balances = {};
+    for (const [k, v] of new FormData(form)) balances[k] = String(v).replace(/[.,\s]/g, '');
+    store.saveSavingsBalances(balances);
   });
 
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
@@ -2159,6 +2302,17 @@ function bindEvents() {
     const fd = new FormData(form);
     const num = (k) => String(fd.get(k) || '').replace(',', '.');
     store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') } });
+  });
+
+  // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    // Whole kroner: thousands separators (English commas from data-thousands, or Danish dots) dropped.
+    const raw = String(fd.get('kr') || '').replace(/[.,\s]/g, '').replace('−', '-');
+    store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
   });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
@@ -2966,10 +3120,21 @@ bindEvents();
 rerender();
 const importView = initImportView({ store, showToast, enabled: cloudEnabled });
 document.getElementById('openSettingsBtn')?.addEventListener('click', () => importView.refresh());
+let firstLoad = Promise.resolve();
 if (cloud) {
   const syncEl = document.getElementById('syncStatus');
   const labels = { saving: 'Saving…', saved: 'Saved', offline: 'Offline – will sync', error: 'Not saved', updated: 'Updated' };
-  await cloud.startStateSync(store, {
+  demantDb = await cloud.getClient();
+  // Draw the last figures stored on this device first, then fetch the live ones.
+  if (cloud.hasCachedLoad()) {
+    cloud.setCacheMode('cache');
+    try {
+      await Promise.all([reloadDemantTrades({ quiet: true }), reloadTradeBook({ quiet: true })]);
+    } finally {
+      cloud.setCacheMode('network');
+    }
+  }
+  const stateSync = cloud.startStateSync(store, {
     onStatus(status, detail) {
       syncEl.classList.remove('hidden');
       syncEl.textContent = labels[status] || '';
@@ -2978,19 +3143,27 @@ if (cloud) {
       if (status === 'error') showToast(`Could not save to the database: ${detail}`);
     },
   });
-  demantDb = await cloud.getClient();
-  await reloadDemantTrades({ migrate: true });
-  await reloadTradeBook();
-  const waiting = (store.getEmployeePlan().pending || []).length;
-  if (waiting) showToast(`${waiting} new Demant trade${waiting > 1 ? 's' : ''} to approve in Employee Shares`);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      reloadDemantTrades();
-      reloadTradeBook();
-    }
+  // Everything read from the database, at once: the app state first and then the Demant
+  // trades (the first run moves trades out of the state), beside all the other tables.
+  const loadAll = (migrate) =>
+    withLoading(() =>
+      Promise.all([(migrate ? stateSync : Promise.resolve()).then(() => reloadDemantTrades({ migrate })), reloadTradeBook()])
+    );
+  firstLoad = loadAll(true).then(() => {
+    cloud.markCachedLoad();
+    const waiting = (store.getEmployeePlan().pending || []).length;
+    if (waiting) showToast(`${waiting} new Demant trade${waiting > 1 ? 's' : ''} to approve in Employee Shares`);
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') loadAll(false);
+  });
+} else {
+  document.body.classList.remove('loading');
 }
-if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();
+// The Demant check needs the trades from the database first.
+firstLoad.then(() => {
+  if (store.getEmployeePlan().purchases.length) refreshEmployeePlan();
+});
 if (store.getState().activeTab === 'markets') {
   refreshCuratedMarketList();
   loadMarketInstrument(marketState.selectedSymbol);

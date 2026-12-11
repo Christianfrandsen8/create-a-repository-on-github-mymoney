@@ -6211,7 +6211,6 @@ body.nav-open {
   vertical-align: bottom;
 }
 
-=======
 /* Airbnb: years with nothing saved, the chosen year's stays, price a night, star reviews */
 .ab-year.is-empty .ab-year-bar {
   min-height: 3px;
@@ -6938,7 +6937,8 @@ body.nav-open {
 }
 
 #sc-overview .sc-link,
-#formue .sc-link {
+#formue .sc-link,
+#operations .sc-link {
   border: 0;
   background: none;
   padding: 0 2px;
@@ -7712,6 +7712,7 @@ li.mg-pay-new {
 
 /* Overview → Formue */
 .fm-inv { background: #3a73b0; }
+.fm-sav { background: #6a5fb0; }
 .fm-prop { background: #4a8c4e; }
 .fm-pen { background: #c58f2e; }
 .fm-bars { display: grid; gap: 10px; margin-top: 8px; }
@@ -7729,5 +7730,291 @@ li.mg-pay-new {
 .ov-task > span:first-child { display: flex; flex-direction: column; gap: 2px; }
 .ov-task strong { font-weight: 600; color: var(--ink-primary); }
 .ov-task small { font-size: 12px; color: var(--ink-muted); }
+.ov-group { margin: 14px 0 2px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
+.ov-group small { font-weight: 400; }
+.ov-forslag { display: flex; align-items: center; gap: 6px; }
+.ov-forslag .ov-task { flex: 1; min-width: 0; }
+.ov-forslag .ov-task small { font-weight: 400; }
+.ov-forslag-act { display: flex; gap: 4px; }
+.ov-mark { width: 34px; height: 34px; border-radius: 999px; border: 1px solid var(--border, #ddd3c7); background: none; font: inherit; font-size: 16px; color: var(--ink-muted); cursor: pointer; }
+.ov-mark[data-forslag-status='udfoert'] { color: #4a8c4e; }
+/* Overview → Weekly and monthly operations */
+#operations .ops-link { display: flex; flex-direction: column; gap: 1px; font: inherit; color: var(--ink-primary); padding: 0; text-align: left; letter-spacing: normal; }
+#operations .ops-link strong { font-weight: 600; }
+#operations .ops-link small { font-size: 12px; font-weight: 400; color: var(--ink-muted); }
+.ops-table td { white-space: nowrap; font-size: 13px; }
+.ops-due { color: #b5482f; font-weight: 600; }
 @keyframes goto-flash { 0%, 60% { box-shadow: 0 0 0 3px #c58f2e; } 100% { box-shadow: 0 0 0 0 transparent; } }
 .goto-flash { animation: goto-flash 2.4s ease-out; border-radius: 12px; }
+
+/* Saxo / Nordnet: this month's plan card and the Plan tag on holdings in it */
+.tb-plan .ip-swatch {
+  margin-right: 6px;
+}
+
+.tb-plan th[scope='row'] small,
+.tb-plan td.num small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.tb-plan th[scope='row'] small {
+  margin-left: 16px;
+}
+
+.tb-plan td.num small.pos {
+  color: var(--pos-text);
+}
+
+.tb-plan td.num small.neg {
+  color: var(--neg-text);
+}
+
+.tb-plan tr.is-done th[scope='row'] {
+  color: var(--ink-muted);
+}
+
+.tb-plan-tag {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  vertical-align: middle;
+}
+
+/* Privatudgifter → Kategorier: rename in place (✓) or delete (×) */
+.pv-cat-edit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+.pv-cat-edit label {
+  flex: 1;
+  min-width: 0;
+}
+.pv-cat-edit input {
+  width: 100%;
+}
+
+/* Category icons (src/categoryIcons.js): a line icon in a round light circle before the name */
+.cat-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cat-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+.cat-ico svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fo-name .cat-ico {
+  margin: 0 8px 0 0;
+  color: var(--ink-primary);
+}
+.sc-table .cat-ico {
+  width: 24px;
+  height: 24px;
+}
+.sc-table .cat-ico svg {
+  width: 14px;
+  height: 14px;
+}
+.cat-pick,
+.pv-cat-edit label.cat-pick {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  cursor: pointer;
+}
+.cat-pick .cat-ico {
+  color: var(--ink-primary);
+  width: 34px;
+  height: 34px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.cat-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px; /* no zoom on iOS */
+  cursor: pointer;
+}
+
+/* Tax tab: Forskudsopgørelse card (felt, post, amount per person). */
+.fs-table td.fs-felt {
+  width: 3em;
+  padding-right: 8px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.fs-table td span.pos {
+  display: inline;
+  font-size: inherit;
+}
+.fs-table td span.fs-skat {
+  font-size: 11.5px;
+}
+.fs-legend {
+  margin-top: 6px;
+}
+.fs-person {
+  margin: 14px 0 2px;
+  font-size: 15px;
+}
+.fs-table td.fs-last {
+  color: var(--ink-muted);
+  padding-left: 10px;
+}
+.fs-row {
+  cursor: pointer;
+}
+.fs-table td span.fs-chev {
+  display: inline-block;
+  color: var(--ink-muted);
+  transition: transform 0.15s;
+}
+.fs-row.open span.fs-chev {
+  transform: rotate(90deg);
+}
+.fs-detail td {
+  padding-top: 0;
+}
+.fs-parts {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin: 2px 0 8px;
+}
+.fs-parts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fs-table .fs-parts span {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+}
+.fs-parts .fs-parts-title {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.fs-parts .fs-parts-sum {
+  border-top: 1px solid #ece3d6;
+  font-weight: 600;
+}
+.fs-wage-form {
+  margin-bottom: 8px;
+}
+
+/* Loading: a thin bar at the top while the database is read; the logo before the app opens */
+.load-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+body.loading .load-bar {
+  opacity: 1;
+}
+
+body:has(.auth-gate) .load-bar,
+body:has(.auth-gate) .boot,
+body:not(.locked) .boot {
+  display: none;
+}
+
+.load-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 2px;
+  background: #b8875c;
+  animation: load-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes load-slide {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+.boot {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-header);
+}
+.fs-now-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+.fs-now-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+/* Privatudgifter / Boligudgifter: a category picked but not saved yet (pendingMoves.js) */
+.pending-row {
+  background: var(--accent-soft, rgba(196, 140, 60, 0.12));
+  border-radius: 8px;
+}
+
+.pending-pick {
+  font-weight: 600;
+}
+
+.pending-bar[hidden] {
+  display: none;
+}
+
+.pending-bar .pending-undo {
+  background: transparent;
+  color: var(--bg-card);
+  border-color: rgba(255, 253, 249, 0.4);
+}

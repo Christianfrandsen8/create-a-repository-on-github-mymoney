@@ -10,6 +10,9 @@ import {
   readCsv,
   withRowHashes,
 } from './csvImport.js';
+import { cachingFetch, clearQueryCache } from './queryCache.js';
+
+export { hasCachedLoad, markCachedLoad, setCacheMode } from './queryCache.js';
 
 const BUCKET = 'csv-imports';
 const SYNC_META_KEY = 'mymoney_cloud_sync_v1';
@@ -23,6 +26,7 @@ export async function getClient() {
     const { createClient } = await import('../lib/supabase-js.mjs');
     client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, storageKey: 'mymoney_supabase_auth' },
+      global: { fetch: cachingFetch() },
     });
   }
   return client;
@@ -46,8 +50,38 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
+  forgetMember();
+  await clearQueryCache();
   const sb = await getClient();
   await sb.auth.signOut();
+}
+
+// The household check is remembered per email, so a known member's app opens without waiting
+// for it (requireCloudLogin checks again in the background; RLS guards the data either way).
+const MEMBER_KEY = 'mymoney_household_member';
+
+export function isKnownMember(user) {
+  try {
+    return Boolean(user?.email) && localStorage.getItem(MEMBER_KEY) === user.email.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function rememberMember(user) {
+  try {
+    localStorage.setItem(MEMBER_KEY, user.email.toLowerCase());
+  } catch {
+    /* ignore */
+  }
+}
+
+function forgetMember() {
+  try {
+    localStorage.removeItem(MEMBER_KEY);
+  } catch {
+    /* ignore */
+  }
 }
 
 /** True if the signed-in user is on the household list (RLS hides everything otherwise). */
@@ -55,6 +89,8 @@ export async function isHouseholdMember(user) {
   const sb = await getClient();
   const { data, error } = await sb.from('household_members').select('email').eq('email', user.email.toLowerCase());
   if (error) throw new Error(`Could not reach the database: ${error.message}`);
+  if (data.length > 0) rememberMember(user);
+  else forgetMember();
   return data.length > 0;
 }
 

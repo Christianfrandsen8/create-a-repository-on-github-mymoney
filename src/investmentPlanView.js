@@ -13,13 +13,13 @@ import {
   OTHER_SLEEVE,
   allocation,
   monthlyPlan,
+  monthTrades,
   normalizeInvestPlan,
   planHoldings,
   planPeople,
   pmiAdvice,
   projectYear,
   BUFFER_ETF,
-  splitBuy,
   parsePlanImport,
   pmiSignal,
   sellIdeas,
@@ -181,30 +181,44 @@ function pmiBars(readings) {
 
 // ---------- View ----------
 
-export function renderPlanView(container, state) {
+/**
+ * This month's plan for the whole household, worked out as on the Plan tab: the plan, the sell
+ * ideas and the month's trades (monthTrades), with the ticks saved for the month.
+ */
+export function planForMonth(state, now = new Date()) {
   const ccy = state.displayCurrency || 'DKK';
-  const money = (v, o) => esc(formatCurrency(v, ccy, o));
-  const owner = (state.filters && state.filters.owner) || 'ALL';
   const settings = normalizeInvestPlan(state.investPlan);
-  const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
+  const monthKey = `${year}-${String(month).padStart(2, '0')}`;
   const allRows = planHoldings(state.holdings || [], ccy);
-  const people = planPeople(settings).filter((p) => owner === 'ALL' || p.owner === owner);
-  const rows = owner === 'ALL' ? allRows : allRows.filter((r) => r.owner === owner);
-
-  const alloc = allocation(rows);
   const sig = pmiSignal(settings.pmi);
-  const advice = pmiAdvice(sig);
   // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
   const everyone = planPeople(settings);
   // Tax figures from the Tax tab (one calculation for both): the marginal rate steers the buys and sell ideas.
   const taxAll = taxSummary(state, year);
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
   const waitForProfit = settings.waitForProfit || [];
+  const keep = settings.keep || [];
   const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit });
+  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit, keep });
+  const trades = monthTrades({ plan, ideas, people: everyone });
+  const done = new Set((settings.done && settings.done[monthKey]) || []);
+  return { settings, year, month, monthKey, allRows, sig, everyone, taxAll, marginal, waitForProfit, keep, plan, ideas, trades, done };
+}
+
+export function renderPlanView(container, state) {
+  const ccy = state.displayCurrency || 'DKK';
+  const money = (v, o) => esc(formatCurrency(v, ccy, o));
+  const owner = (state.filters && state.filters.owner) || 'ALL';
+  const { settings, year, month, allRows, sig, everyone, taxAll, marginal, waitForProfit, keep, plan, ideas: allIdeas } = planForMonth(state);
+  const people = planPeople(settings).filter((p) => owner === 'ALL' || p.owner === owner);
+  const rows = owner === 'ALL' ? allRows : allRows.filter((r) => r.owner === owner);
+
+  const alloc = allocation(rows);
+  const advice = pmiAdvice(sig);
   const shown = (o) => owner === 'ALL' || o === owner;
-  const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit }).filter((i) => shown(i.holding.owner));
+  const ideas = allIdeas.filter((i) => shown(i.holding.owner));
   const value = rows.reduce((t, r) => t + r.value, 0);
   const cost = rows.reduce((t, r) => t + r.cost, 0);
   const gain = value - cost;
@@ -249,7 +263,7 @@ export function renderPlanView(container, state) {
 
   const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   // ---- Now and where the plan takes us in 12 months ----
-  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit }) : null;
+  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep }) : null;
   const asAlloc = (snap) => ({
     total: snap.total,
     sleeves: [...SLEEVES, OTHER_SLEEVE].map((x) => ({ ...x, value: snap.sleeves[x.id] || 0, pct: snap.total ? (snap.sleeves[x.id] || 0) / snap.total : 0 })),
@@ -315,58 +329,33 @@ export function renderPlanView(container, state) {
     if (shown(t.from) || shown(t.to))
       steps.push({ id: `move-${t.from}-${t.to}`, title: `Move ${money(t.amount)} from ${esc(t.from)} to ${esc(t.to)}`, sub: 'Shared money, placed where it is taxed least' });
   }
-  for (const acc of plan.accounts.filter((x) => shown(x.owner))) {
-    // Buys under 500 are not worth a trade: fold them into the largest buy in the same account.
-    const parts = acc.buys.flatMap((b) => b.parts.map((part) => ({ b, part: { ...part } })));
-    const biggest = parts.reduce((a, x) => (!a || x.part.amount > a.part.amount ? x : a), null);
-    for (const x of parts) if (x !== biggest && x.part.amount < 500) { biggest.part.amount += x.part.amount; x.part.amount = 0; }
-    for (const b of acc.buys) {
-      for (const part of parts.filter((x) => x.b === b && x.part.amount > 0).map((x) => x.part)) {
-        steps.push({
-          id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
-          trade: { owner: acc.owner, kind: acc.kind, type: 'buy', name: part.idea && part.idea.isin ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount },
-          sleeve: b.sleeve,
-          title: `${esc(acc.owner)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(b.sleeve).label.toLowerCase())}`,
-          sub: `${esc(sleeveOf(b.sleeve).label)} · in ${esc(accountName(acc.owner, acc.kind))}${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
-        });
-      }
-    }
-  }
-  const sw = plan.switches;
-  if (sw.total > 0 && sw.sells.length && shown(sw.sells[0].holding.owner)) {
-    const who = sw.sells[0].holding.owner;
-    for (const x of sw.sells) {
-      steps.push({
-        id: `switch-sell-${who}-${x.holding.id}`,
-        trade: { owner: who, kind: 'ask', type: 'sell', name: x.holding.name, isin: x.holding.isin, symbol: x.holding.ticker, quantity: x.holding.quantity, amount: x.amount },
-        sleeve: 'other',
-        title: `${esc(who)}: sell ${esc(x.holding.name)} in the ASK`,
-        sub: `${money(x.amount)} outside the plan${x.loss ? ` · now ${esc(formatPercent(x.holding.returnPct ?? 0))}` : ''} · no extra tax inside the ASK`,
-        action: x.loss ? `<button type="button" class="ip-link" data-plan-wait="${esc(x.holding.id)}">Wait until it is in plus</button>` : '',
-      });
-    }
-    const whoBroad = Boolean(everyone.find((p) => p.owner === who)?.broadOnly);
-    for (const k of ['tech', 'crypto', 'commodities'].filter((x) => sw.buys[x] >= 1)) {
-      for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
-        steps.push({
-          id: `switch-buy-${who}-${k}-${part.idea ? part.idea.isin : ''}`,
-          trade: { owner: who, kind: 'ask', type: 'buy', name: part.idea ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount },
-          sleeve: k,
-          title: `${esc(who)}: buy ${money(part.amount)} ${part.idea ? esc(part.idea.name) : esc(sleeveOf(k).label.toLowerCase())} in the ASK`,
-          sub: `${esc(sleeveOf(k).label)} · with the money from the sale${part.idea ? ` · ${esc(part.idea.isin)}` : ''}`,
-        });
-      }
-    }
-  }
   const deadline = month === 12 ? `before 31 Dec` : 'this year';
-  for (const i of ideas.filter((x) => x.kind === 'harvest')) {
-    steps.push({
-      id: `harvest-${i.holding.id}`,
-      trade: { owner: i.holding.owner, kind: 'depot', type: 'sell', name: i.holding.name, isin: i.holding.isin, symbol: i.holding.ticker, quantity: i.holding.quantity, amount: i.holding.value },
-      sleeve: i.holding.sleeve,
-      title: `${esc(i.holding.owner)}: sell ${esc(i.holding.name)} ${deadline}`,
-      sub: `Loss against this year's tax · saves about ${money(i.saving)}`,
-    });
+  const tradeOf = (t) => ({ owner: t.owner, kind: t.kind, type: t.type, name: t.name, isin: t.isin, amount: t.amount, ...(t.holding ? { symbol: t.holding.ticker, quantity: t.holding.quantity } : {}) });
+  for (const t of monthTrades({ plan, ideas, people: everyone }).filter((x) => shown(x.owner))) {
+    const what = t.idea ? esc(t.idea.name) : esc(sleeveOf(t.sleeve).label.toLowerCase());
+    const isin = t.idea ? ` · ${esc(t.idea.isin)}` : '';
+    if (t.step === 'buy')
+      steps.push({ id: t.id, trade: tradeOf(t), sleeve: t.sleeve, title: `${esc(t.owner)}: buy ${money(t.amount)} ${what}`, sub: `${esc(sleeveOf(t.sleeve).label)} · in ${esc(accountName(t.owner, t.kind))}${isin}` });
+    else if (t.step === 'switch-sell')
+      steps.push({
+        id: t.id,
+        trade: tradeOf(t),
+        sleeve: 'other',
+        title: `${esc(t.owner)}: sell ${esc(t.name)} in the ASK`,
+        sub: `${money(t.amount)} outside the plan${t.loss ? ` · now ${esc(formatPercent(t.holding.returnPct ?? 0))}` : ''} · no extra tax inside the ASK`,
+        action: t.loss ? `<button type="button" class="ip-link" data-plan-wait="${esc(t.holding.id)}">Wait until it is in plus</button>` : '',
+      });
+    else if (t.step === 'switch-buy')
+      steps.push({ id: t.id, trade: tradeOf(t), sleeve: t.sleeve, title: `${esc(t.owner)}: buy ${money(t.amount)} ${what} in the ASK`, sub: `${esc(sleeveOf(t.sleeve).label)} · with the money from the sale${isin}` });
+    else if (t.step === 'harvest')
+      steps.push({
+        id: t.id,
+        trade: tradeOf(t),
+        sleeve: t.sleeve,
+        title: `${esc(t.owner)}: sell ${esc(t.name)} ${deadline}`,
+        sub: `Loss against this year's tax · saves about ${money(t.saving)}`,
+        action: `<button type="button" class="ip-link" data-plan-keep="${esc(t.holding.id)}">Keep</button>`,
+      });
   }
   stepTrades.clear();
   for (const x of steps) if (x.trade) stepTrades.set(x.id, { ...x.trade, title: x.title.replace(/<[^>]+>/g, '') });
@@ -375,7 +364,7 @@ export function renderPlanView(container, state) {
   const monthLabel = new Date(`${monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
   const thisMonth = `
-    <section class="card ip-todo">
+    <section class="card ip-todo" id="planMonth">
       <div class="ip-todo-head">
         <div>
           <h1 class="card-title">${esc(monthLabel)}</h1>
@@ -469,6 +458,16 @@ export function renderPlanView(container, state) {
       <summary>Settings</summary>
       <p class="esp-empty">Holdings come from the Saxo Bank and Nordnet tabs. Set the account to "Aktiesparekonto" for ASK holdings.</p>
       ${settingsForms}
+      ${
+        keep.length
+          ? `<h3>Kept (no loss sale)</h3><ul class="esp-activity">${keep
+              .map((id) => {
+                const r = allRows.find((x) => x.id === id);
+                return `<li><div><strong>${esc(r ? r.name : id)}</strong></div><div class="esp-activity-right"><button type="button" class="ip-link" data-plan-keep="${esc(id)}">Undo</button></div></li>`;
+              })
+              .join('')}</ul>`
+          : ''
+      }
     </details>`;
 
   container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${cycle}${ideaSection}${etfs}${settingsSection}

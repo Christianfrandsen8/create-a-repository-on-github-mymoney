@@ -456,6 +456,34 @@ export function leftToInvest({ disposable, rest = [], allMonths = [], picked = [
 }
 
 /**
+ * Always split 50/50 between Janne and Christian, whoever paid (agreed by both): holidays and
+ * housing (Janne usually pays), and by posting text Spotify (one plan for both) and Tryg (the
+ * insurance covers both).
+ */
+export const SHARED_CATEGORIES = ['holiday', 'housing'];
+export const SHARED_TEXT = /spotify|tryg/i;
+const isJointSpend = (r) => SHARED_CATEGORIES.includes(r.category) || SHARED_TEXT.test(String(r.tekst || ''));
+
+/**
+ * Each posting of a SHARED_CATEGORIES category (or matching SHARED_TEXT) paid from Janne's or Christian's own account becomes
+ * two halves, one per person (`paidBy` the one who paid, `whole` the full amount); the rest as is.
+ */
+export function shareJointCategories(rows = []) {
+  return rows.flatMap((r) => (isJointSpend(r) ? splitHalves(r) : [r]));
+}
+
+/**
+ * One posting paid from Janne's or Christian's own account as two halves, one per person (`paidBy`
+ * the one who paid, `whole` the full amount). Also used for every private one-off (Engangsudgift):
+ * these are mostly the joint renovation, so they are shared 50/50 (Janne, 2026-12-11).
+ */
+export function splitHalves(r) {
+  if (r.owner !== 'Janne' && r.owner !== 'Christian') return [r];
+  const half = (Number(r.beloeb) || 0) / 2;
+  return ['Janne', 'Christian'].map((who) => ({ ...r, owner: who, beloeb: half, paidBy: r.owner, whole: Number(r.beloeb) || 0 }));
+}
+
+/**
  * 2 Privatudgifter, below the budgeted posts: what the salary accounts spent with no budget line
  * (`rest`, the postings 2A does not take), one post per category, in the shape of a section of
  * sharedCostsTable so the table and the chart show it like 2A. No budget, so no difference.

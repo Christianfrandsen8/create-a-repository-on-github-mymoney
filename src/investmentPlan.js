@@ -520,6 +520,55 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
   };
 }
 
+/**
+ * This month's trades in the order of the month's list: the buys per account (buys under 500 are
+ * not worth a trade and are folded into the account's largest), the switches inside the ASK (the
+ * sells, then the buys with that money) and the loss sales before 31 December.
+ * Each: { id, step: 'buy' | 'switch-sell' | 'switch-buy' | 'harvest', owner, kind, type, sleeve,
+ * name, isin, amount, holding?, loss?, saving? }. The ids are the ones the month's ticks are saved under.
+ */
+export function monthTrades({ plan, ideas = [], people = [] }) {
+  const out = [];
+  for (const acc of plan.accounts) {
+    const parts = acc.buys.flatMap((b) => b.parts.map((part) => ({ b, part: { ...part } })));
+    const biggest = parts.reduce((a, x) => (!a || x.part.amount > a.part.amount ? x : a), null);
+    for (const x of parts) if (x !== biggest && x.part.amount < 500) { biggest.part.amount += x.part.amount; x.part.amount = 0; }
+    for (const b of acc.buys) {
+      for (const part of parts.filter((x) => x.b === b && x.part.amount > 0).map((x) => x.part)) {
+        out.push({
+          id: `buy-${acc.owner}-${acc.kind}-${b.sleeve}-${part.idea ? part.idea.isin : ''}`,
+          step: 'buy',
+          owner: acc.owner,
+          kind: acc.kind,
+          type: 'buy',
+          sleeve: b.sleeve,
+          idea: part.idea,
+          name: part.idea && part.idea.isin ? part.idea.name : '',
+          isin: part.idea ? part.idea.isin : '',
+          amount: part.amount,
+        });
+      }
+    }
+  }
+  const sw = plan.switches;
+  if (sw.total > 0 && sw.sells.length) {
+    const who = sw.sells[0].holding.owner;
+    for (const x of sw.sells) {
+      out.push({ id: `switch-sell-${who}-${x.holding.id}`, step: 'switch-sell', owner: who, kind: 'ask', type: 'sell', sleeve: 'other', holding: x.holding, name: x.holding.name, isin: x.holding.isin, amount: x.amount, loss: x.loss });
+    }
+    const whoBroad = Boolean(people.find((p) => p.owner === who)?.broadOnly);
+    for (const k of SLEEVES.map((s) => s.id).filter((x) => sw.buys[x] >= 1)) {
+      for (const part of splitBuy(k, sw.buys[k], whoBroad)) {
+        out.push({ id: `switch-buy-${who}-${k}-${part.idea ? part.idea.isin : ''}`, step: 'switch-buy', owner: who, kind: 'ask', type: 'buy', sleeve: k, idea: part.idea, name: part.idea ? part.idea.name : '', isin: part.idea ? part.idea.isin : '', amount: part.amount });
+      }
+    }
+  }
+  for (const i of ideas.filter((x) => x.kind === 'harvest')) {
+    out.push({ id: `harvest-${i.holding.id}`, step: 'harvest', owner: i.holding.owner, kind: 'depot', type: 'sell', sleeve: i.holding.sleeve, holding: i.holding, name: i.holding.name, isin: i.holding.isin, amount: round(i.holding.value), saving: i.saving });
+  }
+  return out;
+}
+
 // ---------- Tax ----------
 
 /**
@@ -555,14 +604,28 @@ export function bufferSuggestion({ rows, tax, askCash = {} }) {
 }
 
 /**
+ * What selling a share and buying it back costs, round trip: Saxo's currency fee 0.25% each way
+ * on foreign shares plus commission, taken as 0.6% of the value and at least 60 kr.
+ */
+export const HARVEST_COST = { pct: 0.006, min: 60 };
+export const harvestCost = (value) => Math.max(HARVEST_COST.min, num(value) * HARVEST_COST.pct);
+
+/**
  * Sell ideas, newest thinking first:
  * - ASK holdings outside the strategy: switch inside the ASK (no extra tax, the ASK is taxed on lager).
- * - Shares outside the ASK with a loss: sell before 31 December to set the loss against this year's share income.
+ * - Shares outside the ASK with a loss: sell before 31 December to set the loss against this year's share income,
+ *   once the owner's ASK is full, when the tax saved beats the trading costs and unless marked keep.
  * - Shares outside the ASK with a gain while above the 27% limit: wait to January if next year's limit is higher.
  * - PMI sell signal: take some profit from the biggest winner into the buffer.
  */
-export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [], waitForProfit = [] }) {
+export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = [], waitForProfit = [], keep = [] }) {
   const ideas = [];
+  // Loss sales wait until the owner's ASK is full and the money goes to single shares in the
+  // normal account (Janne, 2026-12-10). An owner without plan settings is not held back.
+  const askFull = (owner) => {
+    const p = people.find((x) => x.owner === owner);
+    return !p || askUsedOf(p) >= taxYear(year).askCap;
+  };
   const monthlyIn = people.reduce((t, p) => t + num(p.monthly), 0);
   const switchPlan = askSwitchPlan({ rows, people, year, targets: targetsFor(pmi), extra: monthlyIn, waitForProfit });
   for (const r of rows.filter((x) => waitForProfit.includes(x.id) && x.kind === 'ask' && x.sleeve === 'other' && x.gain < 0)) {
@@ -602,8 +665,10 @@ export function sellIdeas({ rows, tax, year, month, pmi = null, alloc, people = 
         amount: round(r.value),
       });
     }
-    if (r.kind !== 'ask' && !r.lager && r.gain < 0 && month >= 9) {
+    if (r.kind !== 'ask' && !r.lager && r.gain < 0 && month >= 9 && !keep.includes(r.id) && askFull(r.owner)) {
       const rate = t ? t.marginal : SHARE_TAX_LOW;
+      // Only worth it when the tax saved beats selling and buying back (HARVEST_COST).
+      if ((-r.gain * rate) / 100 <= harvestCost(r.value)) continue;
       ideas.push({
         kind: 'harvest',
         holding: r,
@@ -720,6 +785,7 @@ export function normalizeInvestPlan(plan = {}) {
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
     // Holdings (ids) to keep until they are in plus instead of switching them now.
     waitForProfit: Array.isArray(p.waitForProfit) ? p.waitForProfit.map(String) : [],
+    keep: Array.isArray(p.keep) ? p.keep.map(String) : [],
     // Ticked to-do steps per month: { '2026-12': ['move-Janne-Christian', ...] }; last 12 months kept.
     done: Object.fromEntries(
       Object.entries(p.done && typeof p.done === 'object' ? p.done : {})
@@ -810,7 +876,7 @@ function snapshotOf(rows) {
  * month's buys, the spring tax paid from the buffer, then ETFs left in normal accounts moved
  * to the ASK. people: planPeople(...); tax: taxOwed(...) for this year.
  */
-export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [] }) {
+export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [], keep = [] }) {
   let state = rows.map((r) => ({ ...r }));
   const deposited = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   // ASK cap use: in the first year askDeposited is the estimate; from the next 1 January
@@ -828,15 +894,17 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
     r.value += amount;
     r.cost += amount;
   };
-  // This month's loss sales in normal accounts: the money is invested again next month.
-  if (month >= 9) {
-    for (const t of tax) {
-      for (const r of state.filter((x) => x.owner === t.owner && x.kind !== 'ask' && !x.lager && x.gain < 0)) {
-        extra[r.owner] = (extra[r.owner] || 0) + r.value;
-        events.harvested += r.value;
-        r.value = 0;
-      }
-    }
+  // This month's loss sales in normal accounts (the same ones the sell ideas suggest): the money
+  // is invested again next month.
+  const harvest = new Set(
+    sellIdeas({ rows, tax, year, month, pmi, alloc: allocation(rows), people, waitForProfit, keep })
+      .filter((i) => i.kind === 'harvest')
+      .map((i) => i.holding.id)
+  );
+  for (const r of state.filter((x) => harvest.has(x.id))) {
+    extra[r.owner] = (extra[r.owner] || 0) + r.value;
+    events.harvested += r.value;
+    r.value = 0;
   }
   let y = year;
   let m = month;

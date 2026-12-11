@@ -6,11 +6,15 @@
 //  3. Mortgage interest (rentefradrag).
 //  4. Ejendomsskat (property tax, src/ejendomsskatView.js) for the tab's year and the person filter.
 //  5. Tax buffer: where the money for the tax comes from (current year only).
+//  0. For the current and coming years, first: the forskudsopgørelse, what to type in each of SKAT's
+//     fields per person (src/forskud.js), in Danish.
 
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, airbnbTax, askTaxYear, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { forskudMatches } from './forskud.js';
+import { personStories } from './sharedCostsView.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
@@ -370,7 +374,114 @@ function bufferCard(state, year, ccy) {
     </section>`;
 }
 
-export function renderTaxView(container, state) {
+const daKr = (v) => {
+  const n = Math.round(Number(v) || 0);
+  return (n < 0 ? '−' : '') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+
+/**
+ * Card: the forskudsopgørelse for the year: one row per field in TastSelv (felt, post) and per
+ * person the amount to type; ≈ an estimate (another year's figure or today's salary); ✓ when the
+ * forskudsopgørelse saved in the app (skatteopgoerelse) already says so, else what it says, grey.
+ * Grundskyld and ejendomsværdiskat SKAT works out itself: shown under their own heading to check.
+ */
+function forskudCard(state, year, salaries) {
+  // Its own Janne/Christian circles (state.forskudPerson), one person at a time; first the tab's person filter.
+  const shown = shownPeople(state);
+  const who = TAX_PEOPLE.includes(state.forskudPerson) ? state.forskudPerson : shown.length === 1 ? shown[0] : 'Janne';
+  const people = [who];
+  const rows = forskudsopgoerelse(state, year, { people, salaries });
+  if (!rows.length) return '';
+  const last = year - 1;
+  const cell = (c) => {
+    if (!c || (c.amount == null && c.skat == null)) return '<td class="num">—</td>';
+    if (c.amount == null) return `<td class="num">✎ ${esc(daKr(c.skat))}</td>`;
+    const value = `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
+    const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
+    return `<td class="num">${esc(value)}${mark}</td>`;
+  };
+  const lastCell = (c) =>
+    c && c.last != null
+      ? `<td class="num fs-last">${esc(daKr(c.last))}${c.lastYear !== last ? `<span class="fs-skat">${c.lastYear}</span>` : ''}</td>`
+      : '<td class="num fs-last">—</td>';
+  // What a tapped row opens: the parts behind the Forslag, behind last year's figure, and what TastSelv
+  // says now; on the løn row (201) also the form for månedsløn and bonus.
+  const partsList = (title, parts) =>
+    parts && parts.length
+      ? `<div class="fs-parts"><div class="fs-parts-title">${esc(title)}</div>${parts
+          .map((x) => `<div><span>${esc(x.label)}</span><span>${esc(daKr(x.amount))}</span></div>`)
+          .join('')}${parts.length > 1 ? `<div class="fs-parts-sum"><span>I alt</span><span>${esc(daKr(parts.reduce((t, x) => t + x.amount, 0)))}</span></div>` : ''}</div>`
+      : '';
+  const wageForm = (p) => {
+    const t = ((((state.household || {}).forskudWage || {})[year] || {})[p]) || {};
+    const v = (x) => (Number(x) > 0 ? Number(x).toLocaleString('en-US') : '');
+    return `<form class="tb-limit-form fs-wage-form" data-forskud-wage-form="${year}">
+        <input type="hidden" name="person" value="${esc(p)}" />
+        <div class="form-field"><label>Månedsløn</label><input name="monthly" inputmode="numeric" data-thousands value="${esc(v(t.monthly))}" /></div>
+        <div class="form-field"><label>Bonus pr. år</label><input name="bonus" inputmode="numeric" data-thousands value="${esc(v(t.bonus))}" /></div>
+        <div class="form-field"><label>Egen pension %</label><input name="pension" inputmode="decimal" value="${esc(String((((state.household || {}).pensionPct) || {})[p] || '').replace('.', ','))}" /></div>
+        <button type="submit" class="btn btn-primary btn-sm">Beregn</button>
+      </form>`;
+  };
+  const detail = (r, p) => {
+    const c = r.cells[p] || {};
+    const now = c.skat != null ? [{ label: c.skatFrom || 'TastSelv', amount: c.skat }] : [];
+    const body = partsList('Forslag', c.parts) + partsList(String(c.lastYear || last), c.lastParts) + partsList('Nu', now);
+    // What TastSelv says now for this field, typed in right here (household.forskud).
+    const typedNow = (((((state.household || {}).forskud || {})[year] || {})[p]) || {})[r.felt];
+    const nowForm = r.felt
+      ? `<form class="fs-now-form" data-forskud-form="${year}">
+          <input type="hidden" name="person" value="${esc(p)}" /><input type="hidden" name="felt" value="${esc(r.felt)}" />
+          <label>TastSelv nu</label><input name="kr" inputmode="numeric" data-thousands value="${esc(typedNow != null ? Number(typedNow).toLocaleString('en-US') : '')}" />
+          <button type="submit" class="btn btn-secondary btn-sm">Gem</button>
+          ${r.custom ? `<button type="button" class="btn btn-secondary btn-sm" data-forskud-field-remove="${esc(r.felt)}">Fjern felt</button>` : ''}
+        </form>`
+      : '';
+    return `${body}${r.id === 'wage' ? wageForm(p) : nowForm}`;
+  };
+  const table = (p) => {
+    const mine = rows.filter((r) => r.always === true || (Array.isArray(r.always) && r.always.includes(p)) || r.cells[p]);
+    const line = (r) => {
+      const key = `${p}|${r.id}`;
+      const open = state.forskudOpen === key;
+      return `<tr class="fs-row${open ? ' open' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td>${cell(r.cells[p])}${lastCell(r.cells[p])}</tr>
+        <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="3">${detail(r, p)}</td></tr>`;
+    };
+    const checks = mine.filter((r) => r.check);
+    const business = mine.filter((r) => r.group === 'business');
+    const own = mine.filter((r) => r.custom);
+    const sub = (title) => `<tr class="tb-limit-head"><td></td><td colspan="3">${title}</td></tr>`;
+    return `
+      ${people.length > 1 ? `<h3 class="fs-person">${esc(p)}</h3>` : ''}
+      <table class="tb-limit tx-table fs-table">
+        <thead><tr><td class="fs-felt">Felt</td><td></td><td class="num">Forslag</td><td class="num">${last}</td></tr></thead>
+        <tbody>
+          ${mine.filter((r) => !r.check && !r.group && !r.custom).map(line).join('')}
+          ${own.length ? sub('Egne felter') + own.map(line).join('') : ''}
+          ${business.length ? sub('Virksomhed') + business.map(line).join('') : ''}
+          ${checks.length ? sub('Beregnes af SKAT') + checks.map(line).join('') : ''}
+        </tbody>
+      </table>`;
+  };
+  return `
+    <section class="card" id="forskud">
+      <h2 class="card-title">Forskudsopgørelse ${year}</h2>
+      <p class="card-subtitle">kr pr. år · TastSelv</p>
+      ${personStories(who, 'forskud-person')}
+      ${people.map(table).join('')}
+      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som i TastSelv · ✎ fra TastSelv</p>
+      <details class="esp-details">
+        <summary>Tilføj felt</summary>
+        <form class="tb-limit-form" data-forskud-field-form>
+          <div class="form-field"><label>Felt</label><input name="felt" inputmode="numeric" required pattern="\\d{1,4}" /></div>
+          <div class="form-field"><label>Navn</label><input name="post" required /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Tilføj</button>
+        </form>
+      </details>
+    </section>`;
+}
+
+export function renderTaxView(container, state, employeeUi = null) {
   const ccy = state.displayCurrency || 'DKK';
   const now = new Date();
   const years = taxYears(state, now);
@@ -379,7 +490,7 @@ export function renderTaxView(container, state) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
+  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
     ready: loanBook.propertyTaxReady,
     book: loanBook.propertyTax,
     year,

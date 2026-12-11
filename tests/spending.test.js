@@ -209,3 +209,13 @@ test('money put into the food account counts as food until that account is uploa
   const s = monthSummary(classify(both, saved), '2026-11');
   assert.equal(s.total.spend.food, 400);
 });
+
+test('guessCategory: gifts, health and holiday', () => {
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Interflora' }), 'gifts');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Gavekort.dk' }), 'gifts');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Apotek Østerbro' }), 'health');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Tandlæge Hansen' }), 'health');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Hotel Bella Vista' }), 'holiday');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Ryanair' }), 'holiday');
+  assert.equal(guessCategory({ beloeb: -10, tekst: 'Restaurant Kødbyen' }), 'private');
+});

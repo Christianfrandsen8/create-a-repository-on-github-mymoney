@@ -1,7 +1,10 @@
-const CACHE_NAME = 'mymoney-cache-v206';
+const CACHE_NAME = 'mymoney-cache-v230';
 
-// Always ask the server whether a file changed (a cheap 304 when it has not), instead of using
-// the browser's copy, which GitHub Pages lets phones keep for 10 minutes after an update.
+// The app's files are served from this version's cache, with no network round trip per file
+// (there are ~60 modules, fetched level by level). Every change bumps CACHE_NAME, so the browser
+// installs a new worker, which fetches all files fresh (skipping the HTTP cache, which GitHub
+// Pages lets phones keep for 10 minutes) and takes over; the page then reloads (main.js,
+// watchForNewVersion). A file not in the list is fetched once and kept in this version's cache.
 const FRESH = { cache: 'no-cache' };
 
 const PRECACHE_ASSETS = [
@@ -39,6 +42,7 @@ const PRECACHE_ASSETS = [
   './src/tradeBook.js',
   './src/taxView.js',
   './src/taxes.js',
+  './src/forskud.js',
   './src/mortgage.js',
   './src/mortgageView.js',
   './src/loanCompare.js',
@@ -47,16 +51,26 @@ const PRECACHE_ASSETS = [
   './src/bankBook.js',
   './src/spendingOverview.js',
   './src/budgetBook.js',
+  './src/suggestions.js',
   './src/bankView.js',
   './src/loanBook.js',
   './src/ejendomsskat.js',
   './src/ejendomsskatView.js',
   './src/keepForm.js',
+  './src/pendingMoves.js',
   './src/housing.js',
   './src/housingView.js',
   './src/spendSummary.js',
   './src/spendSummaryView.js',
   './src/viewPick.js',
+  './src/categoryIcons.js',
+  './src/queryCache.js',
+  './src/fetchAll.js',
+  './src/sharedCosts.js',
+  './src/sharedCostsView.js',
+  './src/spending.js',
+  './src/spendingView.js',
+  './src/bankMonth.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -68,7 +82,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) => cache.addAll(PRECACHE_ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -94,38 +108,25 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      // A navigation request cannot be copied with options, so the page is fetched by its URL.
-      fetch(request.url, { ...FRESH, credentials: 'same-origin' })
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          return (
-            (await caches.match(request)) ||
-            (await caches.match('./index.html')) ||
-            (await caches.match('./'))
-          );
-        })
-    );
-    return;
-  }
+  if (url.pathname.endsWith('/sw.js')) return; // the version check always asks the server
 
   event.respondWith(
-    fetch(request, FRESH)
-      .then((response) => {
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = request.mode === 'navigate' ? await cache.match('./index.html') : await cache.match(request);
+      if (cached) return cached;
+      try {
+        // A navigation request cannot be copied with options, so it is fetched by its URL.
+        const response = await fetch(request.mode === 'navigate' ? request.url : request, { ...FRESH, credentials: 'same-origin' });
         if (response && response.ok && response.type === 'basic') {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          cache.put(request.mode === 'navigate' ? './index.html' : request, response.clone());
         }
         return response;
-      })
-      .catch(() => caches.match(request))
+      } catch (err) {
+        const fallback = await caches.match(request);
+        if (fallback) return fallback;
+        throw err;
+      }
+    })()
   );
 });

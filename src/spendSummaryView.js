@@ -5,8 +5,10 @@
 
 import { bankBook } from './bankBook.js';
 import { sharedCostsModel } from './sharedCostsView.js';
-import { SPEND_GROUPS, spendSummary } from './spendSummary.js';
+import { SPEND_GROUPS, holidayFund, spendSummary } from './spendSummary.js';
+import { computeHoldingMetrics } from './calculations.js';
 import { periodPick } from './viewPick.js';
+import { iconFor, iconHtml } from './categoryIcons.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -20,10 +22,11 @@ const span = (months) => (months.length ? `${monthDa(months[0])}${months.length 
 const cls = (id) => `fo-c${SPEND_GROUPS.findIndex((g) => g.id === id)}`;
 
 /** The group's name as a button that opens its page (and jumps to its card on the Overview page). */
-const name = (r, dot = true) =>
-  `<button type="button" class="fo-name" data-tab="spending" data-spending-view="${esc(r.page)}"${r.goto ? ` data-goto="${esc(r.goto)}"` : ''}>${dot ? `<i class="mg-dot ${cls(r.id)}" aria-hidden="true"></i>` : ''}${esc(r.label)}<span aria-hidden="true">›</span></button>`;
+// With the group's icon in front (src/categoryIcons.js); the chart's legend keeps the coloured dots.
+const name = (r, h = {}) =>
+  `<button type="button" class="fo-name" data-tab="spending" data-spending-view="${esc(r.page)}"${r.goto ? ` data-goto="${esc(r.goto)}"` : ''}>${iconHtml(iconFor(h, r.id, r.label))}${esc(r.label)}<span aria-hidden="true">›</span></button>`;
 
-function summaryTable(s) {
+function summaryTable(s, h = {}) {
   const row = (r, rowCls, label) =>
     `<tr class="${rowCls}"><th scope="row">${label}</th><td class="num">${kr(r.Janne)}</td><td class="num">${kr(r.Christian)}</td><td class="num">${kr(r.total)}</td><td class="num">${r.budget ? kr(r.budget) : '–'}</td></tr>`;
   return `<div class="table-wrap"><table class="tx-table sc-table fo-table">
@@ -32,9 +35,9 @@ function summaryTable(s) {
         <tr><th></th><th class="num">Janne</th><th class="num">Christian</th><th class="num">Total</th><th class="num">Total</th></tr>
       </thead>
       <tbody>
-        ${s.rows.map((r) => row(r, 'sc-post sc-single', name(r))).join('')}
+        ${s.rows.map((r) => row(r, 'sc-post sc-single', name(r, h))).join('')}
         ${row(s.total, 'sc-total', 'I alt forbrug')}
-        ${Math.abs(s.oneOff.total) >= 0.5 ? row({ ...s.oneOff, budget: 0 }, 'sc-line fo-oneoff', name({ label: 'Engangsudgifter', page: 'private' }, false)) : ''}
+        ${Math.abs(s.oneOff.total) >= 0.5 ? row({ ...s.oneOff, budget: 0 }, 'sc-line fo-oneoff', name({ id: 'oneOff', label: 'Engangsudgifter', page: 'private' }, h)) : ''}
       </tbody>
     </table></div>`;
 }
@@ -111,7 +114,34 @@ export function spendSummaryCard(state, today = new Date().toISOString().slice(0
       <h2 class="card-title">Forbrug</h2>
       <p class="card-subtitle">Kr./md.${s.months.length ? ` · ${esc(span(s.months))}` : ''}</p>
       <div class="sc-toolbar">${periodPick('spendPeriod', model.period)}</div>
-      ${summaryTable(s)}
+      ${summaryTable(s, state.household || {})}
       ${chart ? `<details class="tx-detail fo-months"><summary>Pr. måned</summary>${chart}</details>` : ''}
+    </section>`;
+}
+
+/** Market value in DKK of the Demant employee shares (EquatePlus holdings). */
+function demantValue(state) {
+  return (state.holdings || []).filter((h) => h.platform === 'EquatePlus').reduce((t, h) => t + (computeHoldingMetrics(h, 'DKK').marketValue || 0), 0);
+}
+
+/** Feriekasse (holidayFund): the Demant shares as holiday money against this year's holidays, kr, 50/50. */
+export function holidayFundCard(state, today = new Date().toISOString().slice(0, 10)) {
+  if (!bankBook.ready) return '';
+  const model = sharedCostsModel(state, today, 'spendPeriod');
+  const f = holidayFund({ items: model.items, demantValue: demantValue(state), today });
+  const labels = {
+    demant: '<button type="button" class="fo-name" data-tab="investments" data-investments-view="equateplus">Demant-aktier (før skat)<span aria-hidden="true">›</span></button>',
+    spent: `<button type="button" class="fo-name" data-tab="spending" data-spending-view="private">Ferie brugt ${esc(f.year)}<span aria-hidden="true">›</span></button>`,
+    left: 'Tilbage',
+  };
+  const row = (r) =>
+    `<tr class="${r.id === 'left' ? 'sc-total' : 'sc-post sc-single'}"><th scope="row">${labels[r.id]}</th><td class="num">${kr(r.Janne)}</td><td class="num">${kr(r.Christian)}</td><td class="num">${kr(r.total)}</td></tr>`;
+  return `<section class="card sc-card" id="holidayFund">
+      <h2 class="card-title">Feriekasse</h2>
+      <p class="card-subtitle">Kr. · ${esc(f.year)} til dato</p>
+      <div class="table-wrap"><table class="tx-table sc-table fo-table">
+        <thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th><th class="num">Total</th></tr></thead>
+        <tbody>${f.rows.map(row).join('')}</tbody>
+      </table></div>
     </section>`;
 }

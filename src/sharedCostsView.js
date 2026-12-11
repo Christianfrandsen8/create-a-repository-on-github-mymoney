@@ -12,11 +12,14 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
-import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
+import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
+import { planForMonth } from './investmentPlanView.js';
+import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -40,10 +43,50 @@ const CATEGORY_DA = {
   sports: 'Sport',
   beauty: 'Skønhed',
   clothes: 'Tøj',
+  gifts: 'Gaver',
+  health: 'Sundhed',
   private: 'Fornøjelser og andet',
   holiday: 'Ferie',
   other: 'Øvrige',
 };
+
+/** Own categories added on the Privatudgifter page: household.spendCategories = [{ id: 'x-…', label }]. */
+export function customCategories(h = {}) {
+  return (Array.isArray(h.spendCategories) ? h.spendCategories : []).filter((c) => c && c.id && c.label);
+}
+/** Built-in categories that cannot be deleted: the fallbacks (private, other) and the ones the app splits 50/50 or uses on its own cards. */
+export const LOCKED_CATEGORIES = ['private', 'other', 'holiday', 'housing'];
+/** Built-in categories deleted on the Privatudgifter page (household.hiddenCategories); their postings count as 'private'. */
+export function hiddenCategories(h = {}) {
+  return (Array.isArray(h.hiddenCategories) ? h.hiddenCategories : []).filter((id) => CATEGORY_DA[id] && !LOCKED_CATEGORIES.includes(id));
+}
+/** Category id -> Danish name: the built-in ones (renamed by household.categoryNames, deleted ones left out) and the household's own. */
+export function categoryLabels(h = {}) {
+  const names = h.categoryNames && typeof h.categoryNames === 'object' ? h.categoryNames : {};
+  const hidden = hiddenCategories(h);
+  const builtIn = Object.entries(CATEGORY_DA)
+    .filter(([id]) => !hidden.includes(id))
+    .map(([id, label]) => [id, String(names[id] || '').trim() || label]);
+  return { ...Object.fromEntries(builtIn), ...Object.fromEntries(customCategories(h).map((c) => [c.id, c.label])) };
+}
+
+/**
+ * A 2A place picked by hand on Privatudgifter: 'post|line' (line '' = the post itself) when the post
+ * and line are in the table, '-' = not budgeted (Øvrige); null = let the text rules decide.
+ */
+export function movedPrivate(section, move) {
+  if (!move) return null;
+  if (move === '-') return { post: OTHER_POST, line: '' };
+  const [post, line = ''] = String(move).split('|');
+  const p = section.posts.find((x) => x.post === post);
+  if (!p || (line && !p.lines.some((l) => l.line === line))) return null;
+  return { post, line };
+}
+
+/** The 2A posts and lines a posting can be put on: [['post|line', 'Post · Line']]. */
+export function privateTargets(section) {
+  return section.posts.flatMap((p) => (p.lines.length ? p.lines.map((l) => [`${p.post}|${l.line}`, `${p.post} · ${l.line}`]) : [[`${p.post}|`, p.post]]));
+}
 
 /** The three tables' figures from the bank postings, the budget lines and the loans. */
 export function sharedCostsModel(state, today = new Date().toISOString().slice(0, 10), periodKey = 'sharedPeriod') {
@@ -52,7 +95,9 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const saved = h.bankAccounts || {};
   const accounts = accountsIn(rows, saved);
   const accountOf = new Map(accounts.map((a) => [a.nr, a]));
-  const items = classify(rows, saved, h.bankOverrides || {}, h.trips || []);
+  // A deleted built-in category's postings count as Fornøjelser og andet ('private').
+  const hidden = hiddenCategories(h);
+  const items = classify(rows, saved, h.bankOverrides || {}, h.trips || []).map((it) => (hidden.includes(it.category) ? { ...it, category: 'private' } : it));
   const ranges = coverageRanges(bankBook.imports || []);
   const monthsFor = (test) => wholeMonths(Object.fromEntries(Object.entries(ranges).filter(([nr]) => accountOf.get(nr) && test(accountOf.get(nr)))));
   // Each card has its own period: sharedPeriod (1), privatePeriod (2), leftPeriod (3).
@@ -84,24 +129,30 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const privMonths = monthsFor((a) => a.role === 'salary' && (a.owner === 'Janne' || a.owner === 'Christian'));
   // Postings marked as one-offs on the Privatudgifter page are left out of the monthly figures (cards 2 and 3).
   const oneOffKeys = h.privateOneOffs || {};
-  const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(privateStructure[0], it) }));
-  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
+  // A posting put on a 2A line by hand (household.privateMoves = { key: 'post|line' }, '-' = not budgeted) wins over the text rules.
+  const privateMoves = h.privateMoves || {};
+  const privPlace = (it) => movedPrivate(privateStructure[0], privateMoves[it.key]) || placeOf(privateStructure[0], it);
+  const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: privPlace(it) }));
+  // One-offs are shared 50/50 whoever paid (mostly the joint renovation): half on each person.
+  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]).flatMap(splitHalves);
   const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
-  const rest = spent.filter((it) => it.place.post === OTHER_POST);
+  // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).
+  const rest = shareJointCategories(spent.filter((it) => it.place.post === OTHER_POST));
+  const labels = categoryLabels(h);
   const privLines = lines.filter((l) => l.account === 'private');
   const priv = sharedCostsTable({ postings: budgeted, months: { '2A': privMonths }, period, lines: privLines, today, structure: privateStructure });
   const picked = periodMonths(privMonths, period);
   const incomeOf = (who) => -actualPerMonth(mine.filter((it) => it.owner === who && it.category === 'income'), privMonths, picked).perMonth;
   const income = { Janne: incomeOf('Janne'), Christian: incomeOf('Christian') };
   const disposable = disposableRows(table, priv, income);
-  const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels: CATEGORY_DA });
+  const left = leftToInvest({ disposable, rest, allMonths: privMonths, picked, shared: table, priv, labels });
   // Card 2 below the budgeted posts: the same rest, per category (no budget line).
-  const unbudgeted = unbudgetedSection(rest, privMonths, picked, CATEGORY_DA);
+  const unbudgeted = unbudgetedSection(rest, privMonths, picked, labels);
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
   const sharedOneOffs = sharedPostings.filter((p) => p.place && p.place.post === ONE_OFF);
-  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today };
+  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, budgeted, privateOneOffs, noSalary, loans, today, household: h };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -134,6 +185,22 @@ const EDIT = {
 const editedNote = (test, prefix = '') => `<p class="sc-edited">${esc(prefix)}${esc(lastEditedText(lastEdited(budgetBook.rows, test)))}</p>`;
 const isShared = (r) => r.konto !== 'private';
 const isPrivate = (who) => (r) => r.konto === 'private' && (!who || r.ejer === who || r.ejer === 'Fælles');
+
+/**
+ * The id of one line in a Ret budget form ('shared' or 'private'), so Opgaver and Forslag can jump
+ * to it: e.g. budget-private-transport-diesel. Letters and digits only, æøå kept as ae/oe/aa.
+ */
+export function budgetRowId(which, post, line = post) {
+  const slug = (t) =>
+    String(t || '')
+      .toLowerCase()
+      .replace(/æ/g, 'ae')
+      .replace(/ø/g, 'oe')
+      .replace(/å/g, 'aa')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  return `budget-${which === 'private' ? 'private' : 'shared'}-${slug(post)}${line && line !== post ? `-${slug(line)}` : ''}`;
+}
 
 /** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows; one form per card. */
 function budgetForm(model, which = 'shared') {
@@ -176,7 +243,7 @@ function budgetForm(model, which = 'shared') {
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
             const fromActual = !total && row && !p.loan ? actualOf(row.actual) : 0;
-            fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+            fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
               <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total || fromActual)}" data-was="${val(total)}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label>${approve(fromActual)}</div>`);
             continue;
@@ -184,7 +251,7 @@ function budgetForm(model, which = 'shared') {
           const none = !(b.Janne || b.Christian) && row;
           const jA = none ? actualOf(row.actualBy && row.actualBy.Janne) : 0;
           const cA = none ? actualOf(row.actualBy && row.actualBy.Christian) : 0;
-          fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+          fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
             <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne || jA)}" data-was="${val(b.Janne)}"${jA ? ' class="sc-suggest"' : ''} /></label>
             <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian || cA)}" data-was="${val(b.Christian)}"${cA ? ' class="sc-suggest"' : ''} /></label>${approve(jA || cA)}</div>`);
         }
@@ -235,6 +302,9 @@ function addForm(model, which = 'shared') {
 }
 
 const span = (months) => (months.length ? `${monthDa(months[0])}${months.length > 1 ? `–${monthDa(months.at(-1))}` : ''}` : 'ingen hele måneder endnu');
+
+/** A post's name, with its category icon in front when it has one (the unbudgeted categories of card 2). */
+const postLabel = (p) => (p.icon ? `<span class="cat-name">${iconHtml(p.icon)}<span>${esc(p.label)}</span></span>` : esc(p.label));
 
 const empty = (r) => !r.budget.total && Math.abs(r.actual) < 0.5;
 
@@ -332,7 +402,7 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table) {
       ${posts
         .map(
           (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small>${s.unbudgeted ? ' <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button>' : ''}</p>
-        <ul class="sc-bars">${s.posts.map((p) => bar(esc(p.label), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
+        <ul class="sc-bars">${s.posts.map((p) => bar(postLabel(p), p, '', max, s.unbudgeted)).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
         )
         .join('')}
       <ul class="sc-bars">${bar(esc(totalLabel), totalRow, 'sc-bar-total', totalTop, totalRow.plain)}</ul>
@@ -416,7 +486,7 @@ function personTable(priv, who) {
       <thead><tr><th></th><th class="num">Faktisk</th></tr></thead>
       <tbody>
         <tr class="sc-section"><th scope="row" colspan="2">${esc(s.title)} <small>${esc(span(s.months))}</small> <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button></th></tr>
-        ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(esc(p.label), p, 'sc-post sc-single')).join('')}
+        ${s.posts.filter((p) => !none(p)).sort((a, b) => pick(b).actual - pick(a).actual).map((p) => plainRow(postLabel(p), p, 'sc-post sc-single')).join('')}
         ${plainRow(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-subtotal')}
         ${plainRow('I alt budgetteret forbrug', total, 'sc-post sc-single')}
         ${plainRow(`I alt forbrug ${esc(who)}`, all, 'sc-total')}
@@ -434,11 +504,12 @@ function personLedger(priv, who) {
     .join('');
 }
 
-/** Card 2's own person circles (Janne, Christian; no Both): state.privatePerson, card 2 only. */
-function personStories(owner) {
+/** Card 2's own person circles (Janne, Christian; no Both): state.privatePerson, card 2 only.
+ * `attr` names the data attribute main.js listens to (the Forskudsopgørelse card uses its own). */
+export function personStories(owner, attr = 'private-person') {
   const tones = ['#e9dccb', '#e4d3c6', '#dfe3d4'];
   const story = (value, label, initial, i) =>
-    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-private-person="${value}" aria-pressed="${owner === value}">
+    `<button type="button" class="story ${owner === value ? 'active' : ''}" data-${attr}="${value}" aria-pressed="${owner === value}">
         <span class="story-ring"><span class="story-avatar" style="--story-bg:${tones[i]}">${initial}</span></span>
         <span class="story-label">${label}</span>
       </button>`;
@@ -449,7 +520,9 @@ function personStories(owner) {
 function withUnbudgeted(model, who) {
   const u = model.unbudgeted;
   // Largest first for the person shown.
-  const extra = u && u.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...u, unbudgeted: true, posts: [...u.posts].sort((a, b) => b.actualBy[who] - a.actualBy[who]) }] : [];
+  // Each category with its icon (src/categoryIcons.js).
+  const posts = u ? [...u.posts].sort((a, b) => b.actualBy[who] - a.actualBy[who]).map((p) => ({ ...p, icon: iconFor(model.household, p.category, p.label) })) : [];
+  const extra = u && u.posts.some((p) => Math.abs(p.actualBy[who]) >= 0.5) ? [{ ...u, unbudgeted: true, posts }] : [];
   return { ...model.priv, sections: [...model.priv.sections, ...extra] };
 }
 
@@ -541,7 +614,8 @@ export function postingsPageHtml(state) {
 }
 
 /** Danish labels for the category picker on the Privatudgifter page (spending categories plus not-spending). */
-const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke forbrug)'], ['income', 'Indkomst'], ['invest', 'Investeret / opsparet']];
+/** Where a private posting can be moved: every spending category (the household's own included), then the ones that are not spending. */
+const moveTo = (h) => [...Object.entries(categoryLabels(h)), ['transfer', 'Overførsel (ikke forbrug)'], ['income', 'Indkomst'], ['invest', 'Investeret / opsparet']];
 
 /**
  * Household spending → Privatudgifter: the deep dive of card 2's Ikke budgetteret for the person picked.
@@ -550,6 +624,38 @@ const MOVE_TO = [...Object.entries(CATEGORY_DA), ['transfer', 'Overførsel (ikke
  * (household.privateOneOffs), both from one dropdown,, which leaves the monthly figures of cards 2 and 3 and is listed below.
  * Period: card 2's own (state.privatePeriod).
  */
+/**
+ * Kategorier: every spending category, each renamed in place (✓) or deleted (×; the locked ones
+ * cannot be); deleted built-in ones can be brought back (↺); a new one added at the bottom.
+ */
+function categoryForm(h) {
+  const labels = categoryLabels(h);
+  const own = new Set(customCategories(h).map((c) => c.id));
+  const hidden = hiddenCategories(h);
+  // The icon in front is a native select laid over it (household.categoryIcons).
+  const pick = (id, label) => {
+    const current = iconFor(h, id, label);
+    return `<label class="cat-pick">${iconHtml(current)}<span class="sr-only">Ikon for ${esc(label)}</span><select data-category-icon="${esc(id)}">${ICON_CHOICES.map(
+      ([name, text]) => `<option value="${name}"${name === current ? ' selected' : ''}>${esc(text)}</option>`
+    ).join('')}</select></label>`;
+  };
+  const row = ([id, label]) => `<li><form class="pv-cat-edit" data-private-category-rename="${esc(id)}">
+      ${pick(id, label)}
+      <label><span class="sr-only">Navn</span><input type="text" name="label" value="${esc(label)}" maxlength="40" required></label>
+      <button type="submit" class="icon-btn" aria-label="Gem ${esc(label)}">✓</button>
+      ${LOCKED_CATEGORIES.includes(id) ? '' : `<button type="button" class="icon-btn danger" data-private-category-remove="${esc(id)}" aria-label="Slet ${esc(label)}">×</button>`}
+    </form></li>`;
+  return `<details class="tx-detail pv-cat" id="privateCategories"><summary><span>Kategorier</span><span class="pv-sum"><small>${Object.keys(labels).length}</small></span></summary>
+    <ul class="esp-activity pv-cat-list">${Object.entries(labels).map(row).join('')}</ul>
+    ${hidden.length ? `<ul class="esp-activity">${hidden
+      .map((id) => `<li><div><span class="cat-name">${iconHtml(iconFor(h, id))}<span>${esc(CATEGORY_DA[id])}</span></span></div><button type="button" class="icon-btn" data-private-category-restore="${esc(id)}" aria-label="Gendan ${esc(CATEGORY_DA[id])}">↺</button></li>`)
+      .join('')}</ul>` : ''}
+    <form class="esp-form ip-inline-form" data-private-category>
+      <label>Ny kategori<input type="text" name="label" placeholder="Fx Børn" maxlength="40" required></label>
+      <button type="submit" class="btn btn-primary btn-sm">Tilføj</button>
+    </form></details>`;
+}
+
 export function privatePageHtml(state) {
   if (!bankBook.ready) return '<section class="card"><h2 class="card-title">Privatudgifter</h2><p class="esp-empty">Bankens posteringer kan ikke læses endnu.</p></section>';
   const model = sharedCostsModel(state, undefined, 'privatePeriod');
@@ -562,11 +668,22 @@ export function privatePageHtml(state) {
     return (n < 0 ? '−' : '+') + Math.abs(n).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
   // One dropdown per posting: its category, or Engangsudgift (household.privateOneOffs).
-  const select = (x, oneOff) =>
-    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}">${[...MOVE_TO, ['oneoff', 'Engangsudgift']]
-      .map(([id, label]) => `<option value="${id}"${(oneOff ? id === 'oneoff' : id === x.category) ? ' selected' : ''}>${esc(label)}</option>`)
-      .join('')}</select></label>`;
-  const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)))}</span></div>
+  const h = state.household || {};
+  // Budgeted lines first ('2a:post|line'), then the categories; on a budgeted posting a category is
+  // sent as '-:category', so it leaves 2A (household.privateMoves '-'). See store.applyPostingChoices.
+  const targets = privateTargets(model.privateStructure[0]);
+  const select = (x, oneOff) => {
+    const inBudget = !oneOff && x.place && x.place.post !== OTHER_POST;
+    const here = inBudget ? `2a:${x.place.post}|${x.place.line}` : oneOff ? 'oneoff' : x.category;
+    const opt = (value, label) => `<option value="${esc(value)}"${value === here ? ' selected' : ''}>${esc(label)}</option>`;
+    const cats = moveTo(h).map(([id, label]) => opt(inBudget ? `-:${id}` : id, label)).join('');
+    return `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}"><optgroup label="Budgetteret">${targets
+      .map(([v, label]) => opt(`2a:${v}`, label))
+      .join('')}</optgroup><optgroup label="Ikke budgetteret">${cats}${opt('oneoff', 'Engangsudgift')}</optgroup></select></label>`;
+  };
+  // A holiday posting is half each (shareJointCategories): ½ of the whole amount and who paid it.
+  const shared = (x) => (x.paidBy ? ` · ½ af ${amount(x.whole)} · betalt af ${x.paidBy}` : '');
+  const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)) + shared(x))}</span></div>
       <div class="esp-activity-right"><strong>${amount(x.beloeb)}</strong></div>
       <div class="pv-actions">${select(x, oneOff)}</div></li>`;
   const u = model.unbudgeted;
@@ -575,22 +692,45 @@ export function privatePageHtml(state) {
     .filter((p) => p.mine.length || Math.abs(p.actualBy[who]) >= 0.5)
     .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
-  const block = (p) => `<details class="tx-detail pv-cat"><summary><span>${esc(p.label)}</span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
+  const block = (p) => `<details class="tx-detail pv-cat" id="pvcat-${esc(p.category)}"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
+      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+  // Budgeted (2A) postings per post, so one put there by hand (or by the text rules) can be moved again.
+  const budgetPosts = model.privateStructure[0].posts
+    .map((p) => ({ post: p.post, mine: model.budgeted.filter((x) => x.place.post === p.post && x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))
+    .filter((p) => p.mine.length);
+  const budgetBlock = (p) => `<details class="tx-detail pv-cat" id="pvbud-${esc(p.post.replace(/[^\wæøå]+/gi, '-'))}"><summary><span>${esc(p.post)}</span><span class="pv-sum">${amount(p.mine.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${p.mine.length}</small></span></summary>
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
+  // Money in on the person's salary account (counted as income): a refund, e.g. from the employer for
+  // work expenses, moved to a spending category nets that category's spending instead of being income.
+  const paidIn = model.items
+    .filter((x) => x.owner === who && x.account.role === 'salary' && x.category === 'income' && inPeriod(x))
+    .sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   // Card 2 itself first (its circles and period also set the cards below).
   return `${privateCard(state, model, who)}
+    <section class="card sc-card" id="privateBudgeted">
+      <h2 class="card-title">Budgetteret forbrug: posteringer</h2>
+      <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
+      ${budgetPosts.length ? budgetPosts.map(budgetBlock).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>
     <section class="card sc-card">
       <h2 class="card-title">Ikke-budgetteret forbrug: posteringer</h2>
       <p class="card-subtitle">Kr./md. · ${esc(who)} · ${esc(span(months))}</p>
       ${cats.length ? cats.map(block).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
       <div class="table-wrap"><table class="tx-table sc-table"><tbody>${`<tr class="sc-total"><th scope="row">I alt ikke-budgetteret forbrug</th><td class="num">${kr(total)}</td></tr>`}</tbody></table></div>
+      ${categoryForm(h)}
+    </section>
+    <section class="card sc-card" id="privatePaidIn">
+      <h2 class="card-title">Indbetalinger</h2>
+      <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
+      ${paidIn.length ? `<details class="tx-detail pv-cat" id="pvcat-income"><summary><span class="cat-name">${iconHtml(iconFor(h, 'income'))}<span>Indkomst</span></span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
+        <ul class="esp-activity">${paidIn.map((x) => item(x, false)).join('')}</ul></details>` : '<p class="esp-empty">Ingen.</p>'}
     </section>
     <section class="card sc-card">
       <h2 class="card-title">Engangsudgifter</h2>
       <p class="card-subtitle">Kr. · ${esc(who)}</p>
-      ${oneOffs.length ? `<ul class="esp-activity">${oneOffs.map((x) => item(x, true)).join('')}</ul>
+      ${oneOffs.length ? `<details class="tx-detail pv-cat" id="pvOneOffs"><summary><span>Posteringer</span><span class="pv-sum">${amount(oneOffSum)} <small>${oneOffs.length}</small></span></summary><ul class="esp-activity">${oneOffs.map((x) => item(x, true)).join('')}</ul></details>
       <div class="table-wrap"><table class="tx-table sc-table"><tbody><tr class="sc-total"><th scope="row">I alt</th><td class="num">${amount(oneOffSum)}</td></tr></tbody></table></div>` : '<p class="esp-empty">Ingen.</p>'}
     </section>`;
 }
@@ -693,27 +833,38 @@ export function overviewCard(state) {
 }
 
 /**
- * Opgaver, on the Overview tab under Overblik: what needs Christian's action now, each with a link
- * to where it is done. Hidden when there is nothing. Items: a Demant purchase to approve, the
- * monthly bank upload, loan payments not registered, budget lines with spending but no budget,
- * a person without a salary account.
+ * Opgaver, on the Overview tab under Overblik: what needs action now, each with a link to where it
+ * is done, in four groups (TASK_GROUPS). Hidden when there is nothing.
+ * Investeringer: a Demant purchase to approve, this month's plan trades not ticked off yet.
+ * Uploads: the monthly bank upload, loan payments not registered.
+ * Budgetkorrektioner: budget lines with spending but no budget, a person without a salary account.
+ * Forslag: the weekly review's open suggestions (table forslag, src/suggestions.js), ✓ / ×.
  */
+export const TASK_GROUPS = [
+  { id: 'invest', label: 'Investeringer' },
+  { id: 'upload', label: 'Uploads' },
+  { id: 'budget', label: 'Budgetkorrektioner' },
+  { id: 'forslag', label: 'Forslag' },
+];
+
 export function overviewTasks(state, today = new Date().toISOString().slice(0, 10)) {
-  // Each task: what to do (label), where it is done (where), and the element to jump to (goto),
-  // which the page opens, scrolls to and highlights.
+  // Each task: its group, what to do (label), where it is done (where), and the element to jump to
+  // (goto), which the page opens, scrolls to and highlights.
   const out = [];
   const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
   const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
-  if (pending) out.push({ id: 'demant', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  if (pending) out.push({ id: 'demant', group: 'invest', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  const trades = openPlanTrades(state, today);
+  if (trades) out.push({ id: 'plan', group: 'invest', label: `Udfør ${trades} ${trades === 1 ? 'handel' : 'handler'} i ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planMonth' });
   if (bankBook.ready) {
     const due = uploadDue(bankBook.covered, today);
     if (due) {
       const [y, m, d] = due.until.split('-');
-      out.push({ id: 'bank', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
+      out.push({ id: 'bank', group: 'upload', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
     }
   }
   const unmatched = (loanBook.unmatched || []).length;
-  if (unmatched) out.push({ id: 'loan', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
+  if (unmatched) out.push({ id: 'loan', group: 'upload', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
   if (bankBook.ready) {
     const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
     const open = [];
@@ -721,22 +872,134 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push(r.label));
+        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: rows === p.lines ? `${p.label || p.post}: ${r.label}` : p.label || p.post, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
       }
     }
-    if (open.length) out.push({ id: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
-    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+    // Jumps to the first such line in the form (the form itself when the line has no row there).
+    if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).map((o) => o.label).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: open[0].id });
+    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', group: 'budget', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+  }
+  for (const f of suggestionBook.rows || []) {
+    const where = [f.detalje, sideLabel(f.side)].filter(Boolean).join(' · ');
+    out.push({ id: `forslag-${f.id}`, group: 'forslag', forslag: f.id, label: f.titel, where, target: sideTarget(f.side), goto: f.goto || '' });
   }
   return out;
+}
+
+const MONTH_NAMES = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+
+/** This month's trades on Investments → Plan not ticked off yet (0 without a plan). */
+function openPlanTrades(state, today) {
+  if (!state.investPlan || !(state.holdings || []).length) return 0;
+  try {
+    const { trades, done } = planForMonth(state, new Date(`${today}T12:00:00`));
+    return trades.filter((t) => !done.has(t.id)).length;
+  } catch {
+    return 0;
+  }
 }
 
 export function tasksCard(state) {
   const tasks = overviewTasks(state);
   if (!tasks.length) return '';
+  const row = (t) => {
+    const go = `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong>${esc(t.label)}</strong>${t.where ? `<small>${esc(t.where)}</small>` : ''}</span>${t.forslag ? '' : '<span aria-hidden="true">›</span>'}</button>`;
+    if (!t.forslag) return `<li>${go}</li>`;
+    const id = esc(t.forslag);
+    return `<li class="ov-forslag">${go}<span class="ov-forslag-act"><button type="button" class="ov-mark" data-forslag-status="udfoert" data-forslag-id="${id}" aria-label="Udført">✓</button><button type="button" class="ov-mark" data-forslag-status="afvist" data-forslag-id="${id}" aria-label="Afvis">×</button></span></li>`;
+  };
+  const groups = TASK_GROUPS.map((g) => ({ ...g, tasks: tasks.filter((t) => t.group === g.id) })).filter((g) => g.tasks.length);
   return `<section class="card sc-card" id="opgaver">
       <h2 class="card-title">Opgaver <small class="ov-count">${tasks.length}</small></h2>
-      <ul class="esp-activity ov-tasks">${tasks
-        .map((t) => `<li><button type="button" class="ov-task" ${t.target} data-goto="${esc(t.goto)}"><span><strong>${esc(t.label)}</strong><small>${esc(t.where)}</small></span><span aria-hidden="true">›</span></button></li>`)
-        .join('')}</ul>
+      ${groups
+        .map(
+          (g) => `<h3 class="ov-group">${esc(g.label)} <small>${g.tasks.length}</small></h3>
+      <ul class="esp-activity ov-tasks" data-task-group="${g.id}">${g.tasks.map(row).join('')}</ul>`
+        )
+        .join('')}
+    </section>`;
+}
+
+/** d.m.yyyy for 'YYYY-MM-DD'. */
+const daShort = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '–');
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Weekly and monthly operations, the last card on the Overview tab: the household's recurring
+ * jobs with when they run, the next date and where each stands now. Rows: [{ id, freq, label, when,
+ * next, status, ok, target }]; `ok` true gives ✓. The weekly review and the monthly bank import are
+ * scheduled Claude tasks (CLAUDE.md), the Demant purchase a GitHub job, the plan trades and the
+ * loan's term are the household's own.
+ */
+export function operationsRows(state, today = new Date().toISOString().slice(0, 10)) {
+  const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
+  const rows = [];
+  // Weekly review: Sundays (08:37 Maldives time); today counts when it is Sunday.
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const open = (suggestionBook.rows || []).length;
+  rows.push({ id: 'review', freq: 'Ugentligt', label: 'Gennemgang → Forslag', when: 'Søndag', next: addDaysIso(today, (7 - dow) % 7), status: open ? `${open} åbne` : '✓', ok: !open, target: 'data-tab="overview" data-goto="opgaver"' });
+  // Monthly bank import: Claude asks for last month's Jyske export on the 1st.
+  const nextFirst = (() => {
+    const [y, m] = today.split('-').map(Number);
+    return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  })();
+  if (bankBook.ready) {
+    const tils = Object.values(bankBook.covered || {}).sort();
+    const due = uploadDue(bankBook.covered || {}, today);
+    rows.push({ id: 'bank', freq: 'Månedligt', label: 'Jyske-eksport', when: '1. i måneden', next: nextFirst, status: tils.length ? `til ${daShort(tils[0]).slice(0, -5)}` : 'ingen', ok: !due, target: `${spend('overview')} data-goto="bankUpload"` });
+  }
+  // Demant purchase: the 8th or the next weekday; added as pending by the GitHub job, approved in the app.
+  const plan = normalizeEmployeePlan(state.employeePlan);
+  const pending = (plan.pending || []).length;
+  const d = new Date(`${today}T12:00:00`);
+  rows.push({ id: 'demant', freq: 'Månedligt', label: 'Demant-køb', when: '8. (hverdag)', next: getNextPurchase(plan.settings, d).date, status: pending ? `godkend ${pending}` : '✓', ok: !pending, target: 'data-tab="investments" data-investments-view="equateplus" data-goto="espPending"' });
+  // The month's trades on Investments → Plan.
+  if (state.investPlan && (state.holdings || []).length) {
+    try {
+      const { trades, done } = planForMonth(state, d);
+      if (trades.length) {
+        const n = trades.filter((t) => done.has(t.id)).length;
+        rows.push({ id: 'plan', freq: 'Månedligt', label: 'Investeringsplan', when: 'I løbet af måneden', next: addDaysIso(nextFirst, -1), status: `${n}/${trades.length}`, ok: n === trades.length, target: 'data-tab="investments" data-investments-view="plan" data-goto="planMonth"' });
+      }
+    } catch {
+      /* no plan row */
+    }
+  }
+  // The loan's next term (quarterly), paid from the budget account on the term date.
+  for (const l of loanBook.loans || []) {
+    try {
+      const next = mortgageSchedule(l).find((r) => !r.paid && r.date >= today);
+      if (next) rows.push({ id: `loan-${l.id || ''}`, freq: 'Kvartalsvis', label: 'Lånets termin', when: 'Sidste dag i kvartalet', next: next.date, status: `${kr(next.total)} kr`, ok: null, target: spend('mortgage') });
+    } catch {
+      /* no loan row */
+    }
+  }
+  return rows;
+}
+
+export function operationsCard(state) {
+  const rows = operationsRows(state);
+  if (!rows.length) return '';
+  const groups = [...new Set(rows.map((r) => r.freq))];
+  const body = groups
+    .map(
+      (g) => `<tr class="sc-section"><th scope="row" colspan="3">${esc(g)}</th></tr>${rows
+        .filter((r) => r.freq === g)
+        .map(
+          (r) => `<tr class="sc-line"><th scope="row"><button type="button" class="sc-link ops-link" ${r.target}><strong>${esc(r.label)} ›</strong><small>${esc(r.when)}</small></button></th><td class="num">${esc(daShort(r.next).slice(0, -5))}</td><td class="num${r.ok === false ? ' ops-due' : ''}">${esc(r.status)}</td></tr>`
+        )
+        .join('')}`
+    )
+    .join('');
+  return `<section class="card sc-card" id="operations">
+      <h2 class="card-title">Weekly and monthly operations</h2>
+      <div class="table-wrap"><table class="tx-table sc-table ops-table">
+        <thead><tr><th></th><th class="num">Næste</th><th class="num">Status</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
     </section>`;
 }

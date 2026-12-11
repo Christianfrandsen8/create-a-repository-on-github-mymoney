@@ -207,3 +207,32 @@ test('projectPortfolioGrowth and generatePerformanceSeries produce anchored curv
   assert.equal(series[series.length - 1].value, 500000);
   assert.equal(series[series.length - 1].costBasis, 400000);
 });
+
+test('PortfolioStore.applyPostingChoices saves many category picks with one notify', () => {
+  const store = new PortfolioStore(createSampleState());
+  const h = store.getHousehold();
+  h.bankOverrides = { 'a|1': 'food' };
+  h.privateOneOffs = { 'a|2': true };
+  let calls = 0;
+  store.subscribe(() => calls++);
+  store.applyPostingChoices({
+    labels: { 'a|1': 'oneoff', 'a|2': 'gifts', 'a|3': 'health' },
+    moves: { 'b|1': 'bolig|varme', 'b|2': '' },
+  });
+  const after = store.getHousehold();
+  assert.equal(calls, 1);
+  assert.deepEqual(after.privateOneOffs, { 'a|1': true });
+  assert.deepEqual(after.bankOverrides, { 'a|1': 'food', 'a|2': 'gifts', 'a|3': 'health' });
+  assert.deepEqual(after.postMoves, { 'b|1': 'bolig|varme' });
+});
+
+test('PortfolioStore.applyPostingChoices: a 2A line, and a category that takes a posting out of 2A', () => {
+  const store = new PortfolioStore(createSampleState());
+  store.getHousehold().privateMoves = { 'a|9': 'Frisør|' };
+  store.applyPostingChoices({ labels: { 'a|1': '2a:Transport|Diesel', 'a|2': '-:gifts', 'a|9': 'health' } });
+  const h = store.getHousehold();
+  assert.deepEqual(h.privateMoves, { 'a|1': 'Transport|Diesel', 'a|2': '-' });
+  assert.equal(h.bankOverrides['a|2'], 'gifts');
+  assert.equal(h.bankOverrides['a|9'], 'health');
+  assert.equal(h.bankOverrides['a|1'], undefined);
+});

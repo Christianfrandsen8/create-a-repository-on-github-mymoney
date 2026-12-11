@@ -64,3 +64,10 @@ test('index.html links manifest, apple-touch-icon, and PWA meta tags', () => {
   assert.match(html, /<link\s+rel="apple-touch-icon"\s+sizes="180x180"\s+href="\.\/icons\/apple-touch-icon\.png"/);
   assert.match(html, /<meta\s+name="theme-color"\s+content="#faf6ef"/);
 });
+
+test('sw.js precaches every module in src/ (files are served from the cache first)', () => {
+  const swSource = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+  for (const file of fs.readdirSync(path.join(rootDir, 'src')).filter((f) => f.endsWith('.js'))) {
+    assert.ok(swSource.includes(`'./src/${file}'`), `sw.js should precache ./src/${file}`);
+  }
+});
