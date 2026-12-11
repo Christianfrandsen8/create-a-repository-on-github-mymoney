@@ -58,6 +58,7 @@ import {
   saveLoanPayments,
   saveLoanRate,
 } from './loanBook.js';
+import { loadRentals } from './rentalBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -993,7 +994,7 @@ async function reloadTradeBook({ quiet = false } = {}) {
     loadAirbnb(demantDb).catch(() => {
       airbnbDb.ready = false;
     }),
-    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb)]).catch((err) => {
+    Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb), loadRentals(demantDb)]).catch((err) => {
       bankBook.error = err.message;
     }),
     // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
@@ -1252,6 +1253,7 @@ function bindEvents() {
     if (target.dataset.tab) {
       if (target.dataset.spendingView) store.getState().spendingView = target.dataset.spendingView;
       if (target.dataset.investmentsView) store.getState().investmentsView = target.dataset.investmentsView;
+      if (target.dataset.propertyView) store.getState().propertyView = target.dataset.propertyView;
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       // From Opgaver: open, scroll to and highlight the spot where the task is done.
@@ -2305,6 +2307,47 @@ function bindEvents() {
     const balances = {};
     for (const [k, v] of new FormData(form)) balances[k] = String(v).replace(/[.,\s]/g, '');
     store.saveSavingsBalances(balances);
+  });
+
+  // A rental's yearly jobs (Properties → the rental → Årlige opgaver): the regulated rent from its day
+  // (lejemaal_husleje) and a heat/water settlement sent to the tenant (lejemaal_aconto_afregning).
+  document.addEventListener('submit', async (e) => {
+    const rentForm = e.target.closest && e.target.closest('[data-rental-rent]');
+    const settleForm = e.target.closest && e.target.closest('[data-rental-settlement]');
+    if (!rentForm && !settleForm) return;
+    e.preventDefault();
+    if (!demantDb) return showToast('Log ind først');
+    const form = rentForm || settleForm;
+    const fd = new FormData(form);
+    const btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      if (rentForm) {
+        const kr = Number(String(fd.get('kr') || '').replace(/[^\d]/g, ''));
+        if (!kr) throw new Error('Skriv en husleje');
+        const fra = String(fd.get('fra'));
+        const { error } = await demantDb.from('lejemaal_husleje').insert({ lejemaal_id: fd.get('lejemaal'), gaelder_fra: fra, beloeb_md: kr, kilde: `Regulering ${fra.slice(0, 4)}` });
+        if (error) throw error;
+      } else {
+        // Danish decimals (1.234,50) or plain (1234.50).
+        const dec = (k) => {
+          const raw = String(fd.get(k) || '').trim();
+          const n = /,\d{1,2}$/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+          return Number(n);
+        };
+        const types = String(fd.get('types') || '').split(',').filter(Boolean);
+        const rows = types.map((t) => ({ lejemaal_id: fd.get('lejemaal'), type: t, periode_fra: fd.get('fra'), periode_til: fd.get('til'), forbrug_kr: dec(`forbrug_${t}`), aconto_betalt: dec(`aconto_${t}`), sendt: fd.get('sendt') || null, kilde: 'App' }));
+        if (!rows.length || rows.some((r) => !Number.isFinite(r.forbrug_kr) || !Number.isFinite(r.aconto_betalt))) throw new Error('Udfyld beløbene');
+        const { error } = await demantDb.from('lejemaal_aconto_afregning').insert(rows);
+        if (error) throw error;
+      }
+      await loadRentals(demantDb);
+      showToast('Gemt');
+      rerender();
+    } catch (err) {
+      if (btn) btn.disabled = false;
+      showToast(err.message || String(err));
+    }
   });
 
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
