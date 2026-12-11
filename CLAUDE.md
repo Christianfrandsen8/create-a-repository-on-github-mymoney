@@ -194,3 +194,19 @@ secret) and `query1.finance.yahoo.com` (share prices). The project's own host
 (`btsvtxlwgrikkoonewcg.supabase.co`) is not allowed there, so database work from a cloud session
 goes through the Management API. To check the app in a browser, use Playwright with request routing
 and a fake Supabase; serve it on `http://localhost` so it is a secure context (login needs `crypto.subtle`).
+
+## Start-up and loading
+
+- **Files**: `sw.js` serves the app's files from the current version's cache (no network round trip
+  per module); a new `CACHE_NAME` makes the browser install a new worker, which precaches every file
+  fresh, takes over, and `watchForNewVersion` (main.js) reloads the page on `controllerchange`
+  (by itself when just started or come back, else the "Opdatér nu" bar). Every `src/*.js` must be in
+  `PRECACHE_ASSETS` (a test checks it).
+- **Login**: a session whose email passed the household check before (`isKnownMember`, cloud.js)
+  opens at once; the check runs again in the background.
+- **Data**: all tables are read at once (`reloadTradeBook`, `reloadDemantTrades` beside the app-state
+  sync); long tables page in parallel (`fetchAll`, src/fetchAll.js). Every read is kept in IndexedDB
+  (`src/queryCache.js`, never `app_state`): the start draws the last figures from it, then reads the
+  database; offline, reads fall back to it. Cleared on sign-out.
+- **Indicator**: a thin bar at the top (`.load-bar`, `body.loading`, on from the first paint until the
+  first load is done, and on each refresh when the app comes back); the logo while the app opens.
