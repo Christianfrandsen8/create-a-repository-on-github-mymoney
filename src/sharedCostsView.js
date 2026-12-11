@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { DEFAULT_LOAN_REPAY, PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -819,7 +819,8 @@ export function overviewCard(state) {
   const plan = normalizeEmployeePlan(state.employeePlan).settings;
   const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
   const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
-  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today) });
+  const loanRepay = h.overviewLoan ?? DEFAULT_LOAN_REPAY;
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today), loanRepay });
   // add: added to the løn (Demant, already out of Janne's løn): signed, blank for 0.
   const signed = (v, kind) => (kind === 'add' && Math.abs(v) < 0.5 ? '' : (kind === 'move' || kind === 'note' || kind === 'add') && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
@@ -834,7 +835,7 @@ export function overviewCard(state) {
   // Løn inkl. Demant folds over its one part, Demant trukket i løn.
   const UNDER_DEMANT = ['demantBack'];
   // Christian → Janne folds the same way, over its heraf Demant and heraf udligning rows.
-  const UNDER_TRANSFER = ['personTransferDemant', 'personTransferEven'];
+  const UNDER_TRANSFER = ['personTransferDemant', 'personTransferLoan'];
   const FOLDS = { income: ['ov:income', UNDER_WAGE], wageWithDemant: ['ov:demant', UNDER_DEMANT], personTransfer: ['ov:transfer', UNDER_TRANSFER] };
   const has = (ids) => rows.some((r) => ids.includes(r.id));
   const folds = (r) => FOLDS[r.id] && has(FOLDS[r.id][1]);
@@ -842,7 +843,17 @@ export function overviewCard(state) {
   const rowCls = (r) => `${cls[r.kind]}${folds(r) ? ' sc-foldable' : ''}${partOf(r) ? ' sc-folded' : ''}`;
   const foldAttr = (r) => (folds(r) ? ` data-sc-fold="${FOLDS[r.id][0]}" aria-expanded="false" tabindex="0" role="button"` : partOf(r) ? ` data-sc-part="${partOf(r)[0]}"` : '');
   const chevron = (r) => (folds(r) ? '<span class="sc-chevron" aria-hidden="true">▸</span>' : '');
+  // Overførsler is its own card under Overblik (Janne, 2026-12-11): the transfers to the two joint
+  // accounts, their total, then the money from Christian to Janne.
+  const TRANSFER_IDS = ['budgetTransfer', 'foodTransfer', 'transfers', 'personTransfer', ...UNDER_TRANSFER];
+  const transferRows = ['budgetTransfer', 'foodTransfer', 'transfers'].map((id) => rows.find((r) => r.id === id)).filter(Boolean)
+    .map((r) => (r.id === 'transfers' ? { ...r, label: 'I alt til konti' } : r))
+    .concat(rows.filter((r) => r.id === 'personTransfer' || UNDER_TRANSFER.includes(r.id)));
+  const rowHtmlOv = (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
+        <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`;
+  const transfersBody = transferRows.map(rowHtmlOv).join('');
   const body = rows
+    .filter((r) => !TRANSFER_IDS.includes(r.id))
     .map(
       (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
         <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
@@ -850,10 +861,12 @@ export function overviewCard(state) {
     .join('');
   const field = (name, p, value, placeholder) =>
     `<div class="form-field"><label>${p}</label><input name="${name}${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="${placeholder}" value="${value ? Math.round(value) : ''}" /></div>`;
-  const form = `<details class="tx-detail sc-edit"><summary>Ret løn</summary>
+  const form = `<details class="tx-detail sc-edit"><summary>Ret løn og lån</summary>
       <form class="modal-form" data-overview-edit>
         <p class="esp-subhead">Udbetalt løn</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
+        <p class="esp-subhead">Afdrag på Christians lån</p>
+        <div class="form-grid"><div class="form-field"><label>Kr./md.</label><input name="loanRepay" type="number" min="0" step="1" inputmode="numeric" value="${Math.round(loanRepay)}" /></div></div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
       </form></details>`;
   return `<section class="card sc-card" id="sc-overview">
@@ -864,6 +877,14 @@ export function overviewCard(state) {
         <tbody>${body}</tbody>
       </table></div>
       ${form}
+    </section>
+    <section class="card sc-card" id="sc-transfers">
+      <h2 class="card-title">Overførsler</h2>
+      <p class="card-subtitle">Kr./md.</p>
+      <div class="table-wrap"><table class="tx-table sc-table sc-each">
+        <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
+        <tbody>${transfersBody}</tbody>
+      </table></div>
     </section>`;
 }
 

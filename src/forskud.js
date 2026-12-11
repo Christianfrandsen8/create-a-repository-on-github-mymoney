@@ -19,7 +19,8 @@
 //             the app: always shown, with the figure typed in from TastSelv (household.forskud).
 //   Virksomhed (Christian's own business, always shown for him): 221 overskud før renter (rubrik
 //             111; a loss in 435), 237 renteindtægter and 488 renteudgifter (rubrik 117) in the
-//             business; typed in too. 347 is rubrik 347 on the årsopgørelse.
+//             business. 221/435 and 488 come from the rentals under virksomhedsskatteordningen
+//             (rentalTax.js: rent less running costs, and the rental loans' rente + bidrag); else typed in. 347 is rubrik 347 on the årsopgørelse.
 //             (Felt 184 picks the virksomhedsordning; it is a choice, not an amount, so not here.)
 //   Grundskyld and ejendomsværdiskat are not typed in: SKAT works them out from the valuation and
 //   collects them through the wages. Shown as a check (no felt), from ejendomsskat.js.
@@ -118,6 +119,7 @@ const SHARE_LABELS = { 'Shares sold': 'Solgte aktier', 'ETFs and funds': 'ETF’
  *   rentals       airbnbTax(...) for `rentalsYear`
  *   rentalsYear
  *   propertyTax   { person: ejendomsskatForOwner(book, year, person) or null }
+ *   business      vsoYear(...) from rentalTax.js: [{ owner, profit, interest }] ({ amount, est, parts })
  *   skat          rows of skatteopgoerelse (any year; this year's forskudsopgørelse is used)
  *   typed         { person: { felt: kr } }: what TastSelv shows now, typed in (household.forskud[year])
  *   kilde         which skatteopgoerelse rows give `skat`: 'forskudsopgørelse' (now) or 'årsopgørelse' (a past year)
@@ -125,7 +127,7 @@ const SHARE_LABELS = { 'Shares sold': 'Solgte aktier', 'ETFs and funds': 'ETF’
  * the app's figure (null when it has none), skat what the forskudsopgørelse says. Fields with no
  * figure for anyone are left out, except the `always` ones.
  */
-export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {}, kilde = 'forskudsopgørelse', keepAll = false, fields = FORSKUD_FIELDS }) {
+export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, business = [], skat = [], typed = {}, kilde = 'forskudsopgørelse', keepAll = false, fields = FORSKUD_FIELDS }) {
   const cells = Object.fromEntries(fields.map((f) => [f.id, {}]));
   // Each figure keeps its parts ({ label, amount }): what the card shows when its row is tapped.
   const put = (id, person, amount, est = false, parts = null) => {
@@ -153,6 +155,12 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
     if (r && r.income) {
       const parts = (r.listings || []).map((l) => ({ label: tag(`Airbnb ${l.label}${l.share < 1 ? ` ${Math.round(l.share * 100)} %` : ''}`, rentalsYear), amount: l.income }));
       put('rental', p, r.income, rentalsYear !== year, parts.length ? parts : null);
+    }
+    // Rentals under virksomhedsskatteordningen: overskud før renter (a loss in 435) and renteudgifter.
+    const b = business.find((x) => x.owner === p);
+    if (b) {
+      if (Math.round(b.profit.amount)) put(b.profit.amount < 0 ? 'businessLoss' : 'business', p, Math.abs(b.profit.amount), b.profit.est, b.profit.amount < 0 ? b.profit.parts.map((x) => ({ ...x, amount: -x.amount })) : b.profit.parts);
+      if (Math.round(b.interest.amount)) put('businessInterest', p, b.interest.amount, b.interest.est, b.interest.parts);
     }
     const t = propertyTax[p];
     if (t) {

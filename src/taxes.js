@@ -11,6 +11,8 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
+import { rentalBook } from './rentalBook.js';
+import { vsoYear } from './rentalTax.js';
 import { benefitParts, forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
@@ -50,6 +52,13 @@ export function taxYears(state, now = new Date()) {
   const ab = airbnbSource(state);
   for (const r of airbnbMonths(ab.bookings, ab.months)) years.add(Number(r.month.slice(0, 4)));
   for (const loan of loanBook.loans) for (const y of scheduleByYear(mortgageSchedule(loan))) if (y.year <= now.getFullYear()) years.add(y.year);
+  // Years a rental was under virksomhedsskatteordningen and owned (rentalTax.js).
+  if (rentalBook.ready) {
+    for (const s of rentalBook.taxScheme || []) {
+      if (s.ordning !== 'VSO') continue;
+      for (let y = yearOf(s.gaelder_fra); y && y <= now.getFullYear(); y += 1) years.add(y);
+    }
+  }
   return [...years].sort((a, b) => b - a);
 }
 
@@ -244,6 +253,33 @@ export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, lo
 }
 
 /**
+ * The rentals under virksomhedsskatteordningen for a year, per owner (rentalTax.js vsoYear):
+ * rubrik 111 overskud før renter, 117 renteudgifter, 149 the result, and the årsopgørelse's figures.
+ * Loans: loanBook.rentalLoans by their ejendom; grundskyld: loanBook.rentalPropertyTax[ejendom];
+ * postings: the rental account's postings with their category (rentalPostings: rows, categoryOf, and
+ * partsOf for a posting split over categories, e.g. postingParts), when there are any.
+ */
+export const rentalPostings = { rows: [], categoryOf: () => null, partsOf: null };
+
+export function rentalVso(year, { book = rentalBook, loans = loanBook.rentalLoans || [], propertyTax = loanBook.rentalPropertyTax || {}, skat = tradeBook.skat, postings = rentalPostings, today = new Date() } = {}) {
+  if (!book || !book.ready) return [];
+  const accountsOf = (property) => new Set((book.accounts || []).filter((a) => a.ejendom === property.ejendom).map((a) => a.konto));
+  return vsoYear(year, {
+    book,
+    postingsFor: (property) => {
+      const own = accountsOf(property);
+      return (postings.rows || []).filter((r) => own.has(r.konto_nummer));
+    },
+    categoryOf: postings.categoryOf,
+    partsOf: postings.partsOf || null,
+    loansFor: (property) => (loans || []).filter((l) => l.ejendom === property.ejendom),
+    propertyTaxFor: (property) => propertyTax[property.ejendom] || null,
+    skat: skat || [],
+    today,
+  });
+}
+
+/**
  * The forskudsopgørelse for a year, per person: what to type in each field (see forskud.js).
  * salaries: the demant_salaries rows (employeeUi.salaries), or null to use the plan's settings.
  * A year that has not started takes the shares and Airbnb figures of the year before.
@@ -327,6 +363,7 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
     sharesYear: basis,
     rentals: appFigures ? airbnbTax(state, basis) : [],
     rentalsYear: basis,
+    business: appFigures ? rentalVso(year, { today: now }) : [],
     propertyTax: appFigures ? Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])) : {},
     skat: skat || [],
     typed: typed ? ((state.household && state.household.forskud) || {})[year] || {} : {},

@@ -55,6 +55,7 @@ const PRECACHE_ASSETS = [
   './src/bankView.js',
   './src/loanBook.js',
   './src/rental.js',
+  './src/rentalTax.js',
   './src/rentalBook.js',
   './src/rentalCash.js',
   './src/rentalCashBook.js',
