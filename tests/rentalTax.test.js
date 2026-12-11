@@ -155,3 +155,23 @@ test('leaseAcontoYear: each aconto type in force day by day, 0 stops it', () => 
   ];
   assert.equal(Math.round(leaseAcontoYear(book.leases, aconto, 2025)), 12 * 500 + 6 * 100);
 });
+
+test('rentalTaxYear: in the takeover year the billet is left out and the account’s postings count', () => {
+  const propertyTax = ejendomsskatBook(
+    [
+      { ejendom: 'Testvej', aar: 2023, ejer: 'Christian', post: 'Grundskyld', kilde_type: 'billet', beloeb: 3000 },
+      { ejendom: 'Testvej', aar: 2023, ejer: 'Christian', post: 'Rottebekæmpelse', kilde_type: 'billet', beloeb: 20 },
+    ],
+    { owners: ejendomsejere(book.owners) }
+  );
+  const postings = [
+    { dato: '2023-06-03', beloeb: 9000, kat: 'husleje' },
+    { dato: '2023-07-31', beloeb: -1500, kat: 'ejendomsskat' },
+  ];
+  const r = rentalTaxYear({ year: 2023, property, book, postings, categoryOf: (p) => p.kat, propertyTax, today });
+  assert.equal(r.profit.amount, 9000 - 1500);
+  // A whole year owned: the billet replaces the postings.
+  const owned = { ...book, owners: [{ ...book.owners[0], fra: '2022-05-01' }] };
+  const r2 = rentalTaxYear({ year: 2023, property, book: owned, postings, categoryOf: (p) => p.kat, propertyTax, today });
+  assert.equal(r2.profit.amount, 9000 - 3020);
+});
