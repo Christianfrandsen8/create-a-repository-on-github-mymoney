@@ -115,6 +115,22 @@ export function normalizeHousehold(data) {
   };
 }
 
+// ---------- Savings accounts (bank balances counted in Formue) ----------
+
+/**
+ * Savings accounts typed in on the Formue card: [{ id, name, owner, balance, date }]
+ * (household.savings). Until something is typed, the joint Jyske savings account with the
+ * balance Janne gave on 2026-12-11. Joint accounts are split 50/50 in Formue.
+ */
+export const DEFAULT_SAVINGS = [
+  { id: 'jyske-faelles', name: 'Fælles opsparing (Jyske Bank)', owner: 'Joint', balance: 140000, date: '2026-12-11' },
+];
+
+export function savingsAccounts(h) {
+  const stored = h && Array.isArray(h.savings) ? h.savings : null;
+  return (stored || DEFAULT_SAVINGS).map((a) => ({ ...a }));
+}
+
 // ---------- Owner filter (Both / Janne / Christian; Both includes joint items) ----------
 
 /** Only what belongs to `owner`; Airbnb bookings follow the owner of their property. */
