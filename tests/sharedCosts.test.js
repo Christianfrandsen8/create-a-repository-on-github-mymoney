@@ -202,6 +202,9 @@ test('overviewRows: ydelse før skat and fælles udgifter ekskl. ydelse, investm
   assert.equal(by.budgetTransfer.total, 45000);
   assert.equal(by.foodTransfer.total, 3750);
   assert.equal(by.transfers.total, 45000 + 3750);
+  assert.equal(by.personTransfer.Janne, by.move.Janne);
+  assert.equal(by.personTransfer.label, 'Christian → Janne');
+  assert.equal(rows.at(-1).id, 'personTransfer');
 });
 
 test('overviewRows: the loan averaged over the coming year replaces next month', async () => {

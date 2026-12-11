@@ -572,5 +572,7 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('transfers', 'Overførsler', plus(ydelse, sharedRest, food), 'info'),
     row('budgetTransfer', 'Budgetkonto', plus(ydelse, sharedRest), 'cost', 'overview'),
     row('foodTransfer', 'Madkonto', food, 'cost', 'overview'),
+    // The udligning again, as the money that actually moves between the two each month (Janne, 2026-12-11).
+    ...(half ? [row('personTransfer', from, { Janne: half, Christian: -half }, 'move')] : []),
   ];
 }
