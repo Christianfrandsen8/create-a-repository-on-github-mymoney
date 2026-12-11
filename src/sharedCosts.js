@@ -511,10 +511,10 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
  * Løn efter skat; Husleje ekskl. ejendomsskat = the loan's rente + bidrag (before tax: the
  * rentefradrag and the ejendomsskat both go through the wages, so the løn already holds them) + the
  * Boligudgifter budget; Afdrag; Andre fælles faste udgifter (the rest of 1A); Mad (1B); Private
- * budgetterede udgifter (2A); Månedlige investeringer (Investments → Plan, the monthly buys); what is
+ * budgetterede udgifter (2A); Tilbage efter udgifter (subtotal); Månedlige investeringer (Investments → Plan, the monthly buys); what is
  * left; an udligning that makes the two equal; and the transfer to the budget account (1A budget).
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
- * kind: 'income' | 'cost' | 'sum' | 'move' | 'info'; link: the Household spending page the figures come from.
+ * kind: 'income' | 'cost' | 'sub' | 'sum' | 'move' | 'info' | 'note' | 'memo' (shown, not counted); link: the Household spending page the figures come from.
  */
 export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0, inWage = null }) {
   const zero = { Janne: 0, Christian: 0 };
@@ -540,8 +540,11 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // Janne's Demant shares: bought from her gross pay, so her løn as paid out is already lower by the
   // net cost (amount × (1 − salary tax)). Nothing is added or deducted for it: shown as an info row,
   // and the udligning below evens the lower løn out, so Christian pays half of it in effect.
+  // Shown as a memo row under the monthly investments (italic, no sign), so it doesn't read as a sum.
   const demant = Math.max(0, Number(demantNet) || 0);
-  const left = minus(inc, ydelse, sharedRest, food, privateFixed, inv);
+  // Tilbage efter udgifter: the løn less every budgeted cost, the step before the investments.
+  const afterCosts = minus(inc, ydelse, sharedRest, food, privateFixed);
+  const left = minus(afterCosts, inv);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
   const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
@@ -555,8 +558,9 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('shared', 'Fælles udgifter ekskl. ydelse', sharedRest, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),
     row('privateFixed', 'Private budgetterede udgifter', privateFixed, 'cost', 'overview'),
-    ...(demant ? [row('demant', 'Aktier Demant (trukket i løn)', { Janne: demant, Christian: 0 }, 'info')] : []),
-    row('invest', demant ? 'Andre månedlige investeringer' : 'Månedlige investeringer', inv, 'cost', 'investments:plan'),
+    row('afterCosts', 'Tilbage efter udgifter', afterCosts, 'sub'),
+    row('invest', 'Månedlige investeringer', inv, 'cost', 'investments:plan'),
+    ...(demant ? [row('demant', 'Aktier Demant (allerede trukket i løn)', { Janne: demant, Christian: 0 }, 'memo')] : []),
     row('left', 'Til rådighed', left, 'sum'),
     row('move', `Udligning ${from}`, { Janne: half, Christian: -half }, 'move'),
     row('even', 'Til rådighed, udlignet', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
