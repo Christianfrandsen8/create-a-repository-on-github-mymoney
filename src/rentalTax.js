@@ -312,3 +312,35 @@ export function vsoYear(year, ctx) {
     return { ...p, checks };
   });
 }
+
+/** Virksomhedsskat on opsparet overskud in the VSO (the corporate tax rate), by income year. */
+export const VSO_TAX_RATE = { 2023: 0.22, 2024: 0.22, 2025: 0.22, 2026: 0.22, 2027: 0.22 };
+/** The marginal tax assumed when the money is taken out of the VSO (the owner's own sheet: 50 %). */
+export const VSO_WITHDRAWAL_RATE = 0.5;
+const vsoRate = (year) => VSO_TAX_RATE[year] ?? VSO_TAX_RATE[Math.max(...Object.keys(VSO_TAX_RATE).map(Number).filter((y) => y <= year))] ?? 0.22;
+
+/**
+ * After tax in the VSO, as the owner's sheet does it: each year's result (149) kept in the business as
+ * opsparet overskud pays the virksomhedsskat (`VSO_TAX_RATE`); taking it out later costs the marginal tax
+ * (`VSO_WITHDRAWAL_RATE`) less the virksomhedsskat already paid. A loss pays nothing (no carry-back).
+ * results: [{ year, amount }] for every VSO year up to and including the year asked for, any order.
+ * Returns { year, result, rate, tax, after, extra, personal, taxTotal, extraTotal } for the last year,
+ * the totals summed over all the years given (the tax kept in the business and the tax still owed on
+ * taking it all out).
+ */
+export function vsoAfterTax(results) {
+  const list = [...results].sort((a, b) => a.year - b.year);
+  let taxTotal = 0;
+  let extraTotal = 0;
+  let last = null;
+  for (const { year, amount } of list) {
+    const rate = vsoRate(year);
+    const base = Math.max(0, amount);
+    const tax = base * rate;
+    const extra = base * VSO_WITHDRAWAL_RATE - tax;
+    taxTotal += tax;
+    extraTotal += extra;
+    last = { year, result: amount, rate, tax, after: amount - tax, extra, personal: amount - tax - extra, taxTotal, extraTotal };
+  }
+  return last;
+}

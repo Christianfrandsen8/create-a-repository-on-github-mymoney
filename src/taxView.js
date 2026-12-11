@@ -16,7 +16,7 @@ import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
 import { TAX_PEOPLE, airbnbTax, rentalVso, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { forskudMatches } from './forskud.js';
-import { vsoMatches } from './rentalTax.js';
+import { VSO_WITHDRAWAL_RATE, vsoAfterTax, vsoMatches } from './rentalTax.js';
 import { personStories } from './sharedCostsView.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
@@ -514,11 +514,31 @@ function vsoCard(state, year) {
       return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(`${fig.est ? '≈ ' : ''}${daKr(fig.amount)}`)}</td>${skat}${diff}</tr>
         <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="4">${parts(fig.parts)}</td></tr>`;
     };
+    // After tax: every VSO year up to this one (the totals are what is kept in the business so far).
+    const results = [];
+    for (let y = year - 30; y <= year; y += 1) {
+      const r = y === year ? p : rentalVso(y).find((x) => x.owner === p.owner);
+      if (r) results.push({ year: y, amount: r.result.amount });
+    }
+    const t = vsoAfterTax(results);
+    const est = p.result.est ? '≈ ' : '';
+    const pct = (x) => `${Math.round(x * 100)} %`;
+    const plain = (label, kr, cls = '') => `<tr class="${cls}"><td class="fs-felt"></td><td>${esc(label)}</td><td class="num">${esc(`${est}${daKr(kr)}`)}</td><td></td><td></td></tr>`;
+    const after = t
+      ? [
+          plain(`VSO-skat ${pct(t.rate)}`, -t.tax),
+          plain('Efter skat i VSO', t.after, 'tx-subtotal'),
+          plain(`Skat ved hævning (${pct(VSO_WITHDRAWAL_RATE)} − ${pct(t.rate)})`, -t.extra),
+          plain('Efter skat ved hævning', t.personal, 'tx-subtotal'),
+          plain(`VSO-skat i alt ${results[0].year}–${year}`, t.taxTotal),
+          plain(`Skat ved hævning i alt ${results[0].year}–${year}`, t.extraTotal),
+        ].join('')
+      : '';
     return `
       ${people.length > 1 ? `<h3 class="fs-person">${esc(p.owner)}</h3>` : ''}
       <table class="tb-limit tx-table fs-table">
         <thead><tr><td class="fs-felt">Rubrik</td><td></td><td class="num">App</td><td class="num">Årsopg.</td><td class="num">Forskel</td></tr></thead>
-        <tbody>${rows.map(line).join('')}</tbody>
+        <tbody>${rows.map(line).join('')}${after}</tbody>
       </table>`;
   };
   const names = [...new Set(people.flatMap((p) => p.rentals.map((r) => r.ejendom)))];
