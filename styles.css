@@ -7713,6 +7713,7 @@ li.mg-pay-new {
 
 /* Overview → Formue */
 .fm-inv { background: #3a73b0; }
+.fm-sav { background: #6a5fb0; }
 .fm-prop { background: #4a8c4e; }
 .fm-pen { background: #c58f2e; }
 .fm-bars { display: grid; gap: 10px; margin-top: 8px; }

@@ -6,7 +6,7 @@ import {
   toISODate,
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
-import { createDefaultHousehold, normalizeHousehold } from './household.js';
+import { createDefaultHousehold, normalizeHousehold, savingsAccounts } from './household.js';
 import {
   DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
@@ -490,6 +490,17 @@ export class PortfolioStore {
     const h = this.getHousehold();
     const rest = (h.housingSplits || []).filter((s) => s.from !== split.from);
     h.housingSplits = remove ? rest : [...rest, split].sort((a, b) => a.from.localeCompare(b.from));
+    this.notify();
+  }
+
+  /** Formue: the savings accounts' balances, kr by account id (household.savings); the day typed is kept. */
+  saveSavingsBalances(balances, today = new Date().toISOString().slice(0, 10)) {
+    const h = this.getHousehold();
+    h.savings = savingsAccounts(h).map((a) => {
+      if (!(a.id in balances)) return a;
+      const kr = Math.max(0, Math.round(Number(balances[a.id]) || 0));
+      return kr === Math.round(Number(a.balance) || 0) ? a : { ...a, balance: kr, date: today };
+    });
     this.notify();
   }
 
