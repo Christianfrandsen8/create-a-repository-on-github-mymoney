@@ -3,6 +3,7 @@
 // no prose (the logic is in src/rental.js).
 
 import { quarterLabel, rentalSummary } from './rental.js';
+import { mortgageDebt } from './household.js';
 
 function esc(v) {
   return String(v ?? '')
@@ -147,9 +148,49 @@ function costsCard(s) {
     </section>`;
 }
 
+/**
+ * The rental's loans (laan rows with its ejendom): restgæld after the last ended term of each
+ * loan's plan (mortgageDebt, ≈ when that term is the plan's, not paid), friværdi ≈ = value ≈ −
+ * restgæld, belåningsgrad = restgæld ÷ value.
+ */
+export function rentalDebt(loans, value, today) {
+  const debts = mortgageDebt(loans, today);
+  const debt = debts.reduce((t, d) => t + Math.max(0, Number(d.balance) || 0), 0);
+  return { debts, debt, equity: value - debt, ltvPct: value > 0 ? (debt / value) * 100 : null };
+}
+
+function loanCard(loans, d, value) {
+  if (!loans.length) return '';
+  const rate = (l) => {
+    const r = [...(l.rates || [])].filter((x) => x.from <= new Date().toISOString().slice(0, 10)).pop();
+    return r ? `${r.annualPct.toLocaleString('en-US', { maximumFractionDigits: 3 })} %` : '';
+  };
+  return `
+    <section class="card">
+      <h2 class="card-title">Lån</h2>
+      <div class="table-wrap"><table class="tx-table mg-table">
+        <thead><tr><th></th><th class="num">Rente</th><th class="num">Restgæld</th></tr></thead>
+        <tbody>${loans
+          .map((l, i) => {
+            const x = d.debts[i];
+            return `<tr><td>${esc(l.name)}${x.date ? ` <small class="muted">${day(x.date)}${x.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num">${rate(l)}</td><td class="num">${kr(x.balance)}</td></tr>`;
+          })
+          .join('')}</tbody>
+        <tfoot>
+          ${loans.length > 1 ? `<tr><td>Restgæld i alt</td><td></td><td class="num">${kr(d.debt)}</td></tr>` : ''}
+          <tr><td>Værdi ≈</td><td></td><td class="num">${value ? kr(value) : '–'}</td></tr>
+          <tr class="mg-housing-total"><td>Friværdi ≈</td><td></td><td class="num ${d.equity >= 0 ? 'pos' : 'neg'}">${value ? kr(d.equity) : '–'}</td></tr>
+          <tr><td>Belåningsgrad</td><td></td><td class="num">${d.ltvPct != null ? `${d.ltvPct.toFixed(0)} %` : '–'}</td></tr>
+        </tfoot>
+      </table></div>
+    </section>`;
+}
+
 /** The whole page for one rental. property: an ejendom row of type 'udlejning'. */
-export function rentalPageHtml(property, book, { pickerHtml = '', date = new Date() } = {}) {
+export function rentalPageHtml(property, book, { pickerHtml = '', date = new Date(), loans = [] } = {}) {
   const s = rentalSummary(property, book, date);
+  const own = loans.filter((l) => l.ejendom === property.ejendom);
+  const d = rentalDebt(own, s.value, date.toISOString().slice(0, 10));
   const owners = s.owners.map((o) => `${o.ejer} ${Math.round(Number(o.andel) * 100)} %`).join(' · ');
   const e = s.estimate;
   return `
@@ -160,11 +201,13 @@ export function rentalPageHtml(property, book, { pickerHtml = '', date = new Dat
       <div class="esp-kpis">
         ${kpi('Værdi ≈', e ? `${kr(e.value)}<small>kr</small>` : '–', '', '', 'esp-kpi-big esp-kpi-dark')}
         ${e ? kpi('Udvikling siden køb', `${signed(e.gain)}<small>kr</small> <small>(${pct(e.gainPct)})</small>`, day(property.koebsdato), e.gain >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
+        ${own.length && e ? kpi('Friværdi ≈', `${kr(d.equity)}<small>kr</small>`, `Belåningsgrad ${d.ltvPct.toFixed(0)} %`, d.equity >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
         ${kpi('Husleje pr. md.', s.current ? `${kr(s.current.rent)}<small>kr</small>` : '–')}
         ${kpi('Bruttoafkast', s.grossYieldPct != null ? `${s.grossYieldPct.toFixed(1)}<small>%</small>` : '–')}
       </div>
     </section>
     ${leaseCard(s)}
+    ${loanCard(own, d, s.value)}
     ${valueCard(s)}
     ${costsCard(s)}`;
 }

@@ -6,7 +6,7 @@
 --   ejendom            one row per property (koebspris, koebsdato, areal_m2); a rental has type 'udlejning'
 --   ejendomsejer       who owns what share from when (supabase/ejendomsskat.sql)
 --   ejendomsskat       grundskyld per property, year and document
---   laan, laan_*       the property's loans, rates and paid terms
+--   laan, laan_*       the property's loans, rates and paid terms (laan.ejendom, added here)
 --   bank_transaktioner the rental account's postings (Jyske export)
 --   skatteopgoerelse   what was reported (rubrik 111, 117, 149 for virksomhedsskatteordningen)
 --
@@ -74,6 +74,9 @@ do $$ begin
     alter table public.ejendom add constraint ejendom_type_check check (type in ('hjem', 'udlejning'));
   end if;
 end $$;
+
+-- A loan's property (null = the home, 'Hjem'): the home's pages use only the home's loans.
+alter table public.laan add column if not exists ejendom text references public.ejendom (ejendom) on update cascade on delete set null;
 
 create table if not exists public.ejendom_skatteordning (
   ejendom      text not null references public.ejendom (ejendom) on update cascade on delete cascade,
