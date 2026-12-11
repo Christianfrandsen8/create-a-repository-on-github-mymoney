@@ -233,6 +233,9 @@ test('overviewRows: Janne\'s Demant net cost is added back to her løn and share
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by.demantBack.Janne, 5681);
   assert.equal(by.demantBack.Christian, 0);
+  assert.equal(by.income.label, 'Udbetalt løn');
+  assert.equal(by.wageWithDemant.Janne, 30000 + 5681);
+  assert.equal(by.wageWithDemant.Christian, 40000);
   assert.equal(by.demant.Janne + by.demant.Christian, 5681);
   assert.ok(Math.abs(by.demant.Janne - by.demant.Christian) <= 1);
   assert.equal(by.afterCosts.Janne, 35681);
