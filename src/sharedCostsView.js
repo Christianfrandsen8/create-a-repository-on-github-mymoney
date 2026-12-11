@@ -799,12 +799,13 @@ export function overviewCard(state) {
   const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
   const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
   const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today) });
-  const signed = (v, kind) => ((kind === 'move' || kind === 'note') && v >= 0.5 ? `+${kr(v)}` : kr(v));
+  // memo: shown for information only (Demant, already out of the løn): no sign, blank for 0.
+  const signed = (v, kind) => (kind === 'memo' && Math.abs(v) < 0.5 ? '' : (kind === 'move' || kind === 'note') && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
   // r.link: a Household spending page, or 'investments:plan' for Investments → Plan.
   const target = (l) => (l.startsWith('investments:') ? `data-tab="investments" data-investments-view="${esc(l.split(':')[1])}"` : `data-tab="spending" data-spending-view="${esc(l)}"`);
   const link = (r) => (r.link ? ` <button type="button" class="sc-link" ${target(r.link)} aria-label="Se ${esc(r.label)}">›</button>` : '');
-  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', info: 'sc-subtotal', note: 'sc-line sc-move sc-note' };
+  const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', sub: 'sc-subtotal', info: 'sc-subtotal', note: 'sc-line sc-move sc-note', memo: 'sc-line sc-move sc-note' };
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   const body = rows
     .map(
