@@ -828,10 +828,12 @@ export function overviewCard(state) {
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
   // Løn efter skat folds (Janne, 2026-12-11): the rows under it (heraf rentefradrag, heraf ejendomsskat,
   // Aktier Demant trukket i løn) are hidden until it is tapped; the same toggle as card 1's posts (main.js).
-  const UNDER_WAGE = ['wageDeduction', 'wagePropertyTax', 'demantBack'];
+  const UNDER_WAGE = ['wageDeduction', 'wagePropertyTax'];
+  // Løn inkl. Demant folds over its one part, Demant trukket i løn.
+  const UNDER_DEMANT = ['demantBack'];
   // Christian → Janne folds the same way, over its heraf Demant and heraf udligning rows.
   const UNDER_TRANSFER = ['personTransferDemant', 'personTransferEven'];
-  const FOLDS = { income: ['ov:income', UNDER_WAGE], personTransfer: ['ov:transfer', UNDER_TRANSFER] };
+  const FOLDS = { income: ['ov:income', UNDER_WAGE], wageWithDemant: ['ov:demant', UNDER_DEMANT], personTransfer: ['ov:transfer', UNDER_TRANSFER] };
   const has = (ids) => rows.some((r) => ids.includes(r.id));
   const folds = (r) => FOLDS[r.id] && has(FOLDS[r.id][1]);
   const partOf = (r) => Object.values(FOLDS).find(([, ids]) => ids.includes(r.id));
@@ -848,7 +850,7 @@ export function overviewCard(state) {
     `<div class="form-field"><label>${p}</label><input name="${name}${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="${placeholder}" value="${value ? Math.round(value) : ''}" /></div>`;
   const form = `<details class="tx-detail sc-edit"><summary>Ret løn</summary>
       <form class="modal-form" data-overview-edit>
-        <p class="esp-subhead">Løn efter skat</p>
+        <p class="esp-subhead">Udbetalt løn</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
         <div class="modal-footer"><button type="submit" class="btn btn-primary">Gem</button></div>
       </form></details>`;
