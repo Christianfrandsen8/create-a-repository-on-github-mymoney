@@ -26,6 +26,8 @@ const rows = [
   p('n5', '2024-02-01', 'Prøve husleje feb', 10000),
   p('n6', '2024-02-03', 'Ukendt butik', -300),
   p('n7', '2024-02-04', 'Realkredit termin', -4000),
+  p('n8', '2024-02-28', 'Til 1234 555666', -3000),
+  { ...p('n9', '2024-02-28', 'Til 1234 777888', -2000), hovedkategori: 'Lån og gæld', kategori: 'Forbrugslån' },
 ];
 
 test('guesses from the lease, the linked loan payment, owners and text', () => {
@@ -38,6 +40,8 @@ test('guesses from the lease, the linked loan payment, owners and text', () => {
   assert.equal(cat('n5'), 'husleje');
   assert.deepEqual(guessRental(rows.find((r) => r.noegle === 'n6'), ctx), { category: 'andet', unsure: true });
   assert.equal(cat('n7'), 'laan');
+  assert.equal(guessRental(rows.find((r) => r.noegle === 'n8'), { ...ctx, loans: [{ laanenummer: '555666' }] }).category, 'laan');
+  assert.equal(cat('n9'), 'laan'); // the bank's own category
 });
 
 test('a pick wins over the guess', () => {
@@ -63,7 +67,7 @@ test('rent is split into husleje and aconto, a linked loan payment into interest
 });
 
 test('cash flow and the result on a cash basis', () => {
-  const items = categorizeRental(rows, ctx);
+  const items = categorizeRental(rows.filter((r) => !['n8', 'n9'].includes(r.noegle)), ctx);
   const [y23, y24] = cashFlow(items, ctx, 'year');
   assert.equal(y23.result, 0); // only the deposit
   assert.equal(y23.net, 30000);

@@ -45,7 +45,8 @@ const RULES = [
   ['depositum', /depositum|deposit/],
   ['forudbetalt', /forudbetalt/],
   ['aconto', /aconto|varmeregnskab|vandregnskab|forbrugsregnskab/],
-  ['laan', /realkredit|totalkredit|nykredit|bolig ?lån|boliglaan|terminsydelse|termin\b|\blån\b|\blaan\b/],
+  // Jyske's own categories (Boliglån, Forbrugslån, Lån og gæld) count: the text checked holds them.
+  ['laan', /realkredit|totalkredit|nykredit|boliglån|boliglaan|forbrugslån|lån og gæld|terminsydelse|termin\b|(?<![a-zæøå])l(å|aa)n(?![a-zæøå])/],
   ['ejerforening', /e\/f\b|\bef\b|ejerforening|ejerforen|grundejerforening|fællesudgift/],
   ['ejendomsskat', /ejendomsskat|ejd\.? ?skat|grundskyld|kommune/],
   ['forsikring', /forsikring|tryg|topdanmark|codan|alm\.? ?brand|\bgf\b|\bif\b|lb ?forsikring/],
@@ -95,7 +96,7 @@ function nameWords(list) {
 export function guessRental(r, ctx = {}) {
   const key = rentalKey(r);
   const amount = num(r.beloeb);
-  const text = `${r.tekst || ''} ${r.kategori || ''}`.toLowerCase();
+  const text = `${r.tekst || ''} ${r.hovedkategori || ''} ${r.kategori || ''}`.toLowerCase();
   const linked = (rows) => (rows || []).some((x) => x.bank_konto === r.konto_nummer && x.bank_noegle === r.noegle);
   if (linked(ctx.loanPayments)) return { category: 'laan', unsure: false };
   if (linked(ctx.depositum)) return { category: 'depositum', unsure: false };
@@ -105,6 +106,12 @@ export function guessRental(r, ctx = {}) {
   if (amount < 0 && (ctx.loans || []).some((l) => l.bank_konto === r.konto_nummer && l.bank_kategori && text.includes(String(l.bank_kategori).toLowerCase()))) {
     return { category: 'laan', unsure: false };
   }
+  // Paid to one of the property's loans: its loan number is in the text ("Til <reg> <number>").
+  const digits = text.replace(/[^0-9]/g, '');
+  if (amount < 0 && (ctx.loans || []).some((l) => {
+    const n = String(l.laanenummer || '').replace(/[^0-9]/g, '');
+    return n.length >= 5 && digits.includes(n);
+  })) return { category: 'laan', unsure: false };
   if (amount > 0) {
     // A deposit or prepaid rent typed in with the same amount within a week.
     const near = (rows) => (rows || []).some((x) => !x.bank_noegle && Math.abs(num(x.beloeb) - amount) <= 1 && Math.abs(Date.parse(x.dato) - Date.parse(r.dato)) <= 7 * 86400000);
