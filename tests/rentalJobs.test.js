@@ -114,7 +114,7 @@ test('Rental jobs: tasks and yearly operations rows', () => {
   assert.deepEqual(tasks.map((t) => t.goto).sort(), ['rentalLoanStatements', 'rentalRegulation', 'rentalSettlement']);
   assert.match(tasks.find((t) => t.goto === 'rentalRegulation').label, /10,200 kr fra 1\.5 senest 30\.4/);
   assert.equal(ops.length, 3);
-  assert.ok(ops.every((o) => o.freq === 'Årligt' && o.target.includes('data-property-view="udl-R"')));
+  assert.ok(ops.every((o) => o.freq === 'Årligt' && o.target.includes('data-tab="rental" data-rental-view="R"')));
   const npi = ops.find((o) => o.label === 'NPI-regulering');
   assert.equal(npi.ok, false);
   assert.equal(npi.next, '2027-04-30');

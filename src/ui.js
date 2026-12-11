@@ -6,6 +6,7 @@ import {
   renderInvestmentsView,
   renderPensionView,
   renderPropertiesView,
+  renderRentalBusinessView,
   renderSpendingView,
 } from './householdViews.js';
 import { getPlatformColor } from './calculations.js';
@@ -113,6 +114,8 @@ export function renderApp(store) {
     renderInvestmentsView(mainEl, state, employeeUi);
   } else if (state.activeTab === 'properties') {
     renderPropertiesView(mainEl, state);
+  } else if (state.activeTab === 'rental') {
+    renderRentalBusinessView(mainEl, state);
   } else if (state.activeTab === 'pension') {
     renderPensionView(mainEl, state);
   } else if (state.activeTab === 'airbnb') {

@@ -24,9 +24,8 @@ import { liquidationTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
-import { rentalPageHtml } from './rentalView.js';
+import { rentalBusinessHtml } from './rentalBusinessView.js';
 import { rentalFormue } from './rentalJobs.js';
-import { rentalJobsCard } from './rentalJobsView.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
@@ -168,7 +167,7 @@ const FORMUE_PARTS = [
   { key: 'investments', label: 'Investeringer', tab: 'investments', cls: 'fm-inv' },
   { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
-  { key: 'rental', label: 'Udlejning', tab: 'properties', cls: 'fm-rent' },
+  { key: 'rental', label: 'Udlejning', tab: 'rental', cls: 'fm-rent' },
   { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
 ];
 
@@ -191,7 +190,7 @@ function formueCard(state) {
         ${row('Investeringer efter skat', 'investments', 'sc-post sc-single', 'investments')}
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
-        ${f.Total.rental ? row('Friværdi udlejning ≈', 'rental', 'sc-post sc-single', 'properties') : ''}
+        ${f.Total.rental ? row('Friværdi udlejning ≈', 'rental', 'sc-post sc-single', 'rental') : ''}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
@@ -909,28 +908,42 @@ function equityCard(p, s, mortgages, money) {
     </section>`;
 }
 
+/** Rental business: each rental from the udlejning tables, a pill per rental when there are several. */
+export function renderRentalBusinessView(container, state) {
+  const owner = ownerFilter(state);
+  const rentals = rentalBook.ready ? rentalsFor(rentalBook, owner) : [];
+  if (!rentals.length) {
+    container.innerHTML = `<section class="card"><h1 class="card-title">Rental business</h1><p class="esp-empty">${
+      rentalBook.ready ? `No rentals for ${esc(ownerName(owner))}.` : 'Loading…'
+    }</p></section>`;
+    return;
+  }
+  const r = rentals.find((x) => x.ejendom === state.rentalView) || rentals[0];
+  const items = rentals.map((x) => ({ id: x.ejendom, label: x.ejendom }));
+  container.innerHTML = rentalBusinessHtml(r, {
+    book: rentalBook,
+    loans: loanBook.rentalLoans || [],
+    propertyTax: loanBook.rentalPropertyTax || {},
+    state,
+    picker: items.length > 1 ? picker('rental', items, r.ejendom) : '',
+  });
+}
+
 export function renderPropertiesView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v, o) => esc(formatCurrency(v, ccy, o));
   const owner = ownerFilter(state);
   const h = filterHousehold(normalizeHousehold(state.household), owner);
-  // Rentals with facts in the database (supabase/udlejning.sql) get their own page; the app
-  // state's hand-typed rentals stay only while they hold something (a value, rent or loans).
-  const dbRentals = rentalBook.ready ? rentalsFor(rentalBook, owner) : [];
+  // Rentals with facts in the database (supabase/udlejning.sql) live in their own tab, Rental
+  // business (renderRentalBusinessView); the app state's hand-typed rentals stay here only while
+  // they hold something (a value, rent or loans).
   const typedIn = (p) => p.kind !== 'rental' || !rentalBook.ready || Number(p.value) > 0 || Number(p.monthlyRent) > 0 || (p.loans || []).length > 0;
   const own = h.properties.filter(typedIn);
-  const rentalId = (r) => `udl-${r.ejendom}`;
-  if (!own.length && !dbRentals.length) {
+  if (!own.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Properties</h1><p class="esp-empty">No properties for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
   }
-  const items = [...own.map((p) => ({ id: p.id, label: p.name })), ...dbRentals.map((r) => ({ id: rentalId(r), label: r.ejendom }))];
-  const dbPicked = dbRentals.find((r) => rentalId(r) === state.propertyView);
-  if (dbPicked || !own.length) {
-    const r = dbPicked || dbRentals[0];
-    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)), loans: loanBook.rentalLoans || [] }) + rentalJobsCard(r, rentalBook, loanBook.rentalLoans || []);
-    return;
-  }
+  const items = own.map((p) => ({ id: p.id, label: p.name }));
   const picked = own.find((x) => x.id === state.propertyView) || own[0];
   // The home's purchase price and size live in the ejendom table ('Hjem').
   const p = picked.kind === 'home' ? withPropertyFacts(picked, loanBook.properties.Hjem) : picked;

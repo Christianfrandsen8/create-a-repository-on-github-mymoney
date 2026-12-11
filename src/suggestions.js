@@ -36,7 +36,7 @@ export function sideTarget(side) {
 /** Where a side is, in the Opgaver rows' small text. */
 export function sideLabel(side) {
   const [tab, view] = String(side || '').split(':');
-  const tabs = { overview: 'Overview', spending: 'Household spending', investments: 'Investments', properties: 'Properties', pension: 'Pension', tax: 'Tax', airbnb: 'Airbnb' };
+  const tabs = { overview: 'Overview', spending: 'Household spending', investments: 'Investments', properties: 'Properties', rental: 'Rental business', pension: 'Pension', tax: 'Tax', airbnb: 'Airbnb' };
   const views = { overview: 'Overview', mortgage: 'Lån', housing: 'Boligudgifter', private: 'Privatudgifter', postings: 'Posteringer', plan: 'Plan', equateplus: 'EquatePlus', saxo: 'Saxo Bank', nordnet: 'Nordnet' };
   const a = tabs[tab] || '';
   return view && views[view] ? `${a} › ${views[view]}` : a;
