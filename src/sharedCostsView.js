@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -133,7 +133,8 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const privateMoves = h.privateMoves || {};
   const privPlace = (it) => movedPrivate(privateStructure[0], privateMoves[it.key]) || placeOf(privateStructure[0], it);
   const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: privPlace(it) }));
-  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
+  // One-offs are shared 50/50 whoever paid (mostly the joint renovation): half on each person.
+  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]).flatMap(splitHalves);
   const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
   // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).

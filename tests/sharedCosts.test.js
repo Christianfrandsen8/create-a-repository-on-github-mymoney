@@ -327,3 +327,11 @@ test('movedPrivate: a 2A line picked by hand, "-" for not budgeted, unknown line
   const targets = privateTargets(s).map(([v]) => v);
   assert.ok(targets.includes('Transport|Diesel') && targets.includes('Telefon|'));
 });
+
+import { splitHalves } from '../src/sharedCosts.js';
+
+test('splitHalves: a one-off paid by one person is half on each', () => {
+  const [j, c] = splitHalves({ owner: 'Janne', beloeb: -2000, key: 'k' });
+  assert.deepEqual([j.owner, j.beloeb, j.paidBy, c.owner, c.beloeb, c.whole], ['Janne', -1000, 'Janne', 'Christian', -1000, -2000]);
+  assert.equal(splitHalves({ owner: 'Joint', beloeb: -10 }).length, 1);
+});
