@@ -1,0 +1,263 @@
+// Rentals taxed under virksomhedsskatteordningen (VSO, ejendom_skatteordning): what the rental adds
+// to the owner's årsopgørelse each year, worked out from the facts, never stored.
+//
+//   rubrik 111  Overskud af virksomhed før renter: the rent and other income of the rental, minus
+//               its deductible running costs (ejerforening, grundskyld, forsikring, vedligeholdelse,
+//               administration, bank fees, other). Loan payments, deposits, prepaid rent, owner
+//               transfers and improvements (forbedringer, part of the anskaffelsessum) are not
+//               running costs and are left out.
+//   rubrik 117  Renteudgifter i virksomhed: rente + bidrag of the rental's loans' terms in the year
+//               (paid terms as the bank charged them, then the plan), from laan / laan_betalinger.
+//   rubrik 149  Indkomst til virksomhedsbeskatning: the result, 111 − 117. The årsopgørelse stores it
+//               with the form's sign (negative, it is moved out of personal income); compared as an amount.
+// The same figures fill the forskudsopgørelse's business fields: felt 221 (overskud før renter; a
+// loss goes in felt 435) and felt 488 (renteudgifter).
+//
+// Where the income and costs come from, per year:
+//   postings  the rental account's postings (ejendom_bankkonto → bank_transaktioner), each with a
+//             category (`categoryOf`, from the cash-flow module's categorisation or udlejning_kategori).
+//   lease     no categorised postings that year: the rent in force each day of the year from
+//             lejemaal_husleje (the contract's facts), and no other income; an estimate (≈).
+// Costs in a year without postings are carried from the latest earlier year that has them (≈).
+// Grundskyld: the ejendomsskat table's figure for the year when it has one (the billet, or the
+// calculation from the valuation), and then the year's ejendomsskat postings are left out, so it
+// is not counted twice. Everything is split between the owners by their share (ejendomsejer).
+
+import { inForce } from './rental.js';
+import { mortgageSchedule } from './mortgage.js';
+import { ejendomsskatFor, GRUNDSKYLD } from './ejendomsskat.js';
+
+/** The rubrikker of the årsopgørelse this module fills. */
+export const VSO_RUBRIKKER = { profit: '111', interest: '117', result: '149' };
+
+/**
+ * The rental account's categories and what they are for tax. Kept in step with the cash-flow
+ * categorisation (udlejning_kategori.kategori): income, cost (deductible running cost), loan (the
+ * whole ydelse; its rente and bidrag come from the loan tables), balance (deposits and prepaid rent,
+ * held for the tenant), owner (money in and out to the owner), capital (improvements).
+ */
+export const RENTAL_TAX_KINDS = {
+  husleje: { kind: 'income', label: 'Husleje' },
+  aconto: { kind: 'income', label: 'Aconto' },
+  ejerforening: { kind: 'cost', label: 'Ejerforening' },
+  ejendomsskat: { kind: 'cost', label: 'Grundskyld' },
+  forsikring: { kind: 'cost', label: 'Forsikring' },
+  vedligehold: { kind: 'cost', label: 'Vedligeholdelse' },
+  administration: { kind: 'cost', label: 'Administration' },
+  bank: { kind: 'cost', label: 'Bankgebyrer' },
+  andet: { kind: 'cost', label: 'Andet' },
+  laan: { kind: 'loan', label: 'Lån' },
+  depositum: { kind: 'balance', label: 'Depositum' },
+  forudbetalt: { kind: 'balance', label: 'Forudbetalt leje' },
+  ejer: { kind: 'owner', label: 'Ejer' },
+  forbedring: { kind: 'capital', label: 'Forbedring' },
+};
+
+const num = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
+const pad = (n) => String(n).padStart(2, '0');
+const dayIso = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The tax scheme of a property in force at any time in the year (the latest row starting by 31 Dec). */
+export function schemeFor(taxScheme, ejendom, year) {
+  const row = inForce((taxScheme || []).filter((r) => r.ejendom === ejendom), `${year}-12-31`);
+  return row ? row.ordning : null;
+}
+
+/** The owners of a property in a year with their share: [{ owner, share }]. */
+export function rentalOwners(owners, ejendom, year) {
+  const first = `${year}-01-01`;
+  const last = `${year}-12-31`;
+  const held = new Map();
+  for (const o of owners || []) {
+    if (o.ejendom !== ejendom || o.fra > last || (o.til && o.til < first)) continue;
+    held.set(o.ejer, Math.max(held.get(o.ejer) || 0, num(o.andel)));
+  }
+  return [...held].map(([owner, share]) => ({ owner, share })).filter((o) => o.share > 0);
+}
+
+/**
+ * The rent the leases give in a year, day by day: each day earns the rent in force that day ÷ the
+ * days of its month, while a lease runs. leases: lejemaal rows of the property; rent: lejemaal_husleje.
+ * Returns kr (unrounded).
+ */
+export function leaseRentYear(leases, rent, year) {
+  let total = 0;
+  for (const lease of leases || []) {
+    const rows = (rent || []).filter((r) => r.lejemaal_id === lease.id);
+    if (!rows.length) continue;
+    for (let d = new Date(Date.UTC(year, 0, 1)); d.getUTCFullYear() === year; d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = dayIso(d);
+      if (day < lease.start_dato || (lease.slut_dato && day > lease.slut_dato)) continue;
+      const r = inForce(rows, day);
+      if (r) total += num(r.beloeb_md) / daysInMonth(year, d.getUTCMonth() + 1);
+    }
+  }
+  return total;
+}
+
+/** Income and costs of the categorised postings of one year: { income: Map, costs: Map, count }. */
+function postingTotals(postings, categoryOf, year, kinds) {
+  const income = new Map();
+  const costs = new Map();
+  let count = 0;
+  for (const p of postings || []) {
+    if (String(p.dato || '').slice(0, 4) !== String(year)) continue;
+    const id = categoryOf(p);
+    const k = id && kinds[id];
+    if (!k) continue;
+    count += 1;
+    if (k.kind === 'income') income.set(id, (income.get(id) || 0) + num(p.beloeb));
+    else if (k.kind === 'cost') costs.set(id, (costs.get(id) || 0) - num(p.beloeb));
+  }
+  return { income, costs, count };
+}
+
+/** Rente + bidrag of the loans' terms in a year: { amount, est, parts }. */
+export function rentalInterestYear(loans, year) {
+  let amount = 0;
+  let est = false;
+  const parts = [];
+  for (const loan of loans || []) {
+    const rows = mortgageSchedule(loan).filter((r) => r.date.startsWith(`${year}-`));
+    if (!rows.length) continue;
+    const interest = rows.reduce((t, r) => t + r.interest, 0);
+    const contribution = rows.reduce((t, r) => t + r.contribution, 0);
+    const planned = rows.some((r) => !r.paid);
+    est = est || planned;
+    amount += interest + contribution;
+    parts.push({ label: `${loan.name}: rente, ${rows.length} terminer`, amount: interest });
+    if (contribution) parts.push({ label: `${loan.name}: bidrag`, amount: contribution });
+  }
+  return { amount, est, parts };
+}
+
+/**
+ * One rental's VSO figures for a year, for the whole property and per owner.
+ *   property      the ejendom row (type 'udlejning')
+ *   book          rentalBook (owners, taxScheme, leases, rent)
+ *   postings      the rental account's postings ([{ konto_nummer, noegle, dato, beloeb, ... }])
+ *   categoryOf    posting → category id (RENTAL_TAX_KINDS); null leaves it out
+ *   loans         the property's loans (loanFromDb)
+ *   propertyTax   ejendomsskatBook(...) of this property only, or null
+ * Returns null when the property is not under VSO that year or not owned then, else
+ * { year, ejendom, scheme, basis ('postings' | 'lease'), costsFrom, profit, interest, result, owners }
+ * where profit/interest/result = { amount, est, parts } for the whole property and
+ * owners = [{ owner, share, profit, interest, result }] (the owner's share).
+ */
+export function rentalTaxYear({ year, property, book = {}, postings = [], categoryOf = () => null, loans = [], propertyTax = null, kinds = RENTAL_TAX_KINDS, today = new Date() }) {
+  const ejendom = property.ejendom;
+  const scheme = schemeFor(book.taxScheme, ejendom, year);
+  const owners = rentalOwners(book.owners, ejendom, year);
+  if (scheme !== 'VSO' || !owners.length) return null;
+  const unfinished = year >= today.getFullYear();
+
+  // Grundskyld from the ejendomsskat table, when it has the year.
+  const tax = propertyTax ? ejendomsskatFor(propertyTax, year) : null;
+  const grundskyld = tax ? tax.lines.filter((l) => l.post === GRUNDSKYLD) : [];
+  const grundskyldKr = grundskyld.reduce((t, l) => t + l.amount, 0);
+  const grundskyldEst = grundskyld.some((l) => l.calculated || l.carried);
+
+  const own = postingTotals(postings, categoryOf, year, kinds);
+  const basis = own.count ? 'postings' : 'lease';
+  const income = [];
+  if (basis === 'postings') {
+    for (const [id, kr] of own.income) income.push({ label: kinds[id].label, amount: kr });
+  } else {
+    const leases = (book.leases || []).filter((l) => l.ejendom === ejendom);
+    const kr = leaseRentYear(leases, book.rent, year);
+    if (kr) income.push({ label: 'Husleje efter lejekontrakt', amount: kr });
+  }
+  // Costs: this year's postings, else the latest earlier year's (≈).
+  let costsFrom = year;
+  let costs = own.costs;
+  if (!own.count) {
+    const years = [...new Set((postings || []).map((p) => Number(String(p.dato).slice(0, 4))))].filter((y) => y < year).sort((a, b) => b - a);
+    for (const y of years) {
+      const t = postingTotals(postings, categoryOf, y, kinds);
+      if (t.costs.size) {
+        costs = t.costs;
+        costsFrom = y;
+        break;
+      }
+    }
+  }
+  const costParts = [];
+  for (const [id, kr] of costs) {
+    if (id === 'ejendomsskat' && grundskyld.length) continue;
+    costParts.push({ label: costsFrom === year ? kinds[id].label : `${kinds[id].label} (som ${costsFrom})`, amount: -kr });
+  }
+  if (grundskyld.length) costParts.push({ label: grundskyldEst ? 'Grundskyld, beregnet' : 'Grundskyld', amount: -grundskyldKr });
+
+  const profitParts = [...income, ...costParts].filter((p) => Math.abs(p.amount) >= 0.5);
+  const profit = {
+    amount: profitParts.reduce((t, p) => t + p.amount, 0),
+    est: unfinished || basis === 'lease' || costsFrom !== year || grundskyldEst,
+    parts: profitParts,
+  };
+  const interest = rentalInterestYear(loans, year);
+  const result = { amount: profit.amount - interest.amount, est: profit.est || interest.est, parts: [{ label: 'Overskud før renter', amount: profit.amount }, { label: 'Renteudgifter', amount: -interest.amount }] };
+
+  const scale = (x, share) => ({ amount: x.amount * share, est: x.est, parts: share === 1 ? x.parts : x.parts.map((p) => ({ ...p, label: `${p.label} · ${Math.round(share * 100)} %`, amount: p.amount * share })) });
+  return {
+    year,
+    ejendom,
+    scheme,
+    basis,
+    costsFrom,
+    profit,
+    interest,
+    result,
+    owners: owners.map(({ owner, share }) => ({ owner, share, profit: scale(profit, share), interest: scale(interest, share), result: scale(result, share) })),
+  };
+}
+
+/** A check within 1 % or 1,000 kr: the app's figure against the årsopgørelse. */
+export const vsoMatches = (app, skat) => app != null && skat != null && Math.abs(app - skat) <= Math.max(1000, Math.abs(skat) * 0.01);
+
+/**
+ * The VSO figures of every rental for a year, joined per owner, for the Tax tab and the
+ * forskudsopgørelse: [{ owner, profit, interest, result, rentals: [rentalTaxYear …], checks }].
+ * ctx: { book, postingsFor(property), categoryOf, loansFor(property), propertyTaxFor(property), skat, today }.
+ */
+export function vsoYear(year, ctx) {
+  const rentals = (ctx.book.properties || [])
+    .filter((p) => p.type === 'udlejning')
+    .map((property) =>
+      rentalTaxYear({
+        year,
+        property,
+        book: ctx.book,
+        postings: ctx.postingsFor ? ctx.postingsFor(property) : [],
+        categoryOf: ctx.categoryOf || (() => null),
+        loans: ctx.loansFor ? ctx.loansFor(property) : [],
+        propertyTax: ctx.propertyTaxFor ? ctx.propertyTaxFor(property) : null,
+        today: ctx.today || new Date(),
+      })
+    )
+    .filter(Boolean);
+  const people = new Map();
+  const add = (a, b, prefix) => ({ amount: a.amount + b.amount, est: a.est || b.est, parts: [...a.parts, ...b.parts.map((p) => ({ ...p, label: prefix ? `${prefix}: ${p.label}` : p.label }))] });
+  const zero = () => ({ amount: 0, est: false, parts: [] });
+  for (const r of rentals) {
+    for (const o of r.owners) {
+      const cur = people.get(o.owner) || { owner: o.owner, profit: zero(), interest: zero(), result: zero(), rentals: [] };
+      const prefix = rentals.length > 1 ? r.ejendom : '';
+      cur.profit = add(cur.profit, o.profit, prefix);
+      cur.interest = add(cur.interest, o.interest, prefix);
+      cur.result = add(cur.result, o.result, prefix);
+      cur.rentals.push(r);
+      people.set(o.owner, cur);
+    }
+  }
+  const saved = (ctx.skat || []).filter((r) => Number(r.aar) === year && r.kilde_type === 'årsopgørelse');
+  return [...people.values()].map((p) => {
+    const checks = {};
+    for (const [key, rubrik] of Object.entries(VSO_RUBRIKKER)) {
+      const row = saved.find((r) => r.person === p.owner && String(r.rubrik) === rubrik);
+      const skatKr = row ? (key === 'profit' ? Number(row.vaerdi) : Math.abs(Number(row.vaerdi))) : null;
+      checks[rubrik] = { app: Math.round(p[key].amount), skat: skatKr, kilde: row ? row.kilde || `Årsopgørelse ${year}` : null };
+    }
+    return { ...p, checks };
+  });
+}

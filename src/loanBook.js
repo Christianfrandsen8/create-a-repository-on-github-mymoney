@@ -4,6 +4,9 @@
 import { loanFromDb, matchLoanPayments } from './mortgage.js';
 import { ejendomsejere, ejendomsskatBook, ejendomsvurderinger } from './ejendomsskat.js';
 
+/** The home's name in the property tables (ejendom, ejendomsskat, ejendomsejer, ...). */
+export const HOME = 'Hjem';
+
 export const loanBook = {
   ready: false, // false until the tables can be read (e.g. not created yet)
   loans: [], // loanFromDb(...) per loan
@@ -11,7 +14,8 @@ export const loanBook = {
   unmatched: [], // laan_betalinger rows found in the bank's transactions, not saved yet
   housing: [], // bank transactions that may be husleje (see HOUSING_BUCKETS in mortgage.js)
   propertyTaxReady: false, // false until the ejendomsskat table can be read
-  propertyTax: null, // ejendomsskatBook(...): the documents' lines, the valuations and the owners
+  propertyTax: null, // ejendomsskatBook(...) of the home ('Hjem'): the documents' lines, the valuations and the owners
+  rentalPropertyTax: {}, // { ejendom: ejendomsskatBook(...) } for each rental (its grundskyld)
   propertiesReady: false, // false until the ejendom table can be read
   properties: {}, // ejendom rows by name ('Hjem'): purchase price (koebspris) and size (areal_m2)
   busy: false,
@@ -36,12 +40,17 @@ export async function loadLoans(sb) {
   loanBook.propertiesReady = !ejendom.error;
   loanBook.properties = Object.fromEntries((ejendom.error ? [] : ejendom.data || []).map((r) => [r.ejendom, r]));
   loanBook.propertyTaxReady = !ejendomsskat.error;
-  loanBook.propertyTax = ejendomsskat.error
-    ? null
-    : ejendomsskatBook(ejendomsskat.data || [], {
-        valuations: vurdering.error ? [] : ejendomsvurderinger(vurdering.data || []),
-        owners: ejere.error ? [] : ejendomsejere(ejere.data || []),
-      });
+  // One book per property: the home's ('Hjem', also rows with no ejendom) in propertyTax, each
+  // rental's in rentalPropertyTax, so a rental's owners and grundskyld never reach the home's figures.
+  const ofProperty = (rows, name) => (rows || []).filter((r) => (r.ejendom || HOME) === name);
+  const bookFor = (name) =>
+    ejendomsskatBook(ofProperty(ejendomsskat.data, name), {
+      valuations: vurdering.error ? [] : ejendomsvurderinger(ofProperty(vurdering.data, name)),
+      owners: ejere.error ? [] : ejendomsejere(ofProperty(ejere.data, name)),
+    });
+  loanBook.propertyTax = ejendomsskat.error ? null : bookFor(HOME);
+  const others = ejendomsskat.error ? [] : [...new Set([...(ejendomsskat.data || []), ...(ejere.data || [])].map((r) => r.ejendom).filter((n) => n && n !== HOME))];
+  loanBook.rentalPropertyTax = Object.fromEntries(others.map((n) => [n, bookFor(n)]));
   loanBook.ready = !laan.error && !satser.error && !betalinger.error;
   if (!loanBook.ready) {
     loanBook.loans = [];

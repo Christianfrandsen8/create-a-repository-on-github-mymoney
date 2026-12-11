@@ -3,7 +3,9 @@
 //     sales, normal accounts, other share income at 27/42%, then the aktiesparekonto at 17% as
 //     its own bar), and per person a table of the same. Paid once a year after the year ends.
 //  2. Rental income (Airbnb): deduction, 40% tax-free, the rest capital income, per person.
-//  3. Mortgage interest (rentefradrag).
+//  3. Udlejning (virksomhedsordning): the rentals under VSO, rubrik 111, 117, 149 against the
+//     årsopgørelse (src/rentalTax.js), in Danish.
+//  3b. Mortgage interest (rentefradrag).
 //  4. Ejendomsskat (property tax, src/ejendomsskatView.js) for the tab's year and the person filter.
 //  5. Tax buffer: where the money for the tax comes from (current year only).
 //  0. For the current and coming years, first: the forskudsopgørelse, what to type in each of SKAT's
@@ -12,8 +14,9 @@
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, rentalVso, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { forskudMatches } from './forskud.js';
+import { vsoMatches } from './rentalTax.js';
 import { personStories } from './sharedCostsView.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
@@ -481,6 +484,53 @@ function forskudCard(state, year, salaries) {
     </section>`;
 }
 
+/**
+ * Card: the rentals under virksomhedsskatteordningen for the year, per owner: rubrik 111 overskud før
+ * renter, 117 renteudgifter and 149 the result, the app's figure against the årsopgørelse (✓ within
+ * 1 % or 1,000 kr; a difference in red: rubrik 111 may also hold other business income). Each row taps
+ * open to its parts, as on the forskudsopgørelse card (state.forskudOpen, key 'vso|…').
+ */
+function vsoCard(state, year) {
+  const shown = shownPeople(state);
+  const people = rentalVso(year).filter((p) => shown.includes(p.owner));
+  if (!people.length) return '';
+  const rows = [
+    { rubrik: '111', key: 'profit', post: 'Overskud før renter' },
+    { rubrik: '117', key: 'interest', post: 'Renteudgifter' },
+    { rubrik: '149', key: 'result', post: 'Resultat', sum: true },
+  ];
+  const parts = (list) =>
+    `<div class="fs-parts">${list.map((x) => `<div><span>${esc(x.label)}</span><span>${esc(daKr(x.amount))}</span></div>`).join('')}${
+      list.length > 1 ? `<div class="fs-parts-sum"><span>I alt</span><span>${esc(daKr(list.reduce((t, x) => t + x.amount, 0)))}</span></div>` : ''
+    }</div>`;
+  const table = (p) => {
+    const line = (r) => {
+      const fig = p[r.key];
+      const c = p.checks[r.rubrik];
+      const key = `vso|${p.owner}|${r.rubrik}`;
+      const open = state.forskudOpen === key;
+      const skat = c.skat == null ? '<td class="num fs-last">—</td>' : `<td class="num fs-last">${esc(daKr(c.skat))}${vsoMatches(c.app, c.skat) ? ' <span class="pos">✓</span>' : ''}</td>`;
+      const diff = c.skat != null && !vsoMatches(c.app, c.skat) ? `<td class="num neg">${esc(daKr(c.app - c.skat))}</td>` : '<td class="num"></td>';
+      return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(`${fig.est ? '≈ ' : ''}${daKr(fig.amount)}`)}</td>${skat}${diff}</tr>
+        <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="4">${parts(fig.parts)}</td></tr>`;
+    };
+    return `
+      ${people.length > 1 ? `<h3 class="fs-person">${esc(p.owner)}</h3>` : ''}
+      <table class="tb-limit tx-table fs-table">
+        <thead><tr><td class="fs-felt">Rubrik</td><td></td><td class="num">App</td><td class="num">Årsopg.</td><td class="num">Forskel</td></tr></thead>
+        <tbody>${rows.map(line).join('')}</tbody>
+      </table>`;
+  };
+  const names = [...new Set(people.flatMap((p) => p.rentals.map((r) => r.ejendom)))];
+  return `
+    <section class="card" id="vso">
+      <h2 class="card-title">Udlejning (virksomhedsordning) ${year}</h2>
+      <p class="card-subtitle">${esc(names.join(', '))}${people.length === 1 ? ` · ${esc(people[0].owner)}` : ''} · kr</p>
+      ${people.map(table).join('')}
+      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som årsopgørelsen</p>
+    </section>`;
+}
+
 export function renderTaxView(container, state, employeeUi = null) {
   const ccy = state.displayCurrency || 'DKK';
   const now = new Date();
@@ -490,7 +540,7 @@ export function renderTaxView(container, state, employeeUi = null) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
+  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${vsoCard(state, year)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
     ready: loanBook.propertyTaxReady,
     book: loanBook.propertyTax,
     year,
