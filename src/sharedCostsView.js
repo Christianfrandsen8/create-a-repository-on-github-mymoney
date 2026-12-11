@@ -829,10 +829,14 @@ export function overviewCard(state) {
   // Løn efter skat folds (Janne, 2026-12-11): the rows under it (heraf rentefradrag, heraf ejendomsskat,
   // Aktier Demant trukket i løn) are hidden until it is tapped; the same toggle as card 1's posts (main.js).
   const UNDER_WAGE = ['wageDeduction', 'wagePropertyTax', 'demantBack'];
-  const wageFolds = rows.some((r) => UNDER_WAGE.includes(r.id));
-  const folds = (r) => r.id === 'income' && wageFolds;
-  const rowCls = (r) => `${cls[r.kind]}${folds(r) ? ' sc-foldable' : ''}${UNDER_WAGE.includes(r.id) ? ' sc-folded' : ''}`;
-  const foldAttr = (r) => (folds(r) ? ' data-sc-fold="ov:income" aria-expanded="false" tabindex="0" role="button"' : UNDER_WAGE.includes(r.id) ? ' data-sc-part="ov:income"' : '');
+  // Christian → Janne folds the same way, over its heraf Demant and heraf udligning rows.
+  const UNDER_TRANSFER = ['personTransferDemant', 'personTransferEven'];
+  const FOLDS = { income: ['ov:income', UNDER_WAGE], personTransfer: ['ov:transfer', UNDER_TRANSFER] };
+  const has = (ids) => rows.some((r) => ids.includes(r.id));
+  const folds = (r) => FOLDS[r.id] && has(FOLDS[r.id][1]);
+  const partOf = (r) => Object.values(FOLDS).find(([, ids]) => ids.includes(r.id));
+  const rowCls = (r) => `${cls[r.kind]}${folds(r) ? ' sc-foldable' : ''}${partOf(r) ? ' sc-folded' : ''}`;
+  const foldAttr = (r) => (folds(r) ? ` data-sc-fold="${FOLDS[r.id][0]}" aria-expanded="false" tabindex="0" role="button"` : partOf(r) ? ` data-sc-part="${partOf(r)[0]}"` : '');
   const chevron = (r) => (folds(r) ? '<span class="sc-chevron" aria-hidden="true">▸</span>' : '');
   const body = rows
     .map(
