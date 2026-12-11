@@ -550,16 +550,19 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // Janne's Demant shares: bought from her gross pay, so her løn as paid out is already lower by the
   // net cost (amount × (1 − salary tax)). The household shares the purchase 50/50 (Janne, 2026-12-11):
   // the net cost is added back to Janne's løn ("Aktier Demant trukket i løn", +) and then deducted as
-  // an investment, half each. The totals are unchanged; the udligning falls by Christian's half, which
-  // is now shown on his column instead of hidden in the udligning.
+  // an investment by Janne, with Christian's half moved to her on its own row under Til rådighed.
   const demant = Math.max(0, Math.round(Number(demantNet) || 0));
   const demantBack = { Janne: demant, Christian: 0 };
   const demantHalf = { Janne: Math.round(demant / 2), Christian: demant - Math.round(demant / 2) };
   // Tilbage efter udgifter: the løn (with Demant added back) less every budgeted cost.
   const afterCosts = minus(plus(inc, demantBack), ydelse, sharedRest, food, privateFixed);
-  const left = minus(afterCosts, inv, demantHalf);
+  // As the money moves (Janne, 2026-12-11): Janne pays the whole purchase (it is out of her løn), then
+  // Christian pays her his half ("Christians del af Demant"), then the udligning evens the rest.
+  const left = minus(afterCosts, inv, demantBack);
+  const demantShare = { Janne: demantHalf.Christian, Christian: -demantHalf.Christian };
+  const afterShare = plus(left, demantShare);
   // Udligning: the one with more pays half the difference to the other, so both have the same.
-  const half = Math.round((left.Christian - left.Janne) / 2);
+  const half = Math.round((afterShare.Christian - afterShare.Janne) / 2);
   const personTransfer = () => {
     const total = half + demantHalf.Christian;
     if (!total) return [];
@@ -589,10 +592,11 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('privateFixed', 'Private udgifter', privateFixed, 'cost', 'overview'),
     row('afterCosts', 'Tilbage efter udgifter', afterCosts, 'sub'),
     row('invest', 'Investeringer', inv, 'cost', 'investments:plan'),
-    ...(demant ? [row('demant', 'Demant (½ hver)', demantHalf, 'cost', 'investments:equateplus')] : []),
+    ...(demant ? [row('demant', 'Demant', demantBack, 'cost', 'investments:equateplus')] : []),
     row('left', 'Til rådighed', left, 'sum'),
+    ...(demantHalf.Christian ? [row('demantShare', 'Christians del af Demant', demantShare, 'move')] : []),
     row('move', 'Udligning', { Janne: half, Christian: -half }, 'move'),
-    row('even', 'Efter udligning', { Janne: left.Janne + half, Christian: left.Christian - half }, 'sum'),
+    row('even', 'Efter udligning', { Janne: afterShare.Janne + half, Christian: afterShare.Christian - half }, 'sum'),
     // Overførsel budgetkonto: the 1A budget with the loan as shown here (the 12-month average).
     row('transfers', 'Overførsler', plus(ydelse, sharedRest, food), 'info'),
     row('budgetTransfer', 'Budgetkonto', plus(ydelse, sharedRest), 'cost', 'overview'),

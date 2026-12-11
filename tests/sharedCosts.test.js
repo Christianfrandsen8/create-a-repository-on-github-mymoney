@@ -237,10 +237,14 @@ test('overviewRows: Janne\'s Demant net cost is added back to her løn and share
   assert.equal(by.wageWithDemant.Janne, 30000 + 5681);
   assert.equal(by.wageWithDemant.Christian, 40000);
   assert.equal(by.demant.Janne + by.demant.Christian, 5681);
-  assert.ok(Math.abs(by.demant.Janne - by.demant.Christian) <= 1);
+  assert.equal(by.demant.Janne, 5681);
+  assert.equal(by.demant.Christian, 0);
+  assert.equal(by.demantShare.Janne, 2840);
+  assert.equal(by.demantShare.Christian, -2840);
+  assert.equal(by.left.Janne, 30000 + 5681 - 5681);
   assert.equal(by.afterCosts.Janne, 35681);
-  assert.equal(by.personTransfer.Janne, by.move.Janne + by.demant.Christian);
-  assert.equal(by.personTransferDemant.Janne, by.demant.Christian);
+  assert.equal(by.personTransfer.Janne, by.move.Janne + by.demantShare.Janne);
+  assert.equal(by.personTransferDemant.Janne, by.demantShare.Janne);
   assert.equal(by.personTransferEven.Janne, by.move.Janne);
   assert.equal(by.left.total, 70000);
   // Evened out the same as before: each ends with half of what is left.
@@ -248,6 +252,7 @@ test('overviewRows: Janne\'s Demant net cost is added back to her løn and share
   assert.equal(by.even.Janne + by.even.Christian, 70000);
   assert.equal(by.move.Janne, (40000 - 2840) - (30000 + 5681 - 2841) > 0 ? Math.round(((40000 - 2840) - (30000 + 5681 - 2841)) / 2) : by.move.Janne);
   assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'afterCosts')).map((r) => r.id).slice(0, 4), ['afterCosts', 'invest', 'demant', 'left']);
+  assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'left')).map((r) => r.id).slice(0, 4), ['left', 'demantShare', 'move', 'even']);
 });
 
 test('overviewRows: rentefradrag and ejendomsskat in the løn are shown signed, totals unchanged', async () => {
