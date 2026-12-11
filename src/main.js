@@ -58,6 +58,7 @@ import {
   saveLoanPayments,
   saveLoanRate,
 } from './loanBook.js';
+import { loadRentals, rentalBook } from './rentalBook.js';
 import { escapeHtml, renderApp } from './ui.js';
 import {
   addShareIncome,
@@ -980,10 +981,14 @@ async function withLoading(task) {
  */
 async function reloadTradeBook({ quiet = false } = {}) {
   if (!demantDb) return;
-  const [, , , trades] = await Promise.all([
+  const [, , , , trades] = await Promise.all([
     // Airbnb tables (supabase/airbnb.sql); missing tables just mean the app state is used.
     loadAirbnb(demantDb).catch(() => {
       airbnbDb.ready = false;
+    }),
+    // Rental tables (supabase/udlejning.sql); missing tables just mean the hand-typed figures are used.
+    loadRentals(demantDb).catch(() => {
+      rentalBook.ready = false;
     }),
     Promise.all([loadBank(demantDb), loadLoans(demantDb), loadBudget(demantDb)]).catch((err) => {
       bankBook.error = err.message;
