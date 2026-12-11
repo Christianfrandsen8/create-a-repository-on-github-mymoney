@@ -3896,7 +3896,8 @@ dl.esp-logic-example dd {
 
 /* Break-even card: the calculation under the plot */
 .esp-be-logic { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
-.esp-be-logic-title { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--ink-primary); }
+.esp-be-logic-title { font-size: 16px; font-weight: 700; color: var(--ink-primary); gap: 12px; }
+.esp-be-logic.esp-details { padding-top: 0; }
 .esp-be-logic .esp-logic-example th { width: 11rem; }
 .esp-be-logic strong.pos { color: var(--pos-text); }
 .esp-be-logic strong.neg { color: var(--neg-text); }
