@@ -20,6 +20,8 @@ import { cardHead, periodPick, viewOf } from './viewPick.js';
 import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
 import { planForMonth } from './investmentPlanView.js';
 import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
+import { rentalBook } from './rentalBook.js';
+import { rentalJobs } from './rentalJobs.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -875,6 +877,7 @@ export const TASK_GROUPS = [
   { id: 'invest', label: 'Investeringer' },
   { id: 'upload', label: 'Uploads' },
   { id: 'budget', label: 'Budgetkorrektioner' },
+  { id: 'rental', label: 'Udlejning' },
   { id: 'forslag', label: 'Forslag' },
 ];
 
@@ -910,6 +913,8 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
     if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).map((o) => o.label).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: open[0].id });
     if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', group: 'budget', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
   }
+  // The rentals' yearly jobs: NPI regulation, heat/water settlement, the loans' year-end statements.
+  for (const t of rentalJobs(rentalBook, loanBook.rentalLoans || [], today).tasks) out.push({ ...t, group: 'rental' });
   for (const f of suggestionBook.rows || []) {
     const where = [f.detalje, sideLabel(f.side)].filter(Boolean).join(' · ');
     out.push({ id: `forslag-${f.id}`, group: 'forslag', forslag: f.id, label: f.titel, where, target: sideTarget(f.side), goto: f.goto || '' });
@@ -934,7 +939,7 @@ export function tasksCard(state) {
   const tasks = overviewTasks(state);
   if (!tasks.length) return '';
   const row = (t) => {
-    const go = `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong>${esc(t.label)}</strong>${t.where ? `<small>${esc(t.where)}</small>` : ''}</span>${t.forslag ? '' : '<span aria-hidden="true">›</span>'}</button>`;
+    const go = `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong${t.overdue ? ' class="ops-due"' : ''}>${esc(t.label)}</strong>${t.where ? `<small>${esc(t.where)}</small>` : ''}</span>${t.forslag ? '' : '<span aria-hidden="true">›</span>'}</button>`;
     if (!t.forslag) return `<li>${go}</li>`;
     const id = esc(t.forslag);
     return `<li class="ov-forslag">${go}<span class="ov-forslag-act"><button type="button" class="ov-mark" data-forslag-status="udfoert" data-forslag-id="${id}" aria-label="Udført">✓</button><button type="button" class="ov-mark" data-forslag-status="afvist" data-forslag-id="${id}" aria-label="Afvis">×</button></span></li>`;
@@ -1009,11 +1014,14 @@ export function operationsRows(state, today = new Date().toISOString().slice(0, 
       /* no loan row */
     }
   }
+  // The rentals' yearly jobs (src/rentalJobs.js), soonest first.
+  rows.push(...rentalJobs(rentalBook, loanBook.rentalLoans || [], today).ops.sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : 0)));
   return rows;
 }
 
 export function operationsCard(state) {
   const rows = operationsRows(state);
+  const thisYear = String(new Date().getFullYear());
   if (!rows.length) return '';
   const groups = [...new Set(rows.map((r) => r.freq))];
   const body = groups
@@ -1021,7 +1029,7 @@ export function operationsCard(state) {
       (g) => `<tr class="sc-section"><th scope="row" colspan="3">${esc(g)}</th></tr>${rows
         .filter((r) => r.freq === g)
         .map(
-          (r) => `<tr class="sc-line"><th scope="row"><button type="button" class="sc-link ops-link" ${r.target}><strong>${esc(r.label)} ›</strong><small>${esc(r.when)}</small></button></th><td class="num">${esc(daShort(r.next).slice(0, -5))}</td><td class="num${r.ok === false ? ' ops-due' : ''}">${esc(r.status)}</td></tr>`
+          (r) => `<tr class="sc-line"><th scope="row"><button type="button" class="sc-link ops-link" ${r.target}><strong>${esc(r.label)} ›</strong><small>${esc(r.when)}</small></button></th><td class="num">${esc(r.next && r.next.slice(0, 4) !== thisYear ? daShort(r.next) : daShort(r.next).slice(0, -5))}</td><td class="num${r.ok === false ? ' ops-due' : ''}">${esc(r.status)}</td></tr>`
         )
         .join('')}`
     )
