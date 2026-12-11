@@ -225,3 +225,14 @@ test('PortfolioStore.applyPostingChoices saves many category picks with one noti
   assert.deepEqual(after.bankOverrides, { 'a|1': 'food', 'a|2': 'gifts', 'a|3': 'health' });
   assert.deepEqual(after.postMoves, { 'b|1': 'bolig|varme' });
 });
+
+test('PortfolioStore.applyPostingChoices: a 2A line, and a category that takes a posting out of 2A', () => {
+  const store = new PortfolioStore(createSampleState());
+  store.getHousehold().privateMoves = { 'a|9': 'Frisør|' };
+  store.applyPostingChoices({ labels: { 'a|1': '2a:Transport|Diesel', 'a|2': '-:gifts', 'a|9': 'health' } });
+  const h = store.getHousehold();
+  assert.deepEqual(h.privateMoves, { 'a|1': 'Transport|Diesel', 'a|2': '-' });
+  assert.equal(h.bankOverrides['a|2'], 'gifts');
+  assert.equal(h.bankOverrides['a|9'], 'health');
+  assert.equal(h.bankOverrides['a|1'], undefined);
+});

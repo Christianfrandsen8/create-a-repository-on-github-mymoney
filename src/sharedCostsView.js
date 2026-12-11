@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -70,6 +70,24 @@ export function categoryLabels(h = {}) {
   return { ...Object.fromEntries(builtIn), ...Object.fromEntries(customCategories(h).map((c) => [c.id, c.label])) };
 }
 
+/**
+ * A 2A place picked by hand on Privatudgifter: 'post|line' (line '' = the post itself) when the post
+ * and line are in the table, '-' = not budgeted (Øvrige); null = let the text rules decide.
+ */
+export function movedPrivate(section, move) {
+  if (!move) return null;
+  if (move === '-') return { post: OTHER_POST, line: '' };
+  const [post, line = ''] = String(move).split('|');
+  const p = section.posts.find((x) => x.post === post);
+  if (!p || (line && !p.lines.some((l) => l.line === line))) return null;
+  return { post, line };
+}
+
+/** The 2A posts and lines a posting can be put on: [['post|line', 'Post · Line']]. */
+export function privateTargets(section) {
+  return section.posts.flatMap((p) => (p.lines.length ? p.lines.map((l) => [`${p.post}|${l.line}`, `${p.post} · ${l.line}`]) : [[`${p.post}|`, p.post]]));
+}
+
 /** The three tables' figures from the bank postings, the budget lines and the loans. */
 export function sharedCostsModel(state, today = new Date().toISOString().slice(0, 10), periodKey = 'sharedPeriod') {
   const h = state.household || {};
@@ -111,8 +129,12 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const privMonths = monthsFor((a) => a.role === 'salary' && (a.owner === 'Janne' || a.owner === 'Christian'));
   // Postings marked as one-offs on the Privatudgifter page are left out of the monthly figures (cards 2 and 3).
   const oneOffKeys = h.privateOneOffs || {};
-  const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: placeOf(privateStructure[0], it) }));
-  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]);
+  // A posting put on a 2A line by hand (household.privateMoves = { key: 'post|line' }, '-' = not budgeted) wins over the text rules.
+  const privateMoves = h.privateMoves || {};
+  const privPlace = (it) => movedPrivate(privateStructure[0], privateMoves[it.key]) || placeOf(privateStructure[0], it);
+  const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: privPlace(it) }));
+  // One-offs are shared 50/50 whoever paid (mostly the joint renovation): half on each person.
+  const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]).flatMap(splitHalves);
   const spent = spentAll.filter((it) => !oneOffKeys[it.key]);
   const budgeted = spent.filter((it) => it.place.post !== OTHER_POST);
   // Holidays, housing, Spotify and Tryg are joint: half of each such posting on each person, whoever paid (shareJointCategories).
@@ -130,7 +152,7 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const people = new Set(accounts.filter((a) => a.role === 'salary').map((a) => a.owner));
   const noSalary = ['Janne', 'Christian'].filter((p) => !people.has(p));
   const sharedOneOffs = sharedPostings.filter((p) => p.place && p.place.post === ONE_OFF);
-  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, privateOneOffs, noSalary, loans, today, household: h };
+  return { period, months, lines, table, sharedPostings, sharedOneOffs, items, priv, sharedStructure, privateStructure, privMonths: picked, income, disposable, left, unbudgeted, rest, budgeted, privateOneOffs, noSalary, loans, today, household: h };
 }
 
 const diffCell = (d) => `<td class="num so-diff ${d >= 0.5 ? 'pos' : d <= -0.5 ? 'neg' : ''}">${d >= 0.5 ? '+' : ''}${kr(d)}</td>`;
@@ -647,10 +669,18 @@ export function privatePageHtml(state) {
   };
   // One dropdown per posting: its category, or Engangsudgift (household.privateOneOffs).
   const h = state.household || {};
-  const select = (x, oneOff) =>
-    `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}">${[...moveTo(h), ['oneoff', 'Engangsudgift']]
-      .map(([id, label]) => `<option value="${id}"${(oneOff ? id === 'oneoff' : id === x.category) ? ' selected' : ''}>${esc(label)}</option>`)
-      .join('')}</select></label>`;
+  // Budgeted lines first ('2a:post|line'), then the categories; on a budgeted posting a category is
+  // sent as '-:category', so it leaves 2A (household.privateMoves '-'). See store.applyPostingChoices.
+  const targets = privateTargets(model.privateStructure[0]);
+  const select = (x, oneOff) => {
+    const inBudget = !oneOff && x.place && x.place.post !== OTHER_POST;
+    const here = inBudget ? `2a:${x.place.post}|${x.place.line}` : oneOff ? 'oneoff' : x.category;
+    const opt = (value, label) => `<option value="${esc(value)}"${value === here ? ' selected' : ''}>${esc(label)}</option>`;
+    const cats = moveTo(h).map(([id, label]) => opt(inBudget ? `-:${id}` : id, label)).join('');
+    return `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}"><optgroup label="Budgetteret">${targets
+      .map(([v, label]) => opt(`2a:${v}`, label))
+      .join('')}</optgroup><optgroup label="Ikke budgetteret">${cats}${opt('oneoff', 'Engangsudgift')}</optgroup></select></label>`;
+  };
   // A holiday posting is half each (shareJointCategories): ½ of the whole amount and who paid it.
   const shared = (x) => (x.paidBy ? ` · ½ af ${amount(x.whole)} · betalt af ${x.paidBy}` : '');
   const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)) + shared(x))}</span></div>
@@ -664,6 +694,12 @@ export function privatePageHtml(state) {
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
   const block = (p) => `<details class="tx-detail pv-cat" id="pvcat-${esc(p.category)}"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+  // Budgeted (2A) postings per post, so one put there by hand (or by the text rules) can be moved again.
+  const budgetPosts = model.privateStructure[0].posts
+    .map((p) => ({ post: p.post, mine: model.budgeted.filter((x) => x.place.post === p.post && x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))
+    .filter((p) => p.mine.length);
+  const budgetBlock = (p) => `<details class="tx-detail pv-cat" id="pvbud-${esc(p.post.replace(/[^\wæøå]+/gi, '-'))}"><summary><span>${esc(p.post)}</span><span class="pv-sum">${amount(p.mine.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${p.mine.length}</small></span></summary>
+      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
   // Money in on the person's salary account (counted as income): a refund, e.g. from the employer for
@@ -673,6 +709,11 @@ export function privatePageHtml(state) {
     .sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   // Card 2 itself first (its circles and period also set the cards below).
   return `${privateCard(state, model, who)}
+    <section class="card sc-card" id="privateBudgeted">
+      <h2 class="card-title">Budgetteret forbrug: posteringer</h2>
+      <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
+      ${budgetPosts.length ? budgetPosts.map(budgetBlock).join('') : '<p class="esp-empty">Ingen posteringer.</p>'}
+    </section>
     <section class="card sc-card">
       <h2 class="card-title">Ikke-budgetteret forbrug: posteringer</h2>
       <p class="card-subtitle">Kr./md. · ${esc(who)} · ${esc(span(months))}</p>
@@ -689,7 +730,7 @@ export function privatePageHtml(state) {
     <section class="card sc-card">
       <h2 class="card-title">Engangsudgifter</h2>
       <p class="card-subtitle">Kr. · ${esc(who)}</p>
-      ${oneOffs.length ? `<ul class="esp-activity">${oneOffs.map((x) => item(x, true)).join('')}</ul>
+      ${oneOffs.length ? `<details class="tx-detail pv-cat" id="pvOneOffs"><summary><span>Posteringer</span><span class="pv-sum">${amount(oneOffSum)} <small>${oneOffs.length}</small></span></summary><ul class="esp-activity">${oneOffs.map((x) => item(x, true)).join('')}</ul></details>
       <div class="table-wrap"><table class="tx-table sc-table"><tbody><tr class="sc-total"><th scope="row">I alt</th><td class="num">${amount(oneOffSum)}</td></tr></tbody></table></div>` : '<p class="esp-empty">Ingen.</p>'}
     </section>`;
 }
