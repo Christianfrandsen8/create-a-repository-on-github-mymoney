@@ -53,6 +53,7 @@ export const RENTAL_TAX_KINDS = {
   forudbetalt: { kind: 'balance', label: 'Forudbetalt leje' },
   ejer: { kind: 'owner', label: 'Ejer' },
   forbedring: { kind: 'capital', label: 'Forbedring' },
+  koeb: { kind: 'capital', label: 'Købsomkostninger' },
 };
 
 const num = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
@@ -99,18 +100,26 @@ export function leaseRentYear(leases, rent, year) {
 }
 
 /** Income and costs of the categorised postings of one year: { income: Map, costs: Map, count }. */
-function postingTotals(postings, categoryOf, year, kinds) {
+// A posting can be split into parts (the cash-flow module's postingParts: e.g. the first payment
+// into deposit, prepaid rent and rent): partsOf(posting) → [{ category, amount }]; without it the
+// whole posting goes to categoryOf(posting).
+function postingTotals(postings, categoryOf, year, kinds, partsOf = null) {
   const income = new Map();
   const costs = new Map();
   let count = 0;
   for (const p of postings || []) {
     if (String(p.dato || '').slice(0, 4) !== String(year)) continue;
-    const id = categoryOf(p);
-    const k = id && kinds[id];
-    if (!k) continue;
-    count += 1;
-    if (k.kind === 'income') income.set(id, (income.get(id) || 0) + num(p.beloeb));
-    else if (k.kind === 'cost') costs.set(id, (costs.get(id) || 0) - num(p.beloeb));
+    const parts = partsOf ? partsOf(p) || [] : [{ category: categoryOf(p), amount: num(p.beloeb) }];
+    let counted = false;
+    for (const part of parts) {
+      const id = part.category;
+      const k = id && kinds[id];
+      if (!k) continue;
+      counted = true;
+      if (k.kind === 'income') income.set(id, (income.get(id) || 0) + num(part.amount));
+      else if (k.kind === 'cost') costs.set(id, (costs.get(id) || 0) - num(part.amount));
+    }
+    if (counted) count += 1;
   }
   return { income, costs, count };
 }
@@ -140,6 +149,7 @@ export function rentalInterestYear(loans, year) {
  *   book          rentalBook (owners, taxScheme, leases, rent)
  *   postings      the rental account's postings ([{ konto_nummer, noegle, dato, beloeb, ... }])
  *   categoryOf    posting → category id (RENTAL_TAX_KINDS); null leaves it out
+ *   partsOf       optional posting → [{ category, amount }] (a posting split over categories); wins over categoryOf
  *   loans         the property's loans (loanFromDb)
  *   propertyTax   ejendomsskatBook(...) of this property only, or null
  * Returns null when the property is not under VSO that year or not owned then, else
@@ -147,7 +157,7 @@ export function rentalInterestYear(loans, year) {
  * where profit/interest/result = { amount, est, parts } for the whole property and
  * owners = [{ owner, share, profit, interest, result }] (the owner's share).
  */
-export function rentalTaxYear({ year, property, book = {}, postings = [], categoryOf = () => null, loans = [], propertyTax = null, kinds = RENTAL_TAX_KINDS, today = new Date() }) {
+export function rentalTaxYear({ year, property, book = {}, postings = [], categoryOf = () => null, partsOf = null, loans = [], propertyTax = null, kinds = RENTAL_TAX_KINDS, today = new Date() }) {
   const ejendom = property.ejendom;
   const scheme = schemeFor(book.taxScheme, ejendom, year);
   const owners = rentalOwners(book.owners, ejendom, year);
@@ -161,7 +171,7 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   const grundskyld = tax ? tax.lines.filter((l) => l.post !== VAERDISKAT) : [];
   const grundskyldEst = grundskyld.some((l) => l.calculated || l.carried);
 
-  const own = postingTotals(postings, categoryOf, year, kinds);
+  const own = postingTotals(postings, categoryOf, year, kinds, partsOf);
   const basis = own.count ? 'postings' : 'lease';
   const income = [];
   if (basis === 'postings') {
@@ -177,7 +187,7 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   if (!own.count) {
     const years = [...new Set((postings || []).map((p) => Number(String(p.dato).slice(0, 4))))].filter((y) => y < year).sort((a, b) => b - a);
     for (const y of years) {
-      const t = postingTotals(postings, categoryOf, y, kinds);
+      const t = postingTotals(postings, categoryOf, y, kinds, partsOf);
       if (t.costs.size) {
         costs = t.costs;
         costsFrom = y;
@@ -237,6 +247,7 @@ export function vsoYear(year, ctx) {
         book: ctx.book,
         postings: ctx.postingsFor ? ctx.postingsFor(property) : [],
         categoryOf: ctx.categoryOf || (() => null),
+        partsOf: ctx.partsOf || null,
         loans: ctx.loansFor ? ctx.loansFor(property) : [],
         propertyTax: ctx.propertyTaxFor ? ctx.propertyTaxFor(property) : null,
         today: ctx.today || new Date(),

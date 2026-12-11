@@ -131,3 +131,14 @@ test('Tax tab: the Udlejning card and the forskud business fields come from the 
     tradeBook.skat = skatBefore;
   }
 });
+
+test('rentalTaxYear: a posting split by partsOf counts each part (deposit out, rent in)', () => {
+  const postings = [{ dato: '2025-01-02', beloeb: 40000 }];
+  const partsOf = () => [
+    { category: 'depositum', amount: 30000 },
+    { category: 'husleje', amount: 10000 },
+  ];
+  const r = rentalTaxYear({ year: 2025, property, book, postings, partsOf, today });
+  assert.equal(r.basis, 'postings');
+  assert.equal(r.profit.amount, 10000);
+});

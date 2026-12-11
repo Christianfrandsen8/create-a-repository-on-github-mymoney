@@ -256,9 +256,10 @@ export function mortgageDeductionYear(year, taxRateRows = tradeBook.taxRates, lo
  * The rentals under virksomhedsskatteordningen for a year, per owner (rentalTax.js vsoYear):
  * rubrik 111 overskud før renter, 117 renteudgifter, 149 the result, and the årsopgørelse's figures.
  * Loans: loanBook.rentalLoans by their ejendom; grundskyld: loanBook.rentalPropertyTax[ejendom];
- * postings: the rental account's postings with their category (rentalPostings), when there are any.
+ * postings: the rental account's postings with their category (rentalPostings: rows, categoryOf, and
+ * partsOf for a posting split over categories, e.g. postingParts), when there are any.
  */
-export const rentalPostings = { rows: [], categoryOf: () => null };
+export const rentalPostings = { rows: [], categoryOf: () => null, partsOf: null };
 
 export function rentalVso(year, { book = rentalBook, loans = loanBook.rentalLoans || [], propertyTax = loanBook.rentalPropertyTax || {}, skat = tradeBook.skat, postings = rentalPostings, today = new Date() } = {}) {
   if (!book || !book.ready) return [];
@@ -270,6 +271,7 @@ export function rentalVso(year, { book = rentalBook, loans = loanBook.rentalLoan
       return (postings.rows || []).filter((r) => own.has(r.konto_nummer));
     },
     categoryOf: postings.categoryOf,
+    partsOf: postings.partsOf || null,
     loansFor: (property) => (loans || []).filter((l) => l.ejendom === property.ejendom),
     propertyTaxFor: (property) => propertyTax[property.ejendom] || null,
     skat: skat || [],
