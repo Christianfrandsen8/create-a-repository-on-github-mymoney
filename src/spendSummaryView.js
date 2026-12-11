@@ -8,6 +8,7 @@ import { sharedCostsModel } from './sharedCostsView.js';
 import { SPEND_GROUPS, holidayFund, spendSummary } from './spendSummary.js';
 import { computeHoldingMetrics } from './calculations.js';
 import { periodPick } from './viewPick.js';
+import { iconFor, iconHtml } from './categoryIcons.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,10 +22,11 @@ const span = (months) => (months.length ? `${monthDa(months[0])}${months.length 
 const cls = (id) => `fo-c${SPEND_GROUPS.findIndex((g) => g.id === id)}`;
 
 /** The group's name as a button that opens its page (and jumps to its card on the Overview page). */
-const name = (r, dot = true) =>
-  `<button type="button" class="fo-name" data-tab="spending" data-spending-view="${esc(r.page)}"${r.goto ? ` data-goto="${esc(r.goto)}"` : ''}>${dot ? `<i class="mg-dot ${cls(r.id)}" aria-hidden="true"></i>` : ''}${esc(r.label)}<span aria-hidden="true">›</span></button>`;
+// With the group's icon in front (src/categoryIcons.js); the chart's legend keeps the coloured dots.
+const name = (r, h = {}) =>
+  `<button type="button" class="fo-name" data-tab="spending" data-spending-view="${esc(r.page)}"${r.goto ? ` data-goto="${esc(r.goto)}"` : ''}>${iconHtml(iconFor(h, r.id, r.label))}${esc(r.label)}<span aria-hidden="true">›</span></button>`;
 
-function summaryTable(s) {
+function summaryTable(s, h = {}) {
   const row = (r, rowCls, label) =>
     `<tr class="${rowCls}"><th scope="row">${label}</th><td class="num">${kr(r.Janne)}</td><td class="num">${kr(r.Christian)}</td><td class="num">${kr(r.total)}</td><td class="num">${r.budget ? kr(r.budget) : '–'}</td></tr>`;
   return `<div class="table-wrap"><table class="tx-table sc-table fo-table">
@@ -33,9 +35,9 @@ function summaryTable(s) {
         <tr><th></th><th class="num">Janne</th><th class="num">Christian</th><th class="num">Total</th><th class="num">Total</th></tr>
       </thead>
       <tbody>
-        ${s.rows.map((r) => row(r, 'sc-post sc-single', name(r))).join('')}
+        ${s.rows.map((r) => row(r, 'sc-post sc-single', name(r, h))).join('')}
         ${row(s.total, 'sc-total', 'I alt forbrug')}
-        ${Math.abs(s.oneOff.total) >= 0.5 ? row({ ...s.oneOff, budget: 0 }, 'sc-line fo-oneoff', name({ label: 'Engangsudgifter', page: 'private' }, false)) : ''}
+        ${Math.abs(s.oneOff.total) >= 0.5 ? row({ ...s.oneOff, budget: 0 }, 'sc-line fo-oneoff', name({ id: 'oneOff', label: 'Engangsudgifter', page: 'private' }, h)) : ''}
       </tbody>
     </table></div>`;
 }
@@ -112,7 +114,7 @@ export function spendSummaryCard(state, today = new Date().toISOString().slice(0
       <h2 class="card-title">Forbrug</h2>
       <p class="card-subtitle">Kr./md.${s.months.length ? ` · ${esc(span(s.months))}` : ''}</p>
       <div class="sc-toolbar">${periodPick('spendPeriod', model.period)}</div>
-      ${summaryTable(s)}
+      ${summaryTable(s, state.household || {})}
       ${chart ? `<details class="tx-detail fo-months"><summary>Pr. måned</summary>${chart}</details>` : ''}
     </section>`;
 }

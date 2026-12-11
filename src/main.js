@@ -2266,6 +2266,12 @@ function bindEvents() {
     if (back) store.restoreSpendCategory(back.dataset.privateCategoryRestore);
   });
 
+  // Privatudgifter → Kategorier: the icon picked for a category (household.categoryIcons)
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-category-icon]');
+    if (sel) store.setCategoryIcon(sel.dataset.categoryIcon, sel.value);
+  });
+
   // Overblik: the løn typed in per person (household.overviewWage); investments come from Investments → Plan
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-overview-edit]');
