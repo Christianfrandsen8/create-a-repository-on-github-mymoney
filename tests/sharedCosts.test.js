@@ -236,6 +236,9 @@ test('overviewRows: Janne\'s Demant net cost is added back to her løn and share
   assert.equal(by.demant.Janne + by.demant.Christian, 5681);
   assert.ok(Math.abs(by.demant.Janne - by.demant.Christian) <= 1);
   assert.equal(by.afterCosts.Janne, 35681);
+  assert.equal(by.personTransfer.Janne, by.move.Janne + by.demant.Christian);
+  assert.equal(by.personTransferDemant.Janne, by.demant.Christian);
+  assert.equal(by.personTransferEven.Janne, by.move.Janne);
   assert.equal(by.left.total, 70000);
   // Evened out the same as before: each ends with half of what is left.
   assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);

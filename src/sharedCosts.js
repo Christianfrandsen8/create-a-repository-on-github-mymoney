@@ -551,6 +551,18 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // Udligning: the one with more pays half the difference to the other, so both have the same.
   const half = Math.round((left.Christian - left.Janne) / 2);
   const from = half >= 0 ? 'Christian → Janne' : 'Janne → Christian';
+  const personTransfer = () => {
+    const total = half + demantHalf.Christian;
+    if (!total) return [];
+    const dir = total >= 0 ? 'Christian → Janne' : 'Janne → Christian';
+    return [
+      row('personTransfer', dir, { Janne: total, Christian: -total }, 'move'),
+      ...(demantHalf.Christian && half ? [
+        row('personTransferDemant', 'heraf Aktier Demant', { Janne: demantHalf.Christian, Christian: -demantHalf.Christian }, 'note'),
+        row('personTransferEven', 'heraf udligning', { Janne: half, Christian: -half }, 'note'),
+      ] : []),
+    ];
+  };
   return [
     row('income', 'Løn efter skat', inc, 'income', 'postings'),
     // Already in the løn as paid (forskudsopgørelse): the rentefradrag raises it, grundskyld and
@@ -572,7 +584,8 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     row('transfers', 'Overførsler', plus(ydelse, sharedRest, food), 'info'),
     row('budgetTransfer', 'Budgetkonto', plus(ydelse, sharedRest), 'cost', 'overview'),
     row('foodTransfer', 'Madkonto', food, 'cost', 'overview'),
-    // The udligning again, as the money that actually moves between the two each month (Janne, 2026-12-11).
-    ...(half ? [row('personTransfer', from, { Janne: half, Christian: -half }, 'move')] : []),
+    // The money that actually moves between the two each month (Janne, 2026-12-11): Christian's half
+    // of the Demant purchase (it came out of Janne's løn) plus the udligning, each shown under it.
+    ...personTransfer(),
   ];
 }
