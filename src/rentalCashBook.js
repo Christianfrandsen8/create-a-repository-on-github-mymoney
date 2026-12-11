@@ -11,7 +11,7 @@ export const rentalCashBook = {
   accounts: [], // ejendom_bankkonto
   postings: [], // bank_transaktioner of those accounts
   picks: [], // udlejning_kategori
-  loanPayments: [], // laan_betalinger pointing at a posting on those accounts
+  loanPayments: [], // laan_betalinger (filtered per property by rentalContext)
   loans: [], // laan
 };
 
@@ -35,7 +35,7 @@ export async function loadRentalCash(sb) {
     fetchAll(sb, 'bank_transaktioner', 'konto_nummer, konto_navn, dato, tekst, beloeb, saldo, hovedkategori, kategori, noegle', (q) =>
       q.in('konto_nummer', konti).order('dato', { ascending: true })
     ),
-    sb.from('laan_betalinger').select('*').in('bank_konto', konti),
+    sb.from('laan_betalinger').select('*'),
   ]);
   rentalCashBook.postings = rows.data || [];
   rentalCashBook.loanPayments = pays.error ? [] : pays.data || [];
@@ -62,6 +62,8 @@ export function rentalContext(property, book, cash = rentalCashBook) {
   const leases = (book.leases || []).filter((l) => l.ejendom === name);
   const ids = new Set(leases.map((l) => l.id));
   const konti = new Set(cash.accounts.filter((a) => a.ejendom === name).map((a) => a.konto));
+  const loans = cash.loans.filter((l) => (l.ejendom ? l.ejendom === name : konti.has(l.bank_konto)));
+  const loanIds = new Set(loans.map((l) => l.id));
   return {
     konti,
     leases,
@@ -71,8 +73,8 @@ export function rentalContext(property, book, cash = rentalCashBook) {
     forudbetalt: (book.prepaid || []).filter((r) => ids.has(r.lejemaal_id)),
     forbedring: (book.improvements || []).filter((r) => r.ejendom === name),
     owners: (book.owners || []).filter((o) => o.ejendom === name),
-    loans: cash.loans.filter((l) => (l.ejendom ? l.ejendom === name : konti.has(l.bank_konto))),
-    loanPayments: cash.loanPayments.filter((p) => konti.has(p.bank_konto)),
+    loans,
+    loanPayments: cash.loanPayments.filter((p) => konti.has(p.bank_konto) || loanIds.has(p.laan_id)),
     picks: cash.picks.filter((p) => konti.has(p.bank_konto)),
     postings: cash.postings.filter((r) => konti.has(r.konto_nummer)),
   };

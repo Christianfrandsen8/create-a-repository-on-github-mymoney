@@ -131,3 +131,12 @@ test('the Tax tab gets each posting split into categories', async () => {
   assert.deepEqual(t.partsOf(t.rows.find((r) => r.noegle === 'n-loan')).map((p) => p.category), ['laan', 'laan']);
   assert.equal(t.categoryOf(rent), 'husleje');
 });
+
+test('with the loans\' terms the result takes their interest, not the transfers', () => {
+  const c = { ...ctx, loans: [{ id: 'A', laanenummer: '555666' }], loanPayments: [{ laan_id: 'A', termin: '2024-03-31', rente: 1200, bidrag: 0, afdrag: 1800, ydelse: 3000 }] };
+  const items = categorizeRental([p('m1', '2024-01-02', 'Indbetaling', 10000), p('m2', '2024-01-30', 'Til 1234 555666', -1000), p('m3', '2024-02-28', 'Til 1234 555666', -1000), p('m4', '2024-03-30', 'Til 1234 555666', -1000)], c);
+  const [y] = cashFlow(items, c, 'year');
+  assert.equal(y.loan, -3000);
+  assert.equal(y.result, 10000 - 1200);
+  assert.ok(y.termsKnown && !y.approx);
+});
