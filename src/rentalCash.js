@@ -11,6 +11,7 @@
 //                  (bank_konto + bank_noegle) it is split: rente + bidrag are a cost, afdrag is not.
 //                  Without one the whole ydelse stays in the cash flow and the result marks it ≈.
 //   forbedring     improvements: capital, added to the anskaffelsessum, not a running cost
+//   koeb           what the purchase cost (advokat, tinglysning, refusion): capital, as forbedring
 //   ejer           money between the owner and the account, in or out: not income, not a cost
 //   andet          nothing matched (marked ?, worth a pick)
 //
@@ -33,6 +34,7 @@ export const RENTAL_CATEGORIES = [
   { id: 'bank', label: 'Bank: gebyr og renter', kind: 'cost' },
   { id: 'laan', label: 'Lån: ydelse', kind: 'loan' },
   { id: 'forbedring', label: 'Forbedring', kind: 'capital' },
+  { id: 'koeb', label: 'Køb: omkostninger', kind: 'capital' },
   { id: 'ejer', label: 'Ejer: ind og ud', kind: 'owner' },
   { id: 'andet', label: 'Andet', kind: 'cost' },
 ];
@@ -45,13 +47,15 @@ const RULES = [
   ['depositum', /depositum|deposit/],
   ['forudbetalt', /forudbetalt/],
   ['aconto', /aconto|varmeregnskab|vandregnskab|forbrugsregnskab/],
-  // Jyske's own categories (Boliglån, Forbrugslån, Lån og gæld) count: the text checked holds them.
-  ['laan', /realkredit|totalkredit|nykredit|boliglån|boliglaan|forbrugslån|lån og gæld|terminsydelse|termin\b|(?<![a-zæøå])l(å|aa)n(?![a-zæøå])/],
+  // Outgoing only (see guessRental): a payment to a loan, by text or Jyske's own loan categories
+  // (Boliglån, Forbrugslån). A bare "lån" is not enough: money lent to or from someone is owner money.
+  ['laan', /realkredit|totalkredit|nykredit|boliglån|boliglaan|forbrugslån|terminsydelse|ydelse|termin\b/],
+  ['koeb', /advokat|tinglysning|refusionsopgørelse|skøde|købsomkostning/],
   ['ejerforening', /e\/f\b|\bef\b|ejerforening|ejerforen|grundejerforening|fællesudgift/],
   ['ejendomsskat', /ejendomsskat|ejd\.? ?skat|grundskyld|kommune/],
   ['forsikring', /forsikring|tryg|topdanmark|codan|alm\.? ?brand|\bgf\b|\bif\b|lb ?forsikring/],
   ['vedligehold', /vvs|maler|elektriker|el-?service|tømrer|murer|bauhaus|silvan|jem ?& ?fix|stark|handyhand|låsesmed|rengøring|vinduespuds|reparation|håndværk/],
-  ['administration', /administration|ejendomsadm|boligportal|lejeloven|advokat|udlejning|lejerbo|kontrakt/],
+  ['administration', /administration|ejendomsadm|boligportal|lejeloven|lejerbo|lejekontrakt/],
   ['bank', /gebyr|kontoførelse|overtræk|renter|rente\b/],
   ['ejer', /overførsel|overført|overf\.|egen konto|fra konto|til konto|opsparing/],
 ];
@@ -124,7 +128,10 @@ export function guessRental(r, ctx = {}) {
   }
   const owners = nameWords((ctx.owners || []).map((o) => o.ejer));
   if (owners.some((w) => text.includes(w))) return { category: 'ejer', unsure: false };
-  for (const [cat, re] of RULES) if (re.test(text)) return { category: cat, unsure: cat === 'bank' && amount > 0 };
+  for (const [cat, re] of RULES) {
+    if ((cat === 'laan' || cat === 'koeb') && amount > 0) continue;
+    if (re.test(text)) return { category: cat, unsure: false };
+  }
   return { category: 'andet', unsure: true };
 }
 
@@ -157,6 +164,19 @@ export function rentalCategoryOf(items = []) {
  */
 export function postingParts(it, ctx = {}) {
   const a = it.beloeb;
+  // A posting the deposit or prepaid-rent rows point at (bank_konto + bank_noegle): those parts are
+  // held for the tenant; what is left of a payment in is rent (e.g. deposit + prepaid + first rent).
+  const linked = (rows) => (rows || []).filter((x) => x.bank_konto === it.konto_nummer && x.bank_noegle === it.noegle).reduce((t, x) => t + num(x.beloeb), 0);
+  const dep = linked(ctx.depositum);
+  const pre = linked(ctx.forudbetalt);
+  if ((dep || pre) && ['depositum', 'forudbetalt', 'husleje'].includes(it.category)) {
+    const rest = Math.round((a - dep - pre) * 100) / 100;
+    const parts = [];
+    if (dep) parts.push({ line: 'depositum', kr: dep });
+    if (pre) parts.push({ line: 'forudbetalt', kr: pre });
+    if (rest) parts.push(...(rest > 0 ? postingParts({ ...it, beloeb: rest, category: 'husleje', noegle: '\u0000' }, ctx) : [{ line: 'depositum', kr: rest }]));
+    return parts;
+  }
   if (it.category === 'husleje') {
     const due = monthlyDue(ctx, it.dato);
     const share = due.rent + due.aconto > 0 ? due.aconto / (due.rent + due.aconto) : 0;
@@ -189,6 +209,7 @@ export const CASH_LINES = [
   { id: 'ydelse', label: 'Ydelse, ikke delt ≈', result: true, approx: true },
   { id: 'afdrag', label: 'Afdrag', result: false },
   { id: 'forbedring', label: 'Forbedring', result: false },
+  { id: 'koeb', label: 'Køb: omkostninger', result: false },
   { id: 'depositum', label: 'Depositum', result: false },
   { id: 'forudbetalt', label: 'Forudbetalt leje', result: false },
   { id: 'ejer', label: 'Ejer ind/ud', result: false },

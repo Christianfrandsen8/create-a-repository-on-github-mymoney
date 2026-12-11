@@ -95,3 +95,27 @@ test('the cards: empty account, then figures', () => {
   assert.doesNotMatch(html, /2024 ≈/);
   assert.equal(rentalCashHtml(property, book, { ...cash, ready: false }), '');
 });
+
+test('a payment the deposit and prepaid rows point at is split, the rest is rent', () => {
+  const c = {
+    ...ctx,
+    depositum: [{ lejemaal_id: 'L1', dato: '2024-01-01', beloeb: 30000, bank_konto: K, bank_noegle: 'd1' }],
+    forudbetalt: [{ lejemaal_id: 'L1', dato: '2024-01-01', beloeb: 10000, bank_konto: K, bank_noegle: 'd1' }],
+  };
+  const [it] = categorizeRental([p('d1', '2024-01-02', 'Indbetaling', 45000)], c);
+  assert.equal(it.category, 'depositum');
+  assert.deepEqual(postingParts(it, c), [
+    { line: 'depositum', kr: 30000 },
+    { line: 'forudbetalt', kr: 10000 },
+    { line: 'husleje', kr: 4500 },
+    { line: 'aconto', kr: 500 },
+  ]);
+  const out = categorizeRental([p('d2', '2024-06-01', 'Tbt. depositum', -40000)], {
+    ...c,
+    depositum: [{ dato: '2024-06-01', beloeb: -30000, bank_konto: K, bank_noegle: 'd2' }],
+    forudbetalt: [{ dato: '2024-06-01', beloeb: -10000, bank_konto: K, bank_noegle: 'd2' }],
+  });
+  assert.equal(guessRental(p('x', '2024-06-01', 'Lån til ven', -5000), ctx).category, 'andet'); // a bare "lån" is owner money, picked by hand
+  assert.equal(guessRental(p('x', '2024-06-01', 'Tilbageføring af lån', 5000), ctx).category, 'andet');
+  assert.equal(out[0].category, 'depositum');
+});

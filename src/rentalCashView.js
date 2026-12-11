@@ -29,7 +29,7 @@ const YEARS_SHOWN = 4;
 const sumLines = (p, ids) => ids.reduce((t, id) => t + (p.lines[id] || 0), 0);
 const DRIFT_COSTS = ['ejerforening', 'ejendomsskat', 'forsikring', 'vedligehold', 'administration', 'bank', 'andet'];
 const LOAN = ['renter', 'afdrag', 'ydelse'];
-const OTHER = ['forbedring', 'depositum', 'forudbetalt', 'ejer'];
+const OTHER = ['koeb', 'forbedring', 'depositum', 'forudbetalt', 'ejer'];
 const label = (id) => (CASH_LINES.find((l) => l.id === id) || {}).label || id;
 
 /** Rows of the year table: [{ label, values, cls }] for the periods given. */
