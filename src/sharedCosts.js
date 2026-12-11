@@ -515,6 +515,9 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
   return { id: '2B', title: 'Ikke-budgetteret forbrug', account: 'salary', months: picked, allMonths, posts, budget: none, actual, actualBy, diff: -actual };
 }
 
+/** Christian's monthly repayment to Janne on his loan from her, kr (Janne, 2026-12-11); typed in on Overblik. */
+export const DEFAULT_LOAN_REPAY = 6100;
+
 /**
  * Overblik: the household's month in one table, the coming 12 months on average, built from the
  * underlying tables (budget kr a month from cards 1 and 2, the loan's plan over the next 12 months):
@@ -526,7 +529,7 @@ export function unbudgetedSection(rest = [], allMonths = [], picked = [], labels
  * Costs are positive; returns rows [{ id, label, Janne, Christian, total, kind, link }].
  * kind: 'income' | 'cost' | 'sub' | 'sum' | 'move' | 'info' | 'note' (shown, not counted) | 'add' (added to the løn, signed); link: the Household spending page the figures come from.
  */
-export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0, inWage = null }) {
+export function overviewRows({ shared, priv, income, invest = {}, loanYear = null, demantNet = 0, inWage = null, loanRepay = DEFAULT_LOAN_REPAY }) {
   const zero = { Janne: 0, Christian: 0 };
   const sec = (id) => shared.sections.find((s) => s.id === id) || { posts: [], budget: zero };
   const post = (name) => sec('1A').posts.find((p) => p.post === name) || { budget: zero, lines: [] };
@@ -557,21 +560,21 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // Tilbage efter udgifter: the løn (with Demant added back) less every budgeted cost.
   const afterCosts = minus(plus(inc, demantBack), ydelse, sharedRest, food, privateFixed);
   // As the money moves (Janne, 2026-12-11): Janne pays the whole purchase (it is out of her løn), then
-  // Christian pays her his half ("Christians del af Demant"), then the udligning evens the rest.
+  // Christian pays her his half ("Christians del af Demant") and a fixed afdrag on his loan from her.
+  // No computed udligning any more (Janne): the two need not end with the same.
   const left = minus(afterCosts, inv, demantBack);
   const demantShare = { Janne: demantHalf.Christian, Christian: -demantHalf.Christian };
-  const afterShare = plus(left, demantShare);
-  // Udligning: the one with more pays half the difference to the other, so both have the same.
-  const half = Math.round((afterShare.Christian - afterShare.Janne) / 2);
+  const repay = Math.max(0, Math.round(Number(loanRepay) || 0));
+  const repayMove = { Janne: repay, Christian: -repay };
+  const afterMoves = plus(left, demantShare, repayMove);
   const personTransfer = () => {
-    const total = half + demantHalf.Christian;
+    const total = demantHalf.Christian + repay;
     if (!total) return [];
-    const dir = total >= 0 ? 'Christian → Janne' : 'Janne → Christian';
     return [
-      row('personTransfer', dir, { Janne: total, Christian: -total }, 'move'),
-      ...(demantHalf.Christian && half ? [
-        row('personTransferDemant', 'heraf Demant', { Janne: demantHalf.Christian, Christian: -demantHalf.Christian }, 'note'),
-        row('personTransferEven', 'heraf udligning', { Janne: half, Christian: -half }, 'note'),
+      row('personTransfer', 'Christian → Janne', { Janne: total, Christian: -total }, 'move'),
+      ...(demantHalf.Christian && repay ? [
+        row('personTransferDemant', 'heraf Demant', demantShare, 'note'),
+        row('personTransferLoan', 'heraf afdrag på lån', repayMove, 'note'),
       ] : []),
     ];
   };
@@ -595,8 +598,8 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
     ...(demant ? [row('demant', 'Demant', demantBack, 'cost', 'investments:equateplus')] : []),
     row('left', 'Til rådighed', left, 'sum'),
     ...(demantHalf.Christian ? [row('demantShare', 'Christians del af Demant', demantShare, 'move')] : []),
-    row('move', 'Udligning', { Janne: half, Christian: -half }, 'move'),
-    row('even', 'Efter udligning', { Janne: afterShare.Janne + half, Christian: afterShare.Christian - half }, 'sum'),
+    ...(repay ? [row('loanRepay', 'Afdrag på Christians lån', repayMove, 'move')] : []),
+    row('even', 'Efter overførsler', afterMoves, 'sum'),
     // Overførsel budgetkonto: the 1A budget with the loan as shown here (the 12-month average).
     row('transfers', 'Overførsler', plus(ydelse, sharedRest, food), 'info'),
     row('budgetTransfer', 'Budgetkonto', plus(ydelse, sharedRest), 'cost', 'overview'),

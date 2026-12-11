@@ -6938,6 +6938,7 @@ body.nav-open {
 }
 
 #sc-overview .sc-link,
+#sc-transfers .sc-link,
 #formue .sc-link,
 #operations .sc-link {
   border: 0;

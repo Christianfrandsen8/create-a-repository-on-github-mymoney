@@ -197,12 +197,16 @@ test('overviewRows: ydelse før skat and fælles udgifter ekskl. ydelse, investm
   assert.equal(by.afterCosts.Janne, 40000 - 18000 - 4500 - 1500 - 3000);
   assert.equal(by.left.Janne, by.afterCosts.Janne - 2000);
   assert.deepEqual(rows.map((r) => r.id).slice(rows.findIndex((r) => r.id === 'privateFixed'), rows.findIndex((r) => r.id === 'left') + 1), ['privateFixed', 'afterCosts', 'invest', 'left']);
-  assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
-  assert.equal(by.move.Janne + by.move.Christian, 0);
+  // A fixed afdrag on Christian's loan from Janne (6.100 by default), no computed udligning.
+  assert.equal(by.loanRepay.Janne, 6100);
+  assert.equal(by.loanRepay.Christian, -6100);
+  assert.equal(by.even.Janne, by.left.Janne + 6100);
+  assert.equal(by.even.Christian, by.left.Christian - 6100);
+  assert.equal(by.move, undefined);
   assert.equal(by.budgetTransfer.total, 45000);
   assert.equal(by.foodTransfer.total, 3750);
   assert.equal(by.transfers.total, 45000 + 3750);
-  assert.equal(by.personTransfer.Janne, by.move.Janne);
+  assert.equal(by.personTransfer.Janne, 6100);
   assert.equal(by.personTransfer.label, 'Christian → Janne');
   assert.equal(rows.at(-1).id, 'personTransfer');
 });
@@ -243,16 +247,15 @@ test('overviewRows: Janne\'s Demant net cost is added back to her løn and share
   assert.equal(by.demantShare.Christian, -2840);
   assert.equal(by.left.Janne, 30000 + 5681 - 5681);
   assert.equal(by.afterCosts.Janne, 35681);
-  assert.equal(by.personTransfer.Janne, by.move.Janne + by.demantShare.Janne);
-  assert.equal(by.personTransferDemant.Janne, by.demantShare.Janne);
-  assert.equal(by.personTransferEven.Janne, by.move.Janne);
+  assert.equal(by.personTransfer.Janne, 2840 + 6100);
+  assert.equal(by.personTransferDemant.Janne, 2840);
+  assert.equal(by.personTransferLoan.Janne, 6100);
   assert.equal(by.left.total, 70000);
   // Evened out the same as before: each ends with half of what is left.
-  assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
   assert.equal(by.even.Janne + by.even.Christian, 70000);
-  assert.equal(by.move.Janne, (40000 - 2840) - (30000 + 5681 - 2841) > 0 ? Math.round(((40000 - 2840) - (30000 + 5681 - 2841)) / 2) : by.move.Janne);
+  assert.equal(by.even.Janne, 30000 + 2840 + 6100);
   assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'afterCosts')).map((r) => r.id).slice(0, 4), ['afterCosts', 'invest', 'demant', 'left']);
-  assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'left')).map((r) => r.id).slice(0, 4), ['left', 'demantShare', 'move', 'even']);
+  assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'left')).map((r) => r.id).slice(0, 4), ['left', 'demantShare', 'loanRepay', 'even']);
 });
 
 test('overviewRows: rentefradrag and ejendomsskat in the løn are shown signed, totals unchanged', async () => {

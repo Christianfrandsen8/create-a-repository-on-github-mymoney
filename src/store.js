@@ -505,10 +505,12 @@ export class PortfolioStore {
   }
 
   /** Overblik: the løn efter skat and the monthly investments typed in, kr a month per person (0 = not typed). */
-  saveOverviewInputs({ wage = {}, invest = null }) {
+  saveOverviewInputs({ wage = {}, invest = null, loanRepay = null }) {
     const h = this.getHousehold();
     const clean = (o) => ({ Janne: Math.max(0, Number(o.Janne) || 0), Christian: Math.max(0, Number(o.Christian) || 0) });
     h.overviewWage = clean(wage);
+    // Christian's monthly afdrag to Janne (kr); an empty field keeps the saved one, 0 stops it.
+    if (loanRepay !== null && loanRepay !== '' && Number.isFinite(Number(loanRepay))) h.overviewLoan = Math.max(0, Math.round(Number(loanRepay)));
     if (invest) h.monthlyInvest = clean(invest);
     this.notify();
   }
