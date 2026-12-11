@@ -110,7 +110,7 @@ function categoryMonths(state, today) {
   const model = sharedCostsModel(state, today);
   const names = { ...Object.fromEntries(ALL_CATEGORIES.map((c) => [c.id, c.label])), ...categoryLabels(state.household || {}) };
   const months = [...new Set(model.items.map((it) => String(it.dato).slice(0, 7)))].sort().filter((m) => m < today.slice(0, 7)).slice(-6);
-  const skip = new Set(['income', 'transfer', 'invested', 'saved', 'paidback']);
+  const skip = new Set(['income', 'transfer', 'invest', 'paidback']);
   const table = {};
   for (const it of model.items) {
     const m = String(it.dato).slice(0, 7);

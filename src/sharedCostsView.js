@@ -798,7 +798,7 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
   const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
   if (pending) out.push({ id: 'demant', group: 'invest', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
   const trades = openPlanTrades(state, today);
-  if (trades) out.push({ id: 'plan', group: 'invest', label: `Udfør ${trades} handel${trades === 1 ? '' : 'er'} i ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planMonth' });
+  if (trades) out.push({ id: 'plan', group: 'invest', label: `Udfør ${trades} ${trades === 1 ? 'handel' : 'handler'} i ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planMonth' });
   if (bankBook.ready) {
     const due = uploadDue(bankBook.covered, today);
     if (due) {
@@ -815,7 +815,7 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: r.label, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
+        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: rows === p.lines ? `${p.label || p.post}: ${r.label}` : p.label || p.post, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
       }
     }
     // Jumps to the first such line in the form (the form itself when the line has no row there).
