@@ -26,6 +26,7 @@ import {
  */
 export const employeeUi = {
   busy: false,
+  logicOpen: false, // "How it is calculated" folded by default; kept while the slider redraws it
   message: '',
   cloud: false,
   salaries: null,
@@ -512,13 +513,13 @@ function breakEvenLogic(setup, ccy) {
           ${years.length ? `Below the benchmark in <strong>${losing.length} of ${years.length} years</strong>${losing.length ? ` (${losing.map((d) => d.year).join(', ')})` : ''}.` : ''}</li>
         ${scheme}`;
   return `
-    <div class="esp-be-logic">
-      <h3 class="esp-be-logic-title">How it is calculated: ${whole(contribution)} a month, Demant's price unchanged</h3>
+    <details class="esp-details esp-be-logic" data-esp-logic${employeeUi.logicOpen ? ' open' : ''}>
+      <summary class="esp-be-logic-title">How it is calculated: ${whole(contribution)} a month, Demant's price unchanged</summary>
       <div class="table-wrap"><table class="esp-logic-example"><tbody>${rows}</tbody></table></div>
       <ol class="esp-logic-steps">
         ${notes}
       </ol>
-    </div>`;
+    </details>`;
 }
 
 /** The scatter plot and the calculation for the chosen contribution: redrawn while the slider moves. */

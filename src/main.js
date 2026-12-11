@@ -1576,6 +1576,11 @@ function bindEvents() {
     }
   });
 
+  // Keep "How it is calculated" open or closed while the break-even plot is redrawn.
+  document.addEventListener('toggle', (e) => {
+    if (e.target.matches?.('[data-esp-logic]')) employeeUi.logicOpen = e.target.open;
+  }, true);
+
   // Search & projection sliders (delegated input events)
   document.addEventListener('input', (e) => {
     if (e.target.id === 'marketSearchInput') {
