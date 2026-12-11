@@ -13,10 +13,12 @@ import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
-import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
+import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
+import { planForMonth } from './investmentPlanView.js';
+import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -161,6 +163,22 @@ const editedNote = (test, prefix = '') => `<p class="sc-edited">${esc(prefix)}${
 const isShared = (r) => r.konto !== 'private';
 const isPrivate = (who) => (r) => r.konto === 'private' && (!who || r.ejer === who || r.ejer === 'Fælles');
 
+/**
+ * The id of one line in a Ret budget form ('shared' or 'private'), so Opgaver and Forslag can jump
+ * to it: e.g. budget-private-transport-diesel. Letters and digits only, æøå kept as ae/oe/aa.
+ */
+export function budgetRowId(which, post, line = post) {
+  const slug = (t) =>
+    String(t || '')
+      .toLowerCase()
+      .replace(/æ/g, 'ae')
+      .replace(/ø/g, 'oe')
+      .replace(/å/g, 'aa')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  return `budget-${which === 'private' ? 'private' : 'shared'}-${slug(post)}${line && line !== post ? `-${slug(line)}` : ''}`;
+}
+
 /** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows; one form per card. */
 function budgetForm(model, which = 'shared') {
   const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
@@ -202,7 +220,7 @@ function budgetForm(model, which = 'shared') {
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
             const fromActual = !total && row && !p.loan ? actualOf(row.actual) : 0;
-            fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+            fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
               <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total || fromActual)}" data-was="${val(total)}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label>${approve(fromActual)}</div>`);
             continue;
@@ -210,7 +228,7 @@ function budgetForm(model, which = 'shared') {
           const none = !(b.Janne || b.Christian) && row;
           const jA = none ? actualOf(row.actualBy && row.actualBy.Janne) : 0;
           const cA = none ? actualOf(row.actualBy && row.actualBy.Christian) : 0;
-          fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+          fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
             <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne || jA)}" data-was="${val(b.Janne)}"${jA ? ' class="sc-suggest"' : ''} /></label>
             <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian || cA)}" data-was="${val(b.Christian)}"${cA ? ' class="sc-suggest"' : ''} /></label>${approve(jA || cA)}</div>`);
         }
@@ -758,27 +776,38 @@ export function overviewCard(state) {
 }
 
 /**
- * Opgaver, on the Overview tab under Overblik: what needs Christian's action now, each with a link
- * to where it is done. Hidden when there is nothing. Items: a Demant purchase to approve, the
- * monthly bank upload, loan payments not registered, budget lines with spending but no budget,
- * a person without a salary account.
+ * Opgaver, on the Overview tab under Overblik: what needs action now, each with a link to where it
+ * is done, in four groups (TASK_GROUPS). Hidden when there is nothing.
+ * Investeringer: a Demant purchase to approve, this month's plan trades not ticked off yet.
+ * Uploads: the monthly bank upload, loan payments not registered.
+ * Budgetkorrektioner: budget lines with spending but no budget, a person without a salary account.
+ * Forslag: the weekly review's open suggestions (table forslag, src/suggestions.js), ✓ / ×.
  */
+export const TASK_GROUPS = [
+  { id: 'invest', label: 'Investeringer' },
+  { id: 'upload', label: 'Uploads' },
+  { id: 'budget', label: 'Budgetkorrektioner' },
+  { id: 'forslag', label: 'Forslag' },
+];
+
 export function overviewTasks(state, today = new Date().toISOString().slice(0, 10)) {
-  // Each task: what to do (label), where it is done (where), and the element to jump to (goto),
-  // which the page opens, scrolls to and highlights.
+  // Each task: its group, what to do (label), where it is done (where), and the element to jump to
+  // (goto), which the page opens, scrolls to and highlights.
   const out = [];
   const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
   const pending = ((state.employeePlan && state.employeePlan.pending) || []).length;
-  if (pending) out.push({ id: 'demant', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  if (pending) out.push({ id: 'demant', group: 'invest', label: `Godkend ${pending} Demant-køb`, where: 'Investments › EquatePlus', target: 'data-tab="investments" data-investments-view="equateplus"', goto: 'espPending' });
+  const trades = openPlanTrades(state, today);
+  if (trades) out.push({ id: 'plan', group: 'invest', label: `Udfør ${trades} ${trades === 1 ? 'handel' : 'handler'} i ${MONTH_NAMES[Number(today.slice(5, 7)) - 1]}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planMonth' });
   if (bankBook.ready) {
     const due = uploadDue(bankBook.covered, today);
     if (due) {
       const [y, m, d] = due.until.split('-');
-      out.push({ id: 'bank', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
+      out.push({ id: 'bank', group: 'upload', label: `Upload Jyske-eksport til og med ${Number(d)}.${Number(m)}.${y}`, where: 'Household spending › Jyske Bank: posteringer', target: spend('overview'), goto: 'bankUpload' });
     }
   }
   const unmatched = (loanBook.unmatched || []).length;
-  if (unmatched) out.push({ id: 'loan', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
+  if (unmatched) out.push({ id: 'loan', group: 'upload', label: `Registrér ${unmatched} lånebetaling${unmatched === 1 ? '' : 'er'}`, where: 'Lån › Faktiske posteringer', target: spend('mortgage'), goto: 'loanUnregistered' });
   if (bankBook.ready) {
     const model = sharedCostsModel(state, undefined, 'overviewNoPeriod');
     const open = [];
@@ -786,22 +815,134 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push(r.label));
+        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: rows === p.lines ? `${p.label || p.post}: ${r.label}` : p.label || p.post, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
       }
     }
-    if (open.length) out.push({ id: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
-    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+    // Jumps to the first such line in the form (the form itself when the line has no row there).
+    if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).map((o) => o.label).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: open[0].id });
+    if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', group: 'budget', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
+  }
+  for (const f of suggestionBook.rows || []) {
+    const where = [f.detalje, sideLabel(f.side)].filter(Boolean).join(' · ');
+    out.push({ id: `forslag-${f.id}`, group: 'forslag', forslag: f.id, label: f.titel, where, target: sideTarget(f.side), goto: f.goto || '' });
   }
   return out;
+}
+
+const MONTH_NAMES = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+
+/** This month's trades on Investments → Plan not ticked off yet (0 without a plan). */
+function openPlanTrades(state, today) {
+  if (!state.investPlan || !(state.holdings || []).length) return 0;
+  try {
+    const { trades, done } = planForMonth(state, new Date(`${today}T12:00:00`));
+    return trades.filter((t) => !done.has(t.id)).length;
+  } catch {
+    return 0;
+  }
 }
 
 export function tasksCard(state) {
   const tasks = overviewTasks(state);
   if (!tasks.length) return '';
+  const row = (t) => {
+    const go = `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong>${esc(t.label)}</strong>${t.where ? `<small>${esc(t.where)}</small>` : ''}</span>${t.forslag ? '' : '<span aria-hidden="true">›</span>'}</button>`;
+    if (!t.forslag) return `<li>${go}</li>`;
+    const id = esc(t.forslag);
+    return `<li class="ov-forslag">${go}<span class="ov-forslag-act"><button type="button" class="ov-mark" data-forslag-status="udfoert" data-forslag-id="${id}" aria-label="Udført">✓</button><button type="button" class="ov-mark" data-forslag-status="afvist" data-forslag-id="${id}" aria-label="Afvis">×</button></span></li>`;
+  };
+  const groups = TASK_GROUPS.map((g) => ({ ...g, tasks: tasks.filter((t) => t.group === g.id) })).filter((g) => g.tasks.length);
   return `<section class="card sc-card" id="opgaver">
       <h2 class="card-title">Opgaver <small class="ov-count">${tasks.length}</small></h2>
-      <ul class="esp-activity ov-tasks">${tasks
-        .map((t) => `<li><button type="button" class="ov-task" ${t.target} data-goto="${esc(t.goto)}"><span><strong>${esc(t.label)}</strong><small>${esc(t.where)}</small></span><span aria-hidden="true">›</span></button></li>`)
-        .join('')}</ul>
+      ${groups
+        .map(
+          (g) => `<h3 class="ov-group">${esc(g.label)} <small>${g.tasks.length}</small></h3>
+      <ul class="esp-activity ov-tasks" data-task-group="${g.id}">${g.tasks.map(row).join('')}</ul>`
+        )
+        .join('')}
+    </section>`;
+}
+
+/** d.m.yyyy for 'YYYY-MM-DD'. */
+const daShort = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '–');
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Weekly and monthly operations, the last card on the Overview tab: the household's recurring
+ * jobs with when they run, the next date and where each stands now. Rows: [{ id, freq, label, when,
+ * next, status, ok, target }]; `ok` true gives ✓. The weekly review and the monthly bank import are
+ * scheduled Claude tasks (CLAUDE.md), the Demant purchase a GitHub job, the plan trades and the
+ * loan's term are the household's own.
+ */
+export function operationsRows(state, today = new Date().toISOString().slice(0, 10)) {
+  const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
+  const rows = [];
+  // Weekly review: Sundays (08:37 Maldives time); today counts when it is Sunday.
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const open = (suggestionBook.rows || []).length;
+  rows.push({ id: 'review', freq: 'Ugentligt', label: 'Gennemgang → Forslag', when: 'Søndag', next: addDaysIso(today, (7 - dow) % 7), status: open ? `${open} åbne` : '✓', ok: !open, target: 'data-tab="overview" data-goto="opgaver"' });
+  // Monthly bank import: Claude asks for last month's Jyske export on the 1st.
+  const nextFirst = (() => {
+    const [y, m] = today.split('-').map(Number);
+    return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  })();
+  if (bankBook.ready) {
+    const tils = Object.values(bankBook.covered || {}).sort();
+    const due = uploadDue(bankBook.covered || {}, today);
+    rows.push({ id: 'bank', freq: 'Månedligt', label: 'Jyske-eksport', when: '1. i måneden', next: nextFirst, status: tils.length ? `til ${daShort(tils[0]).slice(0, -5)}` : 'ingen', ok: !due, target: `${spend('overview')} data-goto="bankUpload"` });
+  }
+  // Demant purchase: the 8th or the next weekday; added as pending by the GitHub job, approved in the app.
+  const plan = normalizeEmployeePlan(state.employeePlan);
+  const pending = (plan.pending || []).length;
+  const d = new Date(`${today}T12:00:00`);
+  rows.push({ id: 'demant', freq: 'Månedligt', label: 'Demant-køb', when: '8. (hverdag)', next: getNextPurchase(plan.settings, d).date, status: pending ? `godkend ${pending}` : '✓', ok: !pending, target: 'data-tab="investments" data-investments-view="equateplus" data-goto="espPending"' });
+  // The month's trades on Investments → Plan.
+  if (state.investPlan && (state.holdings || []).length) {
+    try {
+      const { trades, done } = planForMonth(state, d);
+      if (trades.length) {
+        const n = trades.filter((t) => done.has(t.id)).length;
+        rows.push({ id: 'plan', freq: 'Månedligt', label: 'Investeringsplan', when: 'I løbet af måneden', next: addDaysIso(nextFirst, -1), status: `${n}/${trades.length}`, ok: n === trades.length, target: 'data-tab="investments" data-investments-view="plan" data-goto="planMonth"' });
+      }
+    } catch {
+      /* no plan row */
+    }
+  }
+  // The loan's next term (quarterly), paid from the budget account on the term date.
+  for (const l of loanBook.loans || []) {
+    try {
+      const next = mortgageSchedule(l).find((r) => !r.paid && r.date >= today);
+      if (next) rows.push({ id: `loan-${l.id || ''}`, freq: 'Kvartalsvis', label: 'Lånets termin', when: 'Sidste dag i kvartalet', next: next.date, status: `${kr(next.total)} kr`, ok: null, target: spend('mortgage') });
+    } catch {
+      /* no loan row */
+    }
+  }
+  return rows;
+}
+
+export function operationsCard(state) {
+  const rows = operationsRows(state);
+  if (!rows.length) return '';
+  const groups = [...new Set(rows.map((r) => r.freq))];
+  const body = groups
+    .map(
+      (g) => `<tr class="sc-section"><th scope="row" colspan="3">${esc(g)}</th></tr>${rows
+        .filter((r) => r.freq === g)
+        .map(
+          (r) => `<tr class="sc-line"><th scope="row"><button type="button" class="sc-link ops-link" ${r.target}><strong>${esc(r.label)} ›</strong><small>${esc(r.when)}</small></button></th><td class="num">${esc(daShort(r.next).slice(0, -5))}</td><td class="num${r.ok === false ? ' ops-due' : ''}">${esc(r.status)}</td></tr>`
+        )
+        .join('')}`
+    )
+    .join('');
+  return `<section class="card sc-card" id="operations">
+      <h2 class="card-title">Weekly and monthly operations</h2>
+      <div class="table-wrap"><table class="tx-table sc-table ops-table">
+        <thead><tr><th></th><th class="num">Næste</th><th class="num">Status</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
     </section>`;
 }

@@ -39,6 +39,7 @@ import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
+import { loadSuggestions, setSuggestionStatus } from './suggestions.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
 import { readCuts, readSplit } from './housing.js';
@@ -798,7 +799,9 @@ async function reloadSalaries() {
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
 /** Opens (a <details>), scrolls to and briefly highlights the element with this id, once rendered. */
 function gotoElement(id, tries = 10) {
-  const el = document.getElementById(id);
+  // A budget line id (budget-shared-… / budget-private-…) that the form doesn't have: the form itself.
+  const fallback = id.startsWith('budget-private-') ? 'privateBudgetEdit' : id.startsWith('budget-shared-') ? 'sharedBudgetEdit' : null;
+  const el = document.getElementById(id) || (fallback ? document.getElementById(fallback) : null);
   if (!el) {
     if (tries > 0) setTimeout(() => gotoElement(id, tries - 1), 150);
     return;
@@ -971,6 +974,12 @@ async function reloadTradeBook() {
     await loadBudget(demantDb);
   } catch (err) {
     bankBook.error = err.message;
+  }
+  // The weekly review's suggestions (supabase/forslag.sql); a missing table just hides them.
+  try {
+    await loadSuggestions(demantDb);
+  } catch {
+    /* table not there yet */
   }
   try {
     await loadTradeBook(demantDb);
@@ -1199,6 +1208,20 @@ function bindEvents() {
   document.getElementById('openSettingsBtn').addEventListener('click', () => openSettingsModal());
   document.getElementById('installAppHeaderBtn').addEventListener('click', triggerInstallPrompt);
   document.getElementById('installAppSettingsBtn').addEventListener('click', triggerInstallPrompt);
+
+  // Opgaver → Forslag: ✓ marks a suggestion done, × dismisses it (the weekly review won't repeat it).
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-forslag-status]');
+    if (!btn || !demantDb) return;
+    btn.disabled = true;
+    try {
+      await setSuggestionStatus(demantDb, btn.dataset.forslagId, btn.dataset.forslagStatus);
+      rerender();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message);
+    }
+  });
 
   // Global delegated click handler
   document.addEventListener('click', (e) => {
