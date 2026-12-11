@@ -223,5 +223,6 @@ export function forskudsopgoerelse(state, year, { people = TAX_PEOPLE, salaries 
     rentalsYear: basis,
     propertyTax: Object.fromEntries(people.map((p) => [p, propertyTax ? ejendomsskatForOwner(propertyTax, year, p) : null])),
     skat: skat || [],
+    typed: ((state.household && state.household.forskud) || {})[year] || {},
   });
 }

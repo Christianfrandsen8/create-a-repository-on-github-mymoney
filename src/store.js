@@ -451,6 +451,20 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Forskudsopgørelse: what a TastSelv field says now for a person and year (household.forskud); null removes it. */
+  saveForskud(year, person, felt, kr) {
+    const h = this.getHousehold();
+    const all = { ...(h.forskud || {}) };
+    const y = { ...(all[year] || {}) };
+    const mine = { ...(y[person] || {}) };
+    if (kr == null || !Number.isFinite(Number(kr))) delete mine[felt];
+    else mine[felt] = Math.round(Number(kr));
+    y[person] = mine;
+    all[year] = y;
+    h.forskud = all;
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();

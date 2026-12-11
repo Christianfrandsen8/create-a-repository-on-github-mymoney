@@ -13,7 +13,7 @@ import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
 import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
-import { forskudMatches } from './forskud.js';
+import { FORSKUD_FIELDS, forskudMatches } from './forskud.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
@@ -390,6 +390,7 @@ function forskudCard(state, year, salaries) {
   if (!rows.length) return '';
   const cell = (c) => {
     if (!c) return '<td class="num">—</td>';
+    if (c.amount == null) return `<td class="num">${c.skat == null ? '—' : `✎ ${esc(daKr(c.skat))}`}</td>`;
     const value = c.amount == null ? '—' : `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
     const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
     return `<td class="num">${esc(value)}${mark}</td>`;
@@ -409,7 +410,18 @@ function forskudCard(state, year, salaries) {
           ${checks.length ? head('Beregnes af SKAT') + checks.map(line).join('') : ''}
         </tbody>
       </table>
-      <p class="tb-note fs-legend">≈ skøn · ✓ som på forskudsopgørelsen</p>
+      <p class="tb-note fs-legend">≈ skøn · ✓ som i TastSelv · ✎ indtastet fra TastSelv</p>
+      <details class="esp-details">
+        <summary>Indtast fra TastSelv</summary>
+        <form class="tb-limit-form" data-forskud-form="${year}">
+          <div class="form-field"><label>Person</label><select name="person">${people.map((p) => `<option>${esc(p)}</option>`).join('')}</select></div>
+          <div class="form-field"><label>Felt</label><select name="felt">${FORSKUD_FIELDS.filter((f) => f.felt)
+            .map((f) => `<option value="${esc(f.felt)}">${esc(f.felt)} ${esc(f.post)}</option>`)
+            .join('')}</select></div>
+          <div class="form-field"><label>Kr pr. år (tom = slet)</label><input name="kr" inputmode="numeric" data-thousands /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Gem</button>
+        </form>
+      </details>
     </section>`;
 }
 

@@ -2200,6 +2200,17 @@ function bindEvents() {
     store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') } });
   });
 
+  // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    // Whole kroner: thousands separators (English commas from data-thousands, or Danish dots) dropped.
+    const raw = String(fd.get('kr') || '').replace(/[.,\s]/g, '').replace('−', '-');
+    store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
+  });
+
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-subview-select]');

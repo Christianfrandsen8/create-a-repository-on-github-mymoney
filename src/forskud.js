@@ -13,6 +13,9 @@
 //             the full sale value) and other share income typed in.
 //   felt 345  Gevinst/tab på aktiebaserede investeringsselskaber, lager (rubrik 345): ETFs on SKAT's
 //             positive list, the change in value over the year.
+//   felt 347, 417, 429, 221, 488 (aldersopsparing via the employer, befordring, rejseudgifter,
+//             overskud and renteudgifter in a business) are not in the app: always shown, with
+//             the figure typed in from TastSelv (household.forskud) when there is one.
 //   Grundskyld and ejendomsværdiskat are not typed in: SKAT works them out from the valuation and
 //   collects them through the wages. Shown as a check (no felt), from ejendomsskat.js.
 //
@@ -22,8 +25,13 @@
 // Field numbers checked against skat.dk and banks' guides, December 2026.
 
 export const FORSKUD_FIELDS = [
-  { id: 'wage', felt: '201', rubrik: '11', post: 'Løn før AM-bidrag' },
-  { id: 'interest', felt: '483', rubrik: '41', post: 'Realkreditrenter' },
+  { id: 'wage', felt: '201', rubrik: '11', post: 'Løn før AM-bidrag', always: true },
+  { id: 'pension', felt: '347', rubrik: '', post: 'Aldersopsparing via løn', always: true },
+  { id: 'interest', felt: '483', rubrik: '41', post: 'Realkreditrenter', always: true },
+  { id: 'commute', felt: '417', rubrik: '51', post: 'Befordring', always: true },
+  { id: 'travel', felt: '429', rubrik: '', post: 'Rejseudgifter', always: true },
+  { id: 'business', felt: '221', rubrik: '', post: 'Overskud, virksomhed', always: true },
+  { id: 'businessInterest', felt: '488', rubrik: '', post: 'Renter, virksomhed', always: true },
   { id: 'rental', felt: '218', rubrik: '37', post: 'Udlejning via platform' },
   { id: 'dividends', felt: '501', rubrik: '61', post: 'Udbytte' },
   { id: 'shares', felt: '502', rubrik: '66', post: 'Aktier, gevinst/tab' },
@@ -64,10 +72,12 @@ export function wageForYear(salaries, year, { salaryFor, contribution }) {
  *   rentalsYear
  *   propertyTax   { person: ejendomsskatForOwner(book, year, person) or null }
  *   skat          rows of skatteopgoerelse (any year; this year's forskudsopgørelse is used)
- * Returns [{ id, felt, rubrik, post, check, cells: { person: { amount, est, skat } } }], fields
- * with no figure for anyone left out.
+ *   typed         { person: { felt: kr } }: what TastSelv shows now, typed in (household.forskud[year])
+ * Returns [{ id, felt, rubrik, post, check, cells: { person: { amount, est, skat } } }]: amount is
+ * the app's figure (null when it has none), skat what the forskudsopgørelse says. Fields with no
+ * figure for anyone are left out, except the `always` ones.
  */
-export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [] }) {
+export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {} }) {
   const cells = Object.fromEntries(FORSKUD_FIELDS.map((f) => [f.id, {}]));
   const put = (id, person, amount, est = false) => {
     if (amount == null || !Number.isFinite(amount)) return;
@@ -100,13 +110,15 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
     for (const p of people) {
       const c = cells[f.id][p];
       const s = f.rubrik ? saved.find((r) => r.person === p && String(r.rubrik) === f.rubrik) : null;
-      if (!c && !s) continue;
+      const t = typed[p] && f.felt ? typed[p][f.felt] : null;
+      if (!c && !s && t == null) continue;
       // A fradrag is stored with the form's sign (negative); the card shows amounts as typed.
-      const skatValue = s ? (f.id === 'interest' ? Math.abs(Number(s.vaerdi)) : Number(s.vaerdi)) : null;
+      // What was typed in from TastSelv wins over the skatteopgoerelse row.
+      const skatValue = t != null && Number.isFinite(Number(t)) ? Number(t) : s ? (f.id === 'interest' ? Math.abs(Number(s.vaerdi)) : Number(s.vaerdi)) : null;
       out[p] = { amount: c ? Math.round(c.amount) : null, est: Boolean(c && c.est), skat: skatValue };
     }
     return { ...f, cells: out };
-  }).filter((r) => Object.values(r.cells).some((c) => (c.amount != null && Math.abs(c.amount) >= 1) || c.skat != null));
+  }).filter((r) => r.always || Object.values(r.cells).some((c) => (c.amount != null && Math.abs(c.amount) >= 1) || c.skat != null));
 }
 
 /** Whether a saved figure matches the suggestion: within 2 % or 500 kr. */
