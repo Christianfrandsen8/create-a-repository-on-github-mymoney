@@ -233,5 +233,6 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
     skat: skat || [],
     typed: typed ? ((state.household && state.household.forskud) || {})[year] || {} : {},
     kilde,
+    keepAll: true,
   });
 }
