@@ -826,9 +826,21 @@ export function overviewCard(state) {
   const link = (r) => (r.link ? ` <button type="button" class="sc-link" ${target(r.link)} aria-label="Se ${esc(r.label)}">›</button>` : '');
   const cls = { income: 'sc-post sc-single', cost: 'sc-line', sum: 'sc-total', move: 'sc-line sc-move', sub: 'sc-subtotal', info: 'sc-subtotal', note: 'sc-line sc-move sc-note', add: 'sc-line' };
   const mark = (r) => (r.id === 'income' && (typed.Janne || typed.Christian) ? ' ✎' : '');
+  // Løn efter skat folds (Janne, 2026-12-11): the rows under it (heraf rentefradrag, heraf ejendomsskat,
+  // Aktier Demant trukket i løn) are hidden until it is tapped; the same toggle as card 1's posts (main.js).
+  const UNDER_WAGE = ['wageDeduction', 'wagePropertyTax', 'demantBack'];
+  // Christian → Janne folds the same way, over its heraf Demant and heraf udligning rows.
+  const UNDER_TRANSFER = ['personTransferDemant', 'personTransferEven'];
+  const FOLDS = { income: ['ov:income', UNDER_WAGE], personTransfer: ['ov:transfer', UNDER_TRANSFER] };
+  const has = (ids) => rows.some((r) => ids.includes(r.id));
+  const folds = (r) => FOLDS[r.id] && has(FOLDS[r.id][1]);
+  const partOf = (r) => Object.values(FOLDS).find(([, ids]) => ids.includes(r.id));
+  const rowCls = (r) => `${cls[r.kind]}${folds(r) ? ' sc-foldable' : ''}${partOf(r) ? ' sc-folded' : ''}`;
+  const foldAttr = (r) => (folds(r) ? ` data-sc-fold="${FOLDS[r.id][0]}" aria-expanded="false" tabindex="0" role="button"` : partOf(r) ? ` data-sc-part="${partOf(r)[0]}"` : '');
+  const chevron = (r) => (folds(r) ? '<span class="sc-chevron" aria-hidden="true">▸</span>' : '');
   const body = rows
     .map(
-      (r) => `<tr class="${cls[r.kind]}"><th scope="row">${esc(r.label)}${mark(r)}${link(r)}</th>
+      (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
         <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
     )
     .join('');
