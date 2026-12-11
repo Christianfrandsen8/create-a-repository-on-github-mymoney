@@ -160,7 +160,7 @@ export function rentalJobs(book, rentalLoans, today = new Date().toISOString().s
   const rentals = (book.properties || []).filter((p) => p.type === 'udlejning');
   for (const p of rentals) {
     const name = p.ejendom;
-    const target = `data-tab="properties" data-property-view="udl-${name}"`;
+    const target = `data-tab="rental" data-rental-view="${name}"`;
     const where = `Properties › ${name}`;
     for (const lease of activeLeases(book, name, today)) {
       const r = lease.regulering === 'nettoprisindeks' ? regulationJob(lease, book, today) : null;

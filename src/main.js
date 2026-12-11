@@ -1259,6 +1259,7 @@ function bindEvents() {
       if (target.dataset.spendingView) store.getState().spendingView = target.dataset.spendingView;
       if (target.dataset.investmentsView) store.getState().investmentsView = target.dataset.investmentsView;
       if (target.dataset.propertyView) store.getState().propertyView = target.dataset.propertyView;
+      if (target.dataset.rentalView) store.getState().rentalView = target.dataset.rentalView;
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       // From Opgaver: open, scroll to and highlight the spot where the task is done.

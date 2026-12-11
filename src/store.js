@@ -60,7 +60,7 @@ function renameDemoMembers(state) {
 }
 
 /** The app's tabs; older saves may point at tabs that no longer exist. */
-const HOUSEHOLD_TABS = ['overview', 'spending', 'investments', 'properties', 'pension', 'airbnb', 'tax'];
+const HOUSEHOLD_TABS = ['overview', 'spending', 'investments', 'properties', 'rental', 'pension', 'airbnb', 'tax'];
 
 function tabFromSave(tab) {
   if (tab === 'employee') return 'investments';
@@ -194,6 +194,7 @@ export class PortfolioStore {
   setSubView(key, id) {
     if (key === 'investments') this.state.investmentsView = id;
     if (key === 'properties') this.state.propertyView = id;
+    if (key === 'rental') this.state.rentalView = id;
     if (key === 'tax') this.state.taxYear = Number(id);
     if (key === 'ejendomsskat') this.state.propertyTaxYear = Number(id);
     if (key === 'spendperiod') this.state.spendingPeriod = id;
