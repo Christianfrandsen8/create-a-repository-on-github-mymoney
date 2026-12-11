@@ -190,11 +190,17 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   // the owner's skat, before that the billet) and the billet's posts (rottebekæmpelse). A rental
   // pays no ejendomsværdiskat, so a calculated one is left out.
   const tax = propertyTax ? ejendomsskatFor(propertyTax, year) : null;
-  const grundskyld = tax ? tax.lines.filter((l) => l.post !== VAERDISKAT) : [];
+  // In the takeover year the billet covers the whole year, but the seller paid the rates before the
+  // takeover (settled in the refusionsopgørelse), so the account's own ejendomsskat postings are the
+  // cost and the billet's lines are left out.
+  const takeover = (book.owners || []).some((o) => o.ejendom === ejendom && o.fra > `${year}-01-01` && o.fra <= `${year}-12-31`)
+    && !(book.owners || []).some((o) => o.ejendom === ejendom && o.fra < `${year}-01-01`);
+  // A billet carried from an earlier year is only a guess: a year with its own postings uses those.
+  const own = postingTotals(postings, categoryOf, year, kinds, partsOf);
+  const grundskyld = tax ? tax.lines.filter((l) => l.post !== VAERDISKAT && !(l.via === 'billet' && (takeover || (l.carried && own.count)))) : [];
   const grundskyldEst = grundskyld.some((l) => l.calculated || l.carried);
   const billet = grundskyld.some((l) => l.via === 'billet');
 
-  const own = postingTotals(postings, categoryOf, year, kinds, partsOf);
   const basis = own.count ? 'postings' : 'lease';
   const income = [];
   if (basis === 'postings') {
