@@ -194,12 +194,17 @@ test('overviewRows: ydelse før skat and fælles udgifter ekskl. ydelse, investm
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by.loan.Janne, 18000);
   assert.equal(by.shared.Janne, 3500 + 1000);
-  assert.equal(by.left.Janne, 40000 - 18000 - 4500 - 1500 - 3000 - 2000);
+  assert.equal(by.afterCosts.Janne, 40000 - 18000 - 4500 - 1500 - 3000);
+  assert.equal(by.left.Janne, by.afterCosts.Janne - 2000);
+  assert.deepEqual(rows.map((r) => r.id).slice(rows.findIndex((r) => r.id === 'privateFixed'), rows.findIndex((r) => r.id === 'left') + 1), ['privateFixed', 'afterCosts', 'invest', 'left']);
   assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
   assert.equal(by.move.Janne + by.move.Christian, 0);
   assert.equal(by.budgetTransfer.total, 45000);
   assert.equal(by.foodTransfer.total, 3750);
   assert.equal(by.transfers.total, 45000 + 3750);
+  assert.equal(by.personTransfer.Janne, by.move.Janne);
+  assert.equal(by.personTransfer.label, 'Christian → Janne');
+  assert.equal(rows.at(-1).id, 'personTransfer');
 });
 
 test('overviewRows: the loan averaged over the coming year replaces next month', async () => {
@@ -221,16 +226,25 @@ test('overviewRows: the loan averaged over the coming year replaces next month',
   assert.equal(by.budgetTransfer.total, 22000 + 7000);
 });
 
-test('overviewRows: Janne\'s Demant net cost is already out of her løn: shown, not added or deducted', async () => {
+test('overviewRows: Janne\'s Demant net cost is added back to her løn and shared 50/50 as an investment', async () => {
   const { overviewRows } = await import('../src/sharedCosts.js');
   const shared = { sections: [{ id: '1A', budget: { Janne: 0, Christian: 0 }, posts: [] }, { id: '1B', budget: { Janne: 0, Christian: 0 }, posts: [] }] };
   const rows = overviewRows({ shared, priv: { sections: [] }, income: { Janne: 30000, Christian: 40000 }, demantNet: 5681 });
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
-  assert.equal(by.demant.Janne, 5681);
-  assert.equal(by.demant.total, 5681);
-  assert.equal(by.left.Janne, 30000);
-  assert.equal(by.left.Christian, 40000);
-  assert.equal(by.move.Janne, 5000);
+  assert.equal(by.demantBack.Janne, 5681);
+  assert.equal(by.demantBack.Christian, 0);
+  assert.equal(by.demant.Janne + by.demant.Christian, 5681);
+  assert.ok(Math.abs(by.demant.Janne - by.demant.Christian) <= 1);
+  assert.equal(by.afterCosts.Janne, 35681);
+  assert.equal(by.personTransfer.Janne, by.move.Janne + by.demant.Christian);
+  assert.equal(by.personTransferDemant.Janne, by.demant.Christian);
+  assert.equal(by.personTransferEven.Janne, by.move.Janne);
+  assert.equal(by.left.total, 70000);
+  // Evened out the same as before: each ends with half of what is left.
+  assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
+  assert.equal(by.even.Janne + by.even.Christian, 70000);
+  assert.equal(by.move.Janne, (40000 - 2840) - (30000 + 5681 - 2841) > 0 ? Math.round(((40000 - 2840) - (30000 + 5681 - 2841)) / 2) : by.move.Janne);
+  assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'afterCosts')).map((r) => r.id).slice(0, 4), ['afterCosts', 'invest', 'demant', 'left']);
 });
 
 test('overviewRows: rentefradrag and ejendomsskat in the løn are shown signed, totals unchanged', async () => {
@@ -334,4 +348,11 @@ test('splitHalves: a one-off paid by one person is half on each', () => {
   const [j, c] = splitHalves({ owner: 'Janne', beloeb: -2000, key: 'k' });
   assert.deepEqual([j.owner, j.beloeb, j.paidBy, c.owner, c.beloeb, c.whole], ['Janne', -1000, 'Janne', 'Christian', -1000, -2000]);
   assert.equal(splitHalves({ owner: 'Joint', beloeb: -10 }).length, 1);
+});
+
+test('EMPLOYER_PAID: Janne’s phone is paid by the employer, no budget for her', async () => {
+  const { employerPaid } = await import('../src/sharedCosts.js');
+  assert.equal(employerPaid('Janne', 'Telefon'), true);
+  assert.equal(employerPaid('Christian', 'Telefon'), false);
+  assert.equal(employerPaid('Janne', 'Transport'), false);
 });

@@ -1,8 +1,9 @@
 // Tax figures for the household, worked out once from the trades and the share income, and used
 // by the Tax tab and the investment plan (marginal rate, tax buffer, sell ideas).
 
-import { tradeBook } from './tradeBook.js';
-import { askYearGain, depotShareIncome, shareIncomeTax, shareTaxSteps } from './positions.js';
+import { tradeBook, valuedAccounts } from './tradeBook.js';
+import { askYearGain, depotShareIncome, isLagerTaxed, shareIncomeTax, shareTaxSteps } from './positions.js';
+import { computeHoldingMetrics } from './calculations.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, taxYear } from './investmentPlan.js';
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { airbnbMonths, airbnbTaxYear } from './airbnb.js';
@@ -10,7 +11,7 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
-import { forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
+import { benefitParts, forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
@@ -113,6 +114,57 @@ export function askTaxYear(state, year, { today = todayIso() } = {}) {
     const gain = mine.reduce((t, a) => t + a.gain, 0);
     return { owner, accounts: mine, gain, tax: (Math.max(0, gain) * ASK_TAX) / 100 };
   });
+}
+
+/**
+ * The tax still owed on the investments if everything were sold today, kr by owner
+ * (Janne, Christian, Joint), for Formue's Investeringer after tax. Per person:
+ *   - share income: this year's so far (shareTaxYear: Demant sales, normal accounts with their
+ *     ETFs on lager, dividends, share_income), plus the gain not yet taxed on the shares in the
+ *     normal accounts (bought price → today; ETFs are already in this year's figure), plus the
+ *     Demant shares at their full value for the employee (§7P: the sale value is share income),
+ *     taxed 27 % up to the limit, then 42 %;
+ *   - the aktiesparekonto: this year's 17 % (lager; earlier years are paid).
+ * This year's tax is paid after the year ends, so it is still owed and counts here too.
+ * The Demant part (with and without the shares) is Joint, like the shares in Formue.
+ * A net loss gives no tax back here (it only carries forward), so each figure is at least 0.
+ */
+export function liquidationTaxCore({ income = {}, unrealised = {}, ask = {}, demantValue = 0, employee = 'Janne', threshold = 0 }) {
+  const opts = { threshold, lowPct: SHARE_TAX_LOW, highPct: SHARE_TAX_HIGH };
+  const out = { Janne: 0, Christian: 0, Joint: 0 };
+  for (const p of TAX_PEOPLE) {
+    const base = (Number(income[p]) || 0) + (Number(unrealised[p]) || 0);
+    const own = Math.max(0, shareIncomeTax(base, opts));
+    out[p] = own + Math.max(0, Number(ask[p]) || 0);
+    if (p === employee && demantValue > 0) out.Joint = Math.max(0, shareIncomeTax(base + demantValue, opts)) - own;
+  }
+  return out;
+}
+
+export function liquidationTax(state, { today = todayIso() } = {}) {
+  const year = Number(today.slice(0, 4));
+  const income = {};
+  for (const s of shareTaxYear(state, year, { today })) income[s.owner] = s.total;
+  const ask = {};
+  for (const a of askTaxYear(state, year, { today })) ask[a.owner] = a.tax;
+  const unrealised = {};
+  const add = (o, v) => {
+    if (TAX_PEOPLE.includes(o)) unrealised[o] = (unrealised[o] || 0) + v;
+  };
+  // Shares in the normal accounts with trades: gain from the bought price to today.
+  for (const acc of valuedAccounts()) {
+    if (acc.type !== 'depot') continue;
+    for (const pos of acc.positions) if (!isLagerTaxed(pos)) add(acc.owner, Number(pos.gain) || 0);
+  }
+  // Holdings typed in by hand (no trades) are taxed as shares in a normal account.
+  let demantValue = 0;
+  for (const h of state.holdings || []) {
+    const m = computeHoldingMetrics(h, 'DKK');
+    if (h.platform === 'EquatePlus') demantValue += m.marketValue;
+    else if (!h.fromTrades) add(h.owner, m.unrealizedGain);
+  }
+  const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
+  return liquidationTaxCore({ income, unrealised, ask, demantValue, employee, threshold: taxYear(year).threshold });
 }
 
 /**
@@ -229,6 +281,7 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
       const parts = [
         { label: `Demant-løn, ${w.months} mdr.`, amount: w.gross },
         { label: '§7P-aktier (bruttoløn)', amount: -w.contribution },
+        ...benefitParts(employee, year, w.months),
         ...pensionPart(employee, w.gross),
       ];
       wages[employee] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: year > current || !(salaries && salaries.length), parts };
@@ -244,6 +297,7 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
     const bonus = Number(t.bonus) || 0;
     const parts = [{ label: `Månedsløn 12 × ${kr(monthly)}`, amount: monthly * 12 }];
     if (bonus) parts.push({ label: 'Bonus', amount: bonus });
+    parts.push(...benefitParts(p, year));
     parts.push(...pensionPart(p, monthly * 12 + bonus));
     const pct = p === employee ? Number(salaryFor(list, `${year}-12-08`)?.contributionPct) || 0 : 0;
     if (pct) parts.push({ label: `§7P-aktier ${String(pct).replace('.', ',')} %`, amount: -12 * Math.round((monthly * pct) / 100) });
