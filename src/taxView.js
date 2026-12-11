@@ -14,6 +14,7 @@ import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
 import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { FORSKUD_FIELDS, forskudMatches } from './forskud.js';
+import { personStories } from './sharedCostsView.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatCard } from './ejendomsskatView.js';
@@ -385,7 +386,10 @@ const daKr = (v) => {
  * Grundskyld and ejendomsværdiskat SKAT works out itself: shown under their own heading to check.
  */
 function forskudCard(state, year, salaries) {
-  const people = shownPeople(state);
+  // Its own Janne/Christian circles (state.forskudPerson), one person at a time; first the tab's person filter.
+  const shown = shownPeople(state);
+  const who = TAX_PEOPLE.includes(state.forskudPerson) ? state.forskudPerson : shown.length === 1 ? shown[0] : 'Janne';
+  const people = [who];
   const rows = forskudsopgoerelse(state, year, { people, salaries });
   if (!rows.length) return '';
   const last = year - 1;
@@ -418,12 +422,13 @@ function forskudCard(state, year, salaries) {
     <section class="card" id="forskud">
       <h2 class="card-title">Forskudsopgørelse ${year}</h2>
       <p class="card-subtitle">kr pr. år · TastSelv</p>
+      ${personStories(who, 'forskud-person')}
       ${people.map(table).join('')}
       <p class="tb-note fs-legend">≈ skøn · ✓ som i TastSelv · ✎ indtastet fra TastSelv</p>
       <details class="esp-details">
         <summary>Indtast fra TastSelv</summary>
         <form class="tb-limit-form" data-forskud-form="${year}">
-          <div class="form-field"><label>Person</label><select name="person">${people.map((p) => `<option>${esc(p)}</option>`).join('')}</select></div>
+          <input type="hidden" name="person" value="${esc(who)}" />
           <div class="form-field"><label>Felt</label><select name="felt">${FORSKUD_FIELDS.filter((f) => f.felt)
             .map((f) => `<option value="${esc(f.felt)}">${esc(f.felt)} ${esc(f.post)}</option>`)
             .join('')}</select></div>

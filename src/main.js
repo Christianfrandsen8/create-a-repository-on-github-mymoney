@@ -2153,6 +2153,14 @@ function bindEvents() {
     rerender();
   });
 
+  // Tax → Forskudsopgørelse: whose fields the card shows (Janne or Christian; the card only)
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-forskud-person]');
+    if (!btn) return;
+    store.getState().forskudPerson = btn.dataset.forskudPerson;
+    rerender();
+  });
+
   // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-private-label]');
