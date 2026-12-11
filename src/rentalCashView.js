@@ -110,7 +110,6 @@ function flowCard(items, ctx) {
 
 function resultCard(items, ctx) {
   const years = cashFlow(items, ctx, 'year').slice(-YEARS_SHOWN);
-  const approx = (y) => (y.approx ? ' ≈' : '');
   const rows = [
     { label: 'Lejeindtægt', values: years.map((y) => sumLines(y, ['husleje', 'aconto'])) },
     { label: 'Driftsudgifter', values: years.map((y) => sumLines(y, DRIFT_COSTS)) },
@@ -120,7 +119,7 @@ function resultCard(items, ctx) {
   return `
     <section class="card">
       <h2 class="card-title">Resultat (kontant)</h2>
-      ${table(years.map((y) => `${y.period}${approx(y)}`), rows)}
+      ${table(years.map((y) => y.period), rows)}
     </section>`;
 }
 

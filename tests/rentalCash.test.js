@@ -88,6 +88,6 @@ test('the cards: empty account, then figures', () => {
   assert.match(html, /Pengestrøm/);
   assert.match(html, /Resultat \(kontant\)/);
   assert.match(html, /data-rental-cat/);
-  assert.match(html, /2024 ≈/);
+  assert.doesNotMatch(html, /2024 ≈/);
   assert.equal(rentalCashHtml(property, book, { ...cash, ready: false }), '');
 });
