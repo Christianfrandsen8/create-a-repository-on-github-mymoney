@@ -119,3 +119,15 @@ test('a payment the deposit and prepaid rows point at is split, the rest is rent
   assert.equal(guessRental(p('x', '2024-06-01', 'Tilbageføring af lån', 5000), ctx).category, 'andet');
   assert.equal(out[0].category, 'depositum');
 });
+
+test('the Tax tab gets each posting split into categories', async () => {
+  const { rentalTaxPostings } = await import('../src/rentalCashBook.js');
+  const book = { properties: [{ ejendom: 'Testvej', type: 'udlejning' }], leases: ctx.leases, rent: ctx.husleje, aconto: ctx.aconto, deposit: [], prepaid: [], owners: ctx.owners, improvements: [] };
+  const cash = { ready: true, accounts: [{ ejendom: 'Testvej', konto: K }], postings: rows, picks: [], loanPayments: ctx.loanPayments, loans: [] };
+  const t = rentalTaxPostings(book, cash);
+  assert.equal(t.rows.length, rows.length);
+  const rent = t.rows.find((r) => r.noegle === 'n1');
+  assert.deepEqual(t.partsOf(rent), [{ category: 'husleje', amount: 9000 }, { category: 'aconto', amount: 1000 }]);
+  assert.deepEqual(t.partsOf(t.rows.find((r) => r.noegle === 'n-loan')).map((p) => p.category), ['laan', 'laan']);
+  assert.equal(t.categoryOf(rent), 'husleje');
+});
