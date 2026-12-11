@@ -53,7 +53,7 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 | `src/bankMonth.js`, `scripts/bank_month.mjs` | The monthly bank import from a chat (see "Monthly bank import" below): the new postings of a Jyske export labelled with the app's own categories (`classify`), a preview, and the SQL that saves them; categories picked in the chat go to `household.bankOverrides` |
 | `src/bankImport.js`, `src/bankBook.js`, `src/bankView.js` | Jyske Bank exports (all accounts), uploaded monthly under Household spending (Both): parse, skip duplicates, refuse files that leave days out, monthly prompt. Danish texts |
 | `lib/supabase-js.mjs` | Bundled supabase-js (`scripts/bundle-supabase.sh`) |
-| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `skatteopgoerelse.sql`, `bank_transaktioner.sql`, `laan.sql`, `ejendomsskat.sql`, `ejendom.sql`, `budget.sql`, `forslag.sql` after `schema.sql` |
+| `supabase/*.sql` | Database scripts, safe to re-run: `schema.sql`, then `demant_transactions.sql`, then `demant_salaries.sql`; `accounts.sql`, `share_income.sql`, `airbnb.sql`, `tax_rates.sql`, `skatteopgoerelse.sql`, `bank_transaktioner.sql`, `laan.sql`, `ejendomsskat.sql`, `ejendom.sql`, `budget.sql`, `forslag.sql` after `schema.sql`; `udlejning.sql` after `ejendom.sql`, `ejendomsskat.sql` and `laan.sql` |
 | `scripts/demant_transactions.py` | Command line for Demant trades and salaries (standard library only) |
 | `.github/workflows/demant-monthly-purchase.yml` | Monthly job that adds the purchase as pending |
 
@@ -102,6 +102,17 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
   `ejendomsejer`: owner, `andel` (0–1), `fra`/`til`; the calculation uses it for days owned and share.
 - `ejendom` (`supabase/ejendom.sql`): one row per property (`ejendom` 'Hjem'), facts only: `koebspris`, `koebsdato`,
   `areal_m2`. The estimated sell price is not stored here (app state, `household.properties`).
+- Rental properties (`supabase/udlejning.sql`): facts only, in small dedicated tables (one kind of fact per table, a
+  change is a new dated row). A rental is an `ejendom` row with `type` 'udlejning' (`adresse`, `prisomraade`); its owners
+  in `ejendomsejer`, loans in `laan`, postings in `bank_transaktioner`, grundskyld in `ejendomsskat`. The property:
+  `ejendom_skatteordning` (VSO/KAO/personlig from a date), `ejendom_bankkonto`. What it cost: `ejendom_tinglysning`
+  (per document: grundlag, fast afgift, sats, variabel afgift), `ejendom_advokat`, `ejendom_gebyr` (dokument- and
+  ejerskiftegebyr, per loan), `ejendom_refusion`, `ejendom_forbedring`. The lease: `lejemaal` (tenants, dates, NPI
+  regulation month and index month, notice, heat/water year), `lejemaal_husleje` and `lejemaal_aconto` (kr a month
+  from a date), `lejemaal_aconto_afregning`, `lejemaal_depositum` and `lejemaal_forudbetalt` (movements, + in, − out;
+  held = the sum). Indices: `nettoprisindeks` (per month and base), `ejendom_prisindeks` (area kr/m² per quarter,
+  Finans Danmark BM011; value estimate = koebspris × latest ÷ takeover quarter, in the app). `udlejning_kategori`:
+  categories picked by hand for rental postings.
 - `budget_linjer` (`supabase/budget.sql`): the household budget, facts only, kr a month. One row per item (`post`, as
   the Budgetkontoen card groups postings), line (`linje`), owner (`ejer`: Fælles/Christian/Janne) and `gaelder_fra`;
   a new amount = a new row with a later date (0 stops a line). `kategori` is the Spending overview's category, `konto`
