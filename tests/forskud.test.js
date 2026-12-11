@@ -106,3 +106,11 @@ test('forskudFields: fields added on the card come after the built-in ones, alwa
   const rows = forskudRows({ people: ['Janne'], year: 2027, fields, typed: { Janne: { 460: 12000 } } });
   assert.equal(rows.find((r) => r.felt === '460').cells.Janne.skat, 12000);
 });
+
+test('benefitParts: Janne’s fri telefon counts in felt 201 from 2026', async () => {
+  const { benefitParts } = await import('../src/forskud.js');
+  assert.deepEqual(benefitParts('Janne', 2026), [{ label: 'Fri telefon m.m., 12 mdr.', amount: 3500 }]);
+  assert.deepEqual(benefitParts('Janne', 2026, 11), [{ label: 'Fri telefon m.m., 11 mdr.', amount: 3208 }]);
+  assert.deepEqual(benefitParts('Janne', 2025), []);
+  assert.deepEqual(benefitParts('Christian', 2026), []);
+});

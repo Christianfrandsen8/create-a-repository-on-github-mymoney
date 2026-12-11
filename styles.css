@@ -8019,3 +8019,10 @@ body:not(.locked) .boot {
   color: var(--bg-card);
   border-color: rgba(255, 253, 249, 0.4);
 }
+
+/* Ret budget: a post the employer pays for this person (EMPLOYER_PAID), in place of an input */
+.sc-form-row .sc-employer {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  text-align: right;
+}

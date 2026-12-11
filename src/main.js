@@ -281,6 +281,14 @@ async function loadMarketInstrument(symbol, { timeframe = marketState.timeframe,
   }
 }
 
+/**
+ * A Ret budget input differs from what is saved. An empty data-was means no saved budget, so any
+ * figure typed there counts, a 0 included (saved as a real 0, not left as "not entered").
+ */
+function budgetInputChanged(input, num) {
+  return String(input.dataset.was) === '' ? String(input.value).trim() !== '' : num(input.value) !== num(input.dataset.was);
+}
+
 /** Budget form: ✓ on a line is active while one of its figures differs from the saved budget. */
 function refreshBudgetApprove(root) {
   if (!root) return;
@@ -288,7 +296,7 @@ function refreshBudgetApprove(root) {
   const num = (v) => Math.max(0, Number(String(v).replace(',', '.')) || 0);
   for (const row of rows) {
     const btn = row.querySelector('[data-budget-approve]');
-    if (btn) btn.disabled = ![...row.querySelectorAll('input[data-was]')].some((i) => num(i.value) !== num(i.dataset.was));
+    if (btn) btn.disabled = ![...row.querySelectorAll('input[data-was]')].some((i) => budgetInputChanged(i, num));
   }
 }
 
@@ -2354,7 +2362,7 @@ function bindEvents() {
       const entry = byLine.get(key) || { post, linje, kategori, konto, changed: false, owners: new Set(), values: {} };
       // A joint line comes as its amount ('total') and Janne's part in % ('pct'); a private one per person.
       entry.values[ejer] = ejer === 'pct' ? Math.min(100, amount(input.value)) : amount(input.value);
-      if (amount(input.value) !== amount(input.dataset.was)) {
+      if (budgetInputChanged(input, amount)) {
         entry.changed = true;
         entry.owners.add(ejer);
       }
