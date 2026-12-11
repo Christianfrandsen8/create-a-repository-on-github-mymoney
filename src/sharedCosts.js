@@ -575,12 +575,14 @@ export function overviewRows({ shared, priv, income, invest = {}, loanYear = nul
   // Short labels, one line each on a phone (Janne, 2026-12-11): Fælles udgifter is 1A without the
   // loan (Ydelse is its own row), Private udgifter the budgeted 2A, Investeringer the Plan's monthly buys.
   return [
-    row('income', 'Løn efter skat', inc, 'income', 'postings'),
+    // Udbetalt løn: what lands on the salary accounts (Janne, 2026-12-11), then Løn inkl. Demant = that
+    // + the Demant purchase taken from Janne's gross pay, which is where Tilbage efter udgifter starts.
+    row('income', 'Udbetalt løn', inc, 'income', 'postings'),
     // Already in the løn as paid (forskudsopgørelse): the rentefradrag raises it, grundskyld and
     // ejendomsværdiskat lower it. Shown signed, not added or deducted again.
     ...(inWage && (inWage.deduction.Janne || inWage.deduction.Christian) ? [row('wageDeduction', 'heraf rentefradrag', pair(inWage.deduction), 'note')] : []),
     ...(inWage && (inWage.propertyTax.Janne || inWage.propertyTax.Christian) ? [row('wagePropertyTax', 'heraf ejendomsskat', minus(zero, pair(inWage.propertyTax)), 'note')] : []),
-    ...(demant ? [row('demantBack', 'Demant trukket i løn', demantBack, 'add')] : []),
+    ...(demant ? [row('wageWithDemant', 'Løn inkl. Demant', plus(inc, demantBack), 'income'), row('demantBack', 'Demant trukket i løn', demantBack, 'add')] : []),
     row('loan', 'Ydelse før skat', ydelse, 'cost', 'mortgage'),
     row('shared', 'Fælles udgifter', sharedRest, 'cost', 'overview'),
     row('food', 'Mad', food, 'cost', 'overview'),

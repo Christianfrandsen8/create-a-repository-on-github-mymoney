@@ -25,6 +25,8 @@ import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
 import { rentalPageHtml } from './rentalView.js';
+import { rentalFormue } from './rentalJobs.js';
+import { rentalJobsCard } from './rentalJobsView.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
@@ -128,9 +130,9 @@ export function investmentsByOwner(state) {
  * `investTax`, the tax owed if all were sold today, `liquidationTax`), Opsparing (bank savings
  * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
  */
-export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}) {
+export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = []) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, pension: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0, pension: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -148,11 +150,17 @@ export function formueRows(household, invByOwner = {}, mortgages = [], investTax
     add(p.owner || 'Joint', 'value', s.value);
     add(p.owner || 'Joint', 'debt', s.debt);
   }
+  // Rentals from the udlejning tables: value ≈ − their loans, by the owners' shares (rentalFormue).
+  for (const r of rentals) {
+    const eq = (Number(r.value) || 0) - (Number(r.debt) || 0);
+    const owners = r.owners && r.owners.length ? r.owners : [{ owner: 'Joint', share: 1 }];
+    for (const o of owners) add(o.owner === 'Fælles' ? 'Joint' : o.owner, 'rental', eq * (Number(o.share) || 0));
+  }
   for (const [o, v] of Object.entries(pensionSummary(h.pensions).byOwner)) add(o, 'pension', v);
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.pension });
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.pension });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, pension: J.pension + C.pension });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental, pension: J.pension + C.pension });
   return { Total: T, Janne: J, Christian: C };
 }
 
@@ -160,13 +168,14 @@ const FORMUE_PARTS = [
   { key: 'investments', label: 'Investeringer', tab: 'investments', cls: 'fm-inv' },
   { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
+  { key: 'rental', label: 'Udlejning', tab: 'properties', cls: 'fm-rent' },
   { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
 ];
 
 function formueCard(state) {
   const ccy = state.displayCurrency || 'DKK';
   const tax = Object.fromEntries(Object.entries(liquidationTax(state)).map(([o, v]) => [o, convertCurrency(v, 'DKK', ccy)]));
-  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax);
+  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []));
   const view = viewOf(state, 'formueView', 'table');
   const krD = (v) => {
     const n = Math.round(Number(v) || 0);
@@ -182,6 +191,7 @@ function formueCard(state) {
         ${row('Investeringer efter skat', 'investments', 'sc-post sc-single', 'investments')}
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
+        ${f.Total.rental ? row('Friværdi udlejning ≈', 'rental', 'sc-post sc-single', 'properties') : ''}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
@@ -918,7 +928,7 @@ export function renderPropertiesView(container, state) {
   const dbPicked = dbRentals.find((r) => rentalId(r) === state.propertyView);
   if (dbPicked || !own.length) {
     const r = dbPicked || dbRentals[0];
-    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)), loans: loanBook.rentalLoans || [] });
+    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)), loans: loanBook.rentalLoans || [] }) + rentalJobsCard(r, rentalBook, loanBook.rentalLoans || []);
     return;
   }
   const picked = own.find((x) => x.id === state.propertyView) || own[0];
