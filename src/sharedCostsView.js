@@ -662,7 +662,7 @@ export function privatePageHtml(state) {
     .filter((p) => p.mine.length || Math.abs(p.actualBy[who]) >= 0.5)
     .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
-  const block = (p) => `<details class="tx-detail pv-cat"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
+  const block = (p) => `<details class="tx-detail pv-cat" id="pvcat-${esc(p.category)}"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
       <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
@@ -683,7 +683,7 @@ export function privatePageHtml(state) {
     <section class="card sc-card" id="privatePaidIn">
       <h2 class="card-title">Indbetalinger</h2>
       <p class="card-subtitle">Kr. · ${esc(who)} · ${esc(span(months))}</p>
-      ${paidIn.length ? `<details class="tx-detail pv-cat"><summary><span class="cat-name">${iconHtml(iconFor(h, 'income'))}<span>Indkomst</span></span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
+      ${paidIn.length ? `<details class="tx-detail pv-cat" id="pvcat-income"><summary><span class="cat-name">${iconHtml(iconFor(h, 'income'))}<span>Indkomst</span></span><span class="pv-sum">${amount(paidIn.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${paidIn.length}</small></span></summary>
         <ul class="esp-activity">${paidIn.map((x) => item(x, false)).join('')}</ul></details>` : '<p class="esp-empty">Ingen.</p>'}
     </section>
     <section class="card sc-card">

@@ -42,6 +42,7 @@ import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from '
 import { loadSuggestions, setSuggestionStatus } from './suggestions.js';
 import { PRIVATE_TABLE, SHARED_TABLE } from './sharedCosts.js';
 import { restoreForms, snapshotForms } from './keepForm.js';
+import { clearPending, notePick, pendingByKind, pendingCount, renderPendingBar, resetPending, restorePending } from './pendingMoves.js';
 import { readCuts, readSplit } from './housing.js';
 import {
   deleteLoanPayment,
@@ -148,6 +149,8 @@ function rerender() {
     refreshBudgetApprove(mainEl);
     if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
   }
+  // Categories picked but not saved yet (Privatudgifter, Boligudgifter) stay picked.
+  restorePending(mainEl);
   // Save today's value once a day for the plan's return chart.
   const snap = planSnapshot(withTradeHoldings(store.getState()));
   if (snap.value > 0) store.recordPlanSnapshot(snap);
@@ -1860,10 +1863,11 @@ function bindEvents() {
 
   // Household spending → Boligudgifter: move a posting to another post/line; split the ejerforening payment
   document.addEventListener('change', (e) => {
+    // "Flyt til" waits for Gem in the bar at the bottom (pendingMoves.js), so many can be moved at once.
     const sel = e.target.closest && e.target.closest('[data-housing-move]');
     if (!sel) return;
-    store.setPostMove(sel.dataset.housingMove, sel.value);
-    showToast(sel.value ? 'Flyttet. Appen husker det.' : 'Tilbage på appens forslag');
+    notePick(sel);
+    renderPendingBar();
   });
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-housing-split]');
@@ -2229,20 +2233,28 @@ function bindEvents() {
     rerender();
   });
 
-  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift
+  // Household spending → Privatudgifter: one dropdown per posting, its category or Engangsudgift.
+  // A pick waits for Gem in the bar at the bottom (pendingMoves.js): many postings can be allocated
+  // before the page is drawn again, so the open category stays open.
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-private-label]');
     if (!sel) return;
-    const key = sel.dataset.privateLabel;
-    const oneOffs = store.getHousehold().privateOneOffs || {};
-    if (sel.value === 'oneoff') {
-      store.setPrivateOneOff(key, true);
-      showToast('Markeret som engangsudgift');
+    notePick(sel);
+    renderPendingBar();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-pending-undo]')) {
+      resetPending(document.getElementById('mainContent'));
+      renderPendingBar();
       return;
     }
-    if (oneOffs[key]) store.setPrivateOneOff(key, false);
-    store.setBankOverride(key, sel.value);
-    showToast('Flyttet. Appen husker det.');
+    if (!(e.target.closest && e.target.closest('[data-pending-save]'))) return;
+    const n = pendingCount();
+    const picks = pendingByKind();
+    clearPending();
+    renderPendingBar();
+    store.applyPostingChoices({ labels: picks['data-private-label'], moves: picks['data-housing-move'] });
+    showToast(`${n} ${n === 1 ? 'postering' : 'posteringer'} gemt`);
   });
 
   // Privatudgifter: add or remove an own category for unbudgeted spending (household.spendCategories)

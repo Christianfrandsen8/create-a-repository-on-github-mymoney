@@ -207,3 +207,21 @@ test('projectPortfolioGrowth and generatePerformanceSeries produce anchored curv
   assert.equal(series[series.length - 1].value, 500000);
   assert.equal(series[series.length - 1].costBasis, 400000);
 });
+
+test('PortfolioStore.applyPostingChoices saves many category picks with one notify', () => {
+  const store = new PortfolioStore(createSampleState());
+  const h = store.getHousehold();
+  h.bankOverrides = { 'a|1': 'food' };
+  h.privateOneOffs = { 'a|2': true };
+  let calls = 0;
+  store.subscribe(() => calls++);
+  store.applyPostingChoices({
+    labels: { 'a|1': 'oneoff', 'a|2': 'gifts', 'a|3': 'health' },
+    moves: { 'b|1': 'bolig|varme', 'b|2': '' },
+  });
+  const after = store.getHousehold();
+  assert.equal(calls, 1);
+  assert.deepEqual(after.privateOneOffs, { 'a|1': true });
+  assert.deepEqual(after.bankOverrides, { 'a|1': 'food', 'a|2': 'gifts', 'a|3': 'health' });
+  assert.deepEqual(after.postMoves, { 'b|1': 'bolig|varme' });
+});
