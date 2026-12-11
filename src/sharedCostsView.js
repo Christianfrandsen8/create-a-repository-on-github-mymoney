@@ -841,7 +841,17 @@ export function overviewCard(state) {
   const rowCls = (r) => `${cls[r.kind]}${folds(r) ? ' sc-foldable' : ''}${partOf(r) ? ' sc-folded' : ''}`;
   const foldAttr = (r) => (folds(r) ? ` data-sc-fold="${FOLDS[r.id][0]}" aria-expanded="false" tabindex="0" role="button"` : partOf(r) ? ` data-sc-part="${partOf(r)[0]}"` : '');
   const chevron = (r) => (folds(r) ? '<span class="sc-chevron" aria-hidden="true">▸</span>' : '');
+  // Overførsler is its own card under Overblik (Janne, 2026-12-11): the transfers to the two joint
+  // accounts, their total, then the money from Christian to Janne.
+  const TRANSFER_IDS = ['budgetTransfer', 'foodTransfer', 'transfers', 'personTransfer', ...UNDER_TRANSFER];
+  const transferRows = ['budgetTransfer', 'foodTransfer', 'transfers'].map((id) => rows.find((r) => r.id === id)).filter(Boolean)
+    .map((r) => (r.id === 'transfers' ? { ...r, label: 'I alt til konti' } : r))
+    .concat(rows.filter((r) => r.id === 'personTransfer' || UNDER_TRANSFER.includes(r.id)));
+  const rowHtmlOv = (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
+        <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`;
+  const transfersBody = transferRows.map(rowHtmlOv).join('');
   const body = rows
+    .filter((r) => !TRANSFER_IDS.includes(r.id))
     .map(
       (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
         <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
@@ -865,6 +875,14 @@ export function overviewCard(state) {
         <tbody>${body}</tbody>
       </table></div>
       ${form}
+    </section>
+    <section class="card sc-card" id="sc-transfers">
+      <h2 class="card-title">Overførsler</h2>
+      <p class="card-subtitle">Kr./md.</p>
+      <div class="table-wrap"><table class="tx-table sc-table sc-each">
+        <thead><tr><th></th><th class="num">Total</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>
+        <tbody>${transfersBody}</tbody>
+      </table></div>
     </section>`;
 }
 
