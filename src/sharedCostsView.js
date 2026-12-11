@@ -13,7 +13,7 @@ import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
 import { PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
-import { getNetCost, normalizeEmployeePlan } from './employeeShares.js';
+import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
@@ -860,5 +860,89 @@ export function tasksCard(state) {
       <ul class="esp-activity ov-tasks" data-task-group="${g.id}">${g.tasks.map(row).join('')}</ul>`
         )
         .join('')}
+    </section>`;
+}
+
+/** d.m.yyyy for 'YYYY-MM-DD'. */
+const daShort = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '–');
+const addDaysIso = (iso, n) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Weekly and monthly operations, the last card on the Overview tab: the household's recurring
+ * jobs with when they run, the next date and where each stands now. Rows: [{ id, freq, label, when,
+ * next, status, ok, target }]; `ok` true gives ✓. The weekly review and the monthly bank import are
+ * scheduled Claude tasks (CLAUDE.md), the Demant purchase a GitHub job, the plan trades and the
+ * loan's term are the household's own.
+ */
+export function operationsRows(state, today = new Date().toISOString().slice(0, 10)) {
+  const spend = (view) => `data-tab="spending" data-spending-view="${view}"`;
+  const rows = [];
+  // Weekly review: Sundays (08:37 Maldives time); today counts when it is Sunday.
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const open = (suggestionBook.rows || []).length;
+  rows.push({ id: 'review', freq: 'Ugentligt', label: 'Gennemgang → Forslag', when: 'Søndag', next: addDaysIso(today, (7 - dow) % 7), status: open ? `${open} åbne` : '✓', ok: !open, target: 'data-tab="overview" data-goto="opgaver"' });
+  // Monthly bank import: Claude asks for last month's Jyske export on the 1st.
+  const nextFirst = (() => {
+    const [y, m] = today.split('-').map(Number);
+    return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  })();
+  if (bankBook.ready) {
+    const tils = Object.values(bankBook.covered || {}).sort();
+    const due = uploadDue(bankBook.covered || {}, today);
+    rows.push({ id: 'bank', freq: 'Månedligt', label: 'Jyske-eksport', when: '1. i måneden', next: nextFirst, status: tils.length ? `til ${daShort(tils[0]).slice(0, -5)}` : 'ingen', ok: !due, target: `${spend('overview')} data-goto="bankUpload"` });
+  }
+  // Demant purchase: the 8th or the next weekday; added as pending by the GitHub job, approved in the app.
+  const plan = normalizeEmployeePlan(state.employeePlan);
+  const pending = (plan.pending || []).length;
+  const d = new Date(`${today}T12:00:00`);
+  rows.push({ id: 'demant', freq: 'Månedligt', label: 'Demant-køb', when: '8. (hverdag)', next: getNextPurchase(plan.settings, d).date, status: pending ? `godkend ${pending}` : '✓', ok: !pending, target: 'data-tab="investments" data-investments-view="equateplus" data-goto="espPending"' });
+  // The month's trades on Investments → Plan.
+  if (state.investPlan && (state.holdings || []).length) {
+    try {
+      const { trades, done } = planForMonth(state, d);
+      if (trades.length) {
+        const n = trades.filter((t) => done.has(t.id)).length;
+        rows.push({ id: 'plan', freq: 'Månedligt', label: 'Investeringsplan', when: 'I løbet af måneden', next: addDaysIso(nextFirst, -1), status: `${n}/${trades.length}`, ok: n === trades.length, target: 'data-tab="investments" data-investments-view="plan" data-goto="planMonth"' });
+      }
+    } catch {
+      /* no plan row */
+    }
+  }
+  // The loan's next term (quarterly), paid from the budget account on the term date.
+  for (const l of loanBook.loans || []) {
+    try {
+      const next = mortgageSchedule(l).find((r) => !r.paid && r.date >= today);
+      if (next) rows.push({ id: `loan-${l.id || ''}`, freq: 'Kvartalsvis', label: 'Lånets termin', when: 'Sidste dag i kvartalet', next: next.date, status: `${kr(next.total)} kr`, ok: null, target: spend('mortgage') });
+    } catch {
+      /* no loan row */
+    }
+  }
+  return rows;
+}
+
+export function operationsCard(state) {
+  const rows = operationsRows(state);
+  if (!rows.length) return '';
+  const groups = [...new Set(rows.map((r) => r.freq))];
+  const body = groups
+    .map(
+      (g) => `<tr class="sc-section"><th scope="row" colspan="3">${esc(g)}</th></tr>${rows
+        .filter((r) => r.freq === g)
+        .map(
+          (r) => `<tr class="sc-line"><th scope="row"><button type="button" class="sc-link ops-link" ${r.target}><strong>${esc(r.label)} ›</strong><small>${esc(r.when)}</small></button></th><td class="num">${esc(daShort(r.next).slice(0, -5))}</td><td class="num${r.ok === false ? ' ops-due' : ''}">${esc(r.status)}</td></tr>`
+        )
+        .join('')}`
+    )
+    .join('');
+  return `<section class="card sc-card" id="operations">
+      <h2 class="card-title">Weekly and monthly operations</h2>
+      <div class="table-wrap"><table class="tx-table sc-table ops-table">
+        <thead><tr><th></th><th class="num">Næste</th><th class="num">Status</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table></div>
     </section>`;
 }

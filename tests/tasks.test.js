@@ -37,3 +37,20 @@ test('budgetRowId: one id per Ret budget line', async () => {
   assert.equal(budgetRowId('private', 'Telefon'), 'budget-private-telefon');
   assert.equal(budgetRowId('shared', 'Ældre ting', 'Øl & vand'), 'budget-shared-aeldre-ting-oel-vand');
 });
+
+test('Weekly and monthly operations: review on Sunday, Demant on the 8th', async () => {
+  const { operationsRows, operationsCard } = await import('../src/sharedCostsView.js');
+  const { suggestionBook } = await import('../src/suggestions.js');
+  suggestionBook.rows = [{ id: 'f1' }];
+  const rows = operationsRows({ employeePlan: { pending: [] } }, '2026-12-11');
+  const review = rows.find((r) => r.id === 'review');
+  assert.equal(review.next, '2026-12-13');
+  assert.equal(review.status, '1 åbne');
+  assert.equal(operationsRows({}, '2026-12-13').find((r) => r.id === 'review').next, '2026-12-13');
+  assert.equal(rows.find((r) => r.id === 'demant').next, '2027-01-08');
+  const html = operationsCard({ employeePlan: { pending: [{}] } });
+  assert.match(html, /Weekly and monthly operations/);
+  assert.match(html, /Ugentligt[\s\S]*Månedligt/);
+  assert.match(html, /godkend 1/);
+  suggestionBook.rows = [];
+});
