@@ -194,7 +194,9 @@ test('overviewRows: ydelse før skat and fælles udgifter ekskl. ydelse, investm
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by.loan.Janne, 18000);
   assert.equal(by.shared.Janne, 3500 + 1000);
-  assert.equal(by.left.Janne, 40000 - 18000 - 4500 - 1500 - 3000 - 2000);
+  assert.equal(by.afterCosts.Janne, 40000 - 18000 - 4500 - 1500 - 3000);
+  assert.equal(by.left.Janne, by.afterCosts.Janne - 2000);
+  assert.deepEqual(rows.map((r) => r.id).slice(rows.findIndex((r) => r.id === 'privateFixed'), rows.findIndex((r) => r.id === 'left') + 1), ['privateFixed', 'afterCosts', 'invest', 'left']);
   assert.ok(Math.abs(by.even.Janne - by.even.Christian) <= 1);
   assert.equal(by.move.Janne + by.move.Christian, 0);
   assert.equal(by.budgetTransfer.total, 45000);
@@ -228,6 +230,8 @@ test('overviewRows: Janne\'s Demant net cost is already out of her løn: shown, 
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(by.demant.Janne, 5681);
   assert.equal(by.demant.total, 5681);
+  assert.equal(by.demant.kind, 'memo');
+  assert.deepEqual(rows.slice(rows.findIndex((r) => r.id === 'afterCosts')).map((r) => r.id).slice(0, 4), ['afterCosts', 'invest', 'demant', 'left']);
   assert.equal(by.left.Janne, 30000);
   assert.equal(by.left.Christian, 40000);
   assert.equal(by.move.Janne, 5000);
