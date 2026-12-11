@@ -55,7 +55,10 @@ test('rentalTaxYear: postings give 111, loans 117, the result 149', () => {
 
 test('rentalTaxYear: the table grundskyld replaces its postings; a year with no postings uses the lease (≈)', () => {
   const propertyTax = ejendomsskatBook(
-    [{ ejendom: 'Testvej', aar: 2025, ejer: 'Christian', post: 'Grundskyld', kilde_type: 'billet', beloeb: 1500 }],
+    [
+      { ejendom: 'Testvej', aar: 2025, ejer: 'Christian', post: 'Grundskyld', kilde_type: 'årsopgørelse', beloeb: 1400 },
+      { ejendom: 'Testvej', aar: 2025, ejer: 'Christian', post: 'Rottebekæmpelse', kilde_type: 'billet', beloeb: 100 },
+    ],
     { owners: ejendomsejere(book.owners) }
   );
   const postings = [

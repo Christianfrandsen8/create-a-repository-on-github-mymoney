@@ -19,13 +19,15 @@
 //   lease     no categorised postings that year: the rent in force each day of the year from
 //             lejemaal_husleje (the contract's facts), and no other income; an estimate (≈).
 // Costs in a year without postings are carried from the latest earlier year that has them (≈).
-// Grundskyld: the ejendomsskat table's figure for the year when it has one (the billet, or the
-// calculation from the valuation), and then the year's ejendomsskat postings are left out, so it
-// is not counted twice. Everything is split between the owners by their share (ejendomsejer).
+// Ejendomsskat: the ejendomsskat table's figures for the year when it has any (grundskyld: since
+// 2024 collected through the owner's skat like the home's, on the årsopgørelse together with the
+// home's, so the rental's row is the total less the home's; the billet's rottebekæmpelse; else the
+// calculation from the valuation), and then the year's ejendomsskat postings are left out, so they
+// are not counted twice. Everything is split between the owners by their share (ejendomsejer).
 
 import { inForce } from './rental.js';
 import { mortgageSchedule } from './mortgage.js';
-import { ejendomsskatFor, GRUNDSKYLD } from './ejendomsskat.js';
+import { ejendomsskatFor, VAERDISKAT } from './ejendomsskat.js';
 
 /** The rubrikker of the årsopgørelse this module fills. */
 export const VSO_RUBRIKKER = { profit: '111', interest: '117', result: '149' };
@@ -152,10 +154,11 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   if (scheme !== 'VSO' || !owners.length) return null;
   const unfinished = year >= today.getFullYear();
 
-  // Grundskyld from the ejendomsskat table, when it has the year.
+  // Ejendomsskat from the ejendomsskat table, when it has the year: grundskyld (since 2024 through
+  // the owner's skat, before that the billet) and the billet's posts (rottebekæmpelse). A rental
+  // pays no ejendomsværdiskat, so a calculated one is left out.
   const tax = propertyTax ? ejendomsskatFor(propertyTax, year) : null;
-  const grundskyld = tax ? tax.lines.filter((l) => l.post === GRUNDSKYLD) : [];
-  const grundskyldKr = grundskyld.reduce((t, l) => t + l.amount, 0);
+  const grundskyld = tax ? tax.lines.filter((l) => l.post !== VAERDISKAT) : [];
   const grundskyldEst = grundskyld.some((l) => l.calculated || l.carried);
 
   const own = postingTotals(postings, categoryOf, year, kinds);
@@ -187,7 +190,11 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
     if (id === 'ejendomsskat' && grundskyld.length) continue;
     costParts.push({ label: costsFrom === year ? kinds[id].label : `${kinds[id].label} (som ${costsFrom})`, amount: -kr });
   }
-  if (grundskyld.length) costParts.push({ label: grundskyldEst ? 'Grundskyld, beregnet' : 'Grundskyld', amount: -grundskyldKr });
+  for (const post of [...new Set(grundskyld.map((l) => l.post))]) {
+    const lines = grundskyld.filter((l) => l.post === post);
+    const est = lines.some((l) => l.calculated || l.carried);
+    costParts.push({ label: est ? `${post} ≈` : post, amount: -lines.reduce((t, l) => t + l.amount, 0) });
+  }
 
   const profitParts = [...income, ...costParts].filter((p) => Math.abs(p.amount) >= 0.5);
   const profit = {
