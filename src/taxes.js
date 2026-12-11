@@ -10,7 +10,7 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
-import { forskudRows, wageForYear, withLastYear } from './forskud.js';
+import { forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
@@ -210,21 +210,65 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
   const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
   const wages = {};
   const plan = state.employeePlan;
+  // The person's own pension through work (household.pensionPct = { person: % }): paid before tax and
+  // AM-bidrag, so it comes off the løn in felt 201.
+  const pensionPct = (p) => Number((((state.household || {}).pensionPct) || {})[p]) || 0;
+  const pensionPart = (p, gross) => (pensionPct(p) ? [{ label: `Egen pension ${String(pensionPct(p)).replace('.', ',')} %`, amount: -Math.round((gross * pensionPct(p)) / 100) }] : []);
+  const helpers = { salaryFor, contribution: salaryContribution };
+  const kr = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  let list = [];
   if (appFigures && plan && !plan.isDemo) {
     const s = plan.settings || {};
-    const list = salaries && salaries.length
+    list = salaries && salaries.length
       ? salaries
       : Number(s.grossMonthlySalary) > 0
         ? [{ validFrom: '2000-01-01', grossSalary: Number(s.grossMonthlySalary), contributionPct: Number(s.contributionPct) || 0 }]
         : [];
-    const amount = wageForYear(list, year, { salaryFor, contribution: salaryContribution });
-    if (amount != null) wages[employee] = { amount, est: year > current || !(salaries && salaries.length) };
+    const w = wageBreakdown(list, year, helpers);
+    if (w) {
+      const parts = [
+        { label: `Demant-løn, ${w.months} mdr.`, amount: w.gross },
+        { label: '§7P-aktier (bruttoløn)', amount: -w.contribution },
+        ...pensionPart(employee, w.gross),
+      ];
+      wages[employee] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: year > current || !(salaries && salaries.length), parts };
+    }
+  }
+  // Løn typed in on the card (household.forskudWage[year][person] = { monthly, bonus }): månedsløn × 12
+  // + årlig bonus, for the employee minus the §7P purchase at the year's contribution %. Wins over the rest.
+  const typedWage = (appFigures && typed && ((state.household && state.household.forskudWage) || {})[year]) || {};
+  for (const p of people) {
+    const t = typedWage[p];
+    if (!t || !(Number(t.monthly) > 0 || Number(t.bonus) > 0)) continue;
+    const monthly = Number(t.monthly) || 0;
+    const bonus = Number(t.bonus) || 0;
+    const parts = [{ label: `Månedsløn 12 × ${kr(monthly)}`, amount: monthly * 12 }];
+    if (bonus) parts.push({ label: 'Bonus', amount: bonus });
+    parts.push(...pensionPart(p, monthly * 12 + bonus));
+    const pct = p === employee ? Number(salaryFor(list, `${year}-12-08`)?.contributionPct) || 0 : 0;
+    if (pct) parts.push({ label: `§7P-aktier ${String(pct).replace('.', ',')} %`, amount: -12 * Math.round((monthly * pct) / 100) });
+    wages[p] = { amount: parts.reduce((a, x) => a + x.amount, 0), est: false, parts, typed: { monthly, bonus } };
+  }
+  // Realkreditrenter: rente and bidrag of each loan's terms in the year, split between its owners.
+  const mortgage = appFigures ? mortgageDeductionYear(year) : null;
+  if (mortgage) {
+    for (const m of mortgage.people) {
+      m.parts = [];
+      for (const loan of loanBook.loans || []) {
+        const y = scheduleByYear(mortgageSchedule(loan)).find((x) => x.year === year);
+        const owners = loan.people || TAX_PEOPLE;
+        if (!y || !owners.includes(m.owner)) continue;
+        const share = owners.length > 1 ? ` ½` : '';
+        m.parts.push({ label: `${loan.name}: rente, ${y.terms} terminer${share}`, amount: y.interest / owners.length });
+        m.parts.push({ label: `${loan.name}: bidrag${share}`, amount: y.contribution / owners.length });
+      }
+    }
   }
   return forskudRows({
     people,
     year,
     wages,
-    mortgage: appFigures ? mortgageDeductionYear(year) : null,
+    mortgage,
     shares: appFigures ? shareTaxYear(state, basis) : [],
     sharesYear: basis,
     rentals: appFigures ? airbnbTax(state, basis) : [],

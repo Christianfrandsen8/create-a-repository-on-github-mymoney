@@ -59,17 +59,28 @@ function shareField(source, row) {
 }
 
 /** Wages for a year from the salary history: each month's gross salary minus the §7P purchase. */
-export function wageForYear(salaries, year, { salaryFor, contribution }) {
-  let total = 0;
+export function wageForYear(salaries, year, helpers) {
+  const w = wageBreakdown(salaries, year, helpers);
+  return w ? w.gross - w.contribution : null;
+}
+
+/** The year's gross salary and §7P purchases from the salary history, and how many months are covered. */
+export function wageBreakdown(salaries, year, { salaryFor, contribution }) {
+  let gross = 0;
+  let paid = 0;
   let months = 0;
   for (let m = 1; m <= 12; m += 1) {
     const row = salaryFor(salaries, `${year}-${String(m).padStart(2, '0')}-08`);
     if (!row) continue;
-    total += Number(row.grossSalary) - contribution(row);
+    gross += Number(row.grossSalary);
+    paid += contribution(row);
     months += 1;
   }
-  return months ? total : null;
+  return months ? { gross, contribution: paid, months } : null;
 }
+
+/** Danish labels for the share-tax rows (taxes.js shareTaxYear uses English). */
+const SHARE_LABELS = { 'Shares sold': 'Solgte aktier', 'ETFs and funds': 'ETF’er, årets ændring', Dividends: 'Udbytte', 'Demant sale': 'Demant salg' };
 
 /**
  * The rows of the forskudsopgørelse card.
@@ -91,29 +102,41 @@ export function wageForYear(salaries, year, { salaryFor, contribution }) {
  */
 export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {}, kilde = 'forskudsopgørelse', keepAll = false }) {
   const cells = Object.fromEntries(FORSKUD_FIELDS.map((f) => [f.id, {}]));
-  const put = (id, person, amount, est = false) => {
+  // Each figure keeps its parts ({ label, amount }): what the card shows when its row is tapped.
+  const put = (id, person, amount, est = false, parts = null) => {
     if (amount == null || !Number.isFinite(amount)) return;
-    const c = cells[id][person] || { amount: 0, est: false };
+    const c = cells[id][person] || { amount: 0, est: false, parts: [] };
     c.amount += amount;
     c.est = c.est || est;
+    c.parts.push(...(parts || [{ label: FORSKUD_FIELDS.find((f) => f.id === id).post, amount }]));
     cells[id][person] = c;
   };
+  const tag = (label, basisYear) => (basisYear !== year ? `${label} (${basisYear})` : label);
   for (const p of people) {
     const w = wages[p];
-    if (w && w.amount != null) put('wage', p, w.amount, w.est);
+    if (w && w.amount != null) put('wage', p, w.amount, w.est, w.parts);
     const m = mortgage && mortgage.people.find((x) => x.owner === p);
-    if (m && m.cost) put('interest', p, m.cost);
+    if (m && m.cost) put('interest', p, m.cost, false, m.parts);
     const s = shares.find((x) => x.owner === p);
-    for (const src of s ? s.sources : []) for (const r of src.rows) put(shareField(src, r), p, r.amount, sharesYear !== year);
+    for (const src of s ? s.sources : []) {
+      for (const r of src.rows) {
+        const what = r.auto ? `Demant salg ${r.sub || ''}`.trim() : `${src.label}: ${SHARE_LABELS[r.label] || r.label}`;
+        put(shareField(src, r), p, r.amount, sharesYear !== year, [{ label: tag(what, sharesYear), amount: r.amount }]);
+      }
+    }
     const r = rentals.find((x) => x.owner === p);
-    if (r && r.income) put('rental', p, r.income, rentalsYear !== year);
+    if (r && r.income) {
+      const parts = (r.listings || []).map((l) => ({ label: tag(`Airbnb ${l.label}${l.share < 1 ? ` ${Math.round(l.share * 100)} %` : ''}`, rentalsYear), amount: l.income }));
+      put('rental', p, r.income, rentalsYear !== year, parts.length ? parts : null);
+    }
     const t = propertyTax[p];
     if (t) {
       const own = t.lines.filter((l) => l.via === 'loen');
       const est = own.some((l) => l.calculated || l.carried);
       const sum = (post) => own.filter((l) => l.post === post).reduce((a, l) => a + l.amount, 0);
-      if (sum('Grundskyld')) put('grundskyld', p, sum('Grundskyld'), est);
-      if (sum('Ejendomsværdiskat')) put('vaerdiskat', p, sum('Ejendomsværdiskat'), est);
+      const parts = (post) => own.filter((l) => l.post === post).map((l) => ({ label: l.calculated ? 'Beregnet af grundlag' : l.source || l.kind || post, amount: l.amount }));
+      if (sum('Grundskyld')) put('grundskyld', p, sum('Grundskyld'), est, parts('Grundskyld'));
+      if (sum('Ejendomsværdiskat')) put('vaerdiskat', p, sum('Ejendomsværdiskat'), est, parts('Ejendomsværdiskat'));
     }
   }
   const saved = (skat || []).filter((r) => r.kilde_type === kilde && Number(r.aar) === year);
@@ -124,13 +147,14 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
       // A field can gather several rubrikker (udbytte: 61 Danish and 63 foreign shares in a Danish depot).
       const rubs = [].concat(f.rubrik || []);
       const found = saved.filter((r) => r.person === p && rubs.includes(String(r.rubrik)));
-      const s = found.length ? { vaerdi: found.reduce((t, r) => t + Number(r.vaerdi), 0) } : null;
+      const s = found.length ? { vaerdi: found.reduce((t, r) => t + Number(r.vaerdi), 0), rubrik: found.map((r) => r.rubrik).join('+') } : null;
       const t = typed[p] && f.felt ? typed[p][f.felt] : null;
       if (!c && !s && t == null) continue;
       // A fradrag is stored with the form's sign (negative); the card shows amounts as typed.
       // What was typed in from TastSelv wins over the skatteopgoerelse row.
       const skatValue = t != null && Number.isFinite(Number(t)) ? Number(t) : s ? (f.deduction ? Math.abs(Number(s.vaerdi)) : Number(s.vaerdi)) : null;
-      out[p] = { amount: c ? Math.round(c.amount) : null, est: Boolean(c && c.est), skat: skatValue };
+      const skatFrom = skatValue == null ? null : t != null ? 'Indtastet fra TastSelv' : `${kilde === 'årsopgørelse' ? 'Årsopgørelse' : 'Forskudsopgørelse'} ${year}, rubrik ${s.rubrik}`;
+      out[p] = { amount: c ? Math.round(c.amount) : null, est: Boolean(c && c.est), skat: skatValue, ...(skatFrom ? { skatFrom } : {}), ...(c ? { parts: c.parts } : {}) };
     }
     return { ...f, cells: out };
   }).filter((r) => keepAll || hasFigure(r));
@@ -150,11 +174,20 @@ export const forskudMatches = (amount, skat) => amount != null && skat != null &
  * a field last year has nothing for (its year shown beside the figure).
  */
 export function withLastYear(rows, lastRows, lastYear, older = null, olderYear = null) {
+  const pickCell = (list, id, p) => (list && list.find((r) => r.id === id)?.cells[p]) || null;
   const pick = (list, id, p) => {
-    const c = list && list.find((r) => r.id === id)?.cells[p];
+    const c = pickCell(list, id, p);
     if (!c) return null;
     const v = c.skat != null ? c.skat : c.amount;
     return v == null || Math.abs(v) < 1 ? null : Math.round(v);
+  };
+  // Where last year's figure comes from: the årsopgørelse's rubrik, else the app's own parts.
+  const sourceOf = (list, id, p, y) => {
+    const c = pickCell(list, id, p);
+    if (!c) return [];
+    if (c.skat != null) return [{ label: c.skatFrom, amount: c.skat }];
+    // Shown under that year's heading, so the year is not repeated in each label.
+    return (c.parts || []).map((x) => ({ ...x, label: x.label.replace(` (${y})`, '') }));
   };
   // `rows` should hold every field (forskudRows keepAll), so a field only last year has comes in too.
   return rows.map((r) => {
@@ -164,16 +197,20 @@ export function withLastYear(rows, lastRows, lastYear, older = null, olderYear =
       const c = { amount: null, est: false, skat: null, ...(r.cells[p] || {}) };
       let last = pick(lastRows, r.id, p);
       let from = last == null ? null : lastYear;
+      let lastParts = last == null ? [] : sourceOf(lastRows, r.id, p, lastYear);
       if (last == null && older) {
         last = pick(older, r.id, p);
         from = last == null ? null : olderYear;
+        lastParts = last == null ? [] : sourceOf(older, r.id, p, olderYear);
       }
       if (last != null) {
         c.last = last;
         c.lastYear = from;
+        c.lastParts = lastParts;
         if (c.amount == null && c.skat == null) {
           c.amount = last;
           c.est = true;
+          c.parts = [{ label: `Som ${from}`, amount: last }];
         }
       }
       cells[p] = c;

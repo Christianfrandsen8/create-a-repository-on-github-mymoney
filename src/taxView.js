@@ -404,9 +404,39 @@ function forskudCard(state, year, salaries) {
     c && c.last != null
       ? `<td class="num fs-last">${esc(daKr(c.last))}${c.lastYear !== last ? `<span class="fs-skat">${c.lastYear}</span>` : ''}</td>`
       : '<td class="num fs-last">—</td>';
+  // What a tapped row opens: the parts behind the Forslag, behind last year's figure, and what TastSelv
+  // says now; on the løn row (201) also the form for månedsløn and bonus.
+  const partsList = (title, parts) =>
+    parts && parts.length
+      ? `<div class="fs-parts"><div class="fs-parts-title">${esc(title)}</div>${parts
+          .map((x) => `<div><span>${esc(x.label)}</span><span>${esc(daKr(x.amount))}</span></div>`)
+          .join('')}${parts.length > 1 ? `<div class="fs-parts-sum"><span>I alt</span><span>${esc(daKr(parts.reduce((t, x) => t + x.amount, 0)))}</span></div>` : ''}</div>`
+      : '';
+  const wageForm = (p) => {
+    const t = ((((state.household || {}).forskudWage || {})[year] || {})[p]) || {};
+    const v = (x) => (Number(x) > 0 ? Number(x).toLocaleString('en-US') : '');
+    return `<form class="tb-limit-form fs-wage-form" data-forskud-wage-form="${year}">
+        <input type="hidden" name="person" value="${esc(p)}" />
+        <div class="form-field"><label>Månedsløn</label><input name="monthly" inputmode="numeric" data-thousands value="${esc(v(t.monthly))}" /></div>
+        <div class="form-field"><label>Bonus pr. år</label><input name="bonus" inputmode="numeric" data-thousands value="${esc(v(t.bonus))}" /></div>
+        <div class="form-field"><label>Egen pension %</label><input name="pension" inputmode="decimal" value="${esc(String((((state.household || {}).pensionPct) || {})[p] || '').replace('.', ','))}" /></div>
+        <button type="submit" class="btn btn-primary btn-sm">Beregn</button>
+      </form>`;
+  };
+  const detail = (r, p) => {
+    const c = r.cells[p] || {};
+    const now = c.skat != null ? [{ label: c.skatFrom || 'TastSelv', amount: c.skat }] : [];
+    const body = partsList('Forslag', c.parts) + partsList(String(c.lastYear || last), c.lastParts) + partsList('Nu', now);
+    return `${body || '<div class="fs-parts">—</div>'}${r.id === 'wage' ? wageForm(p) : ''}`;
+  };
   const table = (p) => {
     const mine = rows.filter((r) => r.always === true || (Array.isArray(r.always) && r.always.includes(p)) || r.cells[p]);
-    const line = (r) => `<tr><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)}</td>${cell(r.cells[p])}${lastCell(r.cells[p])}</tr>`;
+    const line = (r) => {
+      const key = `${p}|${r.id}`;
+      const open = state.forskudOpen === key;
+      return `<tr class="fs-row${open ? ' open' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${esc(r.felt)}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td>${cell(r.cells[p])}${lastCell(r.cells[p])}</tr>
+        <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="3">${detail(r, p)}</td></tr>`;
+    };
     const checks = mine.filter((r) => r.check);
     const business = mine.filter((r) => r.group === 'business');
     const sub = (title) => `<tr class="tb-limit-head"><td></td><td colspan="3">${title}</td></tr>`;

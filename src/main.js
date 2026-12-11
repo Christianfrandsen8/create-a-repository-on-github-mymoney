@@ -2153,6 +2153,26 @@ function bindEvents() {
     rerender();
   });
 
+  // Tax → Forskudsopgørelse: tap a row to see where its figure comes from (one open at a time)
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest && e.target.closest('[data-fs-row]');
+    if (!row) return;
+    const st = store.getState();
+    st.forskudOpen = st.forskudOpen === row.dataset.fsRow ? null : row.dataset.fsRow;
+    rerender();
+  });
+
+  // Tax → Forskudsopgørelse: månedsløn and bonus on the løn row (household.forskudWage)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-wage-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const num = (k) => Number(String(fd.get(k) || '').replace(/[.,\s]/g, '')) || 0;
+    const pct = Number(String(fd.get('pension') || '').replace(',', '.')) || 0;
+    store.saveForskudWage(form.dataset.forskudWageForm, String(fd.get('person')), num('monthly'), num('bonus'), pct);
+  });
+
   // Tax → Forskudsopgørelse: whose fields the card shows (Janne or Christian; the card only)
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-forskud-person]');

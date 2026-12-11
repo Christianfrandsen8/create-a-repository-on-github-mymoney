@@ -465,6 +465,28 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Forskudsopgørelse: månedsløn and årlig bonus typed in for a person and year (household.forskudWage); both 0 removes it. */
+  saveForskudWage(year, person, monthly, bonus, pensionPct = null) {
+    const h = this.getHousehold();
+    // The person's own pension % through work, kept for every year (household.pensionPct).
+    if (pensionPct != null) {
+      const pct = Math.max(0, Math.min(100, Number(pensionPct) || 0));
+      const next = { ...(h.pensionPct || {}) };
+      if (pct) next[person] = pct;
+      else delete next[person];
+      h.pensionPct = next;
+    }
+    const all = { ...(h.forskudWage || {}) };
+    const y = { ...(all[year] || {}) };
+    const m = Math.max(0, Math.round(Number(monthly) || 0));
+    const b = Math.max(0, Math.round(Number(bonus) || 0));
+    if (m || b) y[person] = { monthly: m, bonus: b };
+    else delete y[person];
+    all[year] = y;
+    h.forskudWage = all;
+    this.notify();
+  }
+
   /** Add or replace a trip (same id), or remove it with remove: true. */
   saveTrip(trip, { remove = false } = {}) {
     const h = this.getHousehold();
