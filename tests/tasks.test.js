@@ -29,3 +29,11 @@ test('Opgaver: grouped as Investeringer, Uploads, Budgetkorrektioner, Forslag', 
   loanBook.unmatched = [];
   suggestionBook.rows = [];
 });
+
+test('budgetRowId: one id per Ret budget line', async () => {
+  const { budgetRowId } = await import('../src/sharedCostsView.js');
+  assert.equal(budgetRowId('private', 'Transport', 'Diesel'), 'budget-private-transport-diesel');
+  assert.equal(budgetRowId('shared', 'Boligudgifter', 'Ejerforeningsbidrag'), 'budget-shared-boligudgifter-ejerforeningsbidrag');
+  assert.equal(budgetRowId('private', 'Telefon'), 'budget-private-telefon');
+  assert.equal(budgetRowId('shared', 'Ældre ting', 'Øl & vand'), 'budget-shared-aeldre-ting-oel-vand');
+});

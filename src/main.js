@@ -799,7 +799,9 @@ async function reloadSalaries() {
 /** Number of Demant trades waiting for approval, shown on the Employee Shares tab. */
 /** Opens (a <details>), scrolls to and briefly highlights the element with this id, once rendered. */
 function gotoElement(id, tries = 10) {
-  const el = document.getElementById(id);
+  // A budget line id (budget-shared-… / budget-private-…) that the form doesn't have: the form itself.
+  const fallback = id.startsWith('budget-private-') ? 'privateBudgetEdit' : id.startsWith('budget-shared-') ? 'sharedBudgetEdit' : null;
+  const el = document.getElementById(id) || (fallback ? document.getElementById(fallback) : null);
   if (!el) {
     if (tries > 0) setTimeout(() => gotoElement(id, tries - 1), 150);
     return;

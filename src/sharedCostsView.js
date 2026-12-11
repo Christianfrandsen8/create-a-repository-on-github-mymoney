@@ -163,6 +163,22 @@ const editedNote = (test, prefix = '') => `<p class="sc-edited">${esc(prefix)}${
 const isShared = (r) => r.konto !== 'private';
 const isPrivate = (who) => (r) => r.konto === 'private' && (!who || r.ejer === who || r.ejer === 'Fælles');
 
+/**
+ * The id of one line in a Ret budget form ('shared' or 'private'), so Opgaver and Forslag can jump
+ * to it: e.g. budget-private-transport-diesel. Letters and digits only, æøå kept as ae/oe/aa.
+ */
+export function budgetRowId(which, post, line = post) {
+  const slug = (t) =>
+    String(t || '')
+      .toLowerCase()
+      .replace(/æ/g, 'ae')
+      .replace(/ø/g, 'oe')
+      .replace(/å/g, 'aa')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  return `budget-${which === 'private' ? 'private' : 'shared'}-${slug(post)}${line && line !== post ? `-${slug(line)}` : ''}`;
+}
+
 /** Ret budget: kr a month per line for Janne and Christian, saved as budget_linjer rows; one form per card. */
 function budgetForm(model, which = 'shared') {
   const firstOfMonth = `${new Date().toISOString().slice(0, 7)}-01`;
@@ -204,7 +220,7 @@ function budgetForm(model, which = 'shared') {
             const total = (b.Janne || 0) + (b.Christian || 0);
             const pct = total ? Math.round(((b.Janne || 0) / total) * 1000) / 10 : 50;
             const fromActual = !total && row && !p.loan ? actualOf(row.actual) : 0;
-            fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+            fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
               <label><span class="sr-only">${esc(line)} kr. pr. måned</span><input name="${name('total')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Kr." value="${val(total || fromActual)}" data-was="${val(total)}"${fromActual ? ' class="sc-suggest"' : ''} /></label>
               <label><span class="sr-only">${esc(line)} Jannes andel i procent</span><input name="${name('pct')}" type="number" min="0" max="100" step="any" inputmode="decimal" value="${pct}" data-was="${pct}" /></label>${approve(fromActual)}</div>`);
             continue;
@@ -212,7 +228,7 @@ function budgetForm(model, which = 'shared') {
           const none = !(b.Janne || b.Christian) && row;
           const jA = none ? actualOf(row.actualBy && row.actualBy.Janne) : 0;
           const cA = none ? actualOf(row.actualBy && row.actualBy.Christian) : 0;
-          fields.push(`<div class="sc-form-row" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
+          fields.push(`<div class="sc-form-row" id="${budgetRowId(which, p.post, line)}" data-budget-row><span>${del}${esc(p.lines.length ? `${p.post}: ${line}` : p.post)}</span>
             <label><span class="sr-only">${esc(line)} Janne</span><input name="${name('Janne')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Janne" value="${val(b.Janne || jA)}" data-was="${val(b.Janne)}"${jA ? ' class="sc-suggest"' : ''} /></label>
             <label><span class="sr-only">${esc(line)} Christian</span><input name="${name('Christian')}" type="number" min="0" step="any" inputmode="decimal" placeholder="Christian" value="${val(b.Christian || cA)}" data-was="${val(b.Christian)}"${cA ? ' class="sc-suggest"' : ''} /></label>${approve(jA || cA)}</div>`);
         }
@@ -799,10 +815,11 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
       for (const p of sec.posts || []) {
         if (p.loan) continue;
         const rows = p.lines && p.lines.length ? p.lines : [p];
-        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push(r.label));
+        rows.filter((r) => !(r.budget && r.budget.total) && Number(r.actual) >= 1).forEach((r) => open.push({ label: r.label, id: budgetRowId('shared', p.post, p.lines && p.lines.length ? r.label : p.post) }));
       }
     }
-    if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: 'sharedBudgetEdit' });
+    // Jumps to the first such line in the form (the form itself when the line has no row there).
+    if (open.length) out.push({ id: 'budget', group: 'budget', label: `Sæt budget: ${open.slice(0, 3).map((o) => o.label).join(', ')}${open.length > 3 ? ` +${open.length - 3}` : ''}`, where: 'Fælles udgifter › Ret budget', target: spend('overview'), goto: open[0].id });
     if (model.noSalary && model.noSalary.length) out.push({ id: 'salary', group: 'budget', label: `Markér lønkonto: ${model.noSalary.join(', ')}`, where: 'Household spending › Our bank accounts', target: spend('overview'), goto: 'bankAccounts' });
   }
   for (const f of suggestionBook.rows || []) {
