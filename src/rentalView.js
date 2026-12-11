@@ -50,7 +50,7 @@ function indexChart(index, estimate) {
       <div class="rt-legend"><span><i class="rt-key rt-key-base"></i>Overtagelse</span><span><i class="rt-key"></i>Seneste</span></div>`;
 }
 
-function valueCard(s) {
+export function valueCard(s) {
   const e = s.estimate;
   if (!e) return '';
   const p = s.property;
@@ -116,7 +116,7 @@ function historyTable(history) {
     </table></div>`;
 }
 
-function leaseCard(s) {
+export function leaseCard(s) {
   if (!s.leases.length) return '';
   const current = s.current;
   const earlier = s.leases.filter((l) => l !== current);
@@ -134,7 +134,7 @@ function leaseCard(s) {
     </section>`;
 }
 
-function costsCard(s) {
+export function costsCard(s) {
   const c = s.costs;
   if (!c.lines.length) return '';
   const note = (l) =>
@@ -160,7 +160,7 @@ export function rentalDebt(loans, value, today) {
   return { debts, debt, equity: value - debt, ltvPct: value > 0 ? (debt / value) * 100 : null };
 }
 
-function loanCard(loans, d, value) {
+export function loanCard(loans, d, value) {
   if (!loans.length) return '';
   const rate = (l) => {
     const r = [...(l.rates || [])].filter((x) => x.from <= new Date().toISOString().slice(0, 10)).pop();
@@ -187,15 +187,19 @@ function loanCard(loans, d, value) {
     </section>`;
 }
 
-/** The whole page for one rental. property: an ejendom row of type 'udlejning'. */
-export function rentalPageHtml(property, book, { pickerHtml = '', date = new Date(), loans = [] } = {}) {
+/** What every rental page needs: the summary, its own loans and their debt. */
+export function rentalModel(property, book, { date = new Date(), loans = [] } = {}) {
   const s = rentalSummary(property, book, date);
   const own = loans.filter((l) => l.ejendom === property.ejendom);
   const d = rentalDebt(own, s.value, date.toISOString().slice(0, 10));
+  return { s, own, d };
+}
+
+/** The top card: the rental's name and its key figures. */
+export function rentalTopCard(property, { s, own, d }) {
   const owners = s.owners.map((o) => `${o.ejer} ${Math.round(Number(o.andel) * 100)} %`).join(' · ');
   const e = s.estimate;
   return `
-    ${pickerHtml}
     <section class="card">
       <h1 class="card-title">${esc(property.ejendom)}</h1>
       <p class="card-subtitle">${[property.adresse, owners, s.scheme].filter(Boolean).map(esc).join(' · ')}</p>
@@ -206,10 +210,18 @@ export function rentalPageHtml(property, book, { pickerHtml = '', date = new Dat
         ${kpi('Husleje pr. md.', s.current ? `${kr(s.current.rent)}<small>kr</small>` : '–')}
         ${kpi('Bruttoafkast', s.grossYieldPct != null ? `${s.grossYieldPct.toFixed(1)}<small>%</small>` : '–')}
       </div>
-    </section>
-    ${leaseCard(s)}
-    ${loanCard(own, d, s.value)}
+    </section>`;
+}
+
+/** The whole page for one rental (every card on one page). property: an ejendom row of type 'udlejning'. */
+export function rentalPageHtml(property, book, { pickerHtml = '', date = new Date(), loans = [] } = {}) {
+  const m = rentalModel(property, book, { date, loans });
+  return `
+    ${pickerHtml}
+    ${rentalTopCard(property, m)}
+    ${leaseCard(m.s)}
+    ${loanCard(m.own, m.d, m.s.value)}
     ${rentalCashHtml(property, book)}
-    ${valueCard(s)}
-    ${costsCard(s)}`;
+    ${valueCard(m.s)}
+    ${costsCard(m.s)}`;
 }

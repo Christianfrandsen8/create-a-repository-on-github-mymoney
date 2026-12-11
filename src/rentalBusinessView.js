@@ -1,0 +1,215 @@
+// Rental business: its own tab for the rentals from the udlejning tables (src/rental.js and
+// friends). An overview page with the key figures, and deep dives picked from the page dropdown at
+// the top (pagePick, as on Household spending; state.rentalPage):
+//   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
+//             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
+//   cash      Pengestrøm, Resultat (kontant) and Posteringer (src/rentalCashView.js)
+//   loans     the loans: restgæld, friværdi, belåningsgrad, then each loan's status, charts and plan
+//   tax       Skat (VSO): the Tax tab's VSO card for a year picked here, and the ejendomsskat per year
+//   lease     Lejemål and the Årlige opgaver (NPI regulation, varmeregnskab, the loans' statements)
+//   value     Værdi ≈ from the area index, friværdi, and the anskaffelsessum
+// Several rentals: a pill per rental above the page dropdown (state.rentalView). In Danish, tables
+// and charts only, no prose (CLAUDE.md); every row on the overview opens its deep dive.
+
+import { pagePick } from './viewPick.js';
+import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
+import { rentalCashHtml, rentalCashYears } from './rentalCashView.js';
+import { rentalJobsCard } from './rentalJobsView.js';
+import { rentalJobs } from './rentalJobs.js';
+import { mortgageScheduleCard } from './mortgageView.js';
+import { rentalVso } from './taxes.js';
+import { vsoCard } from './taxView.js';
+import { ejendomsskatFor } from './ejendomsskat.js';
+
+export const RENTAL_PAGES = [
+  ['overview', 'Overblik'],
+  ['cash', 'Pengestrøm og posteringer'],
+  ['loans', 'Lån'],
+  ['tax', 'Skat (VSO)'],
+  ['lease', 'Lejemål'],
+  ['value', 'Værdi og friværdi'],
+];
+
+/** The page shown: state.rentalPage when it is one of the pages, else the overview. */
+export const rentalPageOf = (state) => (RENTAL_PAGES.some(([id]) => id === (state && state.rentalPage)) ? state.rentalPage : 'overview');
+
+function esc(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+const kr = (v) => {
+  const r = Math.round(Number(v) || 0);
+  return `${r < 0 ? '−' : ''}${Math.abs(r).toLocaleString('en-US')}`;
+};
+const day = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().map(Number).join('.') : '');
+const YEARS_SHOWN = 3;
+
+/** A row label that opens a deep dive. */
+const go = (label, page) => `<button type="button" class="sc-link rb-go" data-subview="rentalpage:${page}">${label} <span aria-hidden="true">›</span></button>`;
+
+/** The rental's VSO result (rubrik 149, the whole property) for a year, or null (not VSO, no data). */
+function vsoResult(name, year, vso) {
+  for (const p of vso(year)) {
+    const r = p.rentals.find((x) => x.ejendom === name);
+    if (r) return r.result;
+  }
+  return null;
+}
+
+/**
+ * The overview's Nøgletal: per year (the last ones with postings or a VSO figure) the cash figures
+ * and the VSO result. Pure, so it can be tested: cashYears from rentalCashYears, vso(year) as
+ * taxes.js rentalVso.
+ */
+export function rentalKeyFigures(name, cashYears, vso, thisYear) {
+  const years = new Set(cashYears.map((y) => y.year));
+  for (let y = thisYear; y >= thisYear - 6; y -= 1) if (vsoResult(name, y, vso)) years.add(y);
+  const shown = [...years].filter((y) => y <= thisYear).sort((a, b) => a - b).slice(-YEARS_SHOWN);
+  return shown.map((year) => {
+    const c = cashYears.find((y) => y.year === year) || null;
+    const v = vsoResult(name, year, vso);
+    return {
+      year,
+      rent: c ? c.rent : null,
+      afterLoan: c ? c.afterLoan : null,
+      result: c ? c.result : null,
+      vso: v ? { amount: v.amount, est: v.est } : null,
+    };
+  });
+}
+
+function keyFiguresCard(rows) {
+  if (!rows.length) return '';
+  const cell = (v, est = false) => (v == null ? '<td class="num muted">–</td>' : `<td class="num${v < 0 ? ' neg' : ''}">${est ? '≈ ' : ''}${kr(v)}</td>`);
+  const line = (label, page, pick, cls = '') =>
+    `<tr class="${cls}"><td>${go(label, page)}</td>${rows.map(pick).join('')}</tr>`;
+  return `
+    <section class="card">
+      <h2 class="card-title">Nøgletal <small class="muted">kr</small></h2>
+      <div class="table-wrap"><table class="tx-table mg-table">
+        <thead><tr><th></th>${rows.map((r) => `<th class="num">${r.year}</th>`).join('')}</tr></thead>
+        <tbody>
+          ${line('Lejeindtægt', 'cash', (r) => cell(r.rent))}
+          ${line('Efter lån', 'cash', (r) => cell(r.afterLoan))}
+          ${line('Resultat (kontant)', 'cash', (r) => cell(r.result), 'mg-housing-total')}
+          ${rows.some((r) => r.vso) ? line('Resultat VSO (149)', 'tax', (r) => cell(r.vso && r.vso.amount, r.vso && r.vso.est)) : ''}
+        </tbody>
+      </table></div>
+    </section>`;
+}
+
+function statusCard({ s, own, d }) {
+  const c = s.current;
+  const rows = [];
+  if (own.length) {
+    rows.push([go('Restgæld', 'loans'), `${kr(d.debt)}${d.debts.some((x) => x.estimate) ? ' ≈' : ''}`]);
+    if (d.ltvPct != null) rows.push([go('Belåningsgrad', 'loans'), `${d.ltvPct.toFixed(0)} %`]);
+  }
+  if (c) {
+    rows.push([go('Husleje + aconto pr. md.', 'lease'), kr(c.monthly)]);
+    if (c.regulation) rows.push([go('Næste regulering', 'lease'), `${day(c.regulation)}${c.regulated ? ` · ${kr(c.regulated.kr)} ≈` : ''}`]);
+    rows.push([go('Depositum', 'lease'), kr(c.deposit)]);
+    if (c.prepaid) rows.push([go('Forudbetalt leje', 'lease'), kr(c.prepaid)]);
+  } else if (s.leases.length) {
+    rows.push([go('Lejer', 'lease'), '–']);
+  }
+  if (s.costs.total) rows.push([go('Anskaffelsessum', 'value'), kr(s.costs.total)]);
+  if (!rows.length) return '';
+  return `
+    <section class="card">
+      <h2 class="card-title">Status <small class="muted">${day(new Date().toISOString())}</small></h2>
+      <div class="table-wrap"><table class="tx-table mg-table"><tbody>${rows
+        .map(([k, v]) => `<tr><td>${k}</td><td class="num">${v}</td></tr>`)
+        .join('')}</tbody></table></div>
+    </section>`;
+}
+
+/** The rental's open jobs (rentalJobs tasks), as on Overview → Opgaver; '' when there are none. */
+function tasksCard(name, book, loans) {
+  const tasks = rentalJobs(book, loans).tasks.filter((t) => t.target.includes(`data-rental-view="${name}"`));
+  if (!tasks.length) return '';
+  return `
+    <section class="card">
+      <h2 class="card-title">Opgaver</h2>
+      <div class="ov-tasks">${tasks
+        .map(
+          (t) => `<button type="button" class="ov-task" ${t.target}${t.goto ? ` data-goto="${esc(t.goto)}"` : ''}><span><strong${t.overdue ? ' class="ops-due"' : ''}>${esc(t.label)}</strong></span><span aria-hidden="true">›</span></button>`
+        )
+        .join('')}</div>
+    </section>`;
+}
+
+/** Ejendomsskat per year for the rental (grundskyld and the billet's posts), ≈ when worked out. */
+function propertyTaxCard(taxBook, years) {
+  const list = years.map((y) => ejendomsskatFor(taxBook, y)).filter(Boolean);
+  if (!list.length) return '';
+  const posts = [...new Set(list.flatMap((t) => t.posts))];
+  return `
+    <section class="card">
+      <h2 class="card-title">Ejendomsskat <small class="muted">kr</small></h2>
+      <div class="table-wrap"><table class="tx-table mg-table">
+        <thead><tr><th></th>${list.map((t) => `<th class="num">${t.year}</th>`).join('')}</tr></thead>
+        <tbody>${posts
+          .map((p) => `<tr><td>${esc(p)}</td>${list.map((t) => `<td class="num">${t.byPost[p] ? kr(t.byPost[p]) : '–'}</td>`).join('')}</tr>`)
+          .join('')}</tbody>
+        <tfoot><tr class="mg-housing-total"><td>I alt</td>${list.map((t) => `<td class="num">${t.estimate ? '≈ ' : ''}${kr(t.total)}</td>`).join('')}</tr></tfoot>
+      </table></div>
+    </section>`;
+}
+
+/** The years the VSO figures exist for this rental, oldest first. */
+function vsoYears(name, thisYear, vso) {
+  const out = [];
+  for (let y = thisYear - 8; y <= thisYear; y += 1) if (vsoResult(name, y, vso)) out.push(y);
+  return out;
+}
+
+/**
+ * One rental's page. ctx: { book (rentalBook), loans (loanBook.rentalLoans), propertyTax
+ * (loanBook.rentalPropertyTax), state, picker (the rentals' pills, or ''), today }.
+ */
+export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {}, state = {}, picker = '', today = new Date() }) {
+  const page = rentalPageOf(state);
+  const name = property.ejendom;
+  const m = rentalModel(property, book, { date: today, loans });
+  const thisYear = today.getFullYear();
+  const iso = today.toISOString().slice(0, 10);
+  const memo = new Map();
+  const vso = (y) => {
+    if (!memo.has(y)) memo.set(y, rentalVso(y, { today }));
+    return memo.get(y);
+  };
+  const head = `${picker}${pagePick(RENTAL_PAGES.map(([id, label]) => ({ value: `rentalpage:${id}`, label })), `rentalpage:${page}`)}`;
+
+  if (page === 'cash') {
+    return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;
+  }
+  if (page === 'loans') {
+    if (!m.own.length) return `${head}<section class="card"><p class="esp-empty">Ingen lån</p></section>`;
+    return `${head}${loanCard(m.own, m.d, m.s.value)}${m.own.map((l) => mortgageScheduleCard(l, iso)).join('')}`;
+  }
+  if (page === 'tax') {
+    const years = vsoYears(name, thisYear, vso);
+    const year = years.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : years.filter((y) => y < thisYear).at(-1) ?? years.at(-1);
+    const pills = years.length
+      ? `<nav class="hh-tabs tx-years" aria-label="Skatteår">${years
+          .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="rentaltax:${y}" aria-pressed="${y === year}">${y}</button>`)
+          .join('')}</nav>`
+      : '';
+    const taxBook = propertyTax[name];
+    return `${head}${pills}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
+      taxBook ? propertyTaxCard(taxBook, years.length ? years : [thisYear]) : ''
+    }`;
+  }
+  if (page === 'lease') {
+    return `${head}${leaseCard(m.s) || '<section class="card"><p class="esp-empty">Intet lejemål</p></section>'}${rentalJobsCard(property, book, loans)}`;
+  }
+  if (page === 'value') {
+    return `${head}${valueCard(m.s)}${m.own.length ? loanCard(m.own, m.d, m.s.value) : ''}${costsCard(m.s)}`;
+  }
+  return `${head}${rentalTopCard(property, m)}${keyFiguresCard(rentalKeyFigures(name, rentalCashYears(property, book), vso, thisYear))}${statusCard(m)}${tasksCard(name, book, loans)}`;
+}

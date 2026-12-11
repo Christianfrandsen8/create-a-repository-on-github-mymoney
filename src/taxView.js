@@ -490,7 +490,7 @@ function forskudCard(state, year, salaries) {
  * 1 % or 1,000 kr; a difference in red: rubrik 111 may also hold other business income). Each row taps
  * open to its parts, as on the forskudsopgørelse card (state.forskudOpen, key 'vso|…').
  */
-function vsoCard(state, year) {
+export function vsoCard(state, year) {
   const shown = shownPeople(state);
   const people = rentalVso(year).filter((p) => shown.includes(p.owner));
   if (!people.length) return '';

@@ -158,3 +158,22 @@ export function rentalCashHtml(property, book, cash = rentalCashBook) {
   return flowCard(items, ctx) + resultCard(items, ctx) + postingsCard(items);
 }
 
+
+/**
+ * The cash figures per year for the Rental business overview: [{ year, rent (husleje + aconto),
+ * drift (rent less running costs), afterLoan (drift less the loan's money), result (Resultat
+ * (kontant), as resultCard) }], oldest first; [] while the account has no postings.
+ */
+export function rentalCashYears(property, book, cash = rentalCashBook) {
+  if (!cash.ready) return [];
+  const ctx = rentalContext(property, book, cash);
+  const items = categorizeRental(ctx.postings, ctx);
+  if (!items.length) return [];
+  return cashFlow(items, ctx, 'year').map((y) => ({
+    year: Number(y.period),
+    rent: sumLines(y, ['husleje', 'aconto']),
+    drift: y.drift,
+    afterLoan: y.drift + y.loan,
+    result: y.result,
+  }));
+}

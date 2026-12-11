@@ -1260,6 +1260,7 @@ function bindEvents() {
       if (target.dataset.investmentsView) store.getState().investmentsView = target.dataset.investmentsView;
       if (target.dataset.propertyView) store.getState().propertyView = target.dataset.propertyView;
       if (target.dataset.rentalView) store.getState().rentalView = target.dataset.rentalView;
+      if (target.dataset.tab === 'rental') store.getState().rentalPage = target.dataset.rentalPage || 'overview';
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       // From Opgaver: open, scroll to and highlight the spot where the task is done.
@@ -1277,7 +1278,7 @@ function bindEvents() {
     if (target.dataset.subview) {
       const [key, id] = target.dataset.subview.split(':');
       store.setSubView(key, id);
-      if (key === 'spending') window.scrollTo(0, 0);
+      if (key === 'spending' || key === 'rentalpage') window.scrollTo(0, 0);
       if (key === 'investments' && id === 'equateplus') refreshEmployeePlan();
       else if (key === 'investments') refreshTradeQuotes();
       return;

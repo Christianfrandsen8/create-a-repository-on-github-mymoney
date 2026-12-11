@@ -24,9 +24,8 @@ import { liquidationTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
-import { rentalPageHtml } from './rentalView.js';
+import { rentalBusinessHtml } from './rentalBusinessView.js';
 import { rentalFormue } from './rentalJobs.js';
-import { rentalJobsCard } from './rentalJobsView.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
 import { loanCompareCard } from './loanCompareView.js';
@@ -921,10 +920,13 @@ export function renderRentalBusinessView(container, state) {
   }
   const r = rentals.find((x) => x.ejendom === state.rentalView) || rentals[0];
   const items = rentals.map((x) => ({ id: x.ejendom, label: x.ejendom }));
-  const loans = loanBook.rentalLoans || [];
-  container.innerHTML =
-    rentalPageHtml(r, rentalBook, { pickerHtml: items.length > 1 ? picker('rental', items, r.ejendom) : '', loans }) +
-    rentalJobsCard(r, rentalBook, loans);
+  container.innerHTML = rentalBusinessHtml(r, {
+    book: rentalBook,
+    loans: loanBook.rentalLoans || [],
+    propertyTax: loanBook.rentalPropertyTax || {},
+    state,
+    picker: items.length > 1 ? picker('rental', items, r.ejendom) : '',
+  });
 }
 
 export function renderPropertiesView(container, state) {
