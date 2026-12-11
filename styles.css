@@ -7803,6 +7803,7 @@ li.mg-pay-new {
 /* Tax tab: Forskudsopgørelse card (felt, post, amount per person). */
 .fs-table td.fs-felt {
   width: 3em;
+  padding-right: 8px;
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -7917,4 +7918,16 @@ body:not(.locked) .boot {
   align-items: center;
   justify-content: center;
   background: var(--bg-header);
+}
+.fs-now-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+.fs-now-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
 }

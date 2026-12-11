@@ -2204,6 +2204,23 @@ function bindEvents() {
     store.saveForskudWage(form.dataset.forskudWageForm, String(fd.get('person')), num('monthly'), num('bonus'), pct);
   });
 
+  // Tax → Forskudsopgørelse: add a field to the card, or remove one that was added
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-forskud-field-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const felt = String(fd.get('felt') || '').trim();
+    if (!/^\d{1,4}$/.test(felt)) return showToast('Skriv feltets nummer');
+    store.saveForskudField(felt, String(fd.get('post') || ''));
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-forskud-field-remove]');
+    if (!btn) return;
+    e.stopPropagation();
+    store.saveForskudField(btn.dataset.forskudFieldRemove, '', { remove: true });
+  });
+
   // Tax → Forskudsopgørelse: whose fields the card shows (Janne or Christian; the card only)
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-forskud-person]');

@@ -79,6 +79,18 @@ export function wageBreakdown(salaries, year, { salaryFor, contribution }) {
   return months ? { gross, contribution: paid, months } : null;
 }
 
+/**
+ * The fields of the card: the built-in ones and the ones added on the card
+ * (household.forskudFields = [{ felt, post }]), which are always shown and typed in from TastSelv.
+ */
+export function forskudFields(custom = []) {
+  const have = new Set(FORSKUD_FIELDS.map((f) => f.felt));
+  const own = (custom || [])
+    .filter((c) => c && /^\d{1,4}$/.test(String(c.felt)) && !have.has(String(c.felt)))
+    .map((c) => ({ id: `x-${c.felt}`, felt: String(c.felt), rubrik: '', post: String(c.post || `Felt ${c.felt}`), always: true, custom: true }));
+  return [...FORSKUD_FIELDS, ...own];
+}
+
 /** Danish labels for the share-tax rows (taxes.js shareTaxYear uses English). */
 const SHARE_LABELS = { 'Shares sold': 'Solgte aktier', 'ETFs and funds': 'ETF’er, årets ændring', Dividends: 'Udbytte', 'Demant sale': 'Demant salg' };
 
@@ -100,15 +112,15 @@ const SHARE_LABELS = { 'Shares sold': 'Solgte aktier', 'ETFs and funds': 'ETF’
  * the app's figure (null when it has none), skat what the forskudsopgørelse says. Fields with no
  * figure for anyone are left out, except the `always` ones.
  */
-export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {}, kilde = 'forskudsopgørelse', keepAll = false }) {
-  const cells = Object.fromEntries(FORSKUD_FIELDS.map((f) => [f.id, {}]));
+export function forskudRows({ people, year, wages = {}, mortgage = null, shares = [], sharesYear = year, rentals = [], rentalsYear = year, propertyTax = {}, skat = [], typed = {}, kilde = 'forskudsopgørelse', keepAll = false, fields = FORSKUD_FIELDS }) {
+  const cells = Object.fromEntries(fields.map((f) => [f.id, {}]));
   // Each figure keeps its parts ({ label, amount }): what the card shows when its row is tapped.
   const put = (id, person, amount, est = false, parts = null) => {
     if (amount == null || !Number.isFinite(amount)) return;
     const c = cells[id][person] || { amount: 0, est: false, parts: [] };
     c.amount += amount;
     c.est = c.est || est;
-    c.parts.push(...(parts || [{ label: FORSKUD_FIELDS.find((f) => f.id === id).post, amount }]));
+    c.parts.push(...(parts || [{ label: fields.find((f) => f.id === id).post, amount }]));
     cells[id][person] = c;
   };
   const tag = (label, basisYear) => (basisYear !== year ? `${label} (${basisYear})` : label);
@@ -140,7 +152,7 @@ export function forskudRows({ people, year, wages = {}, mortgage = null, shares 
     }
   }
   const saved = (skat || []).filter((r) => r.kilde_type === kilde && Number(r.aar) === year);
-  return FORSKUD_FIELDS.map((f) => {
+  return fields.map((f) => {
     const out = {};
     for (const p of people) {
       const c = cells[f.id][p];

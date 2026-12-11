@@ -13,7 +13,7 @@ import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
 import { TAX_PEOPLE, airbnbTax, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
-import { FORSKUD_FIELDS, forskudMatches } from './forskud.js';
+import { forskudMatches } from './forskud.js';
 import { personStories } from './sharedCostsView.js';
 import { CAPITAL_TAX_MAX, RENTAL_TAXFREE_SHARE } from './airbnb.js';
 import { loanBook } from './loanBook.js';
@@ -427,7 +427,17 @@ function forskudCard(state, year, salaries) {
     const c = r.cells[p] || {};
     const now = c.skat != null ? [{ label: c.skatFrom || 'TastSelv', amount: c.skat }] : [];
     const body = partsList('Forslag', c.parts) + partsList(String(c.lastYear || last), c.lastParts) + partsList('Nu', now);
-    return `${body || '<div class="fs-parts">—</div>'}${r.id === 'wage' ? wageForm(p) : ''}`;
+    // What TastSelv says now for this field, typed in right here (household.forskud).
+    const typedNow = (((((state.household || {}).forskud || {})[year] || {})[p]) || {})[r.felt];
+    const nowForm = r.felt
+      ? `<form class="fs-now-form" data-forskud-form="${year}">
+          <input type="hidden" name="person" value="${esc(p)}" /><input type="hidden" name="felt" value="${esc(r.felt)}" />
+          <label>TastSelv nu</label><input name="kr" inputmode="numeric" data-thousands value="${esc(typedNow != null ? Number(typedNow).toLocaleString('en-US') : '')}" />
+          <button type="submit" class="btn btn-secondary btn-sm">Gem</button>
+          ${r.custom ? `<button type="button" class="btn btn-secondary btn-sm" data-forskud-field-remove="${esc(r.felt)}">Fjern felt</button>` : ''}
+        </form>`
+      : '';
+    return `${body}${r.id === 'wage' ? wageForm(p) : nowForm}`;
   };
   const table = (p) => {
     const mine = rows.filter((r) => r.always === true || (Array.isArray(r.always) && r.always.includes(p)) || r.cells[p]);
@@ -439,13 +449,15 @@ function forskudCard(state, year, salaries) {
     };
     const checks = mine.filter((r) => r.check);
     const business = mine.filter((r) => r.group === 'business');
+    const own = mine.filter((r) => r.custom);
     const sub = (title) => `<tr class="tb-limit-head"><td></td><td colspan="3">${title}</td></tr>`;
     return `
       ${people.length > 1 ? `<h3 class="fs-person">${esc(p)}</h3>` : ''}
       <table class="tb-limit tx-table fs-table">
         <thead><tr><td class="fs-felt">Felt</td><td></td><td class="num">Forslag</td><td class="num">${last}</td></tr></thead>
         <tbody>
-          ${mine.filter((r) => !r.check && !r.group).map(line).join('')}
+          ${mine.filter((r) => !r.check && !r.group && !r.custom).map(line).join('')}
+          ${own.length ? sub('Egne felter') + own.map(line).join('') : ''}
           ${business.length ? sub('Virksomhed') + business.map(line).join('') : ''}
           ${checks.length ? sub('Beregnes af SKAT') + checks.map(line).join('') : ''}
         </tbody>
@@ -457,16 +469,13 @@ function forskudCard(state, year, salaries) {
       <p class="card-subtitle">kr pr. år · TastSelv</p>
       ${personStories(who, 'forskud-person')}
       ${people.map(table).join('')}
-      <p class="tb-note fs-legend">≈ skøn · ✓ som i TastSelv · ✎ indtastet fra TastSelv</p>
+      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som i TastSelv · ✎ fra TastSelv</p>
       <details class="esp-details">
-        <summary>Indtast fra TastSelv</summary>
-        <form class="tb-limit-form" data-forskud-form="${year}">
-          <input type="hidden" name="person" value="${esc(who)}" />
-          <div class="form-field"><label>Felt</label><select name="felt">${FORSKUD_FIELDS.filter((f) => f.felt)
-            .map((f) => `<option value="${esc(f.felt)}">${esc(f.felt)} ${esc(f.post)}</option>`)
-            .join('')}</select></div>
-          <div class="form-field"><label>Kr pr. år (tom = slet)</label><input name="kr" inputmode="numeric" data-thousands /></div>
-          <button type="submit" class="btn btn-primary btn-sm">Gem</button>
+        <summary>Tilføj felt</summary>
+        <form class="tb-limit-form" data-forskud-field-form>
+          <div class="form-field"><label>Felt</label><input name="felt" inputmode="numeric" required pattern="\\d{1,4}" /></div>
+          <div class="form-field"><label>Navn</label><input name="post" required /></div>
+          <button type="submit" class="btn btn-primary btn-sm">Tilføj</button>
         </form>
       </details>
     </section>`;

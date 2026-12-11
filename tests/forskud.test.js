@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forskudMatches, forskudRows, wageForYear, withLastYear } from '../src/forskud.js';
+import { forskudFields, forskudMatches, forskudRows, wageForYear, withLastYear } from '../src/forskud.js';
 import { salaryContribution, salaryFor } from '../src/demantTransactions.js';
 
 // The figures of a cell, without its parts and sources (checked on their own).
@@ -97,4 +97,12 @@ test('forskud parts: each figure says where it comes from', () => {
   const c = merged.find((r) => r.felt === '417').cells.Christian;
   assert.deepEqual(c.parts, [{ label: 'Som 2026', amount: 46000 }]);
   assert.deepEqual(c.lastParts, [{ label: 'Årsopgørelse 2026, rubrik 51', amount: 46000 }]);
+});
+
+test('forskudFields: fields added on the card come after the built-in ones, always shown', () => {
+  const fields = forskudFields([{ felt: '460', post: 'Håndværkerfradrag' }, { felt: '483', post: 'dublet' }, { felt: 'x' }]);
+  const own = fields.filter((f) => f.custom);
+  assert.deepEqual(own.map((f) => [f.felt, f.post, f.always]), [['460', 'Håndværkerfradrag', true]]);
+  const rows = forskudRows({ people: ['Janne'], year: 2027, fields, typed: { Janne: { 460: 12000 } } });
+  assert.equal(rows.find((r) => r.felt === '460').cells.Janne.skat, 12000);
 });

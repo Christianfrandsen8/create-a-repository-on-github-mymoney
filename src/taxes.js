@@ -10,7 +10,7 @@ import { airbnbSource } from './airbnbDb.js';
 import { DEFAULT_DEDUCTION, mortgageSchedule, scheduleByYear, taxRatesFor } from './mortgage.js';
 import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
-import { forskudRows, wageBreakdown, withLastYear } from './forskud.js';
+import { forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
 export const TAX_PEOPLE = ['Janne', 'Christian'];
@@ -278,5 +278,6 @@ function forskudYear(state, year, { people = TAX_PEOPLE, salaries = null, proper
     typed: typed ? ((state.household && state.household.forskud) || {})[year] || {} : {},
     kilde,
     keepAll: true,
+    fields: forskudFields((state.household || {}).forskudFields),
   });
 }

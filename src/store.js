@@ -465,6 +465,14 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Forskudsopgørelse: add a TastSelv field to the card (household.forskudFields), or remove it with remove: true. */
+  saveForskudField(felt, post, { remove = false } = {}) {
+    const h = this.getHousehold();
+    const rest = (h.forskudFields || []).filter((f) => String(f.felt) !== String(felt));
+    h.forskudFields = remove ? rest : [...rest, { felt: String(felt), post: String(post || '').trim() || `Felt ${felt}` }].sort((a, b) => Number(a.felt) - Number(b.felt));
+    this.notify();
+  }
+
   /** Forskudsopgørelse: månedsløn and årlig bonus typed in for a person and year (household.forskudWage); both 0 removes it. */
   saveForskudWage(year, person, monthly, bonus, pensionPct = null) {
     const h = this.getHousehold();
