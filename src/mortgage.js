@@ -306,6 +306,7 @@ export function loanFromDb(laan, satser = [], betalinger = []) {
     lender: laan.laangiver || '',
     number: laan.laanenummer || '',
     owner: laan.ejer || 'Fælles',
+    ejendom: laan.ejendom || 'Hjem', // the property it is secured on (null = the home)
     principal: Number(laan.hovedstol),
     payoutDate: laan.udbetalt,
     firstTermEnd: laan.foerste_termin,

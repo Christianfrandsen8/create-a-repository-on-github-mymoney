@@ -918,7 +918,7 @@ export function renderPropertiesView(container, state) {
   const dbPicked = dbRentals.find((r) => rentalId(r) === state.propertyView);
   if (dbPicked || !own.length) {
     const r = dbPicked || dbRentals[0];
-    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)) });
+    container.innerHTML = rentalPageHtml(r, rentalBook, { pickerHtml: picker('properties', items, rentalId(r)), loans: loanBook.rentalLoans || [] });
     return;
   }
   const picked = own.find((x) => x.id === state.propertyView) || own[0];
