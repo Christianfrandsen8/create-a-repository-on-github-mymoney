@@ -7800,3 +7800,55 @@ li.mg-pay-new {
 .pv-cat-edit input {
   width: 100%;
 }
+
+/* Loading: a thin bar at the top while the database is read; the logo before the app opens */
+.load-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  overflow: hidden;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+body.loading .load-bar {
+  opacity: 1;
+}
+
+body:has(.auth-gate) .load-bar,
+body:has(.auth-gate) .boot,
+body:not(.locked) .boot {
+  display: none;
+}
+
+.load-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 2px;
+  background: #b8875c;
+  animation: load-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes load-slide {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+.boot {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-header);
+}

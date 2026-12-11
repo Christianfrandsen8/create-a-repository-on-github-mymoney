@@ -259,6 +259,14 @@ export async function requireCloudLogin(cloud) {
   let sessionUser = null;
   try {
     sessionUser = await cloud.getSessionUser();
+    if (cloud.isKnownMember(sessionUser)) {
+      // Checked on an earlier start: open now, check again without waiting.
+      tryUser(sessionUser).catch(() => {
+        if (!cloud.isKnownMember(sessionUser)) window.location.reload();
+      });
+      document.body.classList.remove('locked');
+      return sessionUser;
+    }
     const user = await tryUser(sessionUser);
     if (user) {
       document.body.classList.remove('locked');
