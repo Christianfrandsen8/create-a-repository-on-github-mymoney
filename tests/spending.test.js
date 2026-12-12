@@ -219,3 +219,16 @@ test('guessCategory: gifts, health and holiday', () => {
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Ryanair' }), 'holiday');
   assert.equal(guessCategory({ beloeb: -10, tekst: 'Restaurant Kødbyen' }), 'private');
 });
+
+test('matchTransfers prefers the side with the same text over a bill of the same amount', () => {
+  const list = [
+    { konto_nummer: 'A', dato: '2026-05-01', tekst: 'Phone company', beloeb: '-50.00', noegle: 'Phone company' },
+    { konto_nummer: 'B', dato: '2026-05-01', tekst: 'Streaming', beloeb: '-50.00', noegle: 'Streaming out' },
+    { konto_nummer: 'C', dato: '2026-05-01', tekst: 'Streaming', beloeb: '50.00', noegle: 'Streaming in' },
+  ];
+  const pairs = matchTransfers(list);
+  assert.equal(pairs.size, 2);
+  const keys = [...pairs.keys()].join(' ');
+  assert.match(keys, /Streaming/);
+  assert.doesNotMatch(keys, /Phone company/);
+});

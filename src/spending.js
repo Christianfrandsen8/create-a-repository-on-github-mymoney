@@ -84,12 +84,21 @@ export function matchTransfers(rows = []) {
   }
   const pairs = new Map();
   const outs = rows.filter((r) => num(r.beloeb) < 0 && !NOT_A_MOVE.test(r.tekst || '')).sort((a, b) => String(a.dato).localeCompare(String(b.dato)));
-  for (const o of outs) {
-    const list = ins.get(Math.abs(num(o.beloeb)).toFixed(2)) || [];
-    const hit = list.find((i) => i.konto_nummer !== o.konto_nummer && !pairs.has(rowKey(i)) && Math.abs(dayDiff(o.dato, i.dato)) <= 3);
-    if (hit) {
-      pairs.set(rowKey(o), rowKey(hit));
-      pairs.set(rowKey(hit), rowKey(o));
+  // Two passes: first the sides with the same text (a refund passed on between our accounts reads
+  // the same on both, e.g. "Netflix" out of one and into another), then any; each time the closest day.
+  // So a bill of the same amount on the same day (e.g. a phone bill) is not taken for the other side.
+  const sameText = (a, b) => String(a.tekst || '').trim().toLowerCase() === String(b.tekst || '').trim().toLowerCase();
+  for (const strict of [true, false]) {
+    for (const o of outs) {
+      if (pairs.has(rowKey(o))) continue;
+      const list = ins.get(Math.abs(num(o.beloeb)).toFixed(2)) || [];
+      const hit = list
+        .filter((i) => i.konto_nummer !== o.konto_nummer && !pairs.has(rowKey(i)) && Math.abs(dayDiff(o.dato, i.dato)) <= 3 && (!strict || sameText(o, i)))
+        .sort((a, b) => Math.abs(dayDiff(o.dato, a.dato)) - Math.abs(dayDiff(o.dato, b.dato)))[0];
+      if (hit) {
+        pairs.set(rowKey(o), rowKey(hit));
+        pairs.set(rowKey(hit), rowKey(o));
+      }
     }
   }
   return pairs;
