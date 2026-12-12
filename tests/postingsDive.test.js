@@ -29,3 +29,9 @@ test('postingsList: postings, count and sum; bank postings as spending', () => {
   assert.match(html, /249/);
   assert.equal(postingsList([]), '');
 });
+
+test('postingsList: a posting with a dropdown taps open to it', () => {
+  const html = postingsList([{ dato: '2026-03-02', tekst: 'A', kr: 1, edit: '<select data-x></select>' }, { dato: '2026-03-01', tekst: 'B', kr: 2 }]);
+  assert.equal((html.match(/sc-tx-editable/g) || []).length, 1);
+  assert.match(html, /<div class="sc-tx-edit"><select data-x><\/select><\/div>/);
+});

@@ -138,7 +138,7 @@ function statusCard(m, view = 'table') {
     .filter((l) => l.budget.total || Math.abs(l.actual) >= 0.5)
     // Each line taps open to its spending per month and its postings (txFold, as on card 1).
     .map((l) => {
-      const tx = txFold(`hs:${l.label}`, l, { months: m.months, allMonths: m.allMonths }, null, 4);
+      const tx = txFold(`hs:${l.label}`, l, { months: m.months, allMonths: m.allMonths }, null, 4, 'tr', (x) => moveSelect(m, x));
       return `<tr class="${tx.cls.trim()}"${tx.fold}><th scope="row">${tx.mark}${esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag')}${l.periodic ? ' <small>fordelt</small>' : ''}</th><td class="num">${l.budget.total ? kr(l.budget.total) : '–'}</td><td class="num">${kr(l.actual)}</td><td class="num so-diff ${diffCls(l.diff)}">${signed(l.diff)}</td></tr>${tx.part}`;
     })
     .join('');

@@ -41,12 +41,16 @@ export function monthBars(bars = [], { budget = 0, overIsBad = true, fmt = kr } 
     .join('')}</div>`;
 }
 
-/** The postings: date, text (½ for a joint posting counted half), kr; then the count and sum. list: [{ dato, tekst, kr, half }]. */
+/**
+ * The postings: date, text (½ for a joint posting counted half), kr; then the count and sum.
+ * list: [{ dato, tekst, kr, half, edit }]. `edit`: the dropdown that relabels the posting, shown
+ * when the posting is tapped (.sc-tx-editable, toggled in main.js).
+ */
 export function postingsList(list = [], fmt = kr) {
   if (!list.length) return '';
   const sum = list.reduce((t, x) => t + (Number(x.kr) || 0), 0);
   return `<ul class="sc-tx-list">${list
-    .map((x) => `<li><span class="sc-tx-date">${esc(shortDate(String(x.dato)))}</span><span class="sc-tx-text">${esc(x.tekst || '–')}${x.half ? ' <small>½</small>' : ''}</span><span class="num">${fmt(x.kr)}</span></li>`)
+    .map((x) => `<li${x.edit ? ' class="sc-tx-editable" tabindex="0" role="button" aria-expanded="false"' : ''}><span class="sc-tx-date">${esc(shortDate(String(x.dato)))}</span><span class="sc-tx-text">${esc(x.tekst || '–')}${x.half ? ' <small>½</small>' : ''}</span><span class="num">${fmt(x.kr)}</span>${x.edit ? `<div class="sc-tx-edit">${x.edit}</div>` : ''}</li>`)
     .join('')}<li class="sc-tx-sum"><span></span><span>${list.length} postering${list.length === 1 ? '' : 'er'}</span><span class="num">${fmt(sum)}</span></li></ul>`;
 }
 
