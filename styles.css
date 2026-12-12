@@ -8279,3 +8279,5 @@ body:not(.locked) .boot {
 .rr-table tr.rr-tap.open .fs-chev { display: inline-block; transform: rotate(90deg); }
 .rr-table tr.rr-detail td { font-size: 0.85em; color: var(--muted, #6b7280); background: rgba(0, 0, 0, 0.025); }
 .rr-table tr.rr-detail td:first-child { padding-left: 1em; }
+.rr-table tr.rr-detail2 td:first-child { padding-left: 2em; }
+.rr-table tr.rr-detail.rr-tap td:first-child { color: inherit; }

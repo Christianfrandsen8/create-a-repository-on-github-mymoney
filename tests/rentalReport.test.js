@@ -66,3 +66,12 @@ test('årsrapport: every row taps open to its udregning, the years lined up by p
   for (const key of ['r111', 'r117', 'r149', 'f221', 'f488']) assert.ok(rep.includes(`data-rr-row="${key}"`), key);
   assert.ok(!html.includes('≈') && !rep.includes('≈'));
 });
+
+test('årsrapport: Husleje opens to faktisk against forventet', () => {
+  const r = rentalReport({ name: 'Testvej', owner: 'Ejer', years: [2024, 2025], vso: vsoOf(data) });
+  r.checks = { 2024: { husleje: { expected: 100000, actual: 100000 } }, 2025: { husleje: { expected: 112000, actual: 110000 } } };
+  const html = reportCard(r, 0.5);
+  assert.ok(html.includes('data-rr-of="income" data-rr-row="income-husleje"'));
+  assert.ok(html.includes('<td>Forventet</td><td class="num">100,000</td><td class="num">112,000</td>'));
+  assert.ok(html.includes('<td>Forskel</td><td class="num">0 <span class="pos">✓</span></td><td class="num neg">−2,000</td>'));
+});
