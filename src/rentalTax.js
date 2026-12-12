@@ -18,7 +18,8 @@
 //             category (`categoryOf`, from the cash-flow module's categorisation or udlejning_kategori).
 //   lease     no categorised postings that year: the rent and aconto in force each day of the year
 //             from lejemaal_husleje and lejemaal_aconto (the contract's facts); an estimate (≈).
-// Costs in a year without postings are carried from the latest earlier year that has them (≈).
+// Costs in a year without postings are carried from the latest earlier year that has them (≈),
+// all but maintenance (CARRY_SKIP: one-off bills).
 // Ejendomsskat: the ejendomsskat table's figures for the year when it has any (grundskyld: since
 // 2024 collected through the owner's skat like the home's, on the årsopgørelse together with the
 // home's, so the rental's row is its own share of that total; the billet's rottebekæmpelse; else the
@@ -55,6 +56,9 @@ export const RENTAL_TAX_KINDS = {
   forbedring: { kind: 'capital', label: 'Forbedring' },
   koeb: { kind: 'capital', label: 'Købsomkostninger' },
 };
+
+/** Cost categories not carried into a year without postings: one-offs. */
+export const CARRY_SKIP = new Set(['vedligehold']);
 
 const num = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
 const pad = (n) => String(n).padStart(2, '0');
@@ -231,6 +235,9 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
     // The account's ejendomsskat postings are the billet (rottebekæmpelse; before 2024 also grundskyld):
     // left out only when the table has that year's billet, so grundskyld through skat adds to them.
     if (id === 'ejendomsskat' && billet) continue;
+    // Maintenance is one-off (a plumber's bill): not carried into a year without its own postings
+    // (Christian, 2026-12-12).
+    if (costsFrom !== year && CARRY_SKIP.has(id)) continue;
     costParts.push({ label: costsFrom === year ? kinds[id].label : `${kinds[id].label} (som ${costsFrom})`, amount: -kr });
   }
   for (const post of [...new Set(grundskyld.map((l) => l.post))]) {
