@@ -8084,3 +8084,72 @@ body:not(.locked) .boot {
   text-decoration: underline dotted var(--ink-muted);
   text-underline-offset: 3px;
 }
+
+/* A row's postings (tap a post, line or category on cards 1 and 2, table or chart). */
+.sc-bars li.sc-folded {
+  display: none;
+}
+
+.sc-bar.sc-foldable {
+  cursor: pointer;
+}
+
+.sc-table tr.sc-tx > td {
+  padding: 0 4px 8px 14px;
+}
+
+.sc-bars li.sc-tx {
+  display: block;
+  padding: 0 0 8px 14px;
+}
+
+.sc-tx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--border);
+}
+
+.sc-tx-list li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid #ece3d6;
+  font-size: 12.5px;
+}
+
+.sc-tx-date {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-tx-list .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tx-list li.sc-tx-sum {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.sc-bar.sc-foldable[aria-expanded='true'] .sc-bar-label {
+  font-weight: 600;
+}
+
+.sc-table th .sc-chevron + .cat-name {
+  vertical-align: middle;
+}
+
+.sc-table th .sc-chevron:has(+ .cat-name) {
+  margin-left: 0;
+  vertical-align: middle;
+  text-align: center;
+}

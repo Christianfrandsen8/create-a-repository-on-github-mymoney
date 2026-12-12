@@ -214,6 +214,21 @@ export function actualPerMonth(rows = [], allMonths = [], months = []) {
   return { perMonth: months.length ? sum / months.length : 0, periodic: false, gap: 1 };
 }
 
+/**
+ * The postings behind a row's Faktisk (a post, a line or a category), newest first: those in the
+ * months picked, or for a line paid now and then (`periodic`) those of the last 12 months covered,
+ * which actualPerMonth spreads over every period. A post with lines takes each line's own.
+ * `who` keeps one person's postings (card 2). Rows: { postings, periodic, lines }.
+ */
+export function rowPostings(row, allMonths = [], picked = [], who = null) {
+  if (row.lines && row.lines.length) return row.lines.flatMap((l) => rowPostings(l, allMonths, picked, who)).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
+  const last = allMonths.at(-1);
+  const months = new Set(row.periodic && last ? allMonths.filter((m) => m >= ymAdd(last, -11)) : picked);
+  return (row.postings || [])
+    .filter((x) => (!who || x.owner === who) && months.has(String(x.dato).slice(0, 7)))
+    .sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
+}
+
 /** A budget line's split: Fælles 50/50, else all on its owner. */
 const shareOf = (owner) => (owner === 'Janne' ? { Janne: 1, Christian: 0 } : owner === 'Christian' ? { Janne: 0, Christian: 1 } : { Janne: 0.5, Christian: 0.5 });
 const same = (a, b) => low(a).trim() === low(b).trim();
