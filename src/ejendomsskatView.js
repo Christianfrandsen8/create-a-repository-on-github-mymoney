@@ -165,7 +165,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, owner
   const postOptions = EJENDOMSSKAT_POSTS.map((p) => `<option>${esc(p)}</option>`).join('');
   const kildeOptions = Object.entries(KILDE_TYPES).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
   return `
-    <section class="card">
+    <section class="card" id="taxEjendomsskat">
       ${pills}
       <h2 class="card-title">Ejendomsskat${pick ? ` ${pick}` : ''}${one ? ` · ${esc(owner)}` : ''}</h2>
       <p class="card-subtitle">Grundskyld og ejendomsværdiskat over lønnen · resten over ejendomsskattebilletten · kr${y && y.partial ? ` · ${esc(dayMonth(y.start))}–${esc(dayMonth(y.end))}` : ''}</p>

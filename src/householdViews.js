@@ -181,8 +181,17 @@ function formueCard(state) {
   };
   const cols = ['Total', 'Janne', 'Christian'];
   const link = (tab) => ` <button type="button" class="sc-link" data-tab="${tab}" aria-label="Se">›</button>`;
+  // Each figure opens its page with the column's person picked (data-person, main.js).
+  const home = (state.household && (state.household.properties || []).find((p) => p.kind === 'home')) || null;
+  const TO = {
+    investments: 'data-tab="investments"',
+    savings: 'data-tab="overview" data-goto="savingsEdit"',
+    equity: `data-tab="properties"${home ? ` data-property-view="${esc(home.id)}"` : ''}`,
+    rental: 'data-tab="rental"',
+  };
+  const cell = (key, c, v) => (TO[key] ? `<button type="button" class="ov-num" ${TO[key]} data-person="${c}">${v}</button>` : v);
   const row = (label, key, cls, tab, sign = 1) =>
-    `<tr class="${cls}"><th scope="row">${label}${tab ? link(tab) : ''}</th>${cols.map((c) => `<td class="num">${krD(sign * f[c][key])}</td>`).join('')}</tr>`;
+    `<tr class="${cls}"><th scope="row">${label}${tab ? link(tab) : ''}</th>${cols.map((c) => `<td class="num">${cell(key, c, krD(sign * f[c][key]))}</td>`).join('')}</tr>`;
   const table = `<div class="table-wrap"><table class="tx-table sc-table sc-each">
       <thead><tr><th></th>${cols.map((c) => `<th class="num">${c}</th>`).join('')}</tr></thead>
       <tbody>
@@ -205,7 +214,7 @@ function formueCard(state) {
   // Savings balances typed in here (household.savings); each account's balance and the day it was typed.
   const accounts = savingsAccounts(state.household);
   const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}.${iso.slice(0, 4)}` : '');
-  const form = `<details class="tx-detail sc-edit"><summary>Ret opsparing</summary>
+  const form = `<details class="tx-detail sc-edit" id="savingsEdit"><summary>Ret opsparing</summary>
       <form class="modal-form" data-savings-edit>
         <div class="form-grid">${accounts
           .map(

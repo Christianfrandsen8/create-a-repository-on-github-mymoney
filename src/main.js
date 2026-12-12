@@ -1261,6 +1261,11 @@ function bindEvents() {
       if (target.dataset.propertyView) store.getState().propertyView = target.dataset.propertyView;
       if (target.dataset.rentalView) store.getState().rentalView = target.dataset.rentalView;
       if (target.dataset.tab === 'rental') store.getState().rentalPage = target.dataset.rentalPage || 'overview';
+      // A figure on Overview (Formue, Overblik): its column's person picked on the page it opens.
+      // Total = both in the person filter; Privatudgifter has no Both, so it keeps its own pick then.
+      const person = target.dataset.person;
+      if (person === 'Janne' || person === 'Christian') store.getState().privatePerson = person;
+      if (person) store.getState().filters = { ...store.getState().filters, owner: person === 'Total' ? 'ALL' : person };
       store.setActiveTab(target.dataset.tab);
       window.scrollTo(0, 0);
       // From Opgaver: open, scroll to and highlight the spot where the task is done.

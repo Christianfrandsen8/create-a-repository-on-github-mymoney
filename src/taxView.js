@@ -290,7 +290,7 @@ function mortgageCard(state, year, estimated, ccy) {
     .map((p) => (p.fallback ? `${esc(p.owner)}: standard ${pctLabel(p.pct)}, not in tax_rates` : p.rateYear !== year ? `${esc(p.owner)}: ${pctLabel(p.pct)} from ${p.rateYear}` : ''))
     .filter(Boolean);
   return `
-    <section class="card">
+    <section class="card" id="taxMortgage">
       <div class="esp-hero-head">
         <div>
           <h2 class="card-title">Mortgage interest (rentefradrag)</h2>
