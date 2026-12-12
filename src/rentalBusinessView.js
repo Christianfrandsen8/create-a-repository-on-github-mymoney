@@ -360,6 +360,16 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
     const years = [];
     for (let y = thisYear - 8; y <= thisYear + 1; y += 1) years.push(y);
     const report = rentalReport({ name, owner: RENTAL_OWNER, years, vso, skat: tradeBook.skat || [], typed: (state.household || {}).forskud || {} });
+    // Husleje and aconto, faktisk against forventet per year (as on Faktisk mod forventet), for the
+    // Indtægter row's udregning; years up to this one.
+    const flow = rentalItems(property, book);
+    if (flow) {
+      report.checks = {};
+      for (const y of report.years.filter((y) => y <= thisYear)) {
+        const c = rentalCheck(flow.items, flow.ctx, y, { loans: m.own, taxBook: propertyTax[name] || null });
+        report.checks[y] = Object.fromEntries(c.rows.filter((r) => r.expected != null).map((r) => [r.id, { expected: r.expected, actual: r.actual }]));
+      }
+    }
     const taxYears = vsoYears(name, thisYear, vso);
     const year = taxYears.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : taxYears.filter((y) => y < thisYear).at(-1) ?? taxYears.at(-1);
     const taxBook = propertyTax[name];

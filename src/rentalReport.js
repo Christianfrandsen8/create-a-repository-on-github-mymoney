@@ -132,17 +132,47 @@ const pct = (x) => `${Math.round(x * 100)} %`;
 const tap = (key, label, cells, cls = '') =>
   `<tr class="rr-tap ${cls}" data-rr-row="${esc(key)}"><td>${esc(label)} <span class="fs-chev" aria-hidden="true">›</span></td>${cells}</tr>`;
 function detail(key, rows, subs) {
+  const cells = (sub) =>
+    rows
+      .map((r) => {
+        const v = sub.value(r);
+        if (v == null) return '<td class="num muted">–</td>';
+        const ok = sub.check && Math.abs(v) < 1 ? ' <span class="pos">✓</span>' : '';
+        return `<td class="num${Math.round(v) < 0 ? ' neg' : ''}">${sub.pct ? pct(v) : kr(v)}${ok}</td>`;
+      })
+      .join('');
   return subs
-    .map(
-      (sub) =>
-        `<tr class="rr-detail" data-rr-of="${esc(key)}" hidden><td>${esc(sub.label)}</td>${rows
-          .map((r) => {
-            const v = sub.value(r);
-            return v == null ? '<td class="num muted">–</td>' : `<td class="num${Math.round(v) < 0 ? ' neg' : ''}">${sub.pct ? pct(v) : kr(v)}</td>`;
-          })
-          .join('')}</tr>`
+    .map((sub) =>
+      // A sub-row with its own subs taps open too (e.g. Husleje → faktisk mod forventet).
+      sub.subs && sub.subs.length
+        ? `<tr class="rr-detail rr-tap" data-rr-of="${esc(key)}" data-rr-row="${esc(sub.key)}" hidden><td>${esc(sub.label)} <span class="fs-chev" aria-hidden="true">›</span></td>${cells(sub)}</tr>${detail(sub.key, rows, sub.subs).replace(/class="rr-detail/g, 'class="rr-detail rr-detail2')}${
+            sub.page ? `<tr class="rr-detail rr-detail2" data-rr-of="${esc(sub.key)}" hidden><td colspan="${rows.length + 1}"><button type="button" class="sc-link rb-go" data-subview="rentalpage:${esc(sub.page)}">Pr. måned <span aria-hidden="true">›</span></button></td></tr>` : ''
+          }`
+        : `<tr class="rr-detail" data-rr-of="${esc(key)}" hidden><td>${esc(sub.label)}</td>${cells(sub)}</tr>`
     )
     .join('');
+}
+/**
+ * The income parts, with Husleje and Aconto opening to faktisk against forventet from the lease
+ * (report.checks[year][id], rentalCheck.js; up to the account's last posting in the current year).
+ */
+function incomeRows(rows, checks) {
+  const ids = { Husleje: 'husleje', Aconto: 'aconto' };
+  return partRows(rows, 'income').map((sub) => {
+    const id = ids[sub.label];
+    const c = (r) => (id && checks && checks[r.year] ? checks[r.year][id] : null);
+    if (!id || !rows.some((r) => c(r))) return sub;
+    return {
+      ...sub,
+      key: `income-${id}`,
+      page: 'check',
+      subs: [
+        { label: 'Faktisk', value: (r) => (c(r) ? c(r).actual : null) },
+        { label: 'Forventet', value: (r) => (c(r) ? c(r).expected : null) },
+        { label: 'Forskel', value: (r) => (c(r) ? c(r).actual - c(r).expected : null), check: true },
+      ],
+    };
+  });
 }
 /** The labels of a kind of part over all years, in first-seen order, as sub-rows. */
 function partRows(rows, kind, sign = 1) {
@@ -175,7 +205,7 @@ export function reportCard(report, withdrawalRate) {
       <div class="table-wrap"><table class="tx-table mg-table rr-table">
         <thead><tr><th></th>${rows.map((r) => `<th class="num">${r.year}</th>`).join('')}</tr></thead>
         <tbody>
-          ${line('income', 'Indtægter', (r) => r.income, partRows(rows, 'income'))}
+          ${line('income', 'Indtægter', (r) => r.income, incomeRows(rows, report.checks))}
           ${line('costs', 'Ejerudgifter', (r) => r.costs, partRows(rows, 'costs'), '', -1)}
           ${line('profit', 'Overskud før renter (111)', (r) => r.profit, [
             { label: 'Indtægter', value: (r) => r.income },

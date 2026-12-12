@@ -2266,11 +2266,17 @@ function bindEvents() {
     const row = e.target.closest && e.target.closest('[data-rr-row]');
     // A double click is two clicks: only the first toggles, so it opens and stays open.
     if (!row || e.detail > 1) return;
-    const key = row.dataset.rrRow;
     const table = row.closest('table');
     const open = !row.classList.contains('open');
-    row.classList.toggle('open', open);
-    for (const d of table.querySelectorAll(`[data-rr-of="${CSS.escape(key)}"]`)) d.hidden = !open;
+    // Closing a row closes the rows opened under it too (Indtægter → Husleje → faktisk mod forventet).
+    const set = (r, on) => {
+      r.classList.toggle('open', on);
+      for (const d of table.querySelectorAll(`[data-rr-of="${CSS.escape(r.dataset.rrRow)}"]`)) {
+        d.hidden = !on;
+        if (!on && d.dataset.rrRow) set(d, false);
+      }
+    };
+    set(row, open);
   });
 
   // Tax → Forskudsopgørelse: tap a row to see where its figure comes from (one open at a time)
