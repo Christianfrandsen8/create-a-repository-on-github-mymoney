@@ -14,6 +14,7 @@
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
 import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
 import { rentalCheck } from './rentalCheck.js';
+import { monthBars, postingsList, sumByMonth } from './postingsDive.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
 import { mortgageChartsBlock } from './mortgageView.js';
@@ -254,8 +255,20 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
   const tbl = (head, rows) => `<div class="table-wrap"><table class="tx-table mg-table">${head.length ? `<thead><tr>${head.map((h, k) => `<th${k ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.join('')}</tbody></table></div>`;
   // A line taps open to its deep dive: per month (the lease's lines), what the expected figure is made
   // of (the loans' terms, the billet's posts) and every posting behind the actual figure.
+  // The year's months up to the account's last posting: the bars of each line's deep dive.
+  const lastMonth = c.partial && c.coveredTo && String(c.coveredTo).startsWith(`${year}-`) ? Number(String(c.coveredTo).slice(5, 7)) : 12;
+  const yearMonths = Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  // Faktisk per month, as a positive figure (a cost line's money out turned positive), with the
+  // expected figure dashed: the lease's due per month, or the loans' terms in their months.
+  const chartOf = (r) => {
+    const dir = (r.actual || r.expected || 0) < 0 ? -1 : 1;
+    const due = new Map(r.months.map((x) => [x.ym, x.expected]));
+    for (const x of r.plan) if (x.date) due.set(String(x.date).slice(0, 7), (due.get(String(x.date).slice(0, 7)) || 0) + x.kr);
+    const bars = sumByMonth(r.postings, yearMonths).map((b) => ({ month: b.month, kr: b.kr * dir, budget: due.has(b.month) ? due.get(b.month) * dir : 0 }));
+    return bars.some((b) => Math.abs(b.kr) >= 0.5) ? monthBars(bars, { overIsBad: dir < 0, fmt: kr }) : '';
+  };
   const detail = (r) => {
-    const parts = [];
+    const parts = [chartOf(r)];
     if (r.months.length) {
       parts.push(`<h4 class="rc-sub">Pr. måned</h4>${tbl(['', 'Forventet', 'Faktisk', 'Forskel'], r.months.map((x) => `<tr><td>${MONTHS[Number(x.ym.slice(5, 7)) - 1]}</td>${cells(x.expected)}${cells(x.actual)}${dcell(x.diff)}</tr>`))}`);
     }
@@ -264,7 +277,7 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
     }
     parts.push(
       r.postings.length
-        ? `<h4 class="rc-sub">Posteringer (${r.postings.length})</h4>${tbl([], r.postings.map((x) => `<tr><td>${esc(day(x.dato))}<br><small class="muted">${esc(x.tekst)}</small></td>${cells(x.kr)}</tr>`))}`
+        ? `<h4 class="rc-sub">Posteringer</h4>${postingsList(r.postings, kr)}`
         : '<p class="esp-empty">Ingen posteringer</p>'
     );
     return parts.join('');
