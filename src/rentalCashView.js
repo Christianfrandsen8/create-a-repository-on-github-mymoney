@@ -177,3 +177,11 @@ export function rentalCashYears(property, book, cash = rentalCashBook) {
     result: y.result,
   }));
 }
+
+/** The rental's categorised postings and their context ({ items, ctx }), or null without postings. */
+export function rentalItems(property, book, cash = rentalCashBook) {
+  if (!cash.ready) return null;
+  const ctx = rentalContext(property, book, cash);
+  const items = categorizeRental(ctx.postings, ctx);
+  return items.length ? { items, ctx } : null;
+}

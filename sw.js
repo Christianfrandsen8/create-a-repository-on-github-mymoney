@@ -62,6 +62,7 @@ const PRECACHE_ASSETS = [
   './src/rentalCashView.js',
   './src/rentalView.js',
   './src/rentalBusinessView.js',
+  './src/rentalCheck.js',
   './src/rentalJobs.js',
   './src/rentalJobsView.js',
   './src/ejendomsskat.js',

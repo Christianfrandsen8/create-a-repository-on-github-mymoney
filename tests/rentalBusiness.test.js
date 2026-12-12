@@ -14,15 +14,15 @@ test('key figures: the last three years with postings or a VSO result, cash and 
   const rows = rentalKeyFigures('R', cash, vso, 2026);
   assert.deepEqual(rows.map((r) => r.year), [2024, 2025, 2026]);
   assert.equal(rows[0].vso, null);
-  assert.deepEqual(rows[1], { year: 2025, rent: 120, afterLoan: 30, result: 60, vso: { amount: 70, est: false } });
-  assert.deepEqual(rows[2], { year: 2026, rent: null, afterLoan: null, result: null, vso: { amount: 40, est: true } });
+  assert.deepEqual(rows[1], { year: 2025, rent: 120, afterLoan: 30, result: 60, vso: { amount: 70, est: false }, check: null });
+  assert.deepEqual(rows[2], { year: 2026, rent: null, afterLoan: null, result: null, vso: { amount: 40, est: true }, check: null });
 });
 
 test('the page shown: a known page, else the overview', () => {
   assert.equal(rentalPageOf({ rentalPage: 'loans' }), 'loans');
   assert.equal(rentalPageOf({ rentalPage: 'nope' }), 'overview');
   assert.equal(rentalPageOf({}), 'overview');
-  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'cash', 'loans', 'tax', 'lease', 'value']);
+  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'check', 'cash', 'loans', 'tax', 'lease', 'value']);
 });
 
 test('every page renders with the page dropdown, and the overview links to its deep dives', () => {

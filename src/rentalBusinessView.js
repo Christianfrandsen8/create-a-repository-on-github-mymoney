@@ -12,7 +12,8 @@
 // and charts only, no prose (CLAUDE.md); every row on the overview opens its deep dive.
 
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
-import { rentalCashHtml, rentalCashYears } from './rentalCashView.js';
+import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
+import { rentalCheck } from './rentalCheck.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
 import { mortgageChartsBlock } from './mortgageView.js';
@@ -26,6 +27,7 @@ export const RENTAL_OWNER = 'Christian';
 
 // The deep dives: id, name, what it holds (a short label, shown small in the page menu) and an icon.
 const ICONS = {
+  check: '<path d="M4 12l4 4 8-9"/><path d="M14 17h6M17 14v6"/>',
   overview: '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-7"/>',
   cash: '<path d="M4 7h16v10H4z"/><circle cx="12" cy="12" r="2.5"/><path d="M7 10v4M17 10v4"/>',
   loans: '<path d="M4 11l8-6 8 6"/><path d="M6 10v9h12v-9"/><path d="M12 16.5v-5M10.2 13h3.6"/>',
@@ -35,6 +37,7 @@ const ICONS = {
 };
 export const RENTAL_PAGES = [
   ['overview', 'Overblik', 'Nøgletal, status, opgaver'],
+  ['check', 'Faktisk mod forventet', 'Husleje, aconto, lån, ejendomsskat'],
   ['cash', 'Pengestrøm', 'Pr. år, resultat, posteringer'],
   ['loans', 'Lån', 'Restgæld, ydelse, plan'],
   ['tax', 'Skat (VSO)', '111, 117, 149, efter skat'],
@@ -94,7 +97,7 @@ function vsoResult(name, year, vso) {
  * and the VSO result. Pure, so it can be tested: cashYears from rentalCashYears, vso(year) as
  * taxes.js rentalVso.
  */
-export function rentalKeyFigures(name, cashYears, vso, thisYear) {
+export function rentalKeyFigures(name, cashYears, vso, thisYear, check = null) {
   const years = new Set(cashYears.map((y) => y.year));
   for (let y = thisYear; y >= thisYear - 6; y -= 1) if (vsoResult(name, y, vso)) years.add(y);
   const shown = [...years].filter((y) => y <= thisYear).sort((a, b) => a - b).slice(-YEARS_SHOWN);
@@ -107,6 +110,7 @@ export function rentalKeyFigures(name, cashYears, vso, thisYear) {
       afterLoan: c ? c.afterLoan : null,
       result: c ? c.result : null,
       vso: v ? { amount: v.amount, est: v.est } : null,
+      check: check ? check(year) : null,
     };
   });
 }
@@ -126,6 +130,7 @@ function keyFiguresCard(rows) {
           ${line('Lejeindtægt', 'cash', (r) => cell(r.rent))}
           ${line('Efter lån', 'cash', (r) => cell(r.afterLoan))}
           ${line('Resultat (kontant)', 'cash', (r) => cell(r.result), 'mg-housing-total')}
+          ${rows.some((r) => r.check != null) ? line('Forskel mod forventet', 'check', (r) => cell(r.check)) : ''}
           ${rows.some((r) => r.vso) ? line('Resultat VSO (149)', 'tax', (r) => cell(r.vso && r.vso.amount, r.vso && r.vso.est)) : ''}
         </tbody>
       </table></div>
@@ -218,6 +223,49 @@ function loanDetailCard(loan, today) {
     </section>`;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
+/**
+ * Faktisk mod forventet (rentalCheck): per line of the rental account what the facts say against what
+ * came through the account, for a year picked in pills (state.rentalCheckYear, default this year);
+ * then husleje + aconto per month. ✓ within 1 kr; a line with no fact shows only faktisk.
+ */
+function checkPage(property, book, loans, taxBook, state, thisYear) {
+  const flow = rentalItems(property, book);
+  if (!flow) return '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>';
+  const years = [...new Set(flow.items.map((it) => Number(it.dato.slice(0, 4))))].sort((a, b) => a - b);
+  const year = years.includes(Number(state.rentalCheckYear)) ? Number(state.rentalCheckYear) : years.at(-1);
+  const c = rentalCheck(flow.items, flow.ctx, year, { loans, taxBook: taxBook || null });
+  const pills = `<nav class="hh-tabs tx-years" aria-label="År">${years
+    .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="rentalcheck:${y}" aria-pressed="${y === year}">${y}</button>`)
+    .join('')}</nav>`;
+  const num = (v, est = false) => (v == null ? '<td class="num muted">–</td>' : `<td class="num${v < 0 ? ' neg' : ''}">${est ? '≈ ' : ''}${kr(v)}</td>`);
+  const diff = (d) => (d == null ? '<td class="num"></td>' : Math.abs(d) < 1 ? '<td class="num pos">✓</td>' : `<td class="num ${d < 0 ? 'neg' : 'pos'}">${d > 0 ? '+' : ''}${kr(d)}</td>`);
+  const head = (first) => `<thead><tr><th>${first}</th><th class="num">Forventet</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>`;
+  const known = c.rows.filter((r) => r.expected != null);
+  const rest = c.rows.filter((r) => r.expected == null);
+  return `${pills}
+    <section class="card">
+      <h2 class="card-title">Faktisk mod forventet ${year}</h2>
+      <p class="card-subtitle">kr${c.partial && c.coveredTo ? ` · til ${day(c.coveredTo)}` : ''}</p>
+      <div class="table-wrap"><table class="tx-table mg-table">
+        ${head('')}
+        <tbody>${known.map((r) => `<tr><td>${esc(r.label)}</td>${num(r.expected, r.est)}${num(r.actual)}${diff(r.diff)}</tr>`).join('')}</tbody>
+        <tfoot><tr class="mg-housing-total"><td>I alt</td>${num(c.total.expected)}${num(c.total.actual)}${diff(c.total.diff)}</tr></tfoot>
+      </table></div>
+      ${rest.length ? `<h3 class="rt-sub">Uden forventet</h3><div class="table-wrap"><table class="tx-table mg-table"><tbody>${rest
+        .map((r) => `<tr><td>${esc(r.label)}</td><td class="num${r.actual < 0 ? ' neg' : ''}">${kr(r.actual)}</td></tr>`)
+        .join('')}</tbody></table></div>` : ''}
+    </section>
+    ${c.months.length ? `<section class="card">
+      <h2 class="card-title">Husleje + aconto pr. måned</h2>
+      <div class="table-wrap"><table class="tx-table mg-table">
+        ${head('')}
+        <tbody>${c.months.map((x) => `<tr><td>${MONTHS[Number(x.ym.slice(5, 7)) - 1]}</td>${num(x.expected)}${num(x.actual)}${diff(x.diff)}</tr>`).join('')}</tbody>
+      </table></div>
+    </section>` : ''}`;
+}
+
 /** The years the VSO figures exist for this rental, oldest first. */
 function vsoYears(name, thisYear, vso) {
   const out = [];
@@ -242,6 +290,9 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   };
   const head = `${picker}${rentalPagePick(page)}`;
 
+  if (page === 'check') {
+    return `${head}${checkPage(property, book, m.own, propertyTax[name], state, thisYear)}`;
+  }
   if (page === 'cash') {
     return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;
   }
@@ -268,5 +319,7 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   if (page === 'value') {
     return `${head}${valueCard(m.s)}${m.own.length ? loanCard(m.own, m.d, m.s.value) : ''}${costsCard(m.s)}`;
   }
-  return `${head}${rentalTopCard(property, m)}${keyFiguresCard(rentalKeyFigures(name, rentalCashYears(property, book), vso, thisYear))}${statusCard(m)}${tasksCard(name, book, loans)}`;
+  const flow = rentalItems(property, book);
+  const check = flow ? (y) => rentalCheck(flow.items, flow.ctx, y, { loans: m.own, taxBook: propertyTax[name] || null }).total.diff : null;
+  return `${head}${rentalTopCard(property, m)}${keyFiguresCard(rentalKeyFigures(name, rentalCashYears(property, book), vso, thisYear, check))}${statusCard(m)}${tasksCard(name, book, loans)}`;
 }
