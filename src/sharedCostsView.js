@@ -800,6 +800,39 @@ export function planInvest(investPlan, today) {
 }
 
 /**
+ * Where a figure on Overblik or Overførsler leads (by overviewRows id): the data attributes of the
+ * tab handler in main.js (tab, page, spot to jump to). Subtotals have none.
+ */
+const OVERVIEW_TARGETS = {
+  income: ['spending', 'private', 'privatePaidIn'],
+  wageDeduction: ['tax', '', 'taxMortgage'],
+  wagePropertyTax: ['tax', '', 'taxEjendomsskat'],
+  wageWithDemant: ['investments', 'equateplus'],
+  demantBack: ['investments', 'equateplus'],
+  loan: ['spending', 'mortgage'],
+  shared: ['spending', 'overview', 'sc-shared'],
+  food: ['spending', 'overview', 'sc-shared'],
+  privateFixed: ['spending', 'private'],
+  invest: ['investments', 'plan'],
+  demant: ['investments', 'equateplus'],
+  demantShare: ['investments', 'equateplus'],
+  loanRepay: ['overview', '', 'overviewEdit'],
+  budgetTransfer: ['spending', 'overview', 'sc-shared'],
+  foodTransfer: ['spending', 'overview', 'sc-shared'],
+  personTransfer: ['overview', '', 'overviewEdit'],
+  personTransferDemant: ['investments', 'equateplus'],
+  personTransferLoan: ['overview', '', 'overviewEdit'],
+};
+
+export function overviewTarget(id) {
+  const t = OVERVIEW_TARGETS[id];
+  if (!t) return '';
+  const [tab, view, goto] = t;
+  const page = view ? ` data-${tab === 'spending' ? 'spending' : 'investments'}-view="${view}"` : '';
+  return `data-tab="${tab}"${page}${goto ? ` data-goto="${goto}"` : ''}`;
+}
+
+/**
  * Overblik, on the Overview tab: the coming 12 months on average, kr a month (overviewRows): the
  * budget in force, the loan's plan averaged over the next 12 months, the løn as typed in on the card
  * (household.overviewWage) or else the average of the last 12 whole months paid into the salary
@@ -849,19 +882,22 @@ export function overviewCard(state) {
   const transferRows = ['budgetTransfer', 'foodTransfer', 'transfers'].map((id) => rows.find((r) => r.id === id)).filter(Boolean)
     .map((r) => (r.id === 'transfers' ? { ...r, label: 'I alt til konti' } : r))
     .concat(rows.filter((r) => r.id === 'personTransfer' || UNDER_TRANSFER.includes(r.id)));
-  const rowHtmlOv = (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
-        <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`;
+  // Each figure opens its deep dive with the column's person picked (Christian, 2026-12-12): data-person
+  // sets the person filter (Total = both) and Privatudgifter's circles; data-goto jumps to the spot.
+  const rowHtmlOv = (r) => {
+    const to = overviewTarget(r.id);
+    const cell = (v, p) => (to && v !== '' ? `<button type="button" class="ov-num" ${to} data-person="${p}">${v}</button>` : v);
+    return `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
+        <td class="num">${r.kind === 'move' ? '' : cell(signed(r.total, r.kind), 'Total')}</td><td class="num">${cell(signed(r.Janne, r.kind), 'Janne')}</td><td class="num">${cell(signed(r.Christian, r.kind), 'Christian')}</td></tr>`;
+  };
   const transfersBody = transferRows.map(rowHtmlOv).join('');
   const body = rows
     .filter((r) => !TRANSFER_IDS.includes(r.id))
-    .map(
-      (r) => `<tr class="${rowCls(r)}"${foldAttr(r)}><th scope="row">${chevron(r)}${esc(r.label)}${mark(r)}${link(r)}</th>
-        <td class="num">${r.kind === 'move' ? '' : signed(r.total, r.kind)}</td><td class="num">${signed(r.Janne, r.kind)}</td><td class="num">${signed(r.Christian, r.kind)}</td></tr>`
-    )
+    .map(rowHtmlOv)
     .join('');
   const field = (name, p, value, placeholder) =>
     `<div class="form-field"><label>${p}</label><input name="${name}${p}" type="number" min="0" step="any" inputmode="decimal" placeholder="${placeholder}" value="${value ? Math.round(value) : ''}" /></div>`;
-  const form = `<details class="tx-detail sc-edit"><summary>Ret løn og lån</summary>
+  const form = `<details class="tx-detail sc-edit" id="overviewEdit"><summary>Ret løn og lån</summary>
       <form class="modal-form" data-overview-edit>
         <p class="esp-subhead">Udbetalt løn</p>
         <div class="form-grid">${['Janne', 'Christian'].map((p) => field('wage', p, typed[p], kr(model.income[p]))).join('')}</div>
