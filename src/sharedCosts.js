@@ -229,6 +229,27 @@ export function rowPostings(row, allMonths = [], picked = [], who = null) {
     .sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
 }
 
+/**
+ * The months a row's postings are shown for (rowPostings): the months picked, widened to the last
+ * 12 months covered when the row or one of its lines is paid now and then. Oldest first.
+ */
+export function rowMonths(row, allMonths = [], picked = []) {
+  const periodic = (r) => r.periodic || (r.lines || []).some(periodic);
+  const last = allMonths.at(-1);
+  const wide = periodic(row) && last ? allMonths.filter((m) => m >= ymAdd(last, -11)) : [];
+  return [...new Set([...picked, ...wide])].sort();
+}
+
+/** Spending per month (positive) of a list of postings, for the months given. */
+export function spendByMonth(list = [], months = []) {
+  const out = new Map(months.map((m) => [m, 0]));
+  for (const x of list) {
+    const m = String(x.dato).slice(0, 7);
+    if (out.has(m)) out.set(m, out.get(m) - num(x.beloeb));
+  }
+  return months.map((m) => ({ month: m, kr: out.get(m) }));
+}
+
 /** A budget line's split: Fælles 50/50, else all on its owner. */
 const shareOf = (owner) => (owner === 'Janne' ? { Janne: 1, Christian: 0 } : owner === 'Christian' ? { Janne: 0, Christian: 1 } : { Janne: 0.5, Christian: 0.5 });
 const same = (a, b) => low(a).trim() === low(b).trim();

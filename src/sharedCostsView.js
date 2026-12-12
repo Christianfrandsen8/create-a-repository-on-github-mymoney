@@ -12,7 +12,7 @@ import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { mortgageDeductionYear } from './taxes.js';
 import { normalizeInvestPlan } from './investmentPlan.js';
 import { mortgageSchedule } from './mortgage.js';
-import { DEFAULT_LOAN_REPAY, PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, rowPostings, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
+import { DEFAULT_LOAN_REPAY, PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, rowMonths, rowPostings, spendByMonth, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
@@ -192,7 +192,18 @@ function txFold(key, r, s, who, cols, tag = 'tr') {
   if (!list.length) return NO_TX;
   const k = `tx:${key}`;
   const sum = list.reduce((t, x) => t - Number(x.beloeb || 0), 0);
-  const items = `<ul class="sc-tx-list">${list
+  const all = s.allMonths || s.months || [];
+  const bars = spendByMonth(list, rowMonths(r, all, s.months || []));
+  // The budget, kr a month, as a dashed line across the bars (card 2: the person's own).
+  const budget = Number((r.budget && (who ? r.budget[who] : r.budget.total)) || 0);
+  const top = Math.max(1, budget, ...bars.map((b) => b.kr));
+  const MON = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
+  const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1)}%`;
+  const dash = budget > 0 ? `<b class="sc-tx-budget" style="bottom:${pct(budget)}"></b>` : '';
+  const chart = `<div class="sc-tx-chart" role="img" aria-label="Forbrug pr. måned">${bars
+    .map((b) => `<span class="sc-tx-col"><small>${Math.abs(b.kr) >= 0.5 ? kr(b.kr) : ''}</small><span class="sc-tx-track"><i${budget > 0 && b.kr > budget + 0.5 ? ' class="over"' : ''} style="height:${pct(b.kr)}"></i>${dash}</span><small>${MON[Number(b.month.slice(5, 7)) - 1]}</small></span>`)
+    .join('')}</div>`;
+  const items = chart + `<ul class="sc-tx-list">${list
     .map((x) => `<li><span class="sc-tx-date">${esc(shortDate(String(x.dato)))}</span><span class="sc-tx-text">${esc(x.tekst || '–')}${x.paidBy ? ' <small>½</small>' : ''}</span><span class="num">${kr(-Number(x.beloeb || 0))}</span></li>`)
     .join('')}<li class="sc-tx-sum"><span></span><span>${list.length} postering${list.length === 1 ? '' : 'er'}</span><span class="num">${kr(sum)}</span></li></ul>`;
   const part = tag === 'tr' ? `<tr class="sc-tx sc-folded" data-sc-part="${esc(k)}"><td colspan="${cols}">${items}</td></tr>` : `<li class="sc-tx sc-folded" data-sc-part="${esc(k)}">${items}</li>`;
