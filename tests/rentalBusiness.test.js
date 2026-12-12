@@ -22,10 +22,14 @@ test('the page shown: a known page, else the overview', () => {
   assert.equal(rentalPageOf({ rentalPage: 'loans' }), 'loans');
   assert.equal(rentalPageOf({ rentalPage: 'nope' }), 'overview');
   assert.equal(rentalPageOf({}), 'overview');
-  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'report', 'check', 'cash', 'loans', 'tax', 'lease', 'value']);
+  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'report', 'check', 'loans', 'lease']);
+  // The merged pages' old ids open the page that holds them now.
+  assert.equal(rentalPageOf({ rentalPage: 'tax' }), 'report');
+  assert.equal(rentalPageOf({ rentalPage: 'cash' }), 'check');
+  assert.equal(rentalPageOf({ rentalPage: 'value' }), 'loans');
 });
 
-test('every page renders with the page dropdown, and the overview links to its deep dives', () => {
+test('every page renders with the page menu, and the overview links to its deep dives', () => {
   const property = { ejendom: 'R', type: 'udlejning', koebspris: '1000000', koebsdato: '2021-05-01', prisomraade: 'X' };
   const book = {
     ready: true,
@@ -49,9 +53,14 @@ test('every page renders with the page dropdown, and the overview links to its d
     assert.match(html, /<details class="rb-pick">/);
     assert.match(html, new RegExp(`rb-pick-row active" data-subview="rentalpage:${id}"`));
     assert.equal((html.match(/rb-pick-row/g) || []).length, RENTAL_PAGES.length);
+    // A swipe goes to the neighbouring pages; none before the first or after the last.
+    const i = RENTAL_PAGES.findIndex(([p]) => p === id);
+    const near = (j) => (RENTAL_PAGES[j] ? RENTAL_PAGES[j][0] : '');
+    assert.match(html, new RegExp(`data-rental-swipe="${near(i - 1)}\\|${near(i + 1)}"`));
   }
   const overview = rentalBusinessHtml(property, { book, state: {}, today });
   assert.match(overview, /data-subview="rentalpage:lease">Depositum/);
+  assert.match(overview, /data-subview="rentalpage:loans">Anskaffelsessum/);
   assert.match(overview, /1,200,000/);
 });
 

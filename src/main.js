@@ -2444,6 +2444,34 @@ function bindEvents() {
     for (const d of document.querySelectorAll('details.rb-pick[open]')) if (!d.contains(e.target)) d.open = false;
   });
 
+  // Rental business: a swipe left or right on the page goes to the next or previous page (the page
+  // menu's data-rental-swipe = "previous|next"). Not inside something that scrolls sideways itself
+  // (a wide table), and only a clearly sideways swipe.
+  let swipeFrom = null;
+  document.addEventListener('touchstart', (e) => {
+    swipeFrom = null;
+    const bar = document.querySelector('[data-rental-swipe]');
+    if (!bar || e.touches.length !== 1) return;
+    for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return;
+    }
+    swipeFrom = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const from = swipeFrom;
+    swipeFrom = null;
+    const bar = document.querySelector('[data-rental-swipe]');
+    if (!from || !bar || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - from.x;
+    const dy = e.changedTouches[0].clientY - from.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const [prev, next] = bar.dataset.rentalSwipe.split('|');
+    const to = dx < 0 ? next : prev;
+    if (!to) return;
+    store.setSubView('rentalpage', to);
+    window.scrollTo(0, 0);
+  }, { passive: true });
+
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-subview-select]');
@@ -2452,7 +2480,8 @@ function bindEvents() {
       const [key, id] = part.split(':');
       store.setSubView(key, id);
     }
-    window.scrollTo(0, 0);
+    // A dropdown in a section further down a page (Rental business: Skat (VSO)) keeps the place.
+    if (!sel.closest('.rb-section')) window.scrollTo(0, 0);
   });
 
   // Every card's view picker (src/viewPick.js): show the card as a table or as a chart
