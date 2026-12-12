@@ -15,6 +15,7 @@ import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard }
 import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
 import { rentalCheck } from './rentalCheck.js';
 import { monthBars, postingsList, sumByMonth } from './postingsDive.js';
+import { RENTAL_CATEGORIES } from './rentalCash.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
 import { mortgageChartsBlock } from './mortgageView.js';
@@ -267,6 +268,11 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
     const bars = sumByMonth(r.postings, yearMonths).map((b) => ({ month: b.month, kr: b.kr * dir, budget: due.has(b.month) ? due.get(b.month) * dir : 0 }));
     return bars.some((b) => Math.abs(b.kr) >= 0.5) ? monthBars(bars, { overIsBad: dir < 0, fmt: kr }) : '';
   };
+  // A posting's category, picked by hand (udlejning_kategori), as on Pengestrøm og posteringer.
+  const catSelect = (x) =>
+    x.key
+      ? `<select class="rc-pick" data-rental-cat data-key="${esc(x.key)}" data-guess="${esc(x.guess || '')}" aria-label="Kategori">${RENTAL_CATEGORIES.map((c) => `<option value="${c.id}"${c.id === x.category ? ' selected' : ''}>${esc(c.label)}${c.id === x.guess ? ' ·' : ''}</option>`).join('')}</select>`
+      : '';
   const detail = (r) => {
     const parts = [chartOf(r)];
     if (r.months.length) {
@@ -277,12 +283,12 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
     }
     parts.push(
       r.postings.length
-        ? `<h4 class="rc-sub">Posteringer</h4>${postingsList(r.postings, kr)}`
+        ? `<h4 class="rc-sub">Posteringer</h4>${postingsList(r.postings.map((x) => ({ ...x, edit: catSelect(x) })), kr)}`
         : '<p class="esp-empty">Ingen posteringer</p>'
     );
     return parts.join('');
   };
-  const line = (r) => `<details class="rc-line">
+  const line = (r) => `<details class="rc-line" id="rc-${esc(r.id)}">
       <summary><span class="rc-name">${esc(r.label)} <span class="rc-chev" aria-hidden="true">›</span></span>${v(r.expected)}${v(r.actual)}${d(r.diff)}</summary>
       <div class="rc-detail">${detail(r)}</div>
     </details>`;

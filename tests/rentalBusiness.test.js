@@ -78,4 +78,7 @@ test('Faktisk mod forventet: each line opens to a chart per month and its postin
   assert.match(html, /sc-tx-chart/);
   assert.match(html, /sc-tx-budget/);
   assert.match(html, /2 posteringer/);
+  // Each posting can be given another category, as on Pengestrøm og posteringer.
+  assert.match(html, /sc-tx-editable/);
+  assert.match(html, /data-rental-cat/);
 });
