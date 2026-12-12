@@ -8236,3 +8236,9 @@ body:not(.locked) .boot {
   max-width: 100%;
   font-size: 13px;
 }
+
+/* Årsrapport: rows that tap open to their udregning */
+.rr-table tr.rr-tap { cursor: pointer; }
+.rr-table tr.rr-tap.open .fs-chev { display: inline-block; transform: rotate(90deg); }
+.rr-table tr.rr-detail td { font-size: 0.85em; color: var(--muted, #6b7280); background: rgba(0, 0, 0, 0.025); }
+.rr-table tr.rr-detail td:first-child { padding-left: 1em; }

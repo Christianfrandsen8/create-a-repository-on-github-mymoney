@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rentalReport } from '../src/rentalReport.js';
+import { rentalReport, reportCard, reportedCard } from '../src/rentalReport.js';
 
 // A made-up rental, 100 % one owner: vso(year) shaped like taxes.js rentalVso.
 const fig = (amount, extra = {}) => ({ amount, est: false, parts: [], ...extra });
 const vsoOf = (data) => (year) => {
   const d = data[year];
   if (!d) return [];
-  const o = { owner: 'Ejer', share: 1, profit: fig(d.income - d.costs, { income: d.income, costs: d.costs }), interest: fig(d.interest), result: fig(d.income - d.costs - d.interest) };
+  const o = { owner: 'Ejer', share: 1, profit: fig(d.income - d.costs, { income: d.income, costs: d.costs, parts: [{ label: 'Husleje', amount: d.income }, { label: 'Ejerforening · 100 %', amount: -d.costs }] }), interest: fig(d.interest, { parts: [{ label: 'Lån: rente, 4 terminer', amount: d.interest }] }), result: fig(d.income - d.costs - d.interest) };
   return [{ owner: 'Ejer', profit: o.profit, interest: o.interest, result: o.result, rentals: [{ ejendom: 'Testvej', owners: [o] }] }];
 };
 const data = { 2024: { income: 100000, costs: 20000, interest: 30000 }, 2025: { income: 110000, costs: 20000, interest: 40000 }, 2026: { income: 50000, costs: 20000, interest: 40000 } };
@@ -42,10 +42,27 @@ test('årsrapport: reported figures from the årsopgørelse and TastSelv', () =>
   const typed = { 2025: { Ejer: { 221: 90000 } } };
   const r = rentalReport({ name: 'Testvej', owner: 'Ejer', years: [2024, 2025], vso: vsoOf(data), skat, typed });
   const [a, b] = r.rows;
-  assert.deepEqual(a.reported.aars[111], { app: 80000, skat: 80000 });
-  assert.deepEqual(a.reported.aars[117], { app: 30000, skat: 30000 });
-  assert.deepEqual(a.reported.aars[149], { app: 50000, skat: 52000 });
+  assert.deepEqual(a.reported.aars[111], { app: 80000, skat: 80000, kilde: 'Årsopg.' });
+  assert.deepEqual(a.reported.aars[117], { app: 30000, skat: 30000, kilde: 'Årsopg.' });
+  assert.deepEqual(a.reported.aars[149], { app: 50000, skat: 52000, kilde: 'Årsopg.' });
   assert.equal(a.reported.forskud.profit.skat, null);
   assert.equal(b.reported.forskud.profit.skat, 90000);
+  assert.equal(b.reported.forskud.profit.kilde, 'TastSelv');
+  assert.equal(b.reported.forskud[488].kilde, 'Forskudsopg.');
   assert.equal(b.reported.forskud[488].skat, 35000);
+});
+
+test('årsrapport: every row taps open to its udregning, the years lined up by part', () => {
+  const r = rentalReport({ name: 'Testvej', owner: 'Ejer', years: [2024, 2025], vso: vsoOf(data) });
+  assert.deepEqual(r.rows[0].parts.costs, [{ label: 'Ejerforening', amount: -20000 }]);
+  assert.deepEqual(r.rows[1].parts.interest, [{ label: 'Lån: rente', amount: 40000 }]);
+  const html = reportCard(r, 0.5);
+  for (const key of ['income', 'costs', 'profit', 'interest', 'result', 'tax', 'after', 'extra', 'personal', 'monthly', 'taxTotal', 'extraTotal']) {
+    assert.ok(html.includes(`data-rr-row="${key}"`), key);
+    assert.ok(html.includes(`data-rr-of="${key}" hidden`), key);
+  }
+  assert.ok(html.includes('<td>Ejerforening</td><td class="num neg">−20,000</td><td class="num neg">−20,000</td>'));
+  const rep = reportedCard(r);
+  for (const key of ['r111', 'r117', 'r149', 'f221', 'f488']) assert.ok(rep.includes(`data-rr-row="${key}"`), key);
+  assert.ok(!html.includes('≈') && !rep.includes('≈'));
 });
