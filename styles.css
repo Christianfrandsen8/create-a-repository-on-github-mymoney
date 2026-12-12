@@ -8059,3 +8059,16 @@ body:not(.locked) .boot {
 .rb-head { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 14px; }
 .rb-head .rb-pick { position: static; margin: 0; flex: 1; min-width: 0; }
 .rb-year select { font-size: 15px; font-weight: 600; padding: 7px 8px 7px 14px; }
+
+/* Rental business → Faktisk mod forventet: each line a grid row that taps open to its deep dive */
+.rc-grid, .rc-line > summary { display: grid; grid-template-columns: minmax(0, 1fr) 84px 84px 72px; gap: 6px; align-items: baseline; padding: 9px 2px; font-size: 14px; }
+.rc-grid .num, .rc-line > summary .num { text-align: right; font-variant-numeric: tabular-nums; }
+.rc-headrow { font-weight: 700; padding-top: 4px; border-bottom: 1px solid var(--border); }
+.rc-line { border-bottom: 1px solid var(--border); }
+.rc-line > summary { list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rc-line > summary::-webkit-details-marker { display: none; }
+.rc-chev { color: var(--ink-muted); font-weight: 700; display: inline-block; transition: transform 0.15s ease; }
+.rc-line[open] .rc-chev { transform: rotate(90deg); }
+.rc-detail { padding: 2px 0 12px 10px; }
+.rc-sub { margin: 10px 0 2px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); }
+.rc-total { font-weight: 700; }

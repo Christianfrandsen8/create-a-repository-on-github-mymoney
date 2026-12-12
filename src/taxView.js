@@ -511,7 +511,7 @@ export function vsoCard(state, year) {
       const open = state.forskudOpen === key;
       const skat = c.skat == null ? '<td class="num fs-last">—</td>' : `<td class="num fs-last">${esc(daKr(c.skat))}${vsoMatches(c.app, c.skat) ? ' <span class="pos">✓</span>' : ''}</td>`;
       const diff = c.skat != null && !vsoMatches(c.app, c.skat) ? `<td class="num neg">${esc(daKr(c.app - c.skat))}</td>` : '<td class="num"></td>';
-      return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(`${fig.est ? '≈ ' : ''}${daKr(fig.amount)}`)}</td>${skat}${diff}</tr>
+      return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(daKr(fig.amount))}</td>${skat}${diff}</tr>
         <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="4">${parts(fig.parts)}</td></tr>`;
     };
     // After tax: every VSO year up to this one (the totals are what is kept in the business so far).
@@ -521,9 +521,8 @@ export function vsoCard(state, year) {
       if (r) results.push({ year: y, amount: r.result.amount });
     }
     const t = vsoAfterTax(results);
-    const est = p.result.est ? '≈ ' : '';
     const pct = (x) => `${Math.round(x * 100)} %`;
-    const plain = (label, kr, cls = '') => `<tr class="${cls}"><td class="fs-felt"></td><td>${esc(label)}</td><td class="num">${esc(`${est}${daKr(kr)}`)}</td><td></td><td></td></tr>`;
+    const plain = (label, kr, cls = '') => `<tr class="${cls}"><td class="fs-felt"></td><td>${esc(label)}</td><td class="num">${esc(daKr(kr))}</td><td></td><td></td></tr>`;
     const after = t
       ? [
           plain(`VSO-skat ${pct(t.rate)}`, -t.tax),
@@ -547,7 +546,7 @@ export function vsoCard(state, year) {
       <h2 class="card-title">Udlejning (virksomhedsordning) ${year}</h2>
       <p class="card-subtitle">${esc(names.join(', '))}${people.length === 1 ? ` · ${esc(people[0].owner)}` : ''} · kr</p>
       ${people.map(table).join('')}
-      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som årsopgørelsen</p>
+      <p class="tb-note fs-legend">› tryk for kilde · ✓ som årsopgørelsen</p>
     </section>`;
 }
 

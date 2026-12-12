@@ -5,13 +5,13 @@
 //                    (monthlyDue), the months up to the account's last posting in the current year
 //   Lån              the loans' plan: every term's ydelse (rente + bidrag + afdrag) in the year; the
 //                    account pays monthly transfers, so only whole years compare, and in the current
-//                    year the plan's year × the months covered ÷ 12 (≈)
+//                    year the plan's year × the months covered ÷ 12
 //   Ejendomsskat     the billet's lines in the ejendomsskat table (grundskyld goes through the
 //                    owner's own skat since 2024, so it is not paid from the account)
 //   the rest         ejerforening, forsikring, vedligehold, … have no fact in the tables: faktisk only
 // Months: husleje + aconto per month, forventet against faktisk, so a missing or short payment shows.
 
-import { cashFlow, monthlyDue } from './rentalCash.js';
+import { cashFlow, monthlyDue, postingParts } from './rentalCash.js';
 import { mortgageSchedule } from './mortgage.js';
 import { ejendomsskatFor } from './ejendomsskat.js';
 
@@ -40,7 +40,7 @@ const LABELS = { ejerforening: 'Ejerforening', forsikring: 'Forsikring', vedlige
 
 /**
  * One year: { year, coveredTo, partial, rows: [{ id, label, expected (null = no fact), actual, diff,
- * est }], months: [{ ym, expected, actual, diff }], total: { expected, actual, diff } (the lines
+ * est, months, plan, postings }], months: [{ ym, expected, actual, diff }], total: { expected, actual, diff } (the lines
  * with a fact) }. items: categorizeRental's postings; ctx: rentalContext; loans: the rental's loans
  * (loanFromDb); taxBook: its ejendomsskat book or null.
  */
@@ -54,6 +54,7 @@ export function rentalCheck(items, ctx, year, { loans = [], taxBook = null } = {
 
   // The lease, month by month up to the last month covered.
   const months = [];
+  const monthsOf = { husleje: [], aconto: [] };
   let rentDue = 0;
   let acontoDue = 0;
   for (let m = 1; m <= monthsCovered; m += 1) {
@@ -61,31 +62,55 @@ export function rentalCheck(items, ctx, year, { loans = [], taxBook = null } = {
     const due = monthDue(ctx, ym);
     rentDue += due.rent;
     acontoDue += due.aconto;
-    const got = line(['husleje', 'aconto'], flows.filter((p) => p.period === ym));
+    const inMonth = flows.filter((p) => p.period === ym);
+    const got = line(['husleje', 'aconto'], inMonth);
     if (due.rent + due.aconto > 0 || Math.abs(got) >= 0.5) months.push({ ym, expected: due.rent + due.aconto, actual: got, diff: got - (due.rent + due.aconto) });
+    for (const [id, exp] of [['husleje', due.rent], ['aconto', due.aconto]]) {
+      const a = line([id], inMonth);
+      if (exp > 0 || Math.abs(a) >= 0.5) monthsOf[id].push({ ym, expected: exp, actual: a, diff: a - exp });
+    }
   }
+
+  // Every posting of the year with its parts per line (a rent payment splits into husleje and aconto).
+  const posted = items
+    .filter((it) => it.dato.startsWith(`${year}-`))
+    .map((it) => ({ it, parts: postingParts(it, ctx) }));
+  const postingsOf = (ids) =>
+    posted
+      .map(({ it, parts }) => ({ dato: it.dato, tekst: it.tekst || '', kr: parts.filter((x) => ids.includes(x.line)).reduce((t, x) => t + x.kr, 0) }))
+      .filter((x) => Math.abs(x.kr) >= 0.005)
+      .reverse();
 
   // The loans' plan in the year (paid terms as the bank charged them, the rest planned).
   let loanPlan = 0;
   let loanEst = false;
+  const terms = [];
   for (const loan of loans) {
     const rows = mortgageSchedule(loan).filter((r) => r.date.startsWith(`${year}-`));
     loanPlan += rows.reduce((t, r) => t + r.total, 0);
     loanEst = loanEst || rows.some((r) => !r.paid);
+    for (const r of rows) terms.push({ label: loans.length > 1 ? loan.name : '', date: r.date, kr: -r.total, paid: !!r.paid });
   }
+  terms.sort((a, b) => a.date.localeCompare(b.date));
   if (partial) loanPlan = (loanPlan * monthsCovered) / 12;
 
   // The billet's lines (not grundskyld through the owner's skat).
   const tax = taxBook ? ejendomsskatFor(taxBook, year) : null;
   const billet = tax ? tax.lines.filter((l) => l.via === 'billet').reduce((t, l) => t + num(l.amount), 0) : 0;
 
-  const row = (id, label, expected, actual, est = false) => ({ id, label, expected, actual, diff: expected == null ? null : actual - expected, est });
+  // Each row carries its drill-down: months (expected against actual per month, the lease's lines),
+  // plan (what the expected figure is made of) and postings (what came through the account).
+  const row = (id, label, expected, ids, est = false, extra = {}) => {
+    const actual = line(ids);
+    return { id, label, expected, actual, diff: expected == null ? null : actual - expected, est, months: [], plan: [], postings: postingsOf(ids), ...extra };
+  };
+  const billetLines = tax ? tax.lines.filter((l) => l.via === 'billet').map((l) => ({ label: l.post, date: null, kr: -num(l.amount) })) : [];
   const rows = [
-    row('husleje', 'Husleje', rentDue, line(['husleje'])),
-    row('aconto', 'Aconto', acontoDue, line(['aconto'])),
-    loans.length ? row('laan', 'Lån (ydelse)', -loanPlan, line(LOAN), loanEst || partial) : null,
-    row('ejendomsskat', 'Ejendomsskat (billet)', tax ? -billet * (partial ? monthsCovered / 12 : 1) : null, line(['ejendomsskat']), Boolean(tax && (tax.estimate || partial))),
-    ...OTHER.map((id) => row(id, LABELS[id], null, line([id]))),
+    row('husleje', 'Husleje', rentDue, ['husleje'], false, { months: monthsOf.husleje }),
+    row('aconto', 'Aconto', acontoDue, ['aconto'], false, { months: monthsOf.aconto }),
+    loans.length ? row('laan', 'Lån (ydelse)', -loanPlan, LOAN, loanEst || partial, { plan: terms }) : null,
+    row('ejendomsskat', 'Ejendomsskat (billet)', tax ? -billet * (partial ? monthsCovered / 12 : 1) : null, ['ejendomsskat'], Boolean(tax && (tax.estimate || partial)), { plan: billetLines }),
+    ...OTHER.map((id) => row(id, LABELS[id], null, [id])),
   ].filter((r) => r && (Math.abs(r.actual) >= 0.5 || (r.expected != null && Math.abs(r.expected) >= 0.5)));
   const known = rows.filter((r) => r.expected != null);
   const expected = known.reduce((t, r) => t + r.expected, 0);

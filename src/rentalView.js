@@ -56,13 +56,13 @@ export function valueCard(s) {
   const p = s.property;
   return `
     <section class="card">
-      <h2 class="card-title">Værdi ≈</h2>
+      <h2 class="card-title">Værdi</h2>
       ${indexChart(s.index, e)}
       <div class="table-wrap"><table class="tx-table mg-table">
         <thead><tr><th></th><th class="num">Kr/m²</th><th class="num">Værdi</th></tr></thead>
         <tbody>
           <tr><td>Købt <small class="muted">${esc(quarterLabel(e.base.kvartal))}</small></td><td class="num">${kr(e.base.kr_m2)}</td><td class="num">${kr(p.koebspris)}</td></tr>
-          <tr><td>Nu <small class="muted">${esc(quarterLabel(e.latest.kvartal))}</small></td><td class="num">${kr(e.latest.kr_m2)}</td><td class="num">${kr(e.value)} ≈</td></tr>
+          <tr><td>Nu <small class="muted">${esc(quarterLabel(e.latest.kvartal))}</small></td><td class="num">${kr(e.latest.kr_m2)}</td><td class="num">${kr(e.value)}</td></tr>
         </tbody>
         <tfoot><tr class="mg-housing-total"><td>Udvikling</td><td class="num">${pct(e.gainPct)}</td><td class="num ${e.gain >= 0 ? 'pos' : 'neg'}">${signed(e.gain)}</td></tr></tfoot>
       </table></div>
@@ -89,7 +89,7 @@ function leaseRows(l) {
   }
   if (l.regulation) {
     rows.push(['Næste regulering', day(l.regulation)]);
-    rows.push(['Ny husleje', l.regulated ? `${kr(l.regulated.kr)} ≈ <small class="muted">${pct((l.regulated.factor - 1) * 100)}</small>` : '–']);
+    rows.push(['Ny husleje', l.regulated ? `${kr(l.regulated.kr)} <small class="muted">${pct((l.regulated.factor - 1) * 100)}</small>` : '–']);
   }
   if (lease.varmeregnskab_start) rows.push(['Varmeregnskab fra', `1. ${MONTHS[Number(lease.varmeregnskab_start.slice(5, 7)) - 1]}`]);
   return rows;
@@ -174,13 +174,13 @@ export function loanCard(loans, d, value) {
         <tbody>${loans
           .map((l, i) => {
             const x = d.debts[i];
-            return `<tr><td>${esc(l.name)}${x.date ? ` <small class="muted">${day(x.date)}${x.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num">${rate(l)}</td><td class="num">${kr(x.balance)}</td></tr>`;
+            return `<tr><td>${esc(l.name)}${x.date ? ` <small class="muted">${day(x.date)}</small>` : ''}</td><td class="num">${rate(l)}</td><td class="num">${kr(x.balance)}</td></tr>`;
           })
           .join('')}</tbody>
         <tfoot>
           ${loans.length > 1 ? `<tr><td>Restgæld i alt</td><td></td><td class="num">${kr(d.debt)}</td></tr>` : ''}
-          <tr><td>Værdi ≈</td><td></td><td class="num">${value ? kr(value) : '–'}</td></tr>
-          <tr class="mg-housing-total"><td>Friværdi ≈</td><td></td><td class="num ${d.equity >= 0 ? 'pos' : 'neg'}">${value ? kr(d.equity) : '–'}</td></tr>
+          <tr><td>Værdi</td><td></td><td class="num">${value ? kr(value) : '–'}</td></tr>
+          <tr class="mg-housing-total"><td>Friværdi</td><td></td><td class="num ${d.equity >= 0 ? 'pos' : 'neg'}">${value ? kr(d.equity) : '–'}</td></tr>
           <tr><td>Belåningsgrad</td><td></td><td class="num">${d.ltvPct != null ? `${d.ltvPct.toFixed(0)} %` : '–'}</td></tr>
         </tfoot>
       </table></div>
@@ -204,9 +204,9 @@ export function rentalTopCard(property, { s, own, d }) {
       <h1 class="card-title">${esc(property.ejendom)}</h1>
       <p class="card-subtitle">${[property.adresse, owners, s.scheme].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="esp-kpis">
-        ${kpi('Værdi ≈', e ? `${kr(e.value)}<small>kr</small>` : '–', '', '', 'esp-kpi-big esp-kpi-dark')}
+        ${kpi('Værdi', e ? `${kr(e.value)}<small>kr</small>` : '–', '', '', 'esp-kpi-big esp-kpi-dark')}
         ${e ? kpi('Udvikling siden køb', `${signed(e.gain)}<small>kr</small> <small>(${pct(e.gainPct)})</small>`, day(property.koebsdato), e.gain >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
-        ${own.length && e ? kpi('Friværdi ≈', `${kr(d.equity)}<small>kr</small>`, `Belåningsgrad ${d.ltvPct.toFixed(0)} %`, d.equity >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
+        ${own.length && e ? kpi('Friværdi', `${kr(d.equity)}<small>kr</small>`, `Belåningsgrad ${d.ltvPct.toFixed(0)} %`, d.equity >= 0 ? 'pos' : 'neg', 'esp-kpi-wide') : ''}
         ${kpi('Husleje pr. md.', s.current ? `${kr(s.current.rent)}<small>kr</small>` : '–')}
         ${kpi('Bruttoafkast', s.grossYieldPct != null ? `${s.grossYieldPct.toFixed(1)}<small>%</small>` : '–')}
       </div>

@@ -206,7 +206,7 @@ export const CASH_LINES = [
   { id: 'bank', label: 'Bank', result: true },
   { id: 'andet', label: 'Andet', result: true },
   { id: 'renter', label: 'Renter og bidrag', result: true },
-  { id: 'ydelse', label: 'Ydelse, ikke delt ≈', result: true, approx: true },
+  { id: 'ydelse', label: 'Ydelse, ikke delt', result: true, approx: true },
   { id: 'afdrag', label: 'Afdrag', result: false },
   { id: 'forbedring', label: 'Forbedring', result: false },
   { id: 'koeb', label: 'Køb: omkostninger', result: false },
