@@ -417,6 +417,7 @@ export const PRIVATE_TABLE = [
         category: 'subscriptions',
         lines: [
           { line: 'Strava', match: has(/strava/) },
+          { line: 'Runna', match: has(/runna/) },
           { line: 'Claude', match: has(/claude|anthropic/) },
           { line: 'iCloud+', match: has(/icloud|apple\.com\/bill/) },
           { line: 'Podimo', match: has(/podimo/) },
