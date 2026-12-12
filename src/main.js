@@ -158,6 +158,9 @@ function rerender() {
   // Rows opened to their postings (data-sc-fold) stay open, so a moved posting is seen moving.
   const folds = mainEl ? [...mainEl.querySelectorAll('[data-sc-fold][aria-expanded="true"]')].map((r) => r.dataset.scFold) : [];
   renderApp(store, marketState);
+  // Rental business's page bar: the open page's chip in view (centred when it can be).
+  const tab = mainEl && mainEl.querySelector('.rb-tabs .rb-tab.active');
+  if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - (tab.parentElement.clientWidth - tab.offsetWidth) / 2;
   if (mainEl) {
     for (const key of folds) {
       const row = mainEl.querySelector(`[data-sc-fold="${CSS.escape(key)}"]`);
@@ -2427,10 +2430,33 @@ function bindEvents() {
     store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
   });
 
-  // Rental business's page menu (a <details>): a tap outside it closes it.
-  document.addEventListener('click', (e) => {
-    for (const d of document.querySelectorAll('details.rb-pick[open]')) if (!d.contains(e.target)) d.open = false;
-  });
+  // Rental business: a swipe left or right on the page goes to the next or previous page (the page
+  // bar's data-rental-swipe = "previous|next"). Not inside something that scrolls sideways itself
+  // (the page bar, a wide table), and only a clearly sideways swipe.
+  let swipeFrom = null;
+  document.addEventListener('touchstart', (e) => {
+    swipeFrom = null;
+    const bar = document.querySelector('[data-rental-swipe]');
+    if (!bar || e.touches.length !== 1) return;
+    for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return;
+    }
+    swipeFrom = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const from = swipeFrom;
+    swipeFrom = null;
+    const bar = document.querySelector('[data-rental-swipe]');
+    if (!from || !bar || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - from.x;
+    const dy = e.changedTouches[0].clientY - from.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const [prev, next] = bar.dataset.rentalSwipe.split('|');
+    const to = dx < 0 ? next : prev;
+    if (!to) return;
+    store.setSubView('rentalpage', to);
+    window.scrollTo(0, 0);
+  }, { passive: true });
 
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {

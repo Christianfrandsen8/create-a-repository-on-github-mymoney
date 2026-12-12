@@ -1,6 +1,6 @@
 // Rental business: its own tab for the rentals from the udlejning tables (src/rental.js and
 // friends). An overview page with the key figures, and deep dives picked from the page menu at the
-// top (rentalPagePick: the page's name with ▾, a panel of rows; state.rentalPage):
+// top (rentalPagePick: a sticky bar of chips, one per page, swipe between them; state.rentalPage):
 //   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
 //             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
 //   report    Årsrapport: the VSO year by year after tax, and what goes to Skat against what was
@@ -55,21 +55,27 @@ export const RENTAL_PAGES = [
 ];
 
 /**
- * The page menu at the top: the open page's name as a heading with ▾; tapping opens a panel with
- * every page as a row (icon, name, what it holds), like the app's own menu. A <details>, so it
- * needs no script: picking a page (data-subview) redraws the tab, which closes it.
+ * The page bar at the top (Christian, 2026-12-12: easier to move between the pages): every page as a
+ * chip (icon and short name) in one row that scrolls sideways and stays at the top while the page
+ * scrolls (sticky under the app's title bar); the open page dark. One tap to any page, no menu to
+ * open. A page with its own control (a year dropdown) gets a row under it: the page's full name,
+ * the control at the right. A swipe left or right on the page goes to the next or previous page (main.js,
+ * data-rental-swipe). The open chip is scrolled into view after each draw (main.js).
  */
 export function rentalPagePick(page, aside = '') {
   const cur = RENTAL_PAGES.find(([id]) => id === page) || RENTAL_PAGES[0];
-  const icon = (id) => `<span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></span>`;
-  return `<div class="rb-head"><details class="rb-pick">
-      <summary><span class="rb-pick-name">${esc(cur[1])}</span><span class="rb-pick-caret" aria-hidden="true">▾</span></summary>
-      <nav class="rb-pick-panel" aria-label="Sider">${RENTAL_PAGES.map(
-        ([id, label, sub]) =>
-          `<button type="button" class="nav-row rb-pick-row${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span class="nav-row-text"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`
-      ).join('')}</nav>
-    </details>${aside}</div>`;
+  const icon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>`;
+  const at = RENTAL_PAGES.indexOf(cur);
+  const near = (i) => (RENTAL_PAGES[i] ? RENTAL_PAGES[i][0] : '');
+  return `<nav class="rb-tabs" aria-label="Sider" data-rental-swipe="${near(at - 1)}|${near(at + 1)}">${RENTAL_PAGES.map(
+    ([id]) =>
+      `<button type="button" class="rb-tab${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span>${esc(TAB_NAMES[id])}</span></button>`
+  ).join('')}</nav>
+${aside ? `<div class="rb-head"><h2 class="rb-page-name">${esc(cur[1])}</h2>${aside}</div>` : ''}`;
 }
+
+// Short names for the page bar's chips.
+const TAB_NAMES = { overview: 'Overblik', report: 'Årsrapport', check: 'Faktisk', cash: 'Pengestrøm', loans: 'Lån', tax: 'Skat', lease: 'Lejemål', value: 'Værdi' };
 
 /** A compact year dropdown at the right of the page menu (sets state via data-subview-select). */
 export function yearPick(key, years, year) {
