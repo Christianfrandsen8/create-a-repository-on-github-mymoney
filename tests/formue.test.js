@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formueRows } from '../src/householdViews.js';
 
-test('Formue: joint items split 50/50, friværdi = boligværdi − lån', () => {
+test('Formue: joint items split 50/50, friværdi = boligværdi − lån, pension left out', () => {
   const household = {
     properties: [{ id: 'h', kind: 'home', owner: 'Joint', value: 12800000, loans: [] }],
     pensions: [{ id: 'p', owner: 'Janne', balance: 100000 }],
@@ -13,7 +13,8 @@ test('Formue: joint items split 50/50, friværdi = boligværdi − lån', () => 
   assert.equal(f.Christian.investments, 700000);
   assert.equal(f.Total.equity, 4800000);
   assert.equal(f.Janne.equity, 2400000);
-  assert.equal(f.Janne.pension, 100000);
+  assert.equal(f.Janne.pension, undefined);
+  assert.equal(f.Janne.total, 300000 + 70000 + 2400000);
   assert.equal(f.Total.total, f.Janne.total + f.Christian.total);
 });
 
