@@ -3,6 +3,8 @@
 // top (rentalPagePick: the page's name with ▾, a panel of rows; state.rentalPage):
 //   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
 //             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
+//   report    Årsrapport: the VSO year by year after tax, and what goes to Skat against what was
+//             reported (src/rentalReport.js)
 //   cash      Pengestrøm, Resultat (kontant) and Posteringer (src/rentalCashView.js)
 //   loans     the loans: restgæld, friværdi, belåningsgrad, then each loan's status, charts and plan
 //   tax       Skat (VSO): the Tax tab's VSO card for a year picked here, and the ejendomsskat per year
@@ -23,6 +25,9 @@ import { mortgageSchedule, scheduleByYear } from './mortgage.js';
 import { rentalVso } from './taxes.js';
 import { vsoCard } from './taxView.js';
 import { ejendomsskatFor } from './ejendomsskat.js';
+import { rentalReport, reportCard, reportedCard } from './rentalReport.js';
+import { VSO_WITHDRAWAL_RATE } from './rentalTax.js';
+import { tradeBook } from './tradeBook.js';
 
 /** Whose business it is: the tab shows only this owner's rentals and has no person filter. */
 export const RENTAL_OWNER = 'Christian';
@@ -30,6 +35,7 @@ export const RENTAL_OWNER = 'Christian';
 // The deep dives: id, name, what it holds (a short label, shown small in the page menu) and an icon.
 const ICONS = {
   check: '<path d="M4 12l4 4 8-9"/><path d="M14 17h6M17 14v6"/>',
+  report: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   overview: '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-7"/>',
   cash: '<path d="M4 7h16v10H4z"/><circle cx="12" cy="12" r="2.5"/><path d="M7 10v4M17 10v4"/>',
   loans: '<path d="M4 11l8-6 8 6"/><path d="M6 10v9h12v-9"/><path d="M12 16.5v-5M10.2 13h3.6"/>',
@@ -39,6 +45,7 @@ const ICONS = {
 };
 export const RENTAL_PAGES = [
   ['overview', 'Overblik', 'Nøgletal, status, opgaver'],
+  ['report', 'Årsrapport', 'År for år, efter skat, indberettet'],
   ['check', 'Faktisk mod forventet', 'Husleje, aconto, lån, ejendomsskat'],
   ['cash', 'Pengestrøm', 'Pr. år, resultat, posteringer'],
   ['loans', 'Lån', 'Restgæld, ydelse, plan'],
@@ -332,6 +339,13 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   if (page === 'check') {
     const c = checkPage(property, book, m.own, propertyTax[name], state, thisYear);
     return `${picker}${rentalPagePick(page, c.aside)}${c.html}`;
+  }
+  if (page === 'report') {
+    // From the first VSO year to next year (the next one from the lease and the loans' plan).
+    const years = [];
+    for (let y = thisYear - 8; y <= thisYear + 1; y += 1) years.push(y);
+    const report = rentalReport({ name, owner: RENTAL_OWNER, years, vso, skat: tradeBook.skat || [], typed: (state.household || {}).forskud || {} });
+    return `${head}${reportCard(report, VSO_WITHDRAWAL_RATE)}${reportedCard(report)}`;
   }
   if (page === 'cash') {
     return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;

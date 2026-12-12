@@ -18,7 +18,8 @@
 //             category (`categoryOf`, from the cash-flow module's categorisation or udlejning_kategori).
 //   lease     no categorised postings that year: the rent and aconto in force each day of the year
 //             from lejemaal_husleje and lejemaal_aconto (the contract's facts); an estimate (≈).
-// Costs in a year without postings are carried from the latest earlier year that has them (≈).
+// Costs in a year without postings are carried from the latest earlier year that has them (≈),
+// all but maintenance (CARRY_SKIP: one-off bills).
 // Ejendomsskat: the ejendomsskat table's figures for the year when it has any (grundskyld: since
 // 2024 collected through the owner's skat like the home's, on the årsopgørelse together with the
 // home's, so the rental's row is its own share of that total; the billet's rottebekæmpelse; else the
@@ -55,6 +56,9 @@ export const RENTAL_TAX_KINDS = {
   forbedring: { kind: 'capital', label: 'Forbedring' },
   koeb: { kind: 'capital', label: 'Købsomkostninger' },
 };
+
+/** Cost categories not carried into a year without postings: one-offs. */
+export const CARRY_SKIP = new Set(['vedligehold']);
 
 const num = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
 const pad = (n) => String(n).padStart(2, '0');
@@ -231,6 +235,9 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
     // The account's ejendomsskat postings are the billet (rottebekæmpelse; before 2024 also grundskyld):
     // left out only when the table has that year's billet, so grundskyld through skat adds to them.
     if (id === 'ejendomsskat' && billet) continue;
+    // Maintenance is one-off (a plumber's bill): not carried into a year without its own postings
+    // (Christian, 2026-12-12).
+    if (costsFrom !== year && CARRY_SKIP.has(id)) continue;
     costParts.push({ label: costsFrom === year ? kinds[id].label : `${kinds[id].label} (som ${costsFrom})`, amount: -kr });
   }
   for (const post of [...new Set(grundskyld.map((l) => l.post))]) {
@@ -242,13 +249,16 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   const profitParts = [...income, ...costParts].filter((p) => Math.abs(p.amount) >= 0.5);
   const profit = {
     amount: profitParts.reduce((t, p) => t + p.amount, 0),
+    // Indtægter and ejerudgifter apart (the årsrapport's first two rows); costs as a positive amount.
+    income: income.reduce((t, p) => t + p.amount, 0),
+    costs: -costParts.reduce((t, p) => t + p.amount, 0),
     est: unfinished || basis === 'lease' || costsFrom !== year || grundskyldEst,
     parts: profitParts,
   };
   const interest = rentalInterestYear(loans, year);
   const result = { amount: profit.amount - interest.amount, est: profit.est || interest.est, parts: [{ label: 'Overskud før renter', amount: profit.amount }, { label: 'Renteudgifter', amount: -interest.amount }] };
 
-  const scale = (x, share) => ({ amount: x.amount * share, est: x.est, parts: share === 1 ? x.parts : x.parts.map((p) => ({ ...p, label: `${p.label} · ${Math.round(share * 100)} %`, amount: p.amount * share })) });
+  const scale = (x, share) => ({ amount: x.amount * share, est: x.est, ...(x.income != null ? { income: x.income * share, costs: x.costs * share } : {}), parts: share === 1 ? x.parts : x.parts.map((p) => ({ ...p, label: `${p.label} · ${Math.round(share * 100)} %`, amount: p.amount * share })) });
   return {
     year,
     ejendom,
@@ -329,18 +339,21 @@ const vsoRate = (year) => VSO_TAX_RATE[year] ?? VSO_TAX_RATE[Math.max(...Object.
  * taking it all out).
  */
 export function vsoAfterTax(results) {
+  return vsoAfterTaxYears(results).at(-1) || null;
+}
+
+/** vsoAfterTax for every year given, oldest first, each with the running totals up to that year. */
+export function vsoAfterTaxYears(results) {
   const list = [...results].sort((a, b) => a.year - b.year);
   let taxTotal = 0;
   let extraTotal = 0;
-  let last = null;
-  for (const { year, amount } of list) {
+  return list.map(({ year, amount }) => {
     const rate = vsoRate(year);
     const base = Math.max(0, amount);
     const tax = base * rate;
     const extra = base * VSO_WITHDRAWAL_RATE - tax;
     taxTotal += tax;
     extraTotal += extra;
-    last = { year, result: amount, rate, tax, after: amount - tax, extra, personal: amount - tax - extra, taxTotal, extraTotal };
-  }
-  return last;
+    return { year, result: amount, rate, tax, after: amount - tax, extra, personal: amount - tax - extra, taxTotal, extraTotal };
+  });
 }

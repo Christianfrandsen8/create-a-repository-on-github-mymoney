@@ -75,7 +75,8 @@ test('rentalTaxYear: the table grundskyld replaces its postings; a year with no 
   const y26 = rentalTaxYear({ year: 2026, property, book, postings, categoryOf: (p) => p.kat, today });
   assert.equal(y26.basis, 'lease');
   assert.equal(y26.costsFrom, 2025);
-  assert.equal(Math.round(y26.profit.amount), 12 * 11000 - 1200 - 800);
+  // Maintenance is a one-off: not carried into the year without postings.
+  assert.equal(Math.round(y26.profit.amount), 12 * 11000 - 1200);
   assert.equal(y26.profit.est, true);
 });
 

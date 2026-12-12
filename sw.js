@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mymoney-cache-v261';
+const CACHE_NAME = 'mymoney-cache-v262';
 
 // The app's files are served from this version's cache, with no network round trip per file
 // (there are ~60 modules, fetched level by level). Every change bumps CACHE_NAME, so the browser
@@ -63,6 +63,7 @@ const PRECACHE_ASSETS = [
   './src/rentalView.js',
   './src/rentalBusinessView.js',
   './src/rentalCheck.js',
+  './src/rentalReport.js',
   './src/rentalJobs.js',
   './src/rentalJobsView.js',
   './src/ejendomsskat.js',

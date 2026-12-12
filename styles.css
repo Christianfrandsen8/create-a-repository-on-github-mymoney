@@ -8212,6 +8212,12 @@ body:not(.locked) .boot {
   background: var(--neg-text);
 }
 
+/* Rental business → Årsrapport */
+.rr-table td:first-child, .rr-table th:first-child { white-space: nowrap; }
+.rr-table .rr-sub td { color: var(--muted, #6b7280); font-size: 0.85em; }
+.rr-table .rr-sub td:first-child { padding-left: 1em; }
+.rr-table .rr-acc td { color: var(--muted, #6b7280); }
+.rr-table .rr-section th { text-align: left; font-weight: 600; padding-top: 0.8em; }
 /* A posting in a deep dive taps open to its dropdown (relabel / move). */
 .sc-tx-list li.sc-tx-editable {
   cursor: pointer;

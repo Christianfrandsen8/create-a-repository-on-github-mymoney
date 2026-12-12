@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rentalReport } from '../src/rentalReport.js';
+
+// A made-up rental, 100 % one owner: vso(year) shaped like taxes.js rentalVso.
+const fig = (amount, extra = {}) => ({ amount, est: false, parts: [], ...extra });
+const vsoOf = (data) => (year) => {
+  const d = data[year];
+  if (!d) return [];
+  const o = { owner: 'Ejer', share: 1, profit: fig(d.income - d.costs, { income: d.income, costs: d.costs }), interest: fig(d.interest), result: fig(d.income - d.costs - d.interest) };
+  return [{ owner: 'Ejer', profit: o.profit, interest: o.interest, result: o.result, rentals: [{ ejendom: 'Testvej', owners: [o] }] }];
+};
+const data = { 2024: { income: 100000, costs: 20000, interest: 30000 }, 2025: { income: 110000, costs: 20000, interest: 40000 }, 2026: { income: 50000, costs: 20000, interest: 40000 } };
+
+test('årsrapport: after tax and running totals per year', () => {
+  const r = rentalReport({ name: 'Testvej', owner: 'Ejer', years: [2023, 2024, 2025, 2026], vso: vsoOf(data) });
+  assert.deepEqual(r.years, [2024, 2025, 2026]);
+  const [a, b, c] = r.rows;
+  assert.equal(a.income, 100000);
+  assert.equal(a.costs, 20000);
+  assert.equal(a.result, 50000);
+  assert.equal(a.tax, 11000);
+  assert.equal(a.after, 39000);
+  assert.equal(a.extra, 14000);
+  assert.equal(a.personal, 25000);
+  assert.equal(b.taxTotal, 11000 + 11000);
+  assert.equal(b.extraTotal, 14000 + 14000);
+  // A loss pays no tax and the running totals stay.
+  assert.equal(c.result, -10000);
+  assert.equal(c.tax, 0);
+  assert.equal(c.taxTotal, 22000);
+  assert.equal(c.reported.forskud.profit.felt, '221');
+});
+
+test('årsrapport: reported figures from the årsopgørelse and TastSelv', () => {
+  const skat = [
+    { person: 'Ejer', aar: 2024, kilde_type: 'årsopgørelse', rubrik: '111', vaerdi: '80000' },
+    { person: 'Ejer', aar: 2024, kilde_type: 'årsopgørelse', rubrik: '117', vaerdi: '-30000' },
+    { person: 'Ejer', aar: 2024, kilde_type: 'årsopgørelse', rubrik: '149', vaerdi: '-52000' },
+    { person: 'Ejer', aar: 2025, kilde_type: 'forskudsopgørelse', rubrik: '117', vaerdi: '-35000' },
+  ];
+  const typed = { 2025: { Ejer: { 221: 90000 } } };
+  const r = rentalReport({ name: 'Testvej', owner: 'Ejer', years: [2024, 2025], vso: vsoOf(data), skat, typed });
+  const [a, b] = r.rows;
+  assert.deepEqual(a.reported.aars[111], { app: 80000, skat: 80000 });
+  assert.deepEqual(a.reported.aars[117], { app: 30000, skat: 30000 });
+  assert.deepEqual(a.reported.aars[149], { app: 50000, skat: 52000 });
+  assert.equal(a.reported.forskud.profit.skat, null);
+  assert.equal(b.reported.forskud.profit.skat, 90000);
+  assert.equal(b.reported.forskud[488].skat, 35000);
+});
