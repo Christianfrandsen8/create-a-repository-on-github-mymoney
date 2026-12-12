@@ -190,7 +190,7 @@ function formueCard(state) {
         ${row('Investeringer efter skat', 'investments', 'sc-post sc-single', 'investments')}
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
-        ${f.Total.rental ? row('Friværdi udlejning ≈', 'rental', 'sc-post sc-single', 'rental') : ''}
+        ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
         ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
@@ -860,7 +860,7 @@ function loanMiniCard(money) {
         <path d="${line(future)}" class="hh-loan-plan" />
         <circle cx="${x(nowPt.date).toFixed(1)}" cy="${y(nowPt.balance).toFixed(1)}" r="3.5" class="hh-loan-dot" />
       </svg>
-      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong>${now.estimate ? ' ≈' : ''}</span><span>${esc(last)}</span></div>
+      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong></span><span>${esc(last)}</span></div>
     </button>`;
 }
 
@@ -877,7 +877,7 @@ function equityCard(p, s, mortgages, money) {
   const perM2 = pricePerM2(p);
   const debtRows = [
     ...mortgages.map(
-      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}${m.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
+      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
     ),
     ...loans.map((l) => `<tr><td>${esc(l.lender || 'Loan')}</td><td class="num neg">−${money(l.balance)}</td></tr>`),
   ].join('');

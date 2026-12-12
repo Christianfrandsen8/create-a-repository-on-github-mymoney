@@ -399,7 +399,7 @@ function forskudCard(state, year, salaries) {
   const cell = (c) => {
     if (!c || (c.amount == null && c.skat == null)) return '<td class="num">—</td>';
     if (c.amount == null) return `<td class="num">✎ ${esc(daKr(c.skat))}</td>`;
-    const value = `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
+    const value = daKr(c.amount);
     const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
     return `<td class="num">${esc(value)}${mark}</td>`;
   };
@@ -472,7 +472,7 @@ function forskudCard(state, year, salaries) {
       <p class="card-subtitle">kr pr. år · TastSelv</p>
       ${personStories(who, 'forskud-person')}
       ${people.map(table).join('')}
-      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som i TastSelv · ✎ fra TastSelv</p>
+      <p class="tb-note fs-legend">› tryk for kilde · ✓ som i TastSelv · ✎ fra TastSelv</p>
       <details class="esp-details">
         <summary>Tilføj felt</summary>
         <form class="tb-limit-form" data-forskud-field-form>

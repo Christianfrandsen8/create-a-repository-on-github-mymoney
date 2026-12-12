@@ -849,7 +849,7 @@ function renderSellCard(plan, sum, uiState) {
   // monthly buys add above it (yearlyExcess) is taxed at 42% whenever it is sold.
   const thisYearAdvice =
     f.thisYearRoom > 0
-      ? `${year}: ${money(f.thisYearRoom)} left at ${f.lowPct}% ≈ <strong>${esc(fmtWhole(Math.min(lowRoomShares, sum.sharesHeld)))} shares</strong>`
+      ? `${year}: ${money(f.thisYearRoom)} left at ${f.lowPct}% → <strong>${esc(fmtWhole(Math.min(lowRoomShares, sum.sharesHeld)))} shares</strong>`
       : `${year}: ${f.lowPct}% room used`;
   const rows = f.rows
     .map(

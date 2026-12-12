@@ -29,9 +29,9 @@ test('openSuggestions: open only, newest week first, largest effect first', () =
 test('suggestionsSql: expires stale ones, skips open and dismissed titles', () => {
   assert.throws(() => checkSuggestions([{ titel: '' }]), /no titel/);
   assert.throws(() => checkSuggestions([{ titel: 'x', emne: 'mad' }]), /emne/);
-  const sql = suggestionsSql('2026-W50', [{ emne: 'forbrug', titel: "Janne's Podimo", detalje: '≈ 99 kr/md', effekt_md: 99, side: 'spending:private' }], ['Hold øje med el']);
+  const sql = suggestionsSql('2026-W50', [{ emne: 'forbrug', titel: "Janne's Podimo", detalje: '99 kr/md', effekt_md: 99, side: 'spending:private' }], ['Hold øje med el']);
   assert.match(sql, /set status = 'udloebet'.*uge <> '2026-W50' and titel not in \('Janne''s Podimo', 'Hold øje med el'\)/);
-  assert.match(sql, /\('forbrug', 'Janne''s Podimo', '≈ 99 kr\/md', 99, 'spending:private', null\)/);
+  assert.match(sql, /\('forbrug', 'Janne''s Podimo', '99 kr\/md', 99, 'spending:private', null\)/);
   assert.match(sql, /f.status in \('aaben', 'afvist'\)/);
   assert.doesNotMatch(suggestionsSql('2026-W50', []), /insert/);
 });

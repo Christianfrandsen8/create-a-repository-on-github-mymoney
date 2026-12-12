@@ -289,7 +289,7 @@ export function mortgageScheduleCard(baseLoan, today = new Date().toISOString().
     .join('');
 
   const termRow = (r) => `<tr${next && r.n === next.n ? ' class="mg-now"' : ''}>
-        <td>${termLabel(r.date)}${r.stub ? '*' : ''}${r.paid ? ' ✓' : ''}${r.estimate ? ' ≈' : ''}</td>
+        <td>${termLabel(r.date)}${r.stub ? '*' : ''}${r.paid ? ' ✓' : ''}</td>
         <td class="num">${kr(r.total)}</td>
         <td class="num">${kr(r.interest)}</td>
         <td class="num">${kr(r.contribution)}</td>
@@ -480,7 +480,7 @@ function checkChart({ title, legend, items, summary, head }) {
       const bar = (v, cls, dx) => `<rect class="${cls}" x="${(cx + dx).toFixed(1)}" y="${y(v).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" rx="2"/>`;
       return `<g>${bar(c.a, 'mg-plan-bar', -barW - 1)}${bar(c.b, 'mg-bank-bar', 1)}
         <text class="mg-axis" x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(c.label)}</text>
-        <text class="mg-check-mark ${cls(c)}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.a), y(c.b)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : `${c.explained ? '≈ ' : ''}${signedOre(c.b - c.a)}`}</text>
+        <text class="mg-check-mark ${cls(c)}" x="${cx.toFixed(1)}" y="${(Math.min(y(c.a), y(c.b)) - 4).toFixed(1)}" text-anchor="middle">${ok(c) ? '✓' : `${signedOre(c.b - c.a)}`}</text>
         <rect class="mg-hit" x="${(PAD.l + i * band).toFixed(1)}" y="${PAD.t}" width="${band.toFixed(1)}" height="${plotH}" data-mg-text="${esc(c.text)}"/></g>`;
     })
     .join('');
@@ -500,7 +500,7 @@ const checkSummary = (items, what) => {
   const diff = items.filter((c) => Math.abs(c.b - c.a) >= 1);
   const off = diff.filter((c) => !c.explained).length;
   const known = diff.length - off;
-  const knownText = known ? `; ${known === 1 ? '1 kendt forskel' : `${known} kendte forskelle`} (≈)` : '';
+  const knownText = known ? `; ${known === 1 ? '1 kendt forskel' : `${known} kendte forskelle`}` : '';
   if (off) return `${off} af ${items.length} ${what} afviger${knownText}`;
   if (known) return `Resten passer (inden for 1 kr)${knownText}`;
   return items.length === 1 ? 'Passer (inden for 1 kr)' : `Alle ${items.length} ${what} passer (inden for 1 kr)`;
@@ -512,7 +512,7 @@ export function paymentCheckBlock(loan, postings = [], unmatched = []) {
   if (!checks.length) return '';
   const items = checks.map((c) => ({
     label: termLabel(c.date),
-    note: [c.estimate ? '≈' : '', c.registered ? '' : '(ny)'].filter(Boolean).join(' '),
+    note: [c.registered ? '' : '(ny)'].filter(Boolean).join(' '),
     a: c.plan,
     b: c.bank,
     explained: !!c.estimate,
@@ -569,7 +569,7 @@ export function taxCheckCard(loans = [], skatRows = []) {
   const items = checks.map((c) => ({
     label: years.size > 1 ? `${c.year} ${c.owner}` : c.owner,
     rowLabel: `${c.year} ${c.owner}`,
-    note: [c.planned ? '(forskud)' : '', other(c) ? '≈ andre lån' : ''].filter(Boolean).join(' '),
+    note: [c.planned ? '(forskud)' : '', other(c) ? 'andre lån' : ''].filter(Boolean).join(' '),
     explained: other(c),
     a: c.app,
     b: c.skat,
@@ -591,7 +591,7 @@ export function taxCheckCard(loans = [], skatRows = []) {
   return `
     <section class="card">
       <h2 class="card-title">Skat: rente og bidrag mod årsopgørelsen</h2>
-      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån): er rubrik 41 højere end appen, vises forskellen grå med ≈. Er den lavere, er det en fejl (rød). Fradraget selv står under Tax.</p>
+      <p class="card-subtitle">Rente og bidrag pr. år og person, som appen regner det (fordelt ligeligt), mod rubrik 41 på årsopgørelsen (eller forskudsopgørelsen for et år uden årsopgørelse). Rubrik 41 tæller alle personens realkreditlån, også lån, der ikke er i appen (fx et solgt lån): er rubrik 41 højere end appen, vises forskellen grå. Er den lavere, er det en fejl (rød). Fradraget selv står under Tax.</p>
       ${items.length ? checkChart({ title: 'Renteudgifter: appen mod årsopgørelsen', legend: ['Appen', 'Årsopgørelsen'], items, summary: checkSummary(items, 'tal'), head: ['År', 'Appen', 'Årsopg.', 'Forskel'] }) : '<p class="esp-empty">Ingen tal fra årsopgørelsen endnu.</p>'}
       ${form}
     </section>`;
@@ -603,7 +603,7 @@ function rateFields(r = {}) {
     ${field('Rentesats (% om året)', 'rentesats', r.annualPct ?? '', 'type="number" step="0.00001" min="0" required inputmode="decimal"')}
     ${field('Bidragssats (% om året)', 'bidragssats', r.contributionPct ?? 0, 'type="number" step="0.00001" min="0" inputmode="decimal"')}
     ${field('Kilde (valgfri)', 'kilde', r.source || '', 'placeholder="fx Rentetilpasning jan 2027"')}
-    <div class="form-field mg-checks"><label><input type="checkbox" name="skoen" ${r.estimate ? 'checked' : ''} /> Skøn (vises med ≈)</label><label><input type="checkbox" name="afdragsfri" ${r.interestOnly ? 'checked' : ''} /> Afdragsfri</label></div>`;
+    <div class="form-field mg-checks"><label><input type="checkbox" name="skoen" ${r.estimate ? 'checked' : ''} /> Skøn</label><label><input type="checkbox" name="afdragsfri" ${r.interestOnly ? 'checked' : ''} /> Afdragsfri</label></div>`;
 }
 
 /** Satser: every rate with a form to correct or delete it, and one to add a new rentetilpasning. */
@@ -612,7 +612,7 @@ export function loanRatesCard(loan) {
   const item = (r) => `<li class="mg-pay">
       <details class="tx-detail">
         <summary>
-          <span class="mg-pay-main"><strong>Fra ${esc(daDate(r.from))}${r.estimate ? ' ≈' : ''}</strong><span>${esc(r.source || '')}${r.interestOnly ? `${r.source ? ' · ' : ''}afdragsfri` : ''}</span></span>
+          <span class="mg-pay-main"><strong>Fra ${esc(daDate(r.from))}</strong><span>${esc(r.source || '')}${r.interestOnly ? `${r.source ? ' · ' : ''}afdragsfri` : ''}</span></span>
           <span class="mg-pay-amount"><strong>${pctDa(r.annualPct)}</strong><span>bidrag ${pctDa(r.contributionPct || 0)}</span></span>
         </summary>
         <form class="tb-limit-form" data-loan-rate-form data-loan-id="${esc(loan.id)}" data-rate-id="${esc(r.id || '')}">

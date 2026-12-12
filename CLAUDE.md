@@ -13,6 +13,8 @@ https://christianfrandsen8.github.io/create-a-repository-on-github-mymoney/
 - Work on a branch; **merge to `main` only when asked** (PR via `gh api`, then merge).
   Only `main` is deployed, and the scheduled workflow only runs from `main`.
 - Reply in the language the user writes in (Danish or English). Code, comments and docs are English.
+- **No ≈ anywhere in the app** (Christian, 2026-12-12): an estimate is shown as a plain figure; that it is
+  worked out goes in the code and these docs only (the `est`/`estimate` flags stay in the data).
 - **No explanatory prose in cards.** Show information as tables or charts, with short labels,
   headings, legends and markers (✓, ≈). The logic (how a figure is worked out, why a difference is
   expected) goes in code comments, these docs or the chat reply, not on the card.
@@ -183,8 +185,8 @@ A scheduled task wakes the project thread "Split opgaver and add weekly suggesti
    text (Overview with Formue/Overblik/Opgaver, Household spending, Privatudgifter per person, Lån,
    Saxo/Nordnet/EquatePlus, Plan), spending per category and month, and earlier suggestions with status.
 2. Write 2–5 concrete suggestions to a JSON file (`[{ emne, titel, detalje, effekt_md, side, goto }]`):
-   Danish, `titel` says what to do (≤ 60 characters), `detalje` the figure behind it (e.g. "≈ 450 kr/md ·
-   Streaming over budget 3 mdr."), `side` where it is done, `goto` the exact spot (a budget line's `budgetRowId`, `housingSplit`, …, see Opgaver above), so a tap lands on it. Each backed by a figure in the review; nothing
+   Danish, `titel` says what to do (≤ 60 characters), `detalje` the figure behind it (e.g. "450 kr/md ·
+   Streaming over budget 3 mdr."; never ≈), `side` where it is done, `goto` the exact spot (a budget line's `budgetRowId`, `housingSplit`, …, see Opgaver above), so a tap lands on it. Each backed by a figure in the review; nothing
    already open in Opgaver, nothing dismissed before. Not financial or tax advice beyond the app's own rules.
 3. `node scripts/weekly_review.mjs --suggest forslag.json [--keep "titel"] --apply`: earlier open suggestions not
    repeated or kept become `udloebet`. Then a short reply in the thread: the suggestions as a table.

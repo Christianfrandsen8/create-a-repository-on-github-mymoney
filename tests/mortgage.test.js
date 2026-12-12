@@ -599,7 +599,7 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   // The current year by default: 2026, calculated.
   const y26 = ejendomsskatCard({ book, bankRows: bank, today: '2026-12-07' });
   assert.match(y26, /data-subview="ejendomsskat:2025" aria-pressed="false">2025<\/button><button type="button" class="filter-pill active" data-subview="ejendomsskat:2026" aria-pressed="true">2026/);
-  assert.match(y26, /<h2 class="card-title">Ejendomsskat 2026 ≈<\/h2>/);
+  assert.match(y26, /<h2 class="card-title">Ejendomsskat 2026<\/h2>/);
   assert.match(y26, /<svg class="tb-wf"/);
   // Both: one bar per post, the household's lines joined.
   assert.equal((y26.match(/class="tb-wf-down ejs-wf-est"/g) || []).length, 2); // grundskyld and værdiskat, calculated
@@ -625,13 +625,13 @@ test('ejendomsskatCard: the year picked, a chart building the tax up, the logic 
   assert.deepEqual(janne.people.map((p) => p.owner), ['Janne']);
   assert.equal(E2.ejendomsskatForOwner(book, 2026, 'ALL').total, E2.ejendomsskatFor(book, 2026).total);
   const j26 = ejendomsskatCard({ book, owner: 'Janne', bankRows: bank, today: '2026-12-07' });
-  assert.match(j26, /<h2 class="card-title">Ejendomsskat 2026 ≈ · Janne<\/h2>/);
+  assert.match(j26, /<h2 class="card-title">Ejendomsskat 2026 · Janne<\/h2>/);
   assert.doesNotMatch(j26.slice(0, j26.indexOf('<details')), /Christian/);
   assert.match(j26, /<tspan[^>]*>Grundskyld<\/tspan>/);
   assert.match(j26, /= <strong>10\.685,52<\/strong>\./);
   assert.match(j26, /<strong>Rottebekæmpelse<\/strong> 151,83 på ejendomsskattebillet, Jannes andel 50 % = <strong>75,92<\/strong>; budgetkontoen betalte 151,83 ✓\./);
   // A year outside the range falls back to the current year.
-  assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026 ≈/);
+  assert.match(ejendomsskatCard({ book, year: 2019, today: '2026-12-07' }), /Ejendomsskat 2026/);
   assert.equal(ejendomsskatCard({ ready: false }), '');
   // In the Tax tab the tab's year picks it: no year buttons of its own.
   assert.match(y25, /ejs-years/);
@@ -727,7 +727,7 @@ test('Skat: rente og bidrag per year and person against rubrik 41 in skatteopgoe
   assert.ok(Math.abs(checks[0].skat - checks[0].app) < 1);
   assert.ok(Math.abs(checks[1].skat - checks[1].app - 100) < 1);
   const html = taxCheckCard([loan], rows);
-  assert.match(html, /≈ andre lån/); // rubrik 41 above the app: other loans, shown grey
+  assert.match(html, /andre lån/); // rubrik 41 above the app: other loans, shown grey
   assert.match(html, /mg-check-mark known/);
   const low = taxCheckCard([loan], [{ ...rows[0], vaerdi: (-(half - 500)).toFixed(2) }]);
   assert.match(low, /1 af 1 tal afviger/); // below the app: an error

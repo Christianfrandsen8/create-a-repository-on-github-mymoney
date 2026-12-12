@@ -101,7 +101,7 @@ function logic(book, y, paid, one) {
         const bank = paid && !l.carried ? (Math.abs(paid - whole) < 0.5 ? `; budgetkontoen betalte ${ore(paid)} ✓` : `; budgetkontoen betalte ${ore(paid)}`) : '';
         out.push(
           l.carried
-            ? `<li><strong>${esc(post)}</strong> ≈ ${ore(whole)}: som ejendomsskattebilletten ${l.fromYear}${l.scaled ? ' omregnet til et helt år' : ''}${part}.</li>`
+            ? `<li><strong>${esc(post)}</strong> ${ore(whole)}: som ejendomsskattebilletten ${l.fromYear}${l.scaled ? ' omregnet til et helt år' : ''}${part}.</li>`
             : `<li><strong>${esc(post)}</strong> ${ore(whole)} på ${esc(KILDE_TYPES[l.kind]?.toLowerCase() || l.kind)}${part}${bank}.</li>`,
         );
       }
@@ -154,7 +154,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, owner
   const body = y
     ? `${chart(y)}
       <ul class="ejs-logic">${logic(b, y, paid.get(pick), one)}</ul>
-      ${y.estimate ? '<p class="mg-status-note">≈ og lyse søjler: beregnet eller ført videre, ikke fra et dokument. Kommer der en opgørelse for året, bruges den i stedet.</p>' : ''}`
+      ${y.estimate ? '<p class="mg-status-note">Lyse søjler: beregnet eller ført videre, ikke fra et dokument. Kommer der en opgørelse for året, bruges den i stedet.</p>' : ''}`
     : `<p class="mg-status-note">Ingen tal endnu. Tilføj jeres ejerandele, vurderingen og linjerne fra jeres årsopgørelser (skat.dk → log på med MitID → Ejendomsværdiskat og grundskyld).${
         paid.size ? ` Budgetkontoen har betalt ejendomsskattebilletten: ${[...paid].map(([yr, v]) => `${yr} ${kr(v)} kr`).join(', ')}.` : ''
       }</p>`;
@@ -167,7 +167,7 @@ export function ejendomsskatCard({ ready = true, book = null, year = null, owner
   return `
     <section class="card">
       ${pills}
-      <h2 class="card-title">Ejendomsskat${pick ? ` ${pick}${y && y.estimate ? ' ≈' : ''}` : ''}${one ? ` · ${esc(owner)}` : ''}</h2>
+      <h2 class="card-title">Ejendomsskat${pick ? ` ${pick}` : ''}${one ? ` · ${esc(owner)}` : ''}</h2>
       <p class="card-subtitle">Grundskyld og ejendomsværdiskat over lønnen · resten over ejendomsskattebilletten · kr${y && y.partial ? ` · ${esc(dayMonth(y.start))}–${esc(dayMonth(y.end))}` : ''}</p>
       ${body}
       <details class="tx-detail">

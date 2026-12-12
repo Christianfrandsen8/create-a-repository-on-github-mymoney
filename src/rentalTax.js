@@ -236,7 +236,7 @@ export function rentalTaxYear({ year, property, book = {}, postings = [], catego
   for (const post of [...new Set(grundskyld.map((l) => l.post))]) {
     const lines = grundskyld.filter((l) => l.post === post);
     const est = lines.some((l) => l.calculated || l.carried);
-    costParts.push({ label: est ? `${post} ≈` : post, amount: -lines.reduce((t, l) => t + l.amount, 0) });
+    costParts.push({ label: post, amount: -lines.reduce((t, l) => t + l.amount, 0) });
   }
 
   const profitParts = [...income, ...costParts].filter((p) => Math.abs(p.amount) >= 0.5);

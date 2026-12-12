@@ -79,7 +79,7 @@ export function checkSuggestions(list) {
     if (!TOPICS.includes(emne)) throw new Error(`Suggestion ${i + 1}: emne must be one of ${TOPICS.join(', ')}.`);
     const effekt = s.effekt_md === undefined || s.effekt_md === null || s.effekt_md === '' ? null : Number(s.effekt_md);
     if (effekt !== null && !Number.isFinite(effekt)) throw new Error(`Suggestion ${i + 1}: effekt_md is not a number.`);
-    return { emne, titel, detalje: s.detalje ? String(s.detalje).trim() : null, effekt_md: effekt, side: s.side || null, goto: s.goto || null };
+    return { emne, titel, detalje: s.detalje ? String(s.detalje).replace(/≈\s*/g, '').trim() : null, effekt_md: effekt, side: s.side || null, goto: s.goto || null };
   });
 }
 
