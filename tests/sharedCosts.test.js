@@ -367,3 +367,29 @@ test('EMPLOYER_PAID: Janne’s phone is paid by the employer, no budget for her'
   assert.equal(employerPaid('Christian', 'Telefon'), false);
   assert.equal(employerPaid('Janne', 'Transport'), false);
 });
+
+test('rowPostings: the postings behind a row, in the period, newest first', async () => {
+  const { rowPostings } = await import('../src/sharedCosts.js');
+  const all = ['2026-01', '2026-02', '2026-03'];
+  const row = { postings: [
+    { dato: '2026-01-05', beloeb: -10, owner: 'Janne' },
+    { dato: '2026-03-02', beloeb: -20, owner: 'Christian' },
+    { dato: '2026-03-09', beloeb: -30, owner: 'Janne' },
+  ] };
+  assert.deepEqual(rowPostings(row, all, ['2026-03']).map((x) => x.beloeb), [-30, -20]);
+  assert.deepEqual(rowPostings(row, all, ['2026-03'], 'Janne').map((x) => x.beloeb), [-30]);
+  // A now-and-then line shows the payments of the last 12 months, whatever the period.
+  assert.deepEqual(rowPostings({ ...row, periodic: true }, all, ['2026-03']).map((x) => x.beloeb), [-30, -20, -10]);
+  // A post with lines takes each line's own.
+  const post = { lines: [{ postings: [row.postings[0]] }, { postings: [row.postings[2]] }], postings: row.postings };
+  assert.deepEqual(rowPostings(post, all, all).map((x) => x.beloeb), [-30, -10]);
+});
+
+test('rowMonths and spendByMonth: the months of a row and its spending per month', async () => {
+  const { rowMonths, spendByMonth } = await import('../src/sharedCosts.js');
+  const all = ['2026-01', '2026-02', '2026-03'];
+  assert.deepEqual(rowMonths({}, all, ['2026-03']), ['2026-03']);
+  assert.deepEqual(rowMonths({ lines: [{ periodic: true }] }, all, ['2026-03']), all);
+  const list = [{ dato: '2026-01-05', beloeb: -10 }, { dato: '2026-01-20', beloeb: -5 }, { dato: '2026-03-02', beloeb: 3 }];
+  assert.deepEqual(spendByMonth(list, all), [{ month: '2026-01', kr: 15 }, { month: '2026-02', kr: 0 }, { month: '2026-03', kr: -3 }]);
+});

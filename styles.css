@@ -8084,3 +8084,130 @@ body:not(.locked) .boot {
   text-decoration: underline dotted var(--ink-muted);
   text-underline-offset: 3px;
 }
+
+/* A row's postings (tap a post, line or category on cards 1 and 2, table or chart). */
+.sc-bars li.sc-folded {
+  display: none;
+}
+
+.sc-bar.sc-foldable {
+  cursor: pointer;
+}
+
+.sc-table tr.sc-tx > td {
+  padding: 0 4px 8px 14px;
+}
+
+.sc-bars li.sc-tx {
+  display: block;
+  padding: 0 0 8px 14px;
+}
+
+.sc-tx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--border);
+}
+
+.sc-tx-list li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid #ece3d6;
+  font-size: 12.5px;
+}
+
+.sc-tx-date {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-tx-list .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tx-list li.sc-tx-sum {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.sc-bar.sc-foldable[aria-expanded='true'] .sc-bar-label {
+  font-weight: 600;
+}
+
+.sc-table th .sc-chevron + .cat-name {
+  vertical-align: middle;
+}
+
+.sc-table th .sc-chevron:has(+ .cat-name) {
+  margin-left: 0;
+  vertical-align: middle;
+  text-align: center;
+}
+
+/* A row's spending per month, above its postings. */
+.sc-tx-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 4px 0 6px 10px;
+  border-left: 2px solid var(--border);
+}
+
+.sc-tx-col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+
+.sc-tx-track {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 64px;
+}
+
+.sc-tx-budget {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  border-top: 1.5px dashed var(--ink-primary);
+}
+
+.sc-tx-col i {
+  display: block;
+  width: 100%;
+  max-width: 22px;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+  background: var(--ink-primary);
+  opacity: 0.55;
+}
+
+.sc-tx-col small {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-tx-col i.over {
+  background: var(--neg-text);
+}

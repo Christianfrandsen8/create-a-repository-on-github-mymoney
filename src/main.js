@@ -2123,11 +2123,16 @@ function bindEvents() {
   });
 
   // Fælles udgifter: tap a post (Ydelse før skat, Boligudgifter, ...) to show or hide its lines
-  const toggleSharedFold = (row) => {
-    const open = row.getAttribute('aria-expanded') !== 'true';
+  // and a post, line or category (or its bar) to show or hide its postings. Closing a post closes its
+  // lines' open postings too.
+  const setSharedFold = (row, open) => {
     row.setAttribute('aria-expanded', String(open));
-    row.closest('table').querySelectorAll(`[data-sc-part="${CSS.escape(row.dataset.scFold)}"]`).forEach((r) => r.classList.toggle('sc-folded', !open));
+    row.closest('table, .sc-chart').querySelectorAll(`[data-sc-part="${CSS.escape(row.dataset.scFold)}"]`).forEach((r) => {
+      r.classList.toggle('sc-folded', !open);
+      if (!open && r.dataset.scFold && r.getAttribute('aria-expanded') === 'true') setSharedFold(r, false);
+    });
   };
+  const toggleSharedFold = (row) => setSharedFold(row, row.getAttribute('aria-expanded') !== 'true');
   document.addEventListener('click', (e) => {
     const row = e.target.closest('[data-sc-fold]');
     if (row && !e.target.closest('a, button')) toggleSharedFold(row);
