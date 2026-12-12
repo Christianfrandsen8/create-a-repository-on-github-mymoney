@@ -24,7 +24,7 @@ import { liquidationTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
-import { rentalBusinessHtml } from './rentalBusinessView.js';
+import { RENTAL_OWNER, rentalBusinessHtml } from './rentalBusinessView.js';
 import { rentalFormue } from './rentalJobs.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
@@ -189,7 +189,7 @@ function formueCard(state) {
         ${row('Investeringer efter skat', 'investments', 'sc-post sc-single', 'investments')}
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
-        ${f.Total.rental ? row('Friværdi udlejning ≈', 'rental', 'sc-post sc-single', 'rental') : ''}
+        ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
   const max = Math.max(1, ...['Janne', 'Christian'].map((p) => FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
@@ -858,7 +858,7 @@ function loanMiniCard(money) {
         <path d="${line(future)}" class="hh-loan-plan" />
         <circle cx="${x(nowPt.date).toFixed(1)}" cy="${y(nowPt.balance).toFixed(1)}" r="3.5" class="hh-loan-dot" />
       </svg>
-      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong>${now.estimate ? ' ≈' : ''}</span><span>${esc(last)}</span></div>
+      <div class="hh-loan-axis"><span>${esc(pts[0].date.slice(0, 4))}</span><span>Restgæld <strong>${money(now.balance)}</strong></span><span>${esc(last)}</span></div>
     </button>`;
 }
 
@@ -875,7 +875,7 @@ function equityCard(p, s, mortgages, money) {
   const perM2 = pricePerM2(p);
   const debtRows = [
     ...mortgages.map(
-      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}${m.estimate ? ' ≈' : ''}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
+      (m) => `<tr><td>Restgæld · ${esc(m.name)}${m.date ? ` <small class="muted">${esc(daDay(m.date))}</small>` : ''}</td><td class="num neg">−${money(m.balance)}</td></tr>`
     ),
     ...loans.map((l) => `<tr><td>${esc(l.lender || 'Loan')}</td><td class="num neg">−${money(l.balance)}</td></tr>`),
   ].join('');
@@ -908,7 +908,9 @@ function equityCard(p, s, mortgages, money) {
 
 /** Rental business: each rental from the udlejning tables, a pill per rental when there are several. */
 export function renderRentalBusinessView(container, state) {
-  const owner = ownerFilter(state);
+  // The rental business is Christian's alone (Christian, 2026-12-12): no person filter, his rentals.
+  const owner = RENTAL_OWNER;
+  state = { ...state, filters: { ...(state.filters || {}), owner } };
   const rentals = rentalBook.ready ? rentalsFor(rentalBook, owner) : [];
   if (!rentals.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Rental business</h1><p class="esp-empty">${

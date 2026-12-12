@@ -2391,6 +2391,11 @@ function bindEvents() {
     store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
   });
 
+  // Rental business's page menu (a <details>): a tap outside it closes it.
+  document.addEventListener('click', (e) => {
+    for (const d of document.querySelectorAll('details.rb-pick[open]')) if (!d.contains(e.target)) d.open = false;
+  });
+
   // The page dropdown at the top of a tab with deep dives (src/viewPick.js pagePick)
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-subview-select]');

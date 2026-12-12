@@ -939,7 +939,8 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
   // The rentals' yearly jobs: NPI regulation, heat/water settlement, the loans' year-end statements.
   for (const t of rentalJobs(rentalBook, loanBook.rentalLoans || [], today).tasks) out.push({ ...t, group: 'rental' });
   for (const f of suggestionBook.rows || []) {
-    const where = [f.detalje, sideLabel(f.side)].filter(Boolean).join(' · ');
+    // No ≈ in the app (Christian, 2026-12-12), also in suggestions written before.
+    const where = [f.detalje && String(f.detalje).replace(/≈\s*/g, ''), sideLabel(f.side)].filter(Boolean).join(' · ');
     out.push({ id: `forslag-${f.id}`, group: 'forslag', forslag: f.id, label: f.titel, where, target: sideTarget(f.side), goto: f.goto || '' });
   }
   return out;

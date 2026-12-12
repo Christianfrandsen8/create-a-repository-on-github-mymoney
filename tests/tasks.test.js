@@ -20,7 +20,7 @@ test('Opgaver: grouped as Investeringer, Uploads, Budgetkorrektioner, Forslag', 
   suggestionBook.rows = [{ id: 'f1', titel: 'Opsig Podimo', detalje: '≈ 99 kr/md', side: 'spending:private', status: 'aaben' }];
   const tasks = overviewTasks({ employeePlan: { pending: [{}] } });
   assert.deepEqual(tasks.map((t) => [t.id, t.group]), [['demant', 'invest'], ['loan', 'upload'], ['forslag-f1', 'forslag']]);
-  assert.equal(tasks[2].where, '≈ 99 kr/md · Household spending › Privatudgifter');
+  assert.equal(tasks[2].where, '99 kr/md · Household spending › Privatudgifter');
   const html = tasksCard({ employeePlan: { pending: [{}] } });
   assert.match(html, /Investeringer[\s\S]*Uploads[\s\S]*Forslag/);
   assert.doesNotMatch(html, /Budgetkorrektioner/);

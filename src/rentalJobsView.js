@@ -101,7 +101,7 @@ function loanStatementBlock(loans, today) {
       <div class="table-wrap"><table class="tx-table mg-table">
         <thead><tr><th></th><th class="num">Restgæld ${day(`${j.year}-12-31`).slice(0, -5)}</th><th class="num">Betalt</th></tr></thead>
         <tbody>${j.loans
-          .map((x) => `<tr><td>${esc(x.loan.name)}</td><td class="num">${x.balance != null ? kr(x.balance) : '–'}${x.done ? '' : ' ≈'}</td><td class="num${!x.done && j.open ? ' ops-due' : ''}">${x.done ? '✓' : 'mangler'}</td></tr>`)
+          .map((x) => `<tr><td>${esc(x.loan.name)}</td><td class="num">${x.balance != null ? kr(x.balance) : '–'}</td><td class="num${!x.done && j.open ? ' ops-due' : ''}">${x.done ? '✓' : 'mangler'}</td></tr>`)
           .join('')}</tbody>
       </table></div>`;
 }

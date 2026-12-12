@@ -35,7 +35,8 @@ export function renderContextBars(store) {
   // Airbnb is one shared business (both flats in one view), so the person filter is not shown there.
   const bar = document.querySelector('.context-bar');
   // Household spending shows the household; Privatudgifter has its own Janne/Christian circles.
-  if (bar) bar.hidden = state.activeTab === 'airbnb' || state.activeTab === 'spending';
+  // Rental business is Christian's own (RENTAL_OWNER), so it has no person filter either.
+  if (bar) bar.hidden = state.activeTab === 'airbnb' || state.activeTab === 'spending' || state.activeTab === 'rental';
 
   const storyTones = ['#e9dccb', '#e4d3c6', '#dfe3d4', '#eadad4', '#e3dbcf'];
   const story = (value, label, initial, idx) => {
@@ -83,7 +84,7 @@ export function renderApp(store) {
   let current = '';
   // Rows under Household spending (Overview, Lån, Boligudgifter) also match the page that is open.
   const spendingPage = ['mortgage', 'housing'].includes(state.spendingView) ? state.spendingView : 'overview';
-  document.querySelectorAll('.nav-row').forEach((row) => {
+  document.querySelectorAll('#navSheet .nav-row').forEach((row) => {
     const on = row.dataset.tab === state.activeTab && (!row.dataset.spendingView || row.dataset.spendingView === spendingPage);
     row.classList.toggle('active', on);
     if (on) {

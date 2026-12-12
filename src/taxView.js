@@ -399,7 +399,7 @@ function forskudCard(state, year, salaries) {
   const cell = (c) => {
     if (!c || (c.amount == null && c.skat == null)) return '<td class="num">—</td>';
     if (c.amount == null) return `<td class="num">✎ ${esc(daKr(c.skat))}</td>`;
-    const value = `${c.est ? '≈ ' : ''}${daKr(c.amount)}`;
+    const value = daKr(c.amount);
     const mark = c.skat == null ? '' : forskudMatches(c.amount, c.skat) ? ' <span class="pos">✓</span>' : `<span class="fs-skat">nu ${daKr(c.skat)}</span>`;
     return `<td class="num">${esc(value)}${mark}</td>`;
   };
@@ -472,7 +472,7 @@ function forskudCard(state, year, salaries) {
       <p class="card-subtitle">kr pr. år · TastSelv</p>
       ${personStories(who, 'forskud-person')}
       ${people.map(table).join('')}
-      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som i TastSelv · ✎ fra TastSelv</p>
+      <p class="tb-note fs-legend">› tryk for kilde · ✓ som i TastSelv · ✎ fra TastSelv</p>
       <details class="esp-details">
         <summary>Tilføj felt</summary>
         <form class="tb-limit-form" data-forskud-field-form>
@@ -511,7 +511,7 @@ export function vsoCard(state, year) {
       const open = state.forskudOpen === key;
       const skat = c.skat == null ? '<td class="num fs-last">—</td>' : `<td class="num fs-last">${esc(daKr(c.skat))}${vsoMatches(c.app, c.skat) ? ' <span class="pos">✓</span>' : ''}</td>`;
       const diff = c.skat != null && !vsoMatches(c.app, c.skat) ? `<td class="num neg">${esc(daKr(c.app - c.skat))}</td>` : '<td class="num"></td>';
-      return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(`${fig.est ? '≈ ' : ''}${daKr(fig.amount)}`)}</td>${skat}${diff}</tr>
+      return `<tr class="fs-row${open ? ' open' : ''}${r.sum ? ' tx-subtotal' : ''}" data-fs-row="${esc(key)}"><td class="fs-felt">${r.rubrik}</td><td>${esc(r.post)} <span class="fs-chev">›</span></td><td class="num">${esc(daKr(fig.amount))}</td>${skat}${diff}</tr>
         <tr class="fs-detail"${open ? '' : ' hidden'}><td></td><td colspan="4">${parts(fig.parts)}</td></tr>`;
     };
     // After tax: every VSO year up to this one (the totals are what is kept in the business so far).
@@ -521,9 +521,8 @@ export function vsoCard(state, year) {
       if (r) results.push({ year: y, amount: r.result.amount });
     }
     const t = vsoAfterTax(results);
-    const est = p.result.est ? '≈ ' : '';
     const pct = (x) => `${Math.round(x * 100)} %`;
-    const plain = (label, kr, cls = '') => `<tr class="${cls}"><td class="fs-felt"></td><td>${esc(label)}</td><td class="num">${esc(`${est}${daKr(kr)}`)}</td><td></td><td></td></tr>`;
+    const plain = (label, kr, cls = '') => `<tr class="${cls}"><td class="fs-felt"></td><td>${esc(label)}</td><td class="num">${esc(daKr(kr))}</td><td></td><td></td></tr>`;
     const after = t
       ? [
           plain(`VSO-skat ${pct(t.rate)}`, -t.tax),
@@ -547,7 +546,7 @@ export function vsoCard(state, year) {
       <h2 class="card-title">Udlejning (virksomhedsordning) ${year}</h2>
       <p class="card-subtitle">${esc(names.join(', '))}${people.length === 1 ? ` · ${esc(people[0].owner)}` : ''} · kr</p>
       ${people.map(table).join('')}
-      <p class="tb-note fs-legend">› tryk for kilde · ≈ skøn · ✓ som årsopgørelsen</p>
+      <p class="tb-note fs-legend">› tryk for kilde · ✓ som årsopgørelsen</p>
     </section>`;
 }
 

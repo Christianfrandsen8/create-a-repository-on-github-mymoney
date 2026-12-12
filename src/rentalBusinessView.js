@@ -1,6 +1,6 @@
 // Rental business: its own tab for the rentals from the udlejning tables (src/rental.js and
-// friends). An overview page with the key figures, and deep dives picked from the page dropdown at
-// the top (pagePick, as on Household spending; state.rentalPage):
+// friends). An overview page with the key figures, and deep dives picked from the page menu at the
+// top (rentalPagePick: the page's name with ▾, a panel of rows; state.rentalPage):
 //   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
 //             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
 //   cash      Pengestrøm, Resultat (kontant) and Posteringer (src/rentalCashView.js)
@@ -11,9 +11,9 @@
 // Several rentals: a pill per rental above the page dropdown (state.rentalView). In Danish, tables
 // and charts only, no prose (CLAUDE.md); every row on the overview opens its deep dive.
 
-import { pagePick } from './viewPick.js';
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
-import { rentalCashHtml, rentalCashYears } from './rentalCashView.js';
+import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
+import { rentalCheck } from './rentalCheck.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
 import { mortgageChartsBlock } from './mortgageView.js';
@@ -22,14 +22,54 @@ import { rentalVso } from './taxes.js';
 import { vsoCard } from './taxView.js';
 import { ejendomsskatFor } from './ejendomsskat.js';
 
+/** Whose business it is: the tab shows only this owner's rentals and has no person filter. */
+export const RENTAL_OWNER = 'Christian';
+
+// The deep dives: id, name, what it holds (a short label, shown small in the page menu) and an icon.
+const ICONS = {
+  check: '<path d="M4 12l4 4 8-9"/><path d="M14 17h6M17 14v6"/>',
+  overview: '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-7"/>',
+  cash: '<path d="M4 7h16v10H4z"/><circle cx="12" cy="12" r="2.5"/><path d="M7 10v4M17 10v4"/>',
+  loans: '<path d="M4 11l8-6 8 6"/><path d="M6 10v9h12v-9"/><path d="M12 16.5v-5M10.2 13h3.6"/>',
+  tax: '<path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
+  lease: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  value: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
+};
 export const RENTAL_PAGES = [
-  ['overview', 'Overblik'],
-  ['cash', 'Pengestrøm og posteringer'],
-  ['loans', 'Lån'],
-  ['tax', 'Skat (VSO)'],
-  ['lease', 'Lejemål'],
-  ['value', 'Værdi og friværdi'],
+  ['overview', 'Overblik', 'Nøgletal, status, opgaver'],
+  ['check', 'Faktisk mod forventet', 'Husleje, aconto, lån, ejendomsskat'],
+  ['cash', 'Pengestrøm', 'Pr. år, resultat, posteringer'],
+  ['loans', 'Lån', 'Restgæld, ydelse, plan'],
+  ['tax', 'Skat (VSO)', '111, 117, 149, efter skat'],
+  ['lease', 'Lejemål', 'Husleje, regulering, varmeregnskab'],
+  ['value', 'Værdi og friværdi', 'Værdi, friværdi, anskaffelse'],
 ];
+
+/**
+ * The page menu at the top: the open page's name as a heading with ▾; tapping opens a panel with
+ * every page as a row (icon, name, what it holds), like the app's own menu. A <details>, so it
+ * needs no script: picking a page (data-subview) redraws the tab, which closes it.
+ */
+export function rentalPagePick(page, aside = '') {
+  const cur = RENTAL_PAGES.find(([id]) => id === page) || RENTAL_PAGES[0];
+  const icon = (id) => `<span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></span>`;
+  return `<div class="rb-head"><details class="rb-pick">
+      <summary><span class="rb-pick-name">${esc(cur[1])}</span><span class="rb-pick-caret" aria-hidden="true">▾</span></summary>
+      <nav class="rb-pick-panel" aria-label="Sider">${RENTAL_PAGES.map(
+        ([id, label, sub]) =>
+          `<button type="button" class="nav-row rb-pick-row${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span class="nav-row-text"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`
+      ).join('')}</nav>
+    </details>${aside}</div>`;
+}
+
+/** A compact year dropdown at the right of the page menu (sets state via data-subview-select). */
+export function yearPick(key, years, year) {
+  if (years.length < 2) return '';
+  return `<label class="sc-period rb-year"><span class="sr-only">År</span><select data-subview-select>${[...years]
+    .reverse()
+    .map((y) => `<option value="${key}:${y}"${y === year ? ' selected' : ''}>${y}</option>`)
+    .join('')}</select></label>`;
+}
 
 /** The page shown: state.rentalPage when it is one of the pages, else the overview. */
 export const rentalPageOf = (state) => (RENTAL_PAGES.some(([id]) => id === (state && state.rentalPage)) ? state.rentalPage : 'overview');
@@ -66,7 +106,7 @@ function vsoResult(name, year, vso) {
  * and the VSO result. Pure, so it can be tested: cashYears from rentalCashYears, vso(year) as
  * taxes.js rentalVso.
  */
-export function rentalKeyFigures(name, cashYears, vso, thisYear) {
+export function rentalKeyFigures(name, cashYears, vso, thisYear, check = null) {
   const years = new Set(cashYears.map((y) => y.year));
   for (let y = thisYear; y >= thisYear - 6; y -= 1) if (vsoResult(name, y, vso)) years.add(y);
   const shown = [...years].filter((y) => y <= thisYear).sort((a, b) => a - b).slice(-YEARS_SHOWN);
@@ -79,13 +119,14 @@ export function rentalKeyFigures(name, cashYears, vso, thisYear) {
       afterLoan: c ? c.afterLoan : null,
       result: c ? c.result : null,
       vso: v ? { amount: v.amount, est: v.est } : null,
+      check: check ? check(year) : null,
     };
   });
 }
 
 function keyFiguresCard(rows) {
   if (!rows.length) return '';
-  const cell = (v, est = false) => (v == null ? '<td class="num muted">–</td>' : `<td class="num${v < 0 ? ' neg' : ''}">${est ? '≈ ' : ''}${kr(v)}</td>`);
+  const cell = (v, est = false) => (v == null ? '<td class="num muted">–</td>' : `<td class="num${v < 0 ? ' neg' : ''}">${kr(v)}</td>`);
   const line = (label, page, pick, cls = '') =>
     `<tr class="${cls}"><td>${go(label, page)}</td>${rows.map(pick).join('')}</tr>`;
   return `
@@ -98,6 +139,7 @@ function keyFiguresCard(rows) {
           ${line('Lejeindtægt', 'cash', (r) => cell(r.rent))}
           ${line('Efter lån', 'cash', (r) => cell(r.afterLoan))}
           ${line('Resultat (kontant)', 'cash', (r) => cell(r.result), 'mg-housing-total')}
+          ${rows.some((r) => r.check != null) ? line('Forskel mod forventet', 'check', (r) => cell(r.check)) : ''}
           ${rows.some((r) => r.vso) ? line('Resultat VSO (149)', 'tax', (r) => cell(r.vso && r.vso.amount, r.vso && r.vso.est)) : ''}
         </tbody>
       </table></div>
@@ -108,12 +150,12 @@ function statusCard({ s, own, d }) {
   const c = s.current;
   const rows = [];
   if (own.length) {
-    rows.push([go('Restgæld', 'loans'), `${kr(d.debt)}${d.debts.some((x) => x.estimate) ? ' ≈' : ''}`]);
+    rows.push([go('Restgæld', 'loans'), `${kr(d.debt)}`]);
     if (d.ltvPct != null) rows.push([go('Belåningsgrad', 'loans'), `${d.ltvPct.toFixed(0)} %`]);
   }
   if (c) {
     rows.push([go('Husleje + aconto pr. md.', 'lease'), kr(c.monthly)]);
-    if (c.regulation) rows.push([go('Næste regulering', 'lease'), `${day(c.regulation)}${c.regulated ? ` · ${kr(c.regulated.kr)} ≈` : ''}`]);
+    if (c.regulation) rows.push([go('Næste regulering', 'lease'), `${day(c.regulation)}${c.regulated ? ` · ${kr(c.regulated.kr)}` : ''}`]);
     rows.push([go('Depositum', 'lease'), kr(c.deposit)]);
     if (c.prepaid) rows.push([go('Forudbetalt leje', 'lease'), kr(c.prepaid)]);
   } else if (s.leases.length) {
@@ -145,7 +187,7 @@ function tasksCard(name, book, loans) {
     </section>`;
 }
 
-/** Ejendomsskat per year for the rental (grundskyld and the billet's posts), ≈ when worked out. */
+/** Ejendomsskat per year for the rental (grundskyld and the billet's posts). */
 function propertyTaxCard(taxBook, years) {
   const list = years.map((y) => ejendomsskatFor(taxBook, y)).filter(Boolean);
   if (!list.length) return '';
@@ -159,7 +201,7 @@ function propertyTaxCard(taxBook, years) {
         <tbody>${posts
           .map((p) => `<tr><td>${esc(p)}</td>${list.map((t) => `<td class="num">${t.byPost[p] ? kr(t.byPost[p]) : '–'}</td>`).join('')}</tr>`)
           .join('')}</tbody>
-        <tfoot><tr class="mg-housing-total"><td>I alt</td>${list.map((t) => `<td class="num">${t.estimate ? '≈ ' : ''}${kr(t.total)}</td>`).join('')}</tr></tfoot>
+        <tfoot><tr class="mg-housing-total"><td>I alt</td>${list.map((t) => `<td class="num">${kr(t.total)}</td>`).join('')}</tr></tfoot>
       </table></div>
     </section>`;
 }
@@ -190,6 +232,60 @@ function loanDetailCard(loan, today) {
     </section>`;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+
+/**
+ * Faktisk mod forventet (rentalCheck): per line of the rental account what the facts say against what
+ * came through the account, for a year picked in the year dropdown (state.rentalCheckYear, default this year).
+ * Each line taps open to its months, its expected parts and its postings. ✓ within 1 kr; a line with no
+ * fact shows only faktisk.
+ */
+function checkPage(property, book, loans, taxBook, state, thisYear) {
+  const flow = rentalItems(property, book);
+  if (!flow) return { aside: '', html: '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>' };
+  const years = [...new Set(flow.items.map((it) => Number(it.dato.slice(0, 4))))].sort((a, b) => a - b);
+  const year = years.includes(Number(state.rentalCheckYear)) ? Number(state.rentalCheckYear) : years.at(-1);
+  const c = rentalCheck(flow.items, flow.ctx, year, { loans, taxBook: taxBook || null });
+  const aside = yearPick('rentalcheck', years, year);
+  const v = (x) => (x == null ? '<span class="num muted">–</span>' : `<span class="num${x < 0 ? ' neg' : ''}">${kr(x)}</span>`);
+  const d = (x) => (x == null ? '<span class="num"></span>' : Math.abs(x) < 1 ? '<span class="num pos">✓</span>' : `<span class="num ${x < 0 ? 'neg' : 'pos'}">${x > 0 ? '+' : ''}${kr(x)}</span>`);
+  const cells = (x) => `<td class="num${x < 0 ? ' neg' : ''}">${kr(x)}</td>`;
+  const dcell = (x) => (Math.abs(x) < 1 ? '<td class="num pos">✓</td>' : `<td class="num ${x < 0 ? 'neg' : 'pos'}">${x > 0 ? '+' : ''}${kr(x)}</td>`);
+  const tbl = (head, rows) => `<div class="table-wrap"><table class="tx-table mg-table">${head.length ? `<thead><tr>${head.map((h, k) => `<th${k ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.join('')}</tbody></table></div>`;
+  // A line taps open to its deep dive: per month (the lease's lines), what the expected figure is made
+  // of (the loans' terms, the billet's posts) and every posting behind the actual figure.
+  const detail = (r) => {
+    const parts = [];
+    if (r.months.length) {
+      parts.push(`<h4 class="rc-sub">Pr. måned</h4>${tbl(['', 'Forventet', 'Faktisk', 'Forskel'], r.months.map((x) => `<tr><td>${MONTHS[Number(x.ym.slice(5, 7)) - 1]}</td>${cells(x.expected)}${cells(x.actual)}${dcell(x.diff)}</tr>`))}`);
+    }
+    if (r.plan.length) {
+      parts.push(`<h4 class="rc-sub">Forventet</h4>${tbl([], r.plan.map((x) => `<tr><td>${esc([x.date ? day(x.date) : '', x.label].filter(Boolean).join(' · '))}${x.paid ? ' ✓' : ''}</td>${cells(x.kr)}</tr>`))}`);
+    }
+    parts.push(
+      r.postings.length
+        ? `<h4 class="rc-sub">Posteringer (${r.postings.length})</h4>${tbl([], r.postings.map((x) => `<tr><td>${esc(day(x.dato))}<br><small class="muted">${esc(x.tekst)}</small></td>${cells(x.kr)}</tr>`))}`
+        : '<p class="esp-empty">Ingen posteringer</p>'
+    );
+    return parts.join('');
+  };
+  const line = (r) => `<details class="rc-line">
+      <summary><span class="rc-name">${esc(r.label)} <span class="rc-chev" aria-hidden="true">›</span></span>${v(r.expected)}${v(r.actual)}${d(r.diff)}</summary>
+      <div class="rc-detail">${detail(r)}</div>
+    </details>`;
+  const known = c.rows.filter((r) => r.expected != null);
+  const rest = c.rows.filter((r) => r.expected == null);
+  return { aside, html: `
+    <section class="card">
+      <h2 class="card-title">Pr. post</h2>
+      <p class="card-subtitle">kr${c.partial && c.coveredTo ? ` · til ${day(c.coveredTo)}` : ''}</p>
+      <div class="rc-grid rc-headrow"><span></span><span class="num">Forventet</span><span class="num">Faktisk</span><span class="num">Forskel</span></div>
+      ${known.map(line).join('')}
+      <div class="rc-grid rc-total"><span>I alt</span>${v(c.total.expected)}${v(c.total.actual)}${d(c.total.diff)}</div>
+      ${rest.length ? `<h3 class="rt-sub">Uden forventet</h3>${rest.map(line).join('')}` : ''}
+    </section>` };
+}
+
 /** The years the VSO figures exist for this rental, oldest first. */
 function vsoYears(name, thisYear, vso) {
   const out = [];
@@ -212,8 +308,12 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
     if (!memo.has(y)) memo.set(y, rentalVso(y, { today }));
     return memo.get(y);
   };
-  const head = `${picker}${pagePick(RENTAL_PAGES.map(([id, label]) => ({ value: `rentalpage:${id}`, label })), `rentalpage:${page}`)}`;
+  const head = `${picker}${rentalPagePick(page)}`;
 
+  if (page === 'check') {
+    const c = checkPage(property, book, m.own, propertyTax[name], state, thisYear);
+    return `${picker}${rentalPagePick(page, c.aside)}${c.html}`;
+  }
   if (page === 'cash') {
     return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;
   }
@@ -224,13 +324,9 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   if (page === 'tax') {
     const years = vsoYears(name, thisYear, vso);
     const year = years.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : years.filter((y) => y < thisYear).at(-1) ?? years.at(-1);
-    const pills = years.length
-      ? `<nav class="hh-tabs tx-years" aria-label="Skatteår">${years
-          .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="rentaltax:${y}" aria-pressed="${y === year}">${y}</button>`)
-          .join('')}</nav>`
-      : '';
+    const aside = yearPick('rentaltax', years, year);
     const taxBook = propertyTax[name];
-    return `${head}${pills}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
+    return `${picker}${rentalPagePick(page, aside)}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
       taxBook ? propertyTaxCard(taxBook, years.length ? years : [thisYear]) : ''
     }`;
   }
@@ -240,5 +336,7 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   if (page === 'value') {
     return `${head}${valueCard(m.s)}${m.own.length ? loanCard(m.own, m.d, m.s.value) : ''}${costsCard(m.s)}`;
   }
-  return `${head}${rentalTopCard(property, m)}${keyFiguresCard(rentalKeyFigures(name, rentalCashYears(property, book), vso, thisYear))}${statusCard(m)}${tasksCard(name, book, loans)}`;
+  const flow = rentalItems(property, book);
+  const check = flow ? (y) => rentalCheck(flow.items, flow.ctx, y, { loans: m.own, taxBook: propertyTax[name] || null }).total.diff : null;
+  return `${head}${rentalTopCard(property, m)}${keyFiguresCard(rentalKeyFigures(name, rentalCashYears(property, book), vso, thisYear, check))}${statusCard(m)}${tasksCard(name, book, loans)}`;
 }
