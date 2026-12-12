@@ -158,9 +158,6 @@ function rerender() {
   // Rows opened to their postings (data-sc-fold) stay open, so a moved posting is seen moving.
   const folds = mainEl ? [...mainEl.querySelectorAll('[data-sc-fold][aria-expanded="true"]')].map((r) => r.dataset.scFold) : [];
   renderApp(store, marketState);
-  // Rental business's page bar: the open page's chip in view (centred when it can be).
-  const tab = mainEl && mainEl.querySelector('.rb-tabs .rb-tab.active');
-  if (tab) tab.parentElement.scrollLeft = tab.offsetLeft - (tab.parentElement.clientWidth - tab.offsetWidth) / 2;
   if (mainEl) {
     for (const key of folds) {
       const row = mainEl.querySelector(`[data-sc-fold="${CSS.escape(key)}"]`);
@@ -2430,9 +2427,14 @@ function bindEvents() {
     store.saveForskud(form.dataset.forskudForm, String(fd.get('person')), String(fd.get('felt')), raw === '' ? null : Number(raw));
   });
 
+  // Rental business's page menu (a <details>): a tap outside it closes it.
+  document.addEventListener('click', (e) => {
+    for (const d of document.querySelectorAll('details.rb-pick[open]')) if (!d.contains(e.target)) d.open = false;
+  });
+
   // Rental business: a swipe left or right on the page goes to the next or previous page (the page
-  // bar's data-rental-swipe = "previous|next"). Not inside something that scrolls sideways itself
-  // (the page bar, a wide table), and only a clearly sideways swipe.
+  // menu's data-rental-swipe = "previous|next"). Not inside something that scrolls sideways itself
+  // (a wide table), and only a clearly sideways swipe.
   let swipeFrom = null;
   document.addEventListener('touchstart', (e) => {
     swipeFrom = null;
@@ -2466,7 +2468,8 @@ function bindEvents() {
       const [key, id] = part.split(':');
       store.setSubView(key, id);
     }
-    window.scrollTo(0, 0);
+    // A dropdown in a section further down a page (Rental business: Skat (VSO)) keeps the place.
+    if (!sel.closest('.rb-section')) window.scrollTo(0, 0);
   });
 
   // Every card's view picker (src/viewPick.js): show the card as a table or as a chart

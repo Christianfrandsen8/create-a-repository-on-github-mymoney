@@ -1,15 +1,17 @@
 // Rental business: its own tab for the rentals from the udlejning tables (src/rental.js and
 // friends). An overview page with the key figures, and deep dives picked from the page menu at the
-// top (rentalPagePick: a sticky bar of chips, one per page, swipe between them; state.rentalPage):
+// top (rentalPagePick: the page's name with ▾, a panel of rows, sticky; swipe between pages; state.rentalPage):
 //   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
 //             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
 //   report    Årsrapport: the VSO year by year after tax, and what goes to Skat against what was
-//             reported (src/rentalReport.js)
-//   cash      Pengestrøm, Resultat (kontant) and Posteringer (src/rentalCashView.js)
-//   loans     the loans: restgæld, friværdi, belåningsgrad, then each loan's status, charts and plan
-//   tax       Skat (VSO): the Tax tab's VSO card for a year picked here, and the ejendomsskat per year
+//             reported (src/rentalReport.js); then Skat (VSO): the Tax tab's VSO card for a year
+//             picked here, and the ejendomsskat per year
+//   check     Faktisk mod forventet (src/rentalCheck.js), then Pengestrøm, Resultat (kontant) and
+//             Posteringer (src/rentalCashView.js)
+//   loans     Lån og værdi: restgæld, friværdi, belåningsgrad, each loan's status, charts and plan;
+//             then Værdi from the area index and the anskaffelsessum
 //   lease     Lejemål and the Årlige opgaver (NPI regulation, varmeregnskab, the loans' statements)
-//   value     Værdi ≈ from the area index, friværdi, and the anskaffelsessum
+// The old pages tax, cash and value open the page that now holds them (MERGED).
 // Several rentals: a pill per rental above the page dropdown (state.rentalView). In Danish, tables
 // and charts only, no prose (CLAUDE.md); every row on the overview opens its deep dive.
 
@@ -45,37 +47,35 @@ const ICONS = {
 };
 export const RENTAL_PAGES = [
   ['overview', 'Overblik', 'Nøgletal, status, opgaver'],
-  ['report', 'Årsrapport', 'År for år, efter skat, indberettet'],
-  ['check', 'Faktisk mod forventet', 'Husleje, aconto, lån, ejendomsskat'],
-  ['cash', 'Pengestrøm', 'Pr. år, resultat, posteringer'],
-  ['loans', 'Lån', 'Restgæld, ydelse, plan'],
-  ['tax', 'Skat (VSO)', '111, 117, 149, efter skat'],
+  ['report', 'Årsrapport', 'År for år, efter skat, Skat (VSO)'],
+  ['check', 'Faktisk mod forventet', 'Forventet, pengestrøm, posteringer'],
+  ['loans', 'Lån og værdi', 'Restgæld, plan, værdi, anskaffelse'],
   ['lease', 'Lejemål', 'Husleje, regulering, varmeregnskab'],
-  ['value', 'Værdi og friværdi', 'Værdi, friværdi, anskaffelse'],
 ];
+// Pages merged into another (Christian, 2026-12-12: fewer pages): an old id opens the page holding it.
+const MERGED = { tax: 'report', cash: 'check', value: 'loans' };
 
 /**
- * The page bar at the top (Christian, 2026-12-12: easier to move between the pages): every page as a
- * chip (icon and short name) in one row that scrolls sideways and stays at the top while the page
- * scrolls (sticky under the app's title bar); the open page dark. One tap to any page, no menu to
- * open. A page with its own control (a year dropdown) gets a row under it: the page's full name,
- * the control at the right. A swipe left or right on the page goes to the next or previous page (main.js,
- * data-rental-swipe). The open chip is scrolled into view after each draw (main.js).
+ * The page menu at the top: the open page's name as a heading with ▾; tapping opens a panel with
+ * every page as a row (icon, name, what it holds), like the app's own menu. A <details>, so it
+ * needs no script: picking a page (data-subview) redraws the tab, which closes it. The heading row
+ * (with the page's year dropdown at the right) stays at the top under the app's title bar while the
+ * page scrolls (Christian, 2026-12-12: easier to move between pages), and a swipe left or right on
+ * the page goes to the next or previous page (main.js, data-rental-swipe = "previous|next").
  */
 export function rentalPagePick(page, aside = '') {
   const cur = RENTAL_PAGES.find(([id]) => id === page) || RENTAL_PAGES[0];
-  const icon = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg>`;
+  const icon = (id) => `<span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></span>`;
   const at = RENTAL_PAGES.indexOf(cur);
   const near = (i) => (RENTAL_PAGES[i] ? RENTAL_PAGES[i][0] : '');
-  return `<nav class="rb-tabs" aria-label="Sider" data-rental-swipe="${near(at - 1)}|${near(at + 1)}">${RENTAL_PAGES.map(
-    ([id]) =>
-      `<button type="button" class="rb-tab${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span>${esc(TAB_NAMES[id])}</span></button>`
-  ).join('')}</nav>
-${aside ? `<div class="rb-head"><h2 class="rb-page-name">${esc(cur[1])}</h2>${aside}</div>` : ''}`;
+  return `<div class="rb-head" data-rental-swipe="${near(at - 1)}|${near(at + 1)}"><details class="rb-pick">
+      <summary><span class="rb-pick-name">${esc(cur[1])}</span><span class="rb-pick-caret" aria-hidden="true">▾</span></summary>
+      <nav class="rb-pick-panel" aria-label="Sider">${RENTAL_PAGES.map(
+        ([id, label, sub]) =>
+          `<button type="button" class="nav-row rb-pick-row${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span class="nav-row-text"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`
+      ).join('')}</nav>
+    </details>${aside}</div>`;
 }
-
-// Short names for the page bar's chips.
-const TAB_NAMES = { overview: 'Overblik', report: 'Årsrapport', check: 'Faktisk', cash: 'Pengestrøm', loans: 'Lån', tax: 'Skat', lease: 'Lejemål', value: 'Værdi' };
 
 /** A compact year dropdown at the right of the page menu (sets state via data-subview-select). */
 export function yearPick(key, years, year) {
@@ -87,7 +87,10 @@ export function yearPick(key, years, year) {
 }
 
 /** The page shown: state.rentalPage when it is one of the pages, else the overview. */
-export const rentalPageOf = (state) => (RENTAL_PAGES.some(([id]) => id === (state && state.rentalPage)) ? state.rentalPage : 'overview');
+export const rentalPageOf = (state) => {
+  const id = MERGED[state && state.rentalPage] || (state && state.rentalPage);
+  return RENTAL_PAGES.some(([p]) => p === id) ? id : 'overview';
+};
 
 function esc(v) {
   return String(v ?? '')
@@ -105,7 +108,7 @@ const day = (iso) => (iso ? iso.slice(0, 10).split('-').reverse().map(Number).jo
 const YEARS_SHOWN = 3;
 
 /** A row label that opens a deep dive. */
-const go = (label, page) => `<button type="button" class="sc-link rb-go" data-subview="rentalpage:${page}">${label} <span aria-hidden="true">›</span></button>`;
+const go = (label, page) => `<button type="button" class="sc-link rb-go" data-subview="rentalpage:${MERGED[page] || page}">${label} <span aria-hidden="true">›</span></button>`;
 
 /** The rental's VSO result (rubrik 149, the whole property) for a year, or null (not VSO, no data). */
 function vsoResult(name, year, vso) {
@@ -342,38 +345,35 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   };
   const head = `${picker}${rentalPagePick(page)}`;
 
+  // A section of a page that holds two of the old pages: its name, with its own year dropdown.
+  const section = (title, aside = '') => `<div class="rb-section"><h2 class="rb-section-name">${esc(title)}</h2>${aside}</div>`;
+
   if (page === 'check') {
+    // Faktisk mod forventet, then the account's Pengestrøm, Resultat (kontant) and Posteringer.
     const c = checkPage(property, book, m.own, propertyTax[name], state, thisYear);
-    return `${picker}${rentalPagePick(page, c.aside)}${c.html}`;
+    const cash = rentalCashHtml(property, book);
+    return `${picker}${rentalPagePick(page, c.aside)}${c.html}${cash ? `${section('Pengestrøm')}${cash}` : ''}`;
   }
   if (page === 'report') {
-    // From the first VSO year to next year (the next one from the lease and the loans' plan).
+    // Årsrapport from the first VSO year to next year (the next one from the lease and the loans'
+    // plan), then Skat (VSO) for a year picked in its own dropdown, and the ejendomsskat.
     const years = [];
     for (let y = thisYear - 8; y <= thisYear + 1; y += 1) years.push(y);
     const report = rentalReport({ name, owner: RENTAL_OWNER, years, vso, skat: tradeBook.skat || [], typed: (state.household || {}).forskud || {} });
-    return `${head}${reportCard(report, VSO_WITHDRAWAL_RATE)}${reportedCard(report)}`;
-  }
-  if (page === 'cash') {
-    return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;
+    const taxYears = vsoYears(name, thisYear, vso);
+    const year = taxYears.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : taxYears.filter((y) => y < thisYear).at(-1) ?? taxYears.at(-1);
+    const taxBook = propertyTax[name];
+    return `${head}${reportCard(report, VSO_WITHDRAWAL_RATE)}${reportedCard(report)}${
+      year != null ? `${section('Skat (VSO)', yearPick('rentaltax', taxYears, year))}${vsoCard(state, year)}` : ''
+    }${taxBook ? propertyTaxCard(taxBook, taxYears.length ? taxYears : [thisYear]) : ''}`;
   }
   if (page === 'loans') {
-    if (!m.own.length) return `${head}<section class="card"><p class="esp-empty">Ingen lån</p></section>`;
-    return `${head}${loanCard(m.own, m.d, m.s.value)}${m.own.map((l) => loanDetailCard(l, iso)).join('')}`;
-  }
-  if (page === 'tax') {
-    const years = vsoYears(name, thisYear, vso);
-    const year = years.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : years.filter((y) => y < thisYear).at(-1) ?? years.at(-1);
-    const aside = yearPick('rentaltax', years, year);
-    const taxBook = propertyTax[name];
-    return `${picker}${rentalPagePick(page, aside)}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
-      taxBook ? propertyTaxCard(taxBook, years.length ? years : [thisYear]) : ''
-    }`;
+    // The loans (restgæld, friværdi, each loan's charts and plan), then Værdi and Anskaffelsessum.
+    const loanHtml = m.own.length ? `${loanCard(m.own, m.d, m.s.value)}${m.own.map((l) => loanDetailCard(l, iso)).join('')}` : '';
+    return `${head}${loanHtml}${m.own.length ? section('Værdi') : ''}${valueCard(m.s)}${costsCard(m.s)}`;
   }
   if (page === 'lease') {
     return `${head}${leaseCard(m.s) || '<section class="card"><p class="esp-empty">Intet lejemål</p></section>'}${rentalJobsCard(property, book, loans)}`;
-  }
-  if (page === 'value') {
-    return `${head}${valueCard(m.s)}${m.own.length ? loanCard(m.own, m.d, m.s.value) : ''}${costsCard(m.s)}`;
   }
   const flow = rentalItems(property, book);
   const check = flow ? (y) => rentalCheck(flow.items, flow.ctx, y, { loans: m.own, taxBook: propertyTax[name] || null }).total.diff : null;

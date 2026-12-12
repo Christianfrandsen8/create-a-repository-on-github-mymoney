@@ -22,10 +22,14 @@ test('the page shown: a known page, else the overview', () => {
   assert.equal(rentalPageOf({ rentalPage: 'loans' }), 'loans');
   assert.equal(rentalPageOf({ rentalPage: 'nope' }), 'overview');
   assert.equal(rentalPageOf({}), 'overview');
-  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'report', 'check', 'cash', 'loans', 'tax', 'lease', 'value']);
+  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'report', 'check', 'loans', 'lease']);
+  // The merged pages' old ids open the page that holds them now.
+  assert.equal(rentalPageOf({ rentalPage: 'tax' }), 'report');
+  assert.equal(rentalPageOf({ rentalPage: 'cash' }), 'check');
+  assert.equal(rentalPageOf({ rentalPage: 'value' }), 'loans');
 });
 
-test('every page renders with the page bar, and the overview links to its deep dives', () => {
+test('every page renders with the page menu, and the overview links to its deep dives', () => {
   const property = { ejendom: 'R', type: 'udlejning', koebspris: '1000000', koebsdato: '2021-05-01', prisomraade: 'X' };
   const book = {
     ready: true,
@@ -46,9 +50,9 @@ test('every page renders with the page bar, and the overview links to its deep d
   const today = new Date('2026-06-15T12:00:00Z');
   for (const [id] of RENTAL_PAGES) {
     const html = rentalBusinessHtml(property, { book, state: { rentalPage: id }, today });
-    assert.match(html, /<nav class="rb-tabs"/);
-    assert.match(html, new RegExp(`rb-tab active" data-subview="rentalpage:${id}"`));
-    assert.equal((html.match(/class="rb-tab[ "]/g) || []).length, RENTAL_PAGES.length);
+    assert.match(html, /<details class="rb-pick">/);
+    assert.match(html, new RegExp(`rb-pick-row active" data-subview="rentalpage:${id}"`));
+    assert.equal((html.match(/rb-pick-row/g) || []).length, RENTAL_PAGES.length);
     // A swipe goes to the neighbouring pages; none before the first or after the last.
     const i = RENTAL_PAGES.findIndex(([p]) => p === id);
     const near = (j) => (RENTAL_PAGES[j] ? RENTAL_PAGES[j][0] : '');
@@ -56,6 +60,7 @@ test('every page renders with the page bar, and the overview links to its deep d
   }
   const overview = rentalBusinessHtml(property, { book, state: {}, today });
   assert.match(overview, /data-subview="rentalpage:lease">Depositum/);
+  assert.match(overview, /data-subview="rentalpage:loans">Anskaffelsessum/);
   assert.match(overview, /1,200,000/);
 });
 

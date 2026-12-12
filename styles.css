@@ -8047,15 +8047,20 @@ body:not(.locked) .boot {
 .sc-link.rb-go { margin: 0; border: 0; background: none; padding: 0; font: inherit; color: var(--ink-primary); text-align: left; letter-spacing: normal; cursor: pointer; }
 .sc-link.rb-go span { color: var(--ink-muted); font-weight: 700; }
 
-/* Rental business: the page bar (a chip per page, one row that scrolls sideways, sticky under the
-   app's title bar), then the open page's name with its year dropdown at the right */
-.rb-tabs { position: sticky; top: calc(var(--rb-top, 64px) + env(safe-area-inset-top, 0px)); z-index: 30; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin: 0 0 6px; padding: 6px 0 8px; background: rgba(236, 227, 214, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.rb-tabs::-webkit-scrollbar { display: none; }
-.rb-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--bg-card); color: var(--ink-primary); border-radius: 999px; padding: 7px 13px 7px 10px; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.rb-tab svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.rb-tab.active { background: var(--ink-primary); border-color: var(--ink-primary); color: #f6ede1; }
-.rb-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; min-height: 38px; }
-.rb-page-name { margin: 0; font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif); font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--ink-primary); }
+/* Rental business: the page menu (the open page's name with ▾; a panel of rows like the app's menu).
+   The heading row stays at the top under the app's title bar while the page scrolls. */
+.rb-pick { position: relative; margin: 2px 0 14px; }
+.rb-pick > summary { list-style: none; display: inline-flex; align-items: baseline; gap: 8px; cursor: pointer; padding: 4px 2px; -webkit-tap-highlight-color: transparent; }
+.rb-pick > summary::-webkit-details-marker { display: none; }
+.rb-pick-name { font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif); font-size: 28px; font-weight: 600; line-height: 1.1; color: var(--ink-primary); }
+.rb-pick-caret { font-size: 14px; color: var(--ink-muted); transition: transform 0.15s ease; }
+.rb-pick[open] .rb-pick-caret { transform: rotate(180deg); }
+.rb-pick-panel { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; max-width: 420px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 22px; padding: 8px; box-shadow: 0 18px 40px -18px rgba(59, 47, 41, 0.45); display: flex; flex-direction: column; }
+.rb-head { position: sticky; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 4px 0 8px; background: #ece3d6; }
+.rb-head .rb-pick { position: static; margin: 0; flex: 1; min-width: 0; }
+/* A page holding two parts: the second part's name, with its own year dropdown at the right */
+.rb-section { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 12px; }
+.rb-section-name { margin: 0; font-family: var(--font-display, 'Cormorant Garamond', Georgia, serif); font-size: 24px; font-weight: 600; line-height: 1.1; color: var(--ink-primary); }
 .rb-year select { font-size: 15px; font-weight: 600; padding: 7px 8px 7px 14px; }
 
 /* Rental business → Faktisk mod forventet: each line a grid row that taps open to its deep dive */
