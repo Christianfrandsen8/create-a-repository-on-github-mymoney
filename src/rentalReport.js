@@ -33,7 +33,7 @@ function ownerYear(name, owner, year, vso) {
     if (p.owner !== owner) continue;
     const r = p.rentals.find((x) => x.ejendom === name);
     const o = r && r.owners.find((x) => x.owner === owner);
-    if (o) return { o, p };
+    if (o) return { o, p, r };
   }
   return null;
 }
@@ -64,6 +64,9 @@ export function rentalReport({ name, owner, years, vso, skat = [], typed = {} })
     const abs = (v) => (v == null ? null : Math.abs(v));
     const forskudProfit = typedOf(feltProfit) ?? abs(saved(year, 'forskudsopgørelse', '111'));
     const forskudInterest = typedOf('488') ?? abs(saved(year, 'forskudsopgørelse', '117'));
+    // Where a reported figure was read: typed in from TastSelv, else the saved forskudsopgørelse.
+    const forskudFrom = (felt, rubrik) => (typedOf(felt) != null ? 'TastSelv' : saved(year, 'forskudsopgørelse', rubrik) != null ? 'Forskudsopg.' : null);
+    const aarsFrom = (rubrik) => (saved(year, 'årsopgørelse', rubrik) != null ? 'Årsopg.' : null);
     return {
       year,
       income: o.profit.income ?? Math.max(0, profit),
@@ -78,21 +81,33 @@ export function rentalReport({ name, owner, years, vso, skat = [], typed = {} })
       taxTotal: t.taxTotal,
       extraTotal: t.extraTotal,
       monthly: t.personal / 12,
+      rate: t.rate,
+      // What each figure is made of (the rows' Udregning): income and cost parts by label, the
+      // loans' rente and bidrag. Labels lose the year-specific bits so the years line up.
+      parts: {
+        income: o.profit.parts.filter((x) => x.amount > 0).map(clean),
+        costs: o.profit.parts.filter((x) => x.amount <= 0).map(clean),
+        interest: o.interest.parts.map(clean),
+      },
+      costsFrom: f.r.costsFrom,
       reported: {
         aars: {
-          111: { app: profit, skat: saved(year, 'årsopgørelse', '111') },
-          117: { app: o.interest.amount, skat: abs(saved(year, 'årsopgørelse', '117')) },
-          149: { app: o.result.amount, skat: abs(saved(year, 'årsopgørelse', '149')) },
+          111: { app: profit, skat: saved(year, 'årsopgørelse', '111'), kilde: aarsFrom('111') },
+          117: { app: o.interest.amount, skat: abs(saved(year, 'årsopgørelse', '117')), kilde: aarsFrom('117') },
+          149: { app: o.result.amount, skat: abs(saved(year, 'årsopgørelse', '149')), kilde: aarsFrom('149') },
         },
         forskud: {
-          profit: { felt: feltProfit, app: Math.abs(profit), skat: forskudProfit },
-          488: { felt: '488', app: o.interest.amount, skat: forskudInterest },
+          profit: { felt: feltProfit, app: Math.abs(profit), skat: forskudProfit, kilde: forskudFrom(feltProfit, '111') },
+          488: { felt: '488', app: o.interest.amount, skat: forskudInterest, kilde: forskudFrom('488', '117') },
         },
       },
     };
   });
   return { years: rows.map((r) => r.year), rows, rate: after.length ? after[0].rate : null };
 }
+
+/** A part's label without what differs from year to year (term count, owner share, carried year). */
+const clean = (x) => ({ label: String(x.label).replace(/, \d+ terminer/, '').replace(/ · \d+ %$/, '').replace(/ \(som \d{4}\)$/, ''), amount: x.amount });
 
 /** Whether an app figure matches the reported one (rounded to kroner, as on the forms). */
 export const reportMatches = (c) => c.skat != null && vsoMatches(Math.round(c.app), c.skat);
@@ -110,32 +125,97 @@ const kr = (v) => {
 };
 const pct = (x) => `${Math.round(x * 100)} %`;
 
-/** Card: the årsrapport table, one column per year. */
+/**
+ * Rows that tap open to their Udregning (data-rr-row, the detail rows data-rr-of; toggled in main.js,
+ * a click or a double click): sub-rows with the same year columns.
+ */
+const tap = (key, label, cells, cls = '') =>
+  `<tr class="rr-tap ${cls}" data-rr-row="${esc(key)}"><td>${esc(label)} <span class="fs-chev" aria-hidden="true">›</span></td>${cells}</tr>`;
+function detail(key, rows, subs) {
+  return subs
+    .map(
+      (sub) =>
+        `<tr class="rr-detail" data-rr-of="${esc(key)}" hidden><td>${esc(sub.label)}</td>${rows
+          .map((r) => {
+            const v = sub.value(r);
+            return v == null ? '<td class="num muted">–</td>' : `<td class="num${Math.round(v) < 0 ? ' neg' : ''}">${sub.pct ? pct(v) : kr(v)}</td>`;
+          })
+          .join('')}</tr>`
+    )
+    .join('');
+}
+/** The labels of a kind of part over all years, in first-seen order, as sub-rows. */
+function partRows(rows, kind, sign = 1) {
+  const labels = [];
+  for (const r of rows) for (const x of r.parts[kind]) if (!labels.includes(x.label)) labels.push(x.label);
+  return labels.map((label) => ({
+    label,
+    value: (r) => {
+      const hit = r.parts[kind].filter((x) => x.label === label);
+      return hit.length ? sign * hit.reduce((t, x) => t + x.amount, 0) : null;
+    },
+  }));
+}
+
+/** Card: the årsrapport table, one column per year; every row taps open to how it is worked out. */
 export function reportCard(report, withdrawalRate) {
   const { rows } = report;
   if (!rows.length) return '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>';
   const cell = (v) => `<td class="num${Math.round(v) < 0 ? ' neg' : ''}">${kr(v)}</td>`;
-  const line = (label, pick, cls = '', sign = 1) => `<tr class="${cls}"><td>${esc(label)}</td>${rows.map((r) => cell(sign * pick(r))).join('')}</tr>`;
   const rate = report.rate ?? 0.22;
+  const line = (key, label, pick, subs, cls = '', sign = 1) => `${tap(key, label, rows.map((r) => cell(sign * pick(r))).join(''), cls)}${detail(key, rows, subs)}`;
+  const prev = (r, field) => {
+    const i = rows.indexOf(r);
+    return i > 0 ? rows[i - 1][field] : 0;
+  };
   return `
     <section class="card" id="rentalReport">
       <h2 class="card-title">Årsrapport</h2>
-      <p class="card-subtitle">kr</p>
+      <p class="card-subtitle">kr · › tryk for udregning</p>
       <div class="table-wrap"><table class="tx-table mg-table rr-table">
         <thead><tr><th></th>${rows.map((r) => `<th class="num">${r.year}</th>`).join('')}</tr></thead>
         <tbody>
-          ${line('Indtægter', (r) => r.income)}
-          ${line('Ejerudgifter', (r) => r.costs, '', -1)}
-          ${line('Overskud før renter (111)', (r) => r.profit, 'tx-subtotal')}
-          ${line('Renter (117)', (r) => r.interest, '', -1)}
-          ${line('Resultat før skat (149)', (r) => r.result, 'tx-subtotal')}
-          ${line(`VSO-skat ${pct(rate)}`, (r) => r.tax, '', -1)}
-          ${line('Resultat efter skat i VSO', (r) => r.after, 'tx-subtotal')}
-          ${line(`Skat ved udtræk ${pct(withdrawalRate - rate)}`, (r) => r.extra, '', -1)}
-          ${line('Resultat efter skat personligt', (r) => r.personal, 'tx-subtotal')}
-          ${line('Pr. måned efter skat', (r) => r.monthly)}
-          ${line('Akkumuleret VSO-skat', (r) => r.taxTotal, 'rr-acc')}
-          ${line('Akkumuleret skattegæld', (r) => r.extraTotal, 'rr-acc')}
+          ${line('income', 'Indtægter', (r) => r.income, partRows(rows, 'income'))}
+          ${line('costs', 'Ejerudgifter', (r) => r.costs, partRows(rows, 'costs'), '', -1)}
+          ${line('profit', 'Overskud før renter (111)', (r) => r.profit, [
+            { label: 'Indtægter', value: (r) => r.income },
+            { label: 'Ejerudgifter', value: (r) => -r.costs },
+          ], 'tx-subtotal')}
+          ${line('interest', 'Renter (117)', (r) => r.interest, partRows(rows, 'interest', -1), '', -1)}
+          ${line('result', 'Resultat før skat (149)', (r) => r.result, [
+            { label: 'Overskud før renter', value: (r) => r.profit },
+            { label: 'Renter', value: (r) => -r.interest },
+          ], 'tx-subtotal')}
+          ${line('tax', `VSO-skat ${pct(rate)}`, (r) => r.tax, [
+            { label: 'Resultat før skat', value: (r) => Math.max(0, r.result) },
+            { label: 'Sats', value: (r) => r.rate, pct: true },
+            { label: 'VSO-skat', value: (r) => -r.tax },
+          ], '', -1)}
+          ${line('after', 'Resultat efter skat i VSO', (r) => r.after, [
+            { label: 'Resultat før skat', value: (r) => r.result },
+            { label: 'VSO-skat', value: (r) => -r.tax },
+          ], 'tx-subtotal')}
+          ${line('extra', `Skat ved udtræk ${pct(withdrawalRate - rate)}`, (r) => r.extra, [
+            { label: `Resultat × ${pct(withdrawalRate)}`, value: (r) => -Math.max(0, r.result) * withdrawalRate },
+            { label: 'Betalt VSO-skat', value: (r) => r.tax },
+            { label: 'Skat ved udtræk', value: (r) => -r.extra },
+          ], '', -1)}
+          ${line('personal', 'Resultat efter skat personligt', (r) => r.personal, [
+            { label: 'Resultat efter skat i VSO', value: (r) => r.after },
+            { label: 'Skat ved udtræk', value: (r) => -r.extra },
+          ], 'tx-subtotal')}
+          ${line('monthly', 'Pr. måned efter skat', (r) => r.monthly, [
+            { label: 'Efter skat personligt', value: (r) => r.personal },
+            { label: '÷ 12', value: (r) => r.monthly },
+          ])}
+          ${line('taxTotal', 'Akkumuleret VSO-skat', (r) => r.taxTotal, [
+            { label: 'Året før', value: (r) => prev(r, 'taxTotal') },
+            { label: 'Årets VSO-skat', value: (r) => r.tax },
+          ], 'rr-acc')}
+          ${line('extraTotal', 'Akkumuleret skattegæld', (r) => r.extraTotal, [
+            { label: 'Året før', value: (r) => prev(r, 'extraTotal') },
+            { label: 'Årets skat ved udtræk', value: (r) => r.extra },
+          ], 'rr-acc')}
         </tbody>
       </table></div>
     </section>`;
@@ -150,33 +230,41 @@ export function reportedCard(report) {
   const { rows } = report;
   if (!rows.length) return '';
   const blank = '<td class="num muted">–</td>';
-  const block = (label, pick) => {
+  // The beregnet row taps open to its parts and where each reported figure was read.
+  const block = (key, label, pick, subs) => {
     const cells = rows.map((r) => pick(r));
     const any = cells.some((c) => c.skat != null);
     const differs = cells.some((c) => c.skat != null && !reportMatches(c));
+    const source = any ? `<tr class="rr-detail" data-rr-of="${esc(key)}" hidden><td>Indberettet fra</td>${cells.map((c) => `<td class="num muted">${esc(c.kilde || '–')}</td>`).join('')}</tr>` : '';
     return `
-      <tr class="tx-subtotal"><td>${esc(label)}</td>${cells.map((c) => `<td class="num">${kr(c.app)}</td>`).join('')}</tr>
+      ${tap(key, label, cells.map((c) => `<td class="num">${kr(c.app)}</td>`).join(''), 'tx-subtotal')}${detail(key, rows, subs)}${source}
       <tr class="rr-sub"><td>Indberettet</td>${cells
         .map((c) => (c.skat == null ? blank : `<td class="num">${kr(c.skat)}${reportMatches(c) ? ' <span class="pos">✓</span>' : ''}</td>`))
         .join('')}</tr>
       ${any && differs ? `<tr class="rr-sub"><td>Forskel</td>${cells.map((c) => (c.skat == null || reportMatches(c) ? '<td></td>' : `<td class="num neg">${kr(c.skat - Math.round(c.app))}</td>`)).join('')}</tr>` : ''}`;
   };
+  const profitParts = [...partRows(rows, 'income'), ...partRows(rows, 'costs')];
+  const interestParts = partRows(rows, 'interest');
+  const resultParts = [
+    { label: '111 Overskud før renter', value: (r) => r.profit },
+    { label: '117 Renteudgifter', value: (r) => -r.interest },
+  ];
   const head = (title) => `<tr class="rr-section"><th colspan="${rows.length + 1}">${esc(title)}</th></tr>`;
   const anyLoss = rows.some((r) => r.reported.forskud.profit.felt === '435');
   return `
     <section class="card" id="rentalReported">
       <h2 class="card-title">Indberetning til Skat</h2>
-      <p class="card-subtitle">kr · beregnet mod indberettet</p>
+      <p class="card-subtitle">kr · beregnet mod indberettet · › tryk for udregning</p>
       <div class="table-wrap"><table class="tx-table mg-table rr-table">
         <thead><tr><th></th>${rows.map((r) => `<th class="num">${r.year}</th>`).join('')}</tr></thead>
         <tbody>
           ${head('Årsopgørelse')}
-          ${block('111 Overskud før renter', (r) => r.reported.aars[111])}
-          ${block('117 Renteudgifter', (r) => r.reported.aars[117])}
-          ${block('149 Resultat', (r) => r.reported.aars[149])}
+          ${block('r111', '111 Overskud før renter', (r) => r.reported.aars[111], profitParts)}
+          ${block('r117', '117 Renteudgifter', (r) => r.reported.aars[117], interestParts)}
+          ${block('r149', '149 Resultat', (r) => r.reported.aars[149], resultParts)}
           ${head('Forskudsopgørelse')}
-          ${block(anyLoss ? 'Felt 221 / 435 Overskud før renter' : 'Felt 221 Overskud før renter', (r) => r.reported.forskud.profit)}
-          ${block('Felt 488 Renteudgifter', (r) => r.reported.forskud[488])}
+          ${block('f221', anyLoss ? 'Felt 221 / 435 Overskud før renter' : 'Felt 221 Overskud før renter', (r) => r.reported.forskud.profit, profitParts)}
+          ${block('f488', 'Felt 488 Renteudgifter', (r) => r.reported.forskud[488], interestParts)}
         </tbody>
       </table></div>
       <p class="tb-note">✓ som indberettet</p>
