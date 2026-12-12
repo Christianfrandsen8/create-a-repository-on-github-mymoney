@@ -15,9 +15,10 @@ import { mortgageSchedule } from './mortgage.js';
 import { DEFAULT_LOAN_REPAY, PRIVATE_TABLE, SHARED_TABLE, OTHER_POST, employerPaid, loanParts, overviewRows, withCustomLines, actualPerMonth, disposableRows, rowMonths, rowPostings, spendByMonth, leftToInvest, periodMonths, placeOf, shareJointCategories, sharedCostsTable, splitHalves, transfersTo, unbudgetedSection, wholeMonths } from './sharedCosts.js';
 import { getNetCost, getNextPurchase, normalizeEmployeePlan } from './employeeShares.js';
 import { accountsIn, classify, coverageRanges } from './spending.js';
-import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
+import { HOUSING_POST, ONE_OFF, moveOptions, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
 import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
+import { asSpending, monthBars, postingsList as txList } from './postingsDive.js';
 import { planForMonth } from './investmentPlanView.js';
 import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 import { rentalBook } from './rentalBook.js';
@@ -185,29 +186,49 @@ function postingsList(post) {
  * Returns { fold, part } to put on the row and after it; both empty when there are no postings.
  */
 const CHEVRON = '<span class="sc-chevron" aria-hidden="true">▸</span>';
-const NO_TX = { fold: '', part: '', cls: '', mark: '' };
-const shortDate = (d) => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.${d.slice(2, 4)}`;
-function txFold(key, r, s, who, cols, tag = 'tr') {
+export const NO_TX = { fold: '', part: '', cls: '', mark: '' };
+export function txFold(key, r, s, who, cols, tag = 'tr', edit = null) {
   const list = rowPostings(r, s.allMonths || s.months || [], s.months || [], who);
   if (!list.length) return NO_TX;
   const k = `tx:${key}`;
-  const sum = list.reduce((t, x) => t - Number(x.beloeb || 0), 0);
   const all = s.allMonths || s.months || [];
-  const bars = spendByMonth(list, rowMonths(r, all, s.months || []));
-  // The budget, kr a month, as a dashed line across the bars (card 2: the person's own).
+  // The budget, kr a month, dashed across the bars (card 2: the person's own).
   const budget = Number((r.budget && (who ? r.budget[who] : r.budget.total)) || 0);
-  const top = Math.max(1, budget, ...bars.map((b) => b.kr));
-  const MON = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
-  const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1)}%`;
-  const dash = budget > 0 ? `<b class="sc-tx-budget" style="bottom:${pct(budget)}"></b>` : '';
-  const chart = `<div class="sc-tx-chart" role="img" aria-label="Forbrug pr. måned">${bars
-    .map((b) => `<span class="sc-tx-col"><small>${Math.abs(b.kr) >= 0.5 ? kr(b.kr) : ''}</small><span class="sc-tx-track"><i${budget > 0 && b.kr > budget + 0.5 ? ' class="over"' : ''} style="height:${pct(b.kr)}"></i>${dash}</span><small>${MON[Number(b.month.slice(5, 7)) - 1]}</small></span>`)
-    .join('')}</div>`;
-  const items = chart + `<ul class="sc-tx-list">${list
-    .map((x) => `<li><span class="sc-tx-date">${esc(shortDate(String(x.dato)))}</span><span class="sc-tx-text">${esc(x.tekst || '–')}${x.paidBy ? ' <small>½</small>' : ''}</span><span class="num">${kr(-Number(x.beloeb || 0))}</span></li>`)
-    .join('')}<li class="sc-tx-sum"><span></span><span>${list.length} postering${list.length === 1 ? '' : 'er'}</span><span class="num">${kr(sum)}</span></li></ul>`;
+  const items = monthBars(spendByMonth(list, rowMonths(r, all, s.months || [])), { budget }) + txList(asSpending(list).map((x, i) => (edit ? { ...x, edit: edit(list[i]) } : x)));
   const part = tag === 'tr' ? `<tr class="sc-tx sc-folded" data-sc-part="${esc(k)}"><td colspan="${cols}">${items}</td></tr>` : `<li class="sc-tx sc-folded" data-sc-part="${esc(k)}">${items}</li>`;
   return { fold: ` data-sc-fold="${esc(k)}" aria-expanded="false" tabindex="0" role="button"`, part, cls: ' sc-foldable', mark: CHEVRON };
+}
+
+/**
+ * The dropdown that relabels a private posting (Privatudgifter page and card 2's deep dive): a 2A
+ * line, a category or Engangsudgift. Budgeted lines are sent as '2a:post|line'; on a budgeted posting
+ * a category is sent as '-:category', so it leaves 2A (household.privateMoves '-'). See
+ * store.applyPostingChoices. Waits for Gem in the bar at the bottom (pendingMoves.js).
+ */
+export function privateSelect(model, x, oneOff = false) {
+  const h = model.household || {};
+  const targets = privateTargets(model.privateStructure[0]);
+  const inBudget = !oneOff && x.place && x.place.post !== OTHER_POST;
+  const here = inBudget ? `2a:${x.place.post}|${x.place.line}` : oneOff ? 'oneoff' : x.category;
+  const opt = (value, label) => `<option value="${esc(value)}"${value === here ? ' selected' : ''}>${esc(label)}</option>`;
+  const cats = moveTo(h).map(([id, label]) => opt(inBudget ? `-:${id}` : id, label)).join('');
+  return `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}"><optgroup label="Budgetteret">${targets
+    .map(([v, label]) => opt(`2a:${v}`, label))
+    .join('')}</optgroup><optgroup label="Ikke budgetteret">${cats}${opt('oneoff', 'Engangsudgift')}</optgroup></select></label>`;
+}
+
+/**
+ * The dropdown that moves a budget-account posting (card 1's 1A, Boligudgifter) to another post or
+ * line of 1A, or to Engangsudgift (household.postMoves; as Boligudgifter's "Flyt til"). A part of a
+ * cut posting moves the whole posting. The Madkonto (1B) has one post, so its postings get none.
+ */
+export function sharedMoveSelect(model, x) {
+  if (x.section !== '1A') return '';
+  const h = model.household || {};
+  const key = x.parentKey || x.key;
+  const current = (h.postMoves || {})[key] || '';
+  const opts = moveOptions(model.sharedStructure.find((sec) => sec.id === '1A')).map((o) => `<option value="${esc(o.value)}"${o.value === current ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
+  return `<label class="hs-move"><span class="sr-only">Flyt ${esc(x.tekst || '')}</span><select data-housing-move="${esc(key)}"><option value=""${current ? '' : ' selected'}>${current ? 'Appens forslag' : 'Flyt til …'}</option>${opts}</select></label>`;
 }
 
 /** Each card's own budget form: card 1 the joint accounts, card 2 the private lines. */
@@ -371,7 +392,7 @@ function exLoanRow(s, split) {
 }
 
 /** The budget/actual/difference table for a set of sections (1 or 2). */
-function budgetTable(table, totalLabel, { split = true } = {}) {
+function budgetTable(table, totalLabel, { split = true, edit = null } = {}) {
   const body = table.sections
     .map(
       (s) => `
@@ -395,10 +416,10 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
             const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = (tx) => (folds ? `sc-line${tx.cls} sc-folded" data-sc-part="${esc(key)}` : `sc-line${tx.cls}`);
             const cols = split ? 6 : 4;
-            const own = folds || p.loan ? NO_TX : txFold(key, p, s, null, cols);
+            const own = folds || p.loan ? NO_TX : txFold(key, p, s, null, cols, 'tr', edit);
             return `${rowHtml(own.mark + label, p, `sc-post${p.lines.length ? '' : ' sc-single'}${folds ? ' sc-foldable' : own.cls}`, fold || own.fold, split)}${own.part}${p.lines
               .map((l) => {
-                const tx = txFold(`${key}:${l.label}`, l, s, null, cols);
+                const tx = txFold(`${key}:${l.label}`, l, s, null, cols, 'tr', edit);
                 return rowHtml(tx.mark + esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag'), l, lineCls(tx), tx.fold, split) + tx.part;
               })
               .join('')}`;
@@ -432,7 +453,7 @@ function budgetTable(table, totalLabel, { split = true } = {}) {
 // pick(row) gives { budget, actual } for the person shown (card 2) or the household (card 1).
 const totalPick = (r) => ({ budget: r.budget.total || 0, actual: r.actual });
 
-function budgetChart(table, totalLabel, pick = totalPick, totalRow = table, who = null) {
+function budgetChart(table, totalLabel, pick = totalPick, totalRow = table, who = null, edit = null) {
   const none = (r) => {
     const { budget, actual } = pick(r);
     return !budget && Math.abs(actual) < 0.5;
@@ -460,7 +481,7 @@ function budgetChart(table, totalLabel, pick = totalPick, totalRow = table, who 
       ${posts
         .map(
           (s) => `<p class="sc-chart-h">${esc(s.title)} <small>${esc(span(s.months))}</small>${s.unbudgeted ? ' <button type="button" class="sc-link" data-subview="spending:private" aria-label="Åbn privatudgifterne">Se ›</button>' : ''}</p>
-        <ul class="sc-bars">${s.posts.map((p) => bar(postLabel(p), p, '', max, s.unbudgeted, p.loan ? undefined : txFold(`chart:${who || ''}:${s.id}:${p.post}`, p, s, who, 1, 'li'))).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
+        <ul class="sc-bars">${s.posts.map((p) => bar(postLabel(p), p, '', max, s.unbudgeted, p.loan ? undefined : txFold(`chart:${who || ''}:${s.id}:${p.post}`, p, s, who, 1, 'li', edit))).join('')}${table.sections.length > 1 ? bar(`I alt ${esc(s.title.toLowerCase())}`, s, 'sc-bar-sub', topOf(s), s.unbudgeted) : ''}</ul>`
         )
         .join('')}
       <ul class="sc-bars">${bar(esc(totalLabel), totalRow, 'sc-bar-total', totalTop, totalRow.plain)}</ul>
@@ -495,7 +516,7 @@ const personTotal = (priv) => ({
  * With spending that has no budget line: the budgeted table ends with I alt budgetterede, then a second
  * table with only Faktisk (per category, I alt ikke budgetteret) and I alt forbrug = all spending.
  */
-function personTable(priv, who) {
+function personTable(priv, who, edit = null) {
   const pick = personPick(who);
   const row = (label, r, cls, attrs = '') => {
     const { budget, actual } = pick(r);
@@ -503,7 +524,7 @@ function personTable(priv, who) {
   };
   const plainRow = (label, r, cls, attrs = '') => `<tr class="${cls}"${attrs}><th scope="row">${label}</th><td class="num">${kr(pick(r).actual)}</td></tr>`;
   const categoryRow = (s, p) => {
-    const tx = txFold(`${who}:${s.id}:${p.post}`, p, s, who, 2);
+    const tx = txFold(`${who}:${s.id}:${p.post}`, p, s, who, 2, 'tr', edit);
     return plainRow(tx.mark + postLabel(p), p, `sc-post sc-single${tx.cls}`, tx.fold) + tx.part;
   };
   const none = (r) => {
@@ -528,10 +549,10 @@ function personTable(priv, who) {
             const toLoan = p.loan ? ' <button type="button" class="sc-link" data-subview="spending:mortgage" aria-label="Åbn realkreditlånet">Lån ›</button>' : '';
             const label = `${folds ? `<span class="sc-chevron" aria-hidden="true">▸</span>` : ''}${esc(p.label)}${toLoan}`;
             const lineCls = (tx) => (folds ? `sc-line${tx.cls} sc-folded" data-sc-part="${esc(key)}` : `sc-line${tx.cls}`);
-            const own = folds || p.loan ? NO_TX : txFold(key, p, s, who, 4);
+            const own = folds || p.loan ? NO_TX : txFold(key, p, s, who, 4, 'tr', edit);
             return `${row(own.mark + label, p, `sc-post${folds ? ' sc-foldable' : ` sc-single${own.cls}`}`, fold || own.fold)}${own.part}${p.lines
               .map((l) => {
-                const tx = txFold(`${key}:${l.label}`, l, s, who, 4);
+                const tx = txFold(`${key}:${l.label}`, l, s, who, 4, 'tr', edit);
                 return row(tx.mark + esc(l.label), l, lineCls(tx), tx.fold) + tx.part;
               })
               .join('')}`;
@@ -599,10 +620,11 @@ function withUnbudgeted(model, who) {
  * Shown as a table or a bar chart (state.privateView).
  */
 function personPart(model, who, view = 'table') {
+  const edit = (x) => privateSelect(model, x, false);
   const pick = personPick(who);
   const priv = withUnbudgeted(model, who);
   return `${model.noSalary.includes(who) ? `<p class="esp-notice">${esc(who)}s lønkonto er ikke uploadet endnu, så indkomst og privatudgifter mangler.</p>` : ''}
-      ${view === 'chart' ? budgetChart(priv, priv.sections.length > model.priv.sections.length ? `I alt forbrug ${who}` : `I alt ${who}`, pick, { ...personTotal(priv), plain: priv.sections.length > model.priv.sections.length }, who) : personTable(priv, who)}
+      ${view === 'chart' ? budgetChart(priv, priv.sections.length > model.priv.sections.length ? `I alt forbrug ${who}` : `I alt ${who}`, pick, { ...personTotal(priv), plain: priv.sections.length > model.priv.sections.length }, who, edit) : personTable(priv, who, edit)}
       ${editedNote(isPrivate(who))}`;
 }
 
@@ -630,6 +652,8 @@ export function sharedCostsCard(state) {
   const periodTabs = periodPick;
   // Cards 1 and 2 shown as the table or as a bar chart (state.sharedView, state.privateView).
   const view = viewOf(state, 'sharedView');
+  // Each posting in a row's deep dive can be moved (1A: household.postMoves), as on Boligudgifter.
+  const edit = (x) => sharedMoveSelect(model, x);
   const who = PEOPLE.includes(state.privatePerson) ? state.privatePerson : 'Janne';
   const missing = Object.entries({ '1A': 'budgetkontoen', '1B': 'madkontoen' }).filter(([id]) => !(months[id] || []).length);
   const transfers = transfersTo(table).map((t) => ({ label: t.label, Janne: t.Janne, Christian: t.Christian, total: t.total }));
@@ -643,7 +667,7 @@ export function sharedCostsCard(state) {
       </div>
       ${budgetBook.ready ? '' : '<p class="esp-notice">Budgettet mangler: tabellen budget_linjer er ikke oprettet endnu.</p>'}
       ${missing.length ? `<p class="esp-notice">Ingen hele måneder fra ${missing.map(([, n]) => n).join(' og ')} endnu: upload kontoen under "Jyske Bank: posteringer" og vælg den under "Our bank accounts".</p>` : ''}
-      ${view === 'chart' ? budgetChart(table, 'I alt fælles') : budgetTable(table, 'I alt fælles', { split: false })}
+      ${view === 'chart' ? budgetChart(table, 'I alt fælles', totalPick, table, null, edit) : budgetTable(table, 'I alt fælles', { split: false, edit })}
       ${editedNote(isShared)}
       ${table.strayLines.length ? `<p class="esp-notice">Budgetlinjer, som tabellen ikke har en plads til, tæller under ${esc(OTHER_POST)}: ${esc(table.strayLines.join(', '))}. Skriv dem ind på den rigtige linje under "Ret budget" og sæt den gamle til 0.</p>` : ''}
       ${eachTable('Overførsel til', transfers)}
@@ -740,15 +764,7 @@ export function privatePageHtml(state) {
   // Budgeted lines first ('2a:post|line'), then the categories; on a budgeted posting a category is
   // sent as '-:category', so it leaves 2A (household.privateMoves '-'). See store.applyPostingChoices.
   const targets = privateTargets(model.privateStructure[0]);
-  const select = (x, oneOff) => {
-    const inBudget = !oneOff && x.place && x.place.post !== OTHER_POST;
-    const here = inBudget ? `2a:${x.place.post}|${x.place.line}` : oneOff ? 'oneoff' : x.category;
-    const opt = (value, label) => `<option value="${esc(value)}"${value === here ? ' selected' : ''}>${esc(label)}</option>`;
-    const cats = moveTo(h).map(([id, label]) => opt(inBudget ? `-:${id}` : id, label)).join('');
-    return `<label class="sp-move"><span class="sr-only">Kategori</span><select data-private-label="${esc(x.key)}"><optgroup label="Budgetteret">${targets
-      .map(([v, label]) => opt(`2a:${v}`, label))
-      .join('')}</optgroup><optgroup label="Ikke budgetteret">${cats}${opt('oneoff', 'Engangsudgift')}</optgroup></select></label>`;
-  };
+  const select = (x, oneOff) => privateSelect(model, x, oneOff);
   // A holiday posting is half each (shareJointCategories): ½ of the whole amount and who paid it.
   const shared = (x) => (x.paidBy ? ` · ½ af ${amount(x.whole)} · betalt af ${x.paidBy}` : '');
   const item = (x, oneOff) => `<li class="hs-post"><div><strong>${esc(x.tekst || '–')}</strong><span>${esc(daDate(String(x.dato)) + shared(x))}</span></div>
@@ -761,13 +777,18 @@ export function privatePageHtml(state) {
     .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
   const block = (p) => `<details class="tx-detail pv-cat" id="pvcat-${esc(p.category)}"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
-      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+      ${monthBars(spendByMonth(p.mine, months))}<ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   // Budgeted (2A) postings per post, so one put there by hand (or by the text rules) can be moved again.
   const budgetPosts = model.privateStructure[0].posts
     .map((p) => ({ post: p.post, mine: model.budgeted.filter((x) => x.place.post === p.post && x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))
     .filter((p) => p.mine.length);
+  // The person's budget for a 2A post, kr a month: the dashed line on its chart.
+  const budgetOf = (post) => {
+    const row = model.priv.sections.flatMap((x) => x.posts).find((x) => x.post === post);
+    return (row && row.budget && row.budget[who]) || 0;
+  };
   const budgetBlock = (p) => `<details class="tx-detail pv-cat" id="pvbud-${esc(p.post.replace(/[^\wæøå]+/gi, '-'))}"><summary><span>${esc(p.post)}</span><span class="pv-sum">${amount(p.mine.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${p.mine.length}</small></span></summary>
-      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+      ${monthBars(spendByMonth(p.mine, months), { budget: budgetOf(p.post) })}<ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
   // Money in on the person's salary account (counted as income): a refund, e.g. from the employer for

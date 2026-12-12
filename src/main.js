@@ -141,12 +141,29 @@ function resolveMarketSymbol(rawSymbol) {
   return HOLDING_SYMBOL_ALIASES[upper] || upper || 'NVDA';
 }
 
+/** Open or close a foldable row (data-sc-fold) and its parts; closing closes the parts' own folds too. */
+function setSharedFold(row, open) {
+  row.setAttribute('aria-expanded', String(open));
+  row.closest('table, .sc-chart').querySelectorAll(`[data-sc-part="${CSS.escape(row.dataset.scFold)}"]`).forEach((r) => {
+    r.classList.toggle('sc-folded', !open);
+    if (!open && r.dataset.scFold && r.getAttribute('aria-expanded') === 'true') setSharedFold(r, false);
+  });
+}
+
 function rerender() {
   // Keep open sections, half-typed figures and the scroll position (the budget form) across the redraw.
   const mainEl = document.getElementById('mainContent');
   const kept = snapshotForms(mainEl);
   const scrollY = window.scrollY;
+  // Rows opened to their postings (data-sc-fold) stay open, so a moved posting is seen moving.
+  const folds = mainEl ? [...mainEl.querySelectorAll('[data-sc-fold][aria-expanded="true"]')].map((r) => r.dataset.scFold) : [];
   renderApp(store, marketState);
+  if (mainEl) {
+    for (const key of folds) {
+      const row = mainEl.querySelector(`[data-sc-fold="${CSS.escape(key)}"]`);
+      if (row && row.getAttribute('aria-expanded') !== 'true') setSharedFold(row, true);
+    }
+  }
   if (kept && (kept.open.length || kept.values.length || kept.focus)) {
     restoreForms(mainEl, kept);
     refreshBudgetApprove(mainEl);
@@ -2125,19 +2142,28 @@ function bindEvents() {
   // Fælles udgifter: tap a post (Ydelse før skat, Boligudgifter, ...) to show or hide its lines
   // and a post, line or category (or its bar) to show or hide its postings. Closing a post closes its
   // lines' open postings too.
-  const setSharedFold = (row, open) => {
-    row.setAttribute('aria-expanded', String(open));
-    row.closest('table, .sc-chart').querySelectorAll(`[data-sc-part="${CSS.escape(row.dataset.scFold)}"]`).forEach((r) => {
-      r.classList.toggle('sc-folded', !open);
-      if (!open && r.dataset.scFold && r.getAttribute('aria-expanded') === 'true') setSharedFold(r, false);
-    });
-  };
   const toggleSharedFold = (row) => setSharedFold(row, row.getAttribute('aria-expanded') !== 'true');
   document.addEventListener('click', (e) => {
+    // A posting in a row's deep dive: tap it to show its dropdown (relabel or move it).
+    const tx = e.target.closest('.sc-tx-editable');
+    if (tx) {
+      if (!e.target.closest('select, label, a, button')) {
+        const open = !tx.classList.contains('open');
+        tx.classList.toggle('open', open);
+        tx.setAttribute('aria-expanded', String(open));
+      }
+      return;
+    }
     const row = e.target.closest('[data-sc-fold]');
     if (row && !e.target.closest('a, button')) toggleSharedFold(row);
   });
   document.addEventListener('keydown', (e) => {
+    const tx = e.target.closest && e.target.matches && e.target.matches('.sc-tx-editable') && e.target;
+    if (tx && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      tx.click();
+      return;
+    }
     const row = e.target.closest && !e.target.closest('a, button') && e.target.closest('[data-sc-fold]');
     if (row && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();

@@ -77,7 +77,7 @@ export function rentalCheck(items, ctx, year, { loans = [], taxBook = null } = {
     .map((it) => ({ it, parts: postingParts(it, ctx) }));
   const postingsOf = (ids) =>
     posted
-      .map(({ it, parts }) => ({ dato: it.dato, tekst: it.tekst || '', kr: parts.filter((x) => ids.includes(x.line)).reduce((t, x) => t + x.kr, 0) }))
+      .map(({ it, parts }) => ({ dato: it.dato, tekst: it.tekst || '', key: it.key, guess: it.guess, category: it.category, kr: parts.filter((x) => ids.includes(x.line)).reduce((t, x) => t + x.kr, 0) }))
       .filter((x) => Math.abs(x.kr) >= 0.005)
       .reverse();
 

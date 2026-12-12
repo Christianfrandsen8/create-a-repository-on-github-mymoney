@@ -16,6 +16,8 @@
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
 import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
 import { rentalCheck } from './rentalCheck.js';
+import { monthBars, postingsList, sumByMonth } from './postingsDive.js';
+import { RENTAL_CATEGORIES } from './rentalCash.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
 import { mortgageChartsBlock } from './mortgageView.js';
@@ -261,8 +263,25 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
   const tbl = (head, rows) => `<div class="table-wrap"><table class="tx-table mg-table">${head.length ? `<thead><tr>${head.map((h, k) => `<th${k ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.join('')}</tbody></table></div>`;
   // A line taps open to its deep dive: per month (the lease's lines), what the expected figure is made
   // of (the loans' terms, the billet's posts) and every posting behind the actual figure.
+  // The year's months up to the account's last posting: the bars of each line's deep dive.
+  const lastMonth = c.partial && c.coveredTo && String(c.coveredTo).startsWith(`${year}-`) ? Number(String(c.coveredTo).slice(5, 7)) : 12;
+  const yearMonths = Array.from({ length: lastMonth }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
+  // Faktisk per month, as a positive figure (a cost line's money out turned positive), with the
+  // expected figure dashed: the lease's due per month, or the loans' terms in their months.
+  const chartOf = (r) => {
+    const dir = (r.actual || r.expected || 0) < 0 ? -1 : 1;
+    const due = new Map(r.months.map((x) => [x.ym, x.expected]));
+    for (const x of r.plan) if (x.date) due.set(String(x.date).slice(0, 7), (due.get(String(x.date).slice(0, 7)) || 0) + x.kr);
+    const bars = sumByMonth(r.postings, yearMonths).map((b) => ({ month: b.month, kr: b.kr * dir, budget: due.has(b.month) ? due.get(b.month) * dir : 0 }));
+    return bars.some((b) => Math.abs(b.kr) >= 0.5) ? monthBars(bars, { overIsBad: dir < 0, fmt: kr }) : '';
+  };
+  // A posting's category, picked by hand (udlejning_kategori), as on Pengestrøm og posteringer.
+  const catSelect = (x) =>
+    x.key
+      ? `<select class="rc-pick" data-rental-cat data-key="${esc(x.key)}" data-guess="${esc(x.guess || '')}" aria-label="Kategori">${RENTAL_CATEGORIES.map((c) => `<option value="${c.id}"${c.id === x.category ? ' selected' : ''}>${esc(c.label)}${c.id === x.guess ? ' ·' : ''}</option>`).join('')}</select>`
+      : '';
   const detail = (r) => {
-    const parts = [];
+    const parts = [chartOf(r)];
     if (r.months.length) {
       parts.push(`<h4 class="rc-sub">Pr. måned</h4>${tbl(['', 'Forventet', 'Faktisk', 'Forskel'], r.months.map((x) => `<tr><td>${MONTHS[Number(x.ym.slice(5, 7)) - 1]}</td>${cells(x.expected)}${cells(x.actual)}${dcell(x.diff)}</tr>`))}`);
     }
@@ -271,12 +290,12 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
     }
     parts.push(
       r.postings.length
-        ? `<h4 class="rc-sub">Posteringer (${r.postings.length})</h4>${tbl([], r.postings.map((x) => `<tr><td>${esc(day(x.dato))}<br><small class="muted">${esc(x.tekst)}</small></td>${cells(x.kr)}</tr>`))}`
+        ? `<h4 class="rc-sub">Posteringer</h4>${postingsList(r.postings.map((x) => ({ ...x, edit: catSelect(x) })), kr)}`
         : '<p class="esp-empty">Ingen posteringer</p>'
     );
     return parts.join('');
   };
-  const line = (r) => `<details class="rc-line">
+  const line = (r) => `<details class="rc-line" id="rc-${esc(r.id)}">
       <summary><span class="rc-name">${esc(r.label)} <span class="rc-chev" aria-hidden="true">›</span></span>${v(r.expected)}${v(r.actual)}${d(r.diff)}</summary>
       <div class="rc-detail">${detail(r)}</div>
     </details>`;
