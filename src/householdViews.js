@@ -127,11 +127,12 @@ export function investmentsByOwner(state) {
  * Formue: what the household owns minus what it owes, kr, Total / Janne / Christian. Joint items
  * (Fælles) are split 50/50, as on Overblik. Rows: Investeringer after tax (market value less
  * `investTax`, the tax owed if all were sold today, `liquidationTax`), Opsparing (bank savings
- * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Pension, Formue. Graf: one stacked bar per person.
+ * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Formue. Pension is left out (Christian,
+ * 2026-12-12): it has its own page. Graf: one stacked bar per person.
  */
 export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = []) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0, pension: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -155,11 +156,10 @@ export function formueRows(household, invByOwner = {}, mortgages = [], investTax
     const owners = r.owners && r.owners.length ? r.owners : [{ owner: 'Joint', share: 1 }];
     for (const o of owners) add(o.owner === 'Fælles' ? 'Joint' : o.owner, 'rental', eq * (Number(o.share) || 0));
   }
-  for (const [o, v] of Object.entries(pensionSummary(h.pensions).byOwner)) add(o, 'pension', v);
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.pension });
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental, pension: J.pension + C.pension });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental });
   return { Total: T, Janne: J, Christian: C };
 }
 
@@ -168,7 +168,6 @@ const FORMUE_PARTS = [
   { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'rental', label: 'Udlejning', tab: 'rental', cls: 'fm-rent' },
-  { key: 'pension', label: 'Pension', tab: 'pension', cls: 'fm-pen' },
 ];
 
 function formueCard(state) {
@@ -191,7 +190,6 @@ function formueCard(state) {
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
-        ${row('Pension', 'pension', 'sc-post sc-single', 'pension')}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
   const max = Math.max(1, ...['Janne', 'Christian'].map((p) => FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
