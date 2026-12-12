@@ -22,7 +22,7 @@ test('the page shown: a known page, else the overview', () => {
   assert.equal(rentalPageOf({ rentalPage: 'loans' }), 'loans');
   assert.equal(rentalPageOf({ rentalPage: 'nope' }), 'overview');
   assert.equal(rentalPageOf({}), 'overview');
-  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'check', 'cash', 'loans', 'tax', 'lease', 'value']);
+  assert.deepEqual(RENTAL_PAGES.map(([id]) => id), ['overview', 'report', 'check', 'cash', 'loans', 'tax', 'lease', 'value']);
 });
 
 test('every page renders with the page dropdown, and the overview links to its deep dives', () => {
