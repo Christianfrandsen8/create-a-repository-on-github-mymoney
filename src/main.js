@@ -37,6 +37,7 @@ import { airbnbDb, airbnbSource, airbnbToMove, loadAirbnb, saveAirbnb } from './
 import { logout, requireCloudLogin, requireLogin } from './auth.js';
 import { isCloudConfigured } from './config.js';
 import { initImportView } from './importView.js';
+import { initCardExport } from './exportCards.js';
 import { bankBook, loadBank, prepareBankUpload, saveBankUpload } from './bankBook.js';
 import { budgetBook, budgetLines, budgetOn, loadBudget, saveBudgetLines } from './budgetBook.js';
 import { loadSuggestions, setSuggestionStatus } from './suggestions.js';
@@ -451,6 +452,7 @@ function initPWA() {
     else window.addEventListener('load', register);
   }
   watchForNewVersion();
+  initCardExport();
 }
 
 /**

@@ -8236,3 +8236,36 @@ body:not(.locked) .boot {
   max-width: 100%;
   font-size: 13px;
 }
+
+/* Excel export icon at the top right of a card with a table (src/exportCards.js) */
+.xlsx-btn {
+  float: right;
+  margin: 0 0 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.xlsx-btn svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media print {
+  .xlsx-btn {
+    display: none;
+  }
+}
