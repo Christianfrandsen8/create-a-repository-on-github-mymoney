@@ -54,3 +54,28 @@ test('every page renders with the page dropdown, and the overview links to its d
   assert.match(overview, /data-subview="rentalpage:lease">Depositum/);
   assert.match(overview, /1,200,000/);
 });
+
+test('Faktisk mod forventet: each line opens to a chart per month and its postings', async () => {
+  const { rentalCashBook } = await import('../src/rentalCashBook.js');
+  const property = { ejendom: 'R', type: 'udlejning', koebspris: '1000000', koebsdato: '2021-05-01', prisomraade: 'X' };
+  const book = {
+    ready: true, properties: [property], owners: [], priceIndex: [],
+    leases: [{ id: 'b', ejendom: 'R', start_dato: '2022-05-01', slut_dato: null, regulering: 'ingen' }],
+    rent: [{ lejemaal_id: 'b', gaelder_fra: '2022-05-01', beloeb_md: '1000' }],
+    aconto: [], deposit: [], prepaid: [], taxScheme: [], accounts: [],
+  };
+  Object.assign(rentalCashBook, {
+    ready: true,
+    accounts: [{ ejendom: 'R', konto: 'K' }],
+    postings: [
+      { konto_nummer: 'K', dato: '2026-01-02', tekst: 'Leje', beloeb: '1000', noegle: 'a' },
+      { konto_nummer: 'K', dato: '2026-02-02', tekst: 'Leje', beloeb: '1000', noegle: 'b' },
+    ],
+    picks: [], loanPayments: [], loans: [],
+  });
+  const html = rentalBusinessHtml(property, { book, state: { rentalPage: 'check', rentalCheckYear: 2026 }, today: new Date('2026-03-15T12:00:00Z') });
+  Object.assign(rentalCashBook, { ready: false, accounts: [], postings: [] });
+  assert.match(html, /sc-tx-chart/);
+  assert.match(html, /sc-tx-budget/);
+  assert.match(html, /2 posteringer/);
+});

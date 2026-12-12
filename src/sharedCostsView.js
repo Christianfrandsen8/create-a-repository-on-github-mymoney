@@ -18,6 +18,7 @@ import { accountsIn, classify, coverageRanges } from './spending.js';
 import { HOUSING_POST, ONE_OFF, placeShared } from './housing.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
 import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
+import { asSpending, monthBars, postingsList as txList } from './postingsDive.js';
 import { planForMonth } from './investmentPlanView.js';
 import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 import { rentalBook } from './rentalBook.js';
@@ -185,27 +186,15 @@ function postingsList(post) {
  * Returns { fold, part } to put on the row and after it; both empty when there are no postings.
  */
 const CHEVRON = '<span class="sc-chevron" aria-hidden="true">▸</span>';
-const NO_TX = { fold: '', part: '', cls: '', mark: '' };
-const shortDate = (d) => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.${d.slice(2, 4)}`;
-function txFold(key, r, s, who, cols, tag = 'tr') {
+export const NO_TX = { fold: '', part: '', cls: '', mark: '' };
+export function txFold(key, r, s, who, cols, tag = 'tr') {
   const list = rowPostings(r, s.allMonths || s.months || [], s.months || [], who);
   if (!list.length) return NO_TX;
   const k = `tx:${key}`;
-  const sum = list.reduce((t, x) => t - Number(x.beloeb || 0), 0);
   const all = s.allMonths || s.months || [];
-  const bars = spendByMonth(list, rowMonths(r, all, s.months || []));
-  // The budget, kr a month, as a dashed line across the bars (card 2: the person's own).
+  // The budget, kr a month, dashed across the bars (card 2: the person's own).
   const budget = Number((r.budget && (who ? r.budget[who] : r.budget.total)) || 0);
-  const top = Math.max(1, budget, ...bars.map((b) => b.kr));
-  const MON = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
-  const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1)}%`;
-  const dash = budget > 0 ? `<b class="sc-tx-budget" style="bottom:${pct(budget)}"></b>` : '';
-  const chart = `<div class="sc-tx-chart" role="img" aria-label="Forbrug pr. måned">${bars
-    .map((b) => `<span class="sc-tx-col"><small>${Math.abs(b.kr) >= 0.5 ? kr(b.kr) : ''}</small><span class="sc-tx-track"><i${budget > 0 && b.kr > budget + 0.5 ? ' class="over"' : ''} style="height:${pct(b.kr)}"></i>${dash}</span><small>${MON[Number(b.month.slice(5, 7)) - 1]}</small></span>`)
-    .join('')}</div>`;
-  const items = chart + `<ul class="sc-tx-list">${list
-    .map((x) => `<li><span class="sc-tx-date">${esc(shortDate(String(x.dato)))}</span><span class="sc-tx-text">${esc(x.tekst || '–')}${x.paidBy ? ' <small>½</small>' : ''}</span><span class="num">${kr(-Number(x.beloeb || 0))}</span></li>`)
-    .join('')}<li class="sc-tx-sum"><span></span><span>${list.length} postering${list.length === 1 ? '' : 'er'}</span><span class="num">${kr(sum)}</span></li></ul>`;
+  const items = monthBars(spendByMonth(list, rowMonths(r, all, s.months || [])), { budget }) + txList(asSpending(list));
   const part = tag === 'tr' ? `<tr class="sc-tx sc-folded" data-sc-part="${esc(k)}"><td colspan="${cols}">${items}</td></tr>` : `<li class="sc-tx sc-folded" data-sc-part="${esc(k)}">${items}</li>`;
   return { fold: ` data-sc-fold="${esc(k)}" aria-expanded="false" tabindex="0" role="button"`, part, cls: ' sc-foldable', mark: CHEVRON };
 }
@@ -761,13 +750,18 @@ export function privatePageHtml(state) {
     .sort((a, b) => b.actualBy[who] - a.actualBy[who]);
   const total = cats.reduce((t, p) => t + p.actualBy[who], 0);
   const block = (p) => `<details class="tx-detail pv-cat" id="pvcat-${esc(p.category)}"><summary><span class="cat-name">${iconHtml(iconFor(h, p.category, p.label))}<span>${esc(p.label)}</span></span><span class="pv-sum">${kr(p.actualBy[who])} <small>${p.mine.length}</small></span></summary>
-      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+      ${monthBars(spendByMonth(p.mine, months))}<ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   // Budgeted (2A) postings per post, so one put there by hand (or by the text rules) can be moved again.
   const budgetPosts = model.privateStructure[0].posts
     .map((p) => ({ post: p.post, mine: model.budgeted.filter((x) => x.place.post === p.post && x.owner === who && inPeriod(x)).sort((a, b) => String(b.dato).localeCompare(String(a.dato))) }))
     .filter((p) => p.mine.length);
+  // The person's budget for a 2A post, kr a month: the dashed line on its chart.
+  const budgetOf = (post) => {
+    const row = model.priv.sections.flatMap((x) => x.posts).find((x) => x.post === post);
+    return (row && row.budget && row.budget[who]) || 0;
+  };
   const budgetBlock = (p) => `<details class="tx-detail pv-cat" id="pvbud-${esc(p.post.replace(/[^\wæøå]+/gi, '-'))}"><summary><span>${esc(p.post)}</span><span class="pv-sum">${amount(p.mine.reduce((t, x) => t + Number(x.beloeb), 0))} <small>${p.mine.length}</small></span></summary>
-      <ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
+      ${monthBars(spendByMonth(p.mine, months), { budget: budgetOf(p.post) })}<ul class="esp-activity">${p.mine.map((x) => item(x, false)).join('')}</ul></details>`;
   const oneOffs = model.privateOneOffs.filter((x) => x.owner === who).sort((a, b) => String(b.dato).localeCompare(String(a.dato)));
   const oneOffSum = oneOffs.reduce((t, x) => t + Number(x.beloeb), 0);
   // Money in on the person's salary account (counted as income): a refund, e.g. from the employer for

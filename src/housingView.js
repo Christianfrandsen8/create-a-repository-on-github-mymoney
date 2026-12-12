@@ -7,7 +7,7 @@ import { loanBook } from './loanBook.js';
 import { husleje } from './mortgageView.js';
 import { tradeBook } from './tradeBook.js';
 import { cardHead, periodPick, viewOf } from './viewPick.js';
-import { sharedCostsModel } from './sharedCostsView.js';
+import { sharedCostsModel, txFold } from './sharedCostsView.js';
 import { EF_LINE, HOUSING_POST, ONE_OFF, efPayments, ejerskifteSuggestion, housingByMonth, moveOptions, splitOn } from './housing.js';
 
 const esc = (s) =>
@@ -136,7 +136,11 @@ function statusCard(m, view = 'table') {
   const p = m.post;
   const lineRows = p.lines
     .filter((l) => l.budget.total || Math.abs(l.actual) >= 0.5)
-    .map((l) => `<tr><th scope="row">${esc(l.label)}${l.periodic ? ' <small>fordelt</small>' : ''}</th><td class="num">${l.budget.total ? kr(l.budget.total) : '–'}</td><td class="num">${kr(l.actual)}</td><td class="num so-diff ${diffCls(l.diff)}">${signed(l.diff)}</td></tr>`)
+    // Each line taps open to its spending per month and its postings (txFold, as on card 1).
+    .map((l) => {
+      const tx = txFold(`hs:${l.label}`, l, { months: m.months, allMonths: m.allMonths }, null, 4);
+      return `<tr class="${tx.cls.trim()}"${tx.fold}><th scope="row">${tx.mark}${esc(l.label).replace('foreningsbidrag', 'forenings&shy;bidrag')}${l.periodic ? ' <small>fordelt</small>' : ''}</th><td class="num">${l.budget.total ? kr(l.budget.total) : '–'}</td><td class="num">${kr(l.actual)}</td><td class="num so-diff ${diffCls(l.diff)}">${signed(l.diff)}</td></tr>${tx.part}`;
+    })
     .join('');
   const split = m.splitNow;
   return `<section class="card hs-card">
