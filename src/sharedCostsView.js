@@ -86,6 +86,18 @@ export function movedPrivate(section, move) {
   return { post, line };
 }
 
+/**
+ * The 2A place an amount rule gives a posting: rules = [{ text, kr, to: 'post|line', owner? }]; the
+ * first whose text is in the posting's text (case ignored), whose kr equals the amount (within 0.5)
+ * and whose owner (if set) is the posting's owner. null when none fits.
+ */
+export function ruleFor(rules = [], it) {
+  const text = String(it.tekst || '').toLowerCase();
+  const kr = Math.abs(Number(it.beloeb) || 0);
+  const r = (rules || []).find((x) => x && x.text && text.includes(String(x.text).toLowerCase()) && Math.abs(kr - Number(x.kr)) < 0.5 && (!x.owner || x.owner === it.owner));
+  return r ? r.to : null;
+}
+
 /** The 2A posts and lines a posting can be put on: [['post|line', 'Post · Line']]. */
 export function privateTargets(section) {
   return section.posts.flatMap((p) => (p.lines.length ? p.lines.map((l) => [`${p.post}|${l.line}`, `${p.post} · ${l.line}`]) : [[`${p.post}|`, p.post]]));
@@ -134,7 +146,10 @@ export function sharedCostsModel(state, today = new Date().toISOString().slice(0
   const oneOffKeys = h.privateOneOffs || {};
   // A posting put on a 2A line by hand (household.privateMoves = { key: 'post|line' }, '-' = not budgeted) wins over the text rules.
   const privateMoves = h.privateMoves || {};
-  const privPlace = (it) => movedPrivate(privateStructure[0], privateMoves[it.key]) || placeOf(privateStructure[0], it);
+  // Then the amount rules (household.privateRules): a bank text that hides several services (e.g. one
+  // shop billing many subscriptions) told apart by the amount, so new postings land right too.
+  const privPlace = (it) =>
+    movedPrivate(privateStructure[0], privateMoves[it.key]) || movedPrivate(privateStructure[0], ruleFor(h.privateRules, it)) || placeOf(privateStructure[0], it);
   const spentAll = mine.filter((it) => !NOT_SPENDING.includes(it.category)).map((it) => ({ ...it, section: '2A', place: privPlace(it) }));
   // One-offs are shared 50/50 whoever paid (mostly the joint renovation): half on each person.
   const privateOneOffs = spentAll.filter((it) => oneOffKeys[it.key]).flatMap(splitHalves);

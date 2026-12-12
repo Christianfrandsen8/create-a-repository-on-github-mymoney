@@ -393,3 +393,16 @@ test('rowMonths and spendByMonth: the months of a row and its spending per month
   const list = [{ dato: '2026-01-05', beloeb: -10 }, { dato: '2026-01-20', beloeb: -5 }, { dato: '2026-03-02', beloeb: 3 }];
   assert.deepEqual(spendByMonth(list, all), [{ month: '2026-01', kr: 15 }, { month: '2026-02', kr: 0 }, { month: '2026-03', kr: -3 }]);
 });
+
+test('ruleFor: one bank text told apart by the amount (and owner)', async () => {
+  const { ruleFor } = await import('../src/sharedCostsView.js');
+  const rules = [
+    { text: 'shop.example/bill', kr: 10, to: 'Abonnementer|A', owner: 'Christian' },
+    { text: 'shop.example/bill', kr: 20, to: 'Abonnementer|B' },
+  ];
+  assert.equal(ruleFor(rules, { tekst: 'VDK SHOP.EXAMPLE/BILL', beloeb: '-10.00', owner: 'Christian' }), 'Abonnementer|A');
+  assert.equal(ruleFor(rules, { tekst: 'VDK SHOP.EXAMPLE/BILL', beloeb: '-10.00', owner: 'Janne' }), null);
+  assert.equal(ruleFor(rules, { tekst: 'VD SHOP.EXAMPLE/BILL', beloeb: -20, owner: 'Janne' }), 'Abonnementer|B');
+  assert.equal(ruleFor(rules, { tekst: 'Other', beloeb: -20 }), null);
+  assert.equal(ruleFor(undefined, { tekst: 'x', beloeb: 1 }), null);
+});
