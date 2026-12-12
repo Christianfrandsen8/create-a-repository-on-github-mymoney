@@ -50,16 +50,25 @@ export const RENTAL_PAGES = [
  * every page as a row (icon, name, what it holds), like the app's own menu. A <details>, so it
  * needs no script: picking a page (data-subview) redraws the tab, which closes it.
  */
-export function rentalPagePick(page) {
+export function rentalPagePick(page, aside = '') {
   const cur = RENTAL_PAGES.find(([id]) => id === page) || RENTAL_PAGES[0];
   const icon = (id) => `<span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></span>`;
-  return `<details class="rb-pick">
+  return `<div class="rb-head"><details class="rb-pick">
       <summary><span class="rb-pick-name">${esc(cur[1])}</span><span class="rb-pick-caret" aria-hidden="true">▾</span></summary>
       <nav class="rb-pick-panel" aria-label="Sider">${RENTAL_PAGES.map(
         ([id, label, sub]) =>
           `<button type="button" class="nav-row rb-pick-row${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span class="nav-row-text"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`
       ).join('')}</nav>
-    </details>`;
+    </details>${aside}</div>`;
+}
+
+/** A compact year dropdown at the right of the page menu (sets state via data-subview-select). */
+export function yearPick(key, years, year) {
+  if (years.length < 2) return '';
+  return `<label class="sc-period rb-year"><span class="sr-only">År</span><select data-subview-select>${[...years]
+    .reverse()
+    .map((y) => `<option value="${key}:${y}"${y === year ? ' selected' : ''}>${y}</option>`)
+    .join('')}</select></label>`;
 }
 
 /** The page shown: state.rentalPage when it is one of the pages, else the overview. */
@@ -227,26 +236,24 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', '
 
 /**
  * Faktisk mod forventet (rentalCheck): per line of the rental account what the facts say against what
- * came through the account, for a year picked in pills (state.rentalCheckYear, default this year);
+ * came through the account, for a year picked in the year dropdown (state.rentalCheckYear, default this year);
  * then husleje + aconto per month. ✓ within 1 kr; a line with no fact shows only faktisk.
  */
 function checkPage(property, book, loans, taxBook, state, thisYear) {
   const flow = rentalItems(property, book);
-  if (!flow) return '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>';
+  if (!flow) return { aside: '', html: '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>' };
   const years = [...new Set(flow.items.map((it) => Number(it.dato.slice(0, 4))))].sort((a, b) => a - b);
   const year = years.includes(Number(state.rentalCheckYear)) ? Number(state.rentalCheckYear) : years.at(-1);
   const c = rentalCheck(flow.items, flow.ctx, year, { loans, taxBook: taxBook || null });
-  const pills = `<nav class="hh-tabs tx-years" aria-label="År">${years
-    .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="rentalcheck:${y}" aria-pressed="${y === year}">${y}</button>`)
-    .join('')}</nav>`;
+  const aside = yearPick('rentalcheck', years, year);
   const num = (v, est = false) => (v == null ? '<td class="num muted">–</td>' : `<td class="num${v < 0 ? ' neg' : ''}">${est ? '≈ ' : ''}${kr(v)}</td>`);
   const diff = (d) => (d == null ? '<td class="num"></td>' : Math.abs(d) < 1 ? '<td class="num pos">✓</td>' : `<td class="num ${d < 0 ? 'neg' : 'pos'}">${d > 0 ? '+' : ''}${kr(d)}</td>`);
   const head = (first) => `<thead><tr><th>${first}</th><th class="num">Forventet</th><th class="num">Faktisk</th><th class="num">Forskel</th></tr></thead>`;
   const known = c.rows.filter((r) => r.expected != null);
   const rest = c.rows.filter((r) => r.expected == null);
-  return `${pills}
+  return { aside, html: `
     <section class="card">
-      <h2 class="card-title">Faktisk mod forventet ${year}</h2>
+      <h2 class="card-title">Pr. post</h2>
       <p class="card-subtitle">kr${c.partial && c.coveredTo ? ` · til ${day(c.coveredTo)}` : ''}</p>
       <div class="table-wrap"><table class="tx-table mg-table">
         ${head('')}
@@ -263,7 +270,7 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
         ${head('')}
         <tbody>${c.months.map((x) => `<tr><td>${MONTHS[Number(x.ym.slice(5, 7)) - 1]}</td>${num(x.expected)}${num(x.actual)}${diff(x.diff)}</tr>`).join('')}</tbody>
       </table></div>
-    </section>` : ''}`;
+    </section>` : ''}` };
 }
 
 /** The years the VSO figures exist for this rental, oldest first. */
@@ -291,7 +298,8 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   const head = `${picker}${rentalPagePick(page)}`;
 
   if (page === 'check') {
-    return `${head}${checkPage(property, book, m.own, propertyTax[name], state, thisYear)}`;
+    const c = checkPage(property, book, m.own, propertyTax[name], state, thisYear);
+    return `${picker}${rentalPagePick(page, c.aside)}${c.html}`;
   }
   if (page === 'cash') {
     return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;
@@ -303,13 +311,9 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
   if (page === 'tax') {
     const years = vsoYears(name, thisYear, vso);
     const year = years.includes(Number(state.rentalTaxYear)) ? Number(state.rentalTaxYear) : years.filter((y) => y < thisYear).at(-1) ?? years.at(-1);
-    const pills = years.length
-      ? `<nav class="hh-tabs tx-years" aria-label="Skatteår">${years
-          .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="rentaltax:${y}" aria-pressed="${y === year}">${y}</button>`)
-          .join('')}</nav>`
-      : '';
+    const aside = yearPick('rentaltax', years, year);
     const taxBook = propertyTax[name];
-    return `${head}${pills}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
+    return `${picker}${rentalPagePick(page, aside)}${year != null ? vsoCard(state, year) : '<section class="card"><p class="esp-empty">Ikke i virksomhedsordningen</p></section>'}${
       taxBook ? propertyTaxCard(taxBook, years.length ? years : [thisYear]) : ''
     }`;
   }
