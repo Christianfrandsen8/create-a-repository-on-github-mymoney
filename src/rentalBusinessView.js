@@ -1,6 +1,6 @@
 // Rental business: its own tab for the rentals from the udlejning tables (src/rental.js and
-// friends). An overview page with the key figures, and deep dives picked from the page dropdown at
-// the top (pagePick, as on Household spending; state.rentalPage):
+// friends). An overview page with the key figures, and deep dives picked from the page menu at the
+// top (rentalPagePick: the page's name with ▾, a panel of rows; state.rentalPage):
 //   overview  Overblik: the top KPIs, Nøgletal per year (cash and the VSO result), Status today
 //             (restgæld, the lease, the next regulation, anskaffelsessum) and the rental's Opgaver
 //   cash      Pengestrøm, Resultat (kontant) and Posteringer (src/rentalCashView.js)
@@ -11,7 +11,6 @@
 // Several rentals: a pill per rental above the page dropdown (state.rentalView). In Danish, tables
 // and charts only, no prose (CLAUDE.md); every row on the overview opens its deep dive.
 
-import { pagePick } from './viewPick.js';
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
 import { rentalCashHtml, rentalCashYears } from './rentalCashView.js';
 import { rentalJobsCard } from './rentalJobsView.js';
@@ -22,14 +21,43 @@ import { rentalVso } from './taxes.js';
 import { vsoCard } from './taxView.js';
 import { ejendomsskatFor } from './ejendomsskat.js';
 
+/** Whose business it is: the tab shows only this owner's rentals and has no person filter. */
+export const RENTAL_OWNER = 'Christian';
+
+// The deep dives: id, name, what it holds (a short label, shown small in the page menu) and an icon.
+const ICONS = {
+  overview: '<path d="M4 19h16M7 16v-5M12 16V6M17 16v-7"/>',
+  cash: '<path d="M4 7h16v10H4z"/><circle cx="12" cy="12" r="2.5"/><path d="M7 10v4M17 10v4"/>',
+  loans: '<path d="M4 11l8-6 8 6"/><path d="M6 10v9h12v-9"/><path d="M12 16.5v-5M10.2 13h3.6"/>',
+  tax: '<path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>',
+  lease: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  value: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
+};
 export const RENTAL_PAGES = [
-  ['overview', 'Overblik'],
-  ['cash', 'Pengestrøm og posteringer'],
-  ['loans', 'Lån'],
-  ['tax', 'Skat (VSO)'],
-  ['lease', 'Lejemål'],
-  ['value', 'Værdi og friværdi'],
+  ['overview', 'Overblik', 'Nøgletal, status, opgaver'],
+  ['cash', 'Pengestrøm', 'Pr. år, resultat, posteringer'],
+  ['loans', 'Lån', 'Restgæld, ydelse, plan'],
+  ['tax', 'Skat (VSO)', '111, 117, 149, efter skat'],
+  ['lease', 'Lejemål', 'Husleje, regulering, varmeregnskab'],
+  ['value', 'Værdi og friværdi', 'Værdi ≈, friværdi, anskaffelse'],
 ];
+
+/**
+ * The page menu at the top: the open page's name as a heading with ▾; tapping opens a panel with
+ * every page as a row (icon, name, what it holds), like the app's own menu. A <details>, so it
+ * needs no script: picking a page (data-subview) redraws the tab, which closes it.
+ */
+export function rentalPagePick(page) {
+  const cur = RENTAL_PAGES.find(([id]) => id === page) || RENTAL_PAGES[0];
+  const icon = (id) => `<span class="nav-row-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[id]}</svg></span>`;
+  return `<details class="rb-pick">
+      <summary><span class="rb-pick-name">${esc(cur[1])}</span><span class="rb-pick-caret" aria-hidden="true">▾</span></summary>
+      <nav class="rb-pick-panel" aria-label="Sider">${RENTAL_PAGES.map(
+        ([id, label, sub]) =>
+          `<button type="button" class="nav-row rb-pick-row${id === cur[0] ? ' active' : ''}" data-subview="rentalpage:${id}"${id === cur[0] ? ' aria-current="page"' : ''}>${icon(id)}<span class="nav-row-text"><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`
+      ).join('')}</nav>
+    </details>`;
+}
 
 /** The page shown: state.rentalPage when it is one of the pages, else the overview. */
 export const rentalPageOf = (state) => (RENTAL_PAGES.some(([id]) => id === (state && state.rentalPage)) ? state.rentalPage : 'overview');
@@ -212,7 +240,7 @@ export function rentalBusinessHtml(property, { book, loans = [], propertyTax = {
     if (!memo.has(y)) memo.set(y, rentalVso(y, { today }));
     return memo.get(y);
   };
-  const head = `${picker}${pagePick(RENTAL_PAGES.map(([id, label]) => ({ value: `rentalpage:${id}`, label })), `rentalpage:${page}`)}`;
+  const head = `${picker}${rentalPagePick(page)}`;
 
   if (page === 'cash') {
     return `${head}${rentalCashHtml(property, book) || '<section class="card"><p class="esp-empty">Ingen posteringer</p></section>'}`;

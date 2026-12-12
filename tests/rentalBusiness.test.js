@@ -46,8 +46,9 @@ test('every page renders with the page dropdown, and the overview links to its d
   const today = new Date('2026-06-15T12:00:00Z');
   for (const [id] of RENTAL_PAGES) {
     const html = rentalBusinessHtml(property, { book, state: { rentalPage: id }, today });
-    assert.match(html, /data-subview-select/);
-    assert.match(html, new RegExp(`value="rentalpage:${id}" selected`));
+    assert.match(html, /<details class="rb-pick">/);
+    assert.match(html, new RegExp(`rb-pick-row active" data-subview="rentalpage:${id}"`));
+    assert.equal((html.match(/rb-pick-row/g) || []).length, RENTAL_PAGES.length);
   }
   const overview = rentalBusinessHtml(property, { book, state: {}, today });
   assert.match(overview, /data-subview="rentalpage:lease">Depositum/);

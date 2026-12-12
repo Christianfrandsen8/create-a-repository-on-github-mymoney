@@ -24,7 +24,7 @@ import { liquidationTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
-import { rentalBusinessHtml } from './rentalBusinessView.js';
+import { RENTAL_OWNER, rentalBusinessHtml } from './rentalBusinessView.js';
 import { rentalFormue } from './rentalJobs.js';
 import { mortgageSchedule } from './mortgage.js';
 import { bankBook } from './bankBook.js';
@@ -910,7 +910,9 @@ function equityCard(p, s, mortgages, money) {
 
 /** Rental business: each rental from the udlejning tables, a pill per rental when there are several. */
 export function renderRentalBusinessView(container, state) {
-  const owner = ownerFilter(state);
+  // The rental business is Christian's alone (Christian, 2026-12-12): no person filter, his rentals.
+  const owner = RENTAL_OWNER;
+  state = { ...state, filters: { ...(state.filters || {}), owner } };
   const rentals = rentalBook.ready ? rentalsFor(rentalBook, owner) : [];
   if (!rentals.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Rental business</h1><p class="esp-empty">${
