@@ -36,6 +36,9 @@ import { spendingOverviewHtml } from './spendingView.js';
 import { holidayFundCard, spendSummaryCard } from './spendSummaryView.js';
 import { operationsCard, overviewCard, tasksCard, postingsPageHtml, privatePageHtml, sharedCostsCard } from './sharedCostsView.js';
 import { cardHead, pagePick, viewOf } from './viewPick.js';
+import { familyLoanCard, familyLoanFor } from './familyLoanView.js';
+import { familyLoanFormue } from './familyLoan.js';
+import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { renderCombinedView } from './combinedView.js';
 import { renderAirbnbView as renderAirbnbTab } from './airbnbView.js';
 import {
@@ -130,9 +133,9 @@ export function investmentsByOwner(state) {
  * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Formue. Pension is left out (Christian,
  * 2026-12-12): it has its own page. Graf: one stacked bar per person.
  */
-export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = []) {
+export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = [], familyLoan = {}) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0, familyLoan: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -156,10 +159,12 @@ export function formueRows(household, invByOwner = {}, mortgages = [], investTax
     const owners = r.owners && r.owners.length ? r.owners : [{ owner: 'Joint', share: 1 }];
     for (const o of owners) add(o.owner === 'Fælles' ? 'Joint' : o.owner, 'rental', eq * (Number(o.share) || 0));
   }
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental });
+  // Jannes lån til Christian: the restgæld is Janne's claim (+) and Christian's debt (−); 0 in Total.
+  for (const [o, v] of Object.entries(familyLoan)) add(o, 'familyLoan', v);
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.familyLoan });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental, familyLoan: J.familyLoan + C.familyLoan });
   return { Total: T, Janne: J, Christian: C };
 }
 
@@ -168,12 +173,13 @@ const FORMUE_PARTS = [
   { key: 'savings', label: 'Opsparing', tab: '', cls: 'fm-sav' },
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'rental', label: 'Udlejning', tab: 'rental', cls: 'fm-rent' },
+  { key: 'familyLoan', label: 'Lån til Christian', tab: 'spending', cls: 'fm-loan' },
 ];
 
 function formueCard(state) {
   const ccy = state.displayCurrency || 'DKK';
   const tax = Object.fromEntries(Object.entries(liquidationTax(state)).map(([o, v]) => [o, convertCurrency(v, 'DKK', ccy)]));
-  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []));
+  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []), familyLoanFormue(familyLoanFor(state, todayIso(), DEFAULT_LOAN_REPAY)));
   const view = viewOf(state, 'formueView', 'table');
   const krD = (v) => {
     const n = Math.round(Number(v) || 0);
@@ -188,6 +194,7 @@ function formueCard(state) {
     savings: 'data-tab="overview" data-goto="savingsEdit"',
     equity: `data-tab="properties"${home ? ` data-property-view="${esc(home.id)}"` : ''}`,
     rental: 'data-tab="rental"',
+    familyLoan: 'data-tab="spending" data-spending-view="mortgage" data-goto="familyLoan"',
   };
   const cell = (key, c, v) => (TO[key] ? `<button type="button" class="ov-num" ${TO[key]} data-person="${c}">${v}</button>` : v);
   const row = (label, key, cls, tab, sign = 1) =>
@@ -199,6 +206,7 @@ function formueCard(state) {
         ${row('Opsparing', 'savings', 'sc-post sc-single', '')}
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
+        ${f.Janne.familyLoan || f.Christian.familyLoan ? row('Jannes lån til Christian', 'familyLoan', 'sc-post sc-single', '') : ''}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
   const max = Math.max(1, ...['Janne', 'Christian'].map((p) => FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
@@ -292,7 +300,7 @@ function loanPageHtml(state) {
       ? loanBook.ready && loanBook.loans.length
         ? loanCompareCard(loanBook.loans, tradeBook.taxRates)
         : mortgagePageHtml()
-      : mortgagePageHtml();
+      : mortgagePageHtml() + familyLoanCard(state, todayIso(), DEFAULT_LOAN_REPAY);
   return body;
 }
 

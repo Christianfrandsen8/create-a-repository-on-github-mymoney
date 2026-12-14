@@ -3,6 +3,7 @@
 // Faktisk and Forskel, kr a month. Period in a dropdown at the top: all whole months, the last month
 // or the last 12; cards 1 and 2 shown as a table or a bar chart (state.sharedView, state.privateView). The budget is typed in below ("Ret budget") and saved in budget_linjer.
 
+import { familyLoanFor } from './familyLoanView.js';
 import { bankBook } from './bankBook.js';
 import { uploadDue } from './bankImport.js';
 import { budgetBook, budgetLines, lastEdited, lastEditedText } from './budgetBook.js';
@@ -899,12 +900,12 @@ const OVERVIEW_TARGETS = {
   invest: ['investments', 'plan'],
   demant: ['investments', 'equateplus'],
   demantShare: ['investments', 'equateplus'],
-  loanRepay: ['overview', '', 'overviewEdit'],
+  loanRepay: ['spending', 'mortgage', 'familyLoan'],
   budgetTransfer: ['spending', 'overview', 'sc-shared'],
   foodTransfer: ['spending', 'overview', 'sc-shared'],
   personTransfer: ['overview', '', 'overviewEdit'],
   personTransferDemant: ['investments', 'equateplus'],
-  personTransferLoan: ['overview', '', 'overviewEdit'],
+  personTransferLoan: ['spending', 'mortgage', 'familyLoan'],
 };
 
 export function overviewTarget(id) {
@@ -936,7 +937,10 @@ export function overviewCard(state) {
   const demantGross = Math.round((Number(plan.grossMonthlySalary) || 0) * (Number(plan.contributionPct) || 0) / 100);
   const demantNet = demantGross ? getNetCost(demantGross, plan.salaryMarginalTaxPct) : 0;
   const loanRepay = h.overviewLoan ?? DEFAULT_LOAN_REPAY;
-  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today), loanRepay });
+  // Afdrag på Christians lån: Jannes lån til Christian's payments over the next 12 months on average,
+  // like the mortgage (the loan ends within the year, so less than the monthly amount; 0 once paid off).
+  const repayNext12 = familyLoanFor(state, model.today, DEFAULT_LOAN_REPAY).monthlyNext12;
+  const rows = overviewRows({ shared: model.table, priv: model.priv, income: wage, invest, loanYear: year, demantNet, inWage: inWage(model.today), loanRepay: repayNext12 });
   // add: added to the løn (Demant, already out of Janne's løn): signed, blank for 0.
   const signed = (v, kind) => (kind === 'add' && Math.abs(v) < 0.5 ? '' : (kind === 'move' || kind === 'note' || kind === 'add') && v >= 0.5 ? `+${kr(v)}` : kr(v));
   // The card sits on the Overview tab; › opens the Household spending page that holds the figures.
