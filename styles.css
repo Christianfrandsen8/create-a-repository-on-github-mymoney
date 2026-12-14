@@ -7717,6 +7717,10 @@ li.mg-pay-new {
 .fm-sav { background: #6a5fb0; }
 .fm-prop { background: #4a8c4e; }
 .fm-rent { background: #8fbf73; }
+.fm-loan { background: #c28a3a; }
+
+/* Lån → Jannes lån til Christian: coming terms */
+.fl-plan td { color: var(--ink-muted, #8a7d70); }
 .fm-bars { display: grid; gap: 10px; margin-top: 8px; }
 .fm-bar { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; }
 .fm-bar-label { color: var(--ink-muted); }

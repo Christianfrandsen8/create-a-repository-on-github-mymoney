@@ -7,6 +7,7 @@ import {
 } from './calculations.js';
 import { createSampleState } from './sampleData.js';
 import { createDefaultHousehold, normalizeHousehold, savingsAccounts } from './household.js';
+import { familyLoanPayments } from './familyLoan.js';
 import {
   DEMO_SALARY_SETTINGS,
   EMPLOYEE_PLAN_ACCOUNT_TYPE,
@@ -519,6 +520,20 @@ export class PortfolioStore {
     // Christian's monthly afdrag to Janne (kr); an empty field keeps the saved one, 0 stops it.
     if (loanRepay !== null && loanRepay !== '' && Number.isFinite(Number(loanRepay))) h.overviewLoan = Math.max(0, Math.round(Number(loanRepay)));
     if (invest) h.monthlyInvest = clean(invest);
+    this.notify();
+  }
+
+  /**
+   * Jannes lån til Christian: what was paid for a month, kr ('YYYY-MM'; null removes it, so the month
+   * counts the monthly amount). The first save starts from the sheet's payments (familyLoanPayments).
+   */
+  saveFamilyLoanPayment(month, kr) {
+    const h = this.getHousehold();
+    if (!/^\d{4}-\d{2}$/.test(String(month))) return;
+    const payments = familyLoanPayments(h);
+    if (kr == null || kr === '' || !Number.isFinite(Number(kr))) delete payments[month];
+    else payments[month] = Math.max(0, Math.round(Number(kr) * 100) / 100);
+    h.familyLoan = { ...(h.familyLoan || {}), payments };
     this.notify();
   }
 

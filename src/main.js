@@ -2453,6 +2453,19 @@ function bindEvents() {
     store.saveOverviewInputs({ wage: { Janne: num('wageJanne'), Christian: num('wageChristian') }, loanRepay: num('loanRepay') });
   });
 
+  // Lån → Jannes lån til Christian: a month's payment (household.familyLoan.payments); empty removes it
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-family-loan-payment]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    // Danish decimals (6.105,79) or English (6,105.79) or plain.
+    const raw = String(fd.get('kr') || '').trim().replace(/\s/g, '');
+    const n = /,\d{1,2}$/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
+    store.saveFamilyLoanPayment(String(fd.get('month') || ''), n === '' ? null : Number(n));
+    showToast('Gemt');
+  });
+
   // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-forskud-form]');

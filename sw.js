@@ -49,6 +49,8 @@ const PRECACHE_ASSETS = [
   './src/mortgageView.js',
   './src/loanCompare.js',
   './src/loanCompareView.js',
+  './src/familyLoan.js',
+  './src/familyLoanView.js',
   './src/bankImport.js',
   './src/bankBook.js',
   './src/spendingOverview.js',
