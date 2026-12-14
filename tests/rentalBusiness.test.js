@@ -85,7 +85,7 @@ test('Faktisk mod forventet: each line opens to a chart per month and its postin
   const html = rentalBusinessHtml(property, { book, state: { rentalPage: 'check', rentalCheckYear: 2026 }, today: new Date('2026-03-15T12:00:00Z') });
   Object.assign(rentalCashBook, { ready: false, accounts: [], postings: [] });
   assert.match(html, /sc-tx-chart/);
-  assert.match(html, /sc-tx-budget/);
+  assert.match(html, /pair-chart/); // rent: forventet and faktisk side by side
   assert.match(html, /2 posteringer/);
   // Each posting can be given another category, as on Pengestrøm og posteringer.
   assert.match(html, /sc-tx-editable/);

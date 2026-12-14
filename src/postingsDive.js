@@ -42,6 +42,27 @@ export function monthBars(bars = [], { budget = 0, overIsBad = true, fmt = kr } 
 }
 
 /**
+ * Forventet and faktisk side by side per month (Christian, 2026-12-12: rent and aconto): a light bar
+ * for what was due, a solid one for what came in; a month that differs by 1 kr or more is red (bar,
+ * figure and month), its figure the difference. bars: [{ month: 'YYYY-MM', expected, actual }].
+ */
+export function pairBars(bars = [], { fmt = kr } = {}) {
+  if (!bars.length) return '';
+  const big = Math.max(...bars.map((b) => Math.max(Math.abs(b.expected), Math.abs(b.actual)))) >= 10000;
+  const label = (v) => (big ? `${Math.round(v / 1000)}k` : fmt(v));
+  const top = Math.max(1, ...bars.map((b) => Math.max(b.expected, b.actual)));
+  const pct = (v) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(1)}%`;
+  return `<div class="sc-tx-chart pair-chart" role="img" aria-label="Forventet og faktisk pr. måned">${bars
+    .map((b) => {
+      const diff = b.actual - b.expected;
+      const off = Math.abs(diff) >= 1;
+      const top = off ? `${diff > 0 ? '+' : '−'}${label(Math.abs(diff))}` : '✓';
+      return `<span class="sc-tx-col${off ? ' off' : ''}"><small>${top}</small><span class="sc-tx-track"><i class="exp" style="height:${pct(b.expected)}"></i><i class="act${off ? ' over' : ''}" style="height:${pct(b.actual)}"></i></span><small>${MON[Number(b.month.slice(5, 7)) - 1]}</small></span>`;
+    })
+    .join('')}</div><p class="tb-note pair-legend"><span class="pair-key exp"></span> Forventet <span class="pair-key act"></span> Faktisk <span class="pair-key over"></span> Forskel</p>`;
+}
+
+/**
  * The postings: date, text (½ for a joint posting counted half), kr; then the count and sum.
  * list: [{ dato, tekst, kr, half, edit }]. `edit`: the dropdown that relabels the posting, shown
  * when the posting is tapped (.sc-tx-editable, toggled in main.js).

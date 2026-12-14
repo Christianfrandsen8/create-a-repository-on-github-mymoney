@@ -146,7 +146,11 @@ function detail(key, rows, subs) {
       // A sub-row with its own subs taps open too (e.g. Husleje → faktisk mod forventet).
       sub.subs && sub.subs.length
         ? `<tr class="rr-detail rr-tap" data-rr-of="${esc(key)}" data-rr-row="${esc(sub.key)}" hidden><td>${esc(sub.label)} <span class="fs-chev" aria-hidden="true">›</span></td>${cells(sub)}</tr>${detail(sub.key, rows, sub.subs).replace(/class="rr-detail/g, 'class="rr-detail rr-detail2')}${
-            sub.page ? `<tr class="rr-detail rr-detail2" data-rr-of="${esc(sub.key)}" hidden><td colspan="${rows.length + 1}"><button type="button" class="sc-link rb-go" data-subview="rentalpage:${esc(sub.page)}">Pr. måned <span aria-hidden="true">›</span></button></td></tr>` : ''
+            // Pr. måned per year: opens Faktisk mod forventet on that year with this line open
+            // (the monthly chart, the table and the postings; data-rental-check in main.js).
+            sub.check ? `<tr class="rr-detail rr-detail2" data-rr-of="${esc(sub.key)}" hidden><td>Pr. måned</td>${rows
+              .map((r) => (sub.subs[0].value(r) == null ? '<td></td>' : `<td class="num"><button type="button" class="sc-link rb-go" data-rental-check="${r.year}:${esc(sub.check)}">${r.year} <span aria-hidden="true">›</span></button></td>`))
+              .join('')}</tr>` : ''
           }`
         : `<tr class="rr-detail" data-rr-of="${esc(key)}" hidden><td>${esc(sub.label)}</td>${cells(sub)}</tr>`
     )
@@ -165,7 +169,7 @@ function incomeRows(rows, checks) {
     return {
       ...sub,
       key: `income-${id}`,
-      page: 'check',
+      check: id,
       subs: [
         { label: 'Faktisk', value: (r) => (c(r) ? c(r).actual : null) },
         { label: 'Forventet', value: (r) => (c(r) ? c(r).expected : null) },

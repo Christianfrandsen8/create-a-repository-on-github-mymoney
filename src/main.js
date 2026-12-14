@@ -2261,6 +2261,23 @@ function bindEvents() {
     rerender();
   });
 
+  // Rental business → Årsrapport: Husleje's Pr. måned opens Faktisk mod forventet on that year with
+  // the line open (its monthly chart and postings), scrolled to it.
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-rental-check]');
+    if (!btn) return;
+    const [year, id] = btn.dataset.rentalCheck.split(':');
+    const st = store.getState();
+    st.rentalPage = 'check';
+    st.rentalCheckYear = Number(year);
+    st.rentalCheckOpen = id;
+    rerender();
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`rc-${id}`);
+      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+  });
+
   // Rental business → Årsrapport: tap (or double-click) a row to show how its figure is worked out
   document.addEventListener('click', (e) => {
     const row = e.target.closest && e.target.closest('[data-rr-row]');
