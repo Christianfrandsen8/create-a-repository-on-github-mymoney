@@ -8281,3 +8281,14 @@ body:not(.locked) .boot {
 .rr-table tr.rr-detail td:first-child { padding-left: 1em; }
 .rr-table tr.rr-detail2 td:first-child { padding-left: 2em; }
 .rr-table tr.rr-detail.rr-tap td:first-child { color: inherit; }
+
+/* Faktisk mod forventet: forventet and faktisk side by side per month (pairBars) */
+.pair-chart .sc-tx-track { gap: 2px; }
+.pair-chart .sc-tx-col i { max-width: 11px; }
+.pair-chart .sc-tx-col i.exp { background: var(--border); }
+.pair-chart .sc-tx-col.off small { color: var(--neg-text); font-weight: 600; }
+.pair-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.pair-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-left: 6px; }
+.pair-key.exp { background: var(--border); }
+.pair-key.act { background: var(--ink-primary); }
+.pair-key.over { background: var(--neg-text); }

@@ -18,7 +18,7 @@
 import { rentalModel, rentalTopCard, leaseCard, loanCard, valueCard, costsCard } from './rentalView.js';
 import { rentalCashHtml, rentalCashYears, rentalItems } from './rentalCashView.js';
 import { rentalCheck } from './rentalCheck.js';
-import { monthBars, postingsList, sumByMonth } from './postingsDive.js';
+import { monthBars, postingsList, sumByMonth, pairBars } from './postingsDive.js';
 import { RENTAL_CATEGORIES } from './rentalCash.js';
 import { rentalJobsCard } from './rentalJobsView.js';
 import { rentalJobs } from './rentalJobs.js';
@@ -278,6 +278,8 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
   // Faktisk per month, as a positive figure (a cost line's money out turned positive), with the
   // expected figure dashed: the lease's due per month, or the loans' terms in their months.
   const chartOf = (r) => {
+    // Rent and aconto: forventet and faktisk side by side per month, a month that differs in red.
+    if (r.months.length) return pairBars(r.months.map((x) => ({ month: x.ym, expected: x.expected, actual: x.actual })), { fmt: kr });
     const dir = (r.actual || r.expected || 0) < 0 ? -1 : 1;
     const due = new Map(r.months.map((x) => [x.ym, x.expected]));
     for (const x of r.plan) if (x.date) due.set(String(x.date).slice(0, 7), (due.get(String(x.date).slice(0, 7)) || 0) + x.kr);
@@ -304,7 +306,7 @@ function checkPage(property, book, loans, taxBook, state, thisYear) {
     );
     return parts.join('');
   };
-  const line = (r) => `<details class="rc-line" id="rc-${esc(r.id)}">
+  const line = (r) => `<details class="rc-line" id="rc-${esc(r.id)}"${state.rentalCheckOpen === r.id ? ' open' : ''}>
       <summary><span class="rc-name">${esc(r.label)} <span class="rc-chev" aria-hidden="true">›</span></span>${v(r.expected)}${v(r.actual)}${d(r.diff)}</summary>
       <div class="rc-detail">${detail(r)}</div>
     </details>`;

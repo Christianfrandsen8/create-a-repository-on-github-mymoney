@@ -195,7 +195,10 @@ export class PortfolioStore {
     if (key === 'investments') this.state.investmentsView = id;
     if (key === 'properties') this.state.propertyView = id;
     if (key === 'rental') this.state.rentalView = id;
-    if (key === 'rentalpage') this.state.rentalPage = id;
+    if (key === 'rentalpage') {
+      this.state.rentalPage = id;
+      this.state.rentalCheckOpen = null;
+    }
     if (key === 'rentaltax') this.state.rentalTaxYear = Number(id);
     if (key === 'rentalcheck') this.state.rentalCheckYear = Number(id);
     if (key === 'tax') this.state.taxYear = Number(id);

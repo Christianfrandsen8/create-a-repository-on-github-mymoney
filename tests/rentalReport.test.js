@@ -72,6 +72,16 @@ test('årsrapport: Husleje opens to faktisk against forventet', () => {
   r.checks = { 2024: { husleje: { expected: 100000, actual: 100000 } }, 2025: { husleje: { expected: 112000, actual: 110000 } } };
   const html = reportCard(r, 0.5);
   assert.ok(html.includes('data-rr-of="income" data-rr-row="income-husleje"'));
+  assert.ok(html.includes('data-rental-check="2025:husleje"'));
   assert.ok(html.includes('<td>Forventet</td><td class="num">100,000</td><td class="num">112,000</td>'));
   assert.ok(html.includes('<td>Forskel</td><td class="num">0 <span class="pos">✓</span></td><td class="num neg">−2,000</td>'));
+});
+
+test('pairBars: forventet and faktisk per month, a month off in red', async () => {
+  const { pairBars } = await import('../src/postingsDive.js');
+  const html = pairBars([{ month: '2025-01', expected: 10000, actual: 10000 }, { month: '2025-02', expected: 10000, actual: 8000 }]);
+  assert.equal((html.match(/class="sc-tx-col off"/g) || []).length, 1);
+  assert.ok(html.includes('<small>✓</small>'));
+  assert.ok(html.includes('−2k'));
+  assert.ok(html.includes('i class="act over"'));
 });
