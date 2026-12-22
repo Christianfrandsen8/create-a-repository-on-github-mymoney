@@ -2,6 +2,7 @@
 // Views read `tradeBook`; main.js fills it (loadTradeBook, refreshQuotes).
 
 import { fetchAll } from './fetchAll.js';
+import { loadManualTradeIds } from './tradeEntry.js';
 import {
   buildPositions,
   historySymbols,
@@ -15,7 +16,7 @@ import {
 } from './positions.js';
 
 export const tradeBook = {
-  rows: [], // all_transactions rows
+  rows: [], // all_transactions rows, `manual` set on the ones typed in by hand
   accounts: null, // buildPositions(...) result, null until loaded
   history: {}, // yahoo symbol -> { currency, points: [[date, close]] }, daily closes since the first trade
   historyAt: 0,
@@ -67,14 +68,15 @@ export function withTradeHoldings(state) {
 
 /** Reads all_transactions with the signed-in client and rebuilds the positions. */
 export async function loadTradeBook(sb) {
-  const [{ data, error }] = await Promise.all([
+  const [{ data, error }, manualIds] = await Promise.all([
     fetchAll(sb, 'all_transactions', '*', (q) => q.order('trade_date', { ascending: true })),
+    loadManualTradeIds(sb),
     loadShareIncome(sb),
     loadTaxRates(sb),
     loadSkatteopgoerelse(sb),
   ]);
   if (error) throw new Error(error.message);
-  const rows = data || [];
+  const rows = (data || []).map((r) => (r.source_table === 'transactions' && manualIds.has(String(r.id)) ? { ...r, manual: true } : r));
   tradeBook.rows = rows;
   tradeBook.accounts = buildPositions(rows);
   tradeBook.error = '';

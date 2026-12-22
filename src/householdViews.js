@@ -389,7 +389,9 @@ function tradeAccountCard(a, money, ccy, inPlan = () => false) {
         .join(' · ');
       return `<li>
         <div><strong>${what}</strong><span>${detail}</span></div>
-        <div class="esp-activity-right"><strong class="${amount >= 0 ? 'pos' : ''}">${money(dkk(amount), { showSign: true })}</strong></div>
+        <div class="esp-activity-right"><strong class="${amount >= 0 ? 'pos' : ''}">${money(dkk(amount), { showSign: true })}</strong>${
+          t.manual && (t.type === 'buy' || t.type === 'sell') ? `<button type="button" class="btn btn-secondary btn-sm tb-edit" data-trade-edit="${esc(t.id)}">Edit</button>` : ''
+        }</div>
       </li>`;
     })
     .join('');

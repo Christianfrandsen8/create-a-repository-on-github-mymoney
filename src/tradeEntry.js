@@ -1,11 +1,30 @@
 // Register a trade from the Plan's to-do list: one row in the transactions table
 // (source 'manual'), so the platform views and the Plan pick it up like an imported trade.
+// The same form corrects a trade typed in earlier (Edit in an account's Transactions).
 
 import { INVESTMENT_ACCOUNTS } from './household.js';
 
+/**
+ * A typed number, the Danish or the English way: '223.000,50', '223,000.50', '223000,5'. With both
+ * marks the last one is the decimal mark; a mark used more than once separates thousands.
+ */
 const num = (v) => {
-  const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
-  return Number.isFinite(n) ? n : NaN;
+  let s = String(v ?? '').replace(/\s/g, '');
+  const mark = s.lastIndexOf(',') > s.lastIndexOf('.') ? ',' : '.';
+  const other = mark === ',' ? '.' : ',';
+  s = s.split(other).join('');
+  const parts = s.split(mark);
+  s = parts.length > 2 ? parts.join('') : parts.join('.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
+};
+
+/** '2.230': one dot before three digits, so either 2230 or 2.23. */
+const unclear = (v) => /^[1-9]\d{0,2}\.\d{3}$/.test(String(v ?? '').replace(/\s/g, ''));
+
+/** Kroner have two decimals at most, so one mark before three digits separates thousands. */
+const kroner = (v) => {
+  const s = String(v ?? '').replace(/\s/g, '');
+  return /^[1-9]\d{0,2}[.,]\d{3}$/.test(s) ? Number(s.replace(/[.,]/, '')) : num(s);
 };
 
 /** Platform each person invests through (Janne: Saxo Bank, Christian: Nordnet). */
@@ -30,7 +49,7 @@ export function newAccountFor(owner, kind) {
 
 /**
  * Checks the typed-in numbers. Returns { errors: [...], values } with numbers parsed
- * (Danish comma decimals allowed).
+ * (see num, unclear and kroner for how they are read).
  */
 export function checkTradeForm(form) {
   const errors = [];
@@ -43,16 +62,18 @@ export function checkTradeForm(form) {
     quantity: num(form.quantity),
     price: form.price === '' || form.price == null ? null : num(form.price),
     priceCurrency: String(form.priceCurrency || '').trim().toUpperCase() || null,
-    amount: num(form.amount),
-    fees: form.fees === '' || form.fees == null ? 0 : num(form.fees),
+    amount: kroner(form.amount),
+    fees: form.fees === '' || form.fees == null ? 0 : kroner(form.fees),
     assetType: String(form.assetType || '').trim() || null,
   };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date)) errors.push('Choose the trade date.');
   if (!values.name && !values.isin) errors.push('Enter the name or ISIN.');
   if (values.isin && !/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(values.isin)) errors.push('The ISIN should be 12 characters, e.g. IE00B53SZB19.');
-  if (!(values.quantity > 0)) errors.push('Enter the number of shares.');
+  if (unclear(form.quantity)) errors.push('Number of shares: leave out the thousands dot, and use a comma for decimals.');
+  else if (!(values.quantity > 0)) errors.push('Enter the number of shares.');
   if (!(values.amount > 0)) errors.push('Enter the total in DKK, costs included.');
-  if (values.price != null && !(values.price > 0)) errors.push('The price must be above 0, or left empty.');
+  if (unclear(form.price)) errors.push('Price: leave out the thousands dot, and use a comma for decimals.');
+  else if (values.price != null && !(values.price > 0)) errors.push('The price must be above 0, or left empty.');
   if (!(values.fees >= 0)) errors.push('Costs must be 0 or more.');
   if (values.priceCurrency && !/^[A-Z]{3}$/.test(values.priceCurrency)) errors.push('Currency is three letters, e.g. EUR.');
   if (values.fees > values.amount) errors.push('Costs cannot be more than the total.');
@@ -88,6 +109,32 @@ export function buildTradeRow(values, account) {
   };
 }
 
+/** A stored trade as the form's texts: decimals with a comma, amount without its sign. */
+export function tradeFormValues(row) {
+  const text = (v) => (v === null || v === undefined || v === '' ? '' : String(Math.abs(Number(v))).replace('.', ','));
+  return {
+    type: row.type,
+    date: row.trade_date || '',
+    name: row.security_name || '',
+    isin: row.isin || '',
+    symbol: row.symbol || '',
+    quantity: text(row.quantity),
+    price: text(row.price),
+    priceCurrency: row.price_currency || '',
+    amount: text(row.amount),
+    fees: Number(row.fees) ? text(row.fees) : '',
+  };
+}
+
+/**
+ * The columns to change on a stored trade. What the form doesn't show (asset type, description)
+ * is left as it is, and the settlement date only follows when the trade date changes.
+ */
+export function buildTradeUpdate(values, account, row) {
+  const { source, description, asset_type, settle_date, ...changes } = buildTradeRow(values, account);
+  return values.date === row.trade_date ? changes : { ...changes, settle_date };
+}
+
 export async function loadAccounts(sb) {
   const { data, error } = await sb.from('accounts').select('*').order('created_at', { ascending: true });
   if (error) throw new Error(error.message);
@@ -103,4 +150,17 @@ export async function createAccount(sb, account) {
 export async function saveTrade(sb, row) {
   const { error } = await sb.from('transactions').insert(row);
   if (error) throw new Error(error.message);
+}
+
+/** Saves a corrected trade. Only trades typed in by hand can change; imported ones stay as the bank's file. */
+export async function updateTrade(sb, id, changes) {
+  const { data, error } = await sb.from('transactions').update(changes).eq('id', id).eq('source', 'manual').select('id');
+  if (error) throw new Error(error.message);
+  if (!data || !data.length) throw new Error('The trade was not found.');
+}
+
+/** Ids of the trades typed in by hand (the all_transactions view doesn't carry the source). */
+export async function loadManualTradeIds(sb) {
+  const { data, error } = await sb.from('transactions').select('id').eq('source', 'manual');
+  return new Set(error ? [] : (data || []).map((r) => String(r.id)));
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountChoices, buildTradeRow, checkTradeForm, newAccountFor, platformFor } from '../src/tradeEntry.js';
+import { accountChoices, buildTradeRow, buildTradeUpdate, checkTradeForm, newAccountFor, platformFor, tradeFormValues, updateTrade } from '../src/tradeEntry.js';
 
 const accounts = [
   { id: 'a1', owner: 'Janne', platform: 'Saxo Bank', name: 'Hovedkonto', account_type: 'depot', closed: false },
@@ -41,4 +41,41 @@ test('the row follows the sign rule: buy negative, sell positive, fees positive'
   const sell = buildTradeRow({ ...values, type: 'sell' }, accounts[0]);
   assert.equal(sell.amount, 5000);
   assert.equal(sell.type, 'sell');
+});
+
+test('numbers: thousands marks are read, an unclear share count or price is refused', () => {
+  const form = (over) => checkTradeForm({ type: 'sell', date: '2026-12-22', name: 'X', quantity: '100', amount: '9500', ...over });
+  for (const amount of ['223.000,00', '223,000.00', '223.000', '223,000', '223 000', '223000']) assert.equal(form({ amount }).values.amount, 223000, amount);
+  assert.equal(form({ amount: '1.223.000' }).values.amount, 1223000);
+  assert.equal(form({ amount: '9500,5' }).values.amount, 9500.5);
+  assert.equal(form({ price: '2.230,00' }).values.price, 2230);
+  assert.equal(form({ price: '0.123' }).values.price, 0.123);
+  assert.equal(form({ quantity: '1,234' }).values.quantity, 1.234);
+  assert.match(form({ price: '2.230' }).errors.join(), /Price: leave out/);
+  assert.match(form({ quantity: '1.000' }).errors.join(), /shares: leave out/);
+  assert.equal(form({ amount: '12abc' }).errors.length, 1);
+});
+
+test('editing: the stored trade fills the form and only the shown columns change', async () => {
+  const row = { id: 7, type: 'sell', trade_date: '2026-12-22', settle_date: '2026-12-24', security_name: 'Test KK', isin: null, symbol: '1234:xtks', quantity: 100, price: 2230.125, price_currency: 'JPY', amount: 223, fees: 0 };
+  const form = tradeFormValues(row);
+  assert.equal(form.price, '2230,125');
+  const same = checkTradeForm(form);
+  assert.deepEqual(same.errors, []);
+  assert.equal(same.values.price, 2230.125);
+  const { values } = checkTradeForm({ ...form, amount: '9500', fees: '60' });
+  const changes = buildTradeUpdate(values, accounts[1], row);
+  assert.equal(changes.amount, 9500);
+  assert.equal(changes.fees, 60);
+  for (const key of ['source', 'description', 'asset_type', 'settle_date']) assert.ok(!(key in changes), key);
+  assert.equal(buildTradeUpdate({ ...values, date: '2026-12-21' }, accounts[1], row).settle_date, '2026-12-21');
+
+  const calls = [];
+  const db = (data) => {
+    const q = { update: (c) => (calls.push(['update', c]), q), eq: (...a) => (calls.push(a), q), select: async () => ({ data, error: null }) };
+    return { from: () => q };
+  };
+  await updateTrade(db([{ id: 7 }]), 7, changes);
+  assert.deepEqual(calls.slice(1), [['id', 7], ['source', 'manual']]);
+  await assert.rejects(updateTrade(db([]), 7, changes), /not found/);
 });
