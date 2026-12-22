@@ -5203,6 +5203,11 @@ dl.esp-logic-example dd {
   margin: 14px 0 2px;
 }
 
+/* Edit on a hand-typed trade in an account's Transactions */
+.tb-edit {
+  margin-top: 6px;
+}
+
 /* Trade form from the Plan's to-do list */
 .tf-error {
   color: var(--neg-text);

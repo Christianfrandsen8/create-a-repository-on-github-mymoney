@@ -29,7 +29,7 @@ import {
 import { contributionLabel, employeeUi, renderBreakEvenPlot, renderSellQuote, renderSellTiming, sellPctLabel } from './employeeSharesView.js';
 import * as demant from './demantTransactions.js';
 import { planForMonth, planSnapshot, planStepTrade } from './investmentPlanView.js';
-import { accountChoices, buildTradeRow, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade } from './tradeEntry.js';
+import { accountChoices, buildTradeRow, buildTradeUpdate, checkTradeForm, createAccount, loadAccounts, newAccountFor, saveTrade, tradeFormValues, updateTrade } from './tradeEntry.js';
 import { DEMO_HOLDING_IDS, parsePlanImport } from './investmentPlan.js';
 import { pendingAirbnb, priceLine, readAirbnbFile, setPendingAirbnb } from './airbnbView.js';
 import { addStarReview, manualStay, parseAirbnbLink } from './airbnb.js';
@@ -881,7 +881,14 @@ function knownSymbol(isin) {
   return row ? row.symbol : '';
 }
 
-async function openTradeModal(month, stepId, trade) {
+/** Corrects a trade typed in earlier, in the same form as a new one. */
+function openTradeEdit(id) {
+  const row = (tradeBook.rows || []).find((r) => r.manual && String(r.id) === id);
+  if (row) openTradeModal(null, null, { type: row.type, owner: row.owner, kind: row.account_type, title: row.security_name || '' }, row);
+}
+
+/** The trade form: a new trade for a step of the month's plan, or `editing`, a stored trade to correct. */
+async function openTradeModal(month, stepId, trade, editing = null) {
   document.getElementById('tradeModal')?.remove();
   const today = new Date().toISOString().slice(0, 10);
   const wrap = document.createElement('div');
@@ -890,12 +897,15 @@ async function openTradeModal(month, stepId, trade) {
   wrap.setAttribute('role', 'dialog');
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-labelledby', 'tradeModalTitle');
+  const v = editing
+    ? tradeFormValues(editing)
+    : { type: trade.type, date: today, name: trade.name, isin: trade.isin, quantity: trade.quantity ? String(trade.quantity).replace('.', ',') : '', price: '', priceCurrency: '', amount: '', fees: '', symbol: trade.symbol || knownSymbol(trade.isin) };
   const amountHint = trade.amount ? `Plan: about ${Math.round(trade.amount).toLocaleString('da-DK')}` : '';
   wrap.innerHTML = `
     <div class="modal-card">
       <div class="modal-header">
         <div>
-          <h2 id="tradeModalTitle">Register the ${trade.type === 'sell' ? 'sale' : 'purchase'}</h2>
+          <h2 id="tradeModalTitle">${editing ? 'Edit' : 'Register'} the ${trade.type === 'sell' ? 'sale' : 'purchase'}</h2>
           <p class="modal-subtitle">${escAttr(trade.title)}. Enter the numbers from the trade confirmation.</p>
         </div>
         <button type="button" class="icon-close" data-trade-close aria-label="Close">&times;</button>
@@ -903,20 +913,20 @@ async function openTradeModal(month, stepId, trade) {
       <form id="tradeForm" class="modal-form" novalidate>
         <div class="form-grid">
           <div class="form-field span-2"><label for="tfAccount">Account</label><select id="tfAccount" name="account" disabled><option>Loading accounts…</option></select></div>
-          <div class="form-field"><label for="tfType">Trade</label><select id="tfType" name="type"><option value="buy" ${trade.type === 'buy' ? 'selected' : ''}>Buy</option><option value="sell" ${trade.type === 'sell' ? 'selected' : ''}>Sell</option></select></div>
-          <div class="form-field"><label for="tfDate">Date</label><input id="tfDate" name="date" type="date" value="${today}" required></div>
-          <div class="form-field span-2"><label for="tfName">Name</label><input id="tfName" name="name" type="text" value="${escAttr(trade.name)}" placeholder="e.g. iShares Copper Miners UCITS ETF"></div>
-          <div class="form-field"><label for="tfIsin">ISIN</label><input id="tfIsin" name="isin" type="text" value="${escAttr(trade.isin)}" autocapitalize="characters" placeholder="IE00…"></div>
-          <div class="form-field"><label for="tfQty">Number of shares</label><input id="tfQty" name="quantity" type="text" inputmode="decimal" value="${trade.quantity ? escAttr(trade.quantity) : ''}" required></div>
-          <div class="form-field"><label for="tfPrice">Price per share</label><input id="tfPrice" name="price" type="text" inputmode="decimal" placeholder="optional"></div>
-          <div class="form-field"><label for="tfCcy">Currency of the price</label><input id="tfCcy" name="priceCurrency" type="text" maxlength="3" autocapitalize="characters" placeholder="e.g. EUR"></div>
-          <div class="form-field"><label for="tfAmount">Total in DKK, costs included</label><input id="tfAmount" name="amount" type="text" inputmode="decimal" placeholder="${escAttr(amountHint)}" required></div>
-          <div class="form-field"><label for="tfFees">Costs in DKK</label><input id="tfFees" name="fees" type="text" inputmode="decimal" placeholder="0"></div>
-          <div class="form-field span-2"><label for="tfSymbol">Ticker for live prices (optional)</label><input id="tfSymbol" name="symbol" type="text" value="${escAttr(trade.symbol || knownSymbol(trade.isin))}" placeholder="e.g. SXRV:xetr or NVDA"></div>
+          <div class="form-field"><label for="tfType">Trade</label><select id="tfType" name="type"><option value="buy" ${v.type === 'buy' ? 'selected' : ''}>Buy</option><option value="sell" ${v.type === 'sell' ? 'selected' : ''}>Sell</option></select></div>
+          <div class="form-field"><label for="tfDate">Date</label><input id="tfDate" name="date" type="date" value="${escAttr(v.date)}" required></div>
+          <div class="form-field span-2"><label for="tfName">Name</label><input id="tfName" name="name" type="text" value="${escAttr(v.name)}" placeholder="e.g. iShares Copper Miners UCITS ETF"></div>
+          <div class="form-field"><label for="tfIsin">ISIN</label><input id="tfIsin" name="isin" type="text" value="${escAttr(v.isin)}" autocapitalize="characters" placeholder="IE00…"></div>
+          <div class="form-field"><label for="tfQty">Number of shares</label><input id="tfQty" name="quantity" type="text" inputmode="decimal" value="${escAttr(v.quantity)}" required></div>
+          <div class="form-field"><label for="tfPrice">Price per share</label><input id="tfPrice" name="price" type="text" inputmode="decimal" value="${escAttr(v.price)}" placeholder="optional"></div>
+          <div class="form-field"><label for="tfCcy">Currency of the price</label><input id="tfCcy" name="priceCurrency" type="text" value="${escAttr(v.priceCurrency)}" maxlength="3" autocapitalize="characters" placeholder="e.g. EUR"></div>
+          <div class="form-field"><label for="tfAmount">Total in DKK, costs included</label><input id="tfAmount" name="amount" type="text" inputmode="decimal" value="${escAttr(v.amount)}" placeholder="${escAttr(amountHint)}" required></div>
+          <div class="form-field"><label for="tfFees">Costs in DKK</label><input id="tfFees" name="fees" type="text" inputmode="decimal" value="${escAttr(v.fees)}" placeholder="0"></div>
+          <div class="form-field span-2"><label for="tfSymbol">Ticker for live prices (optional)</label><input id="tfSymbol" name="symbol" type="text" value="${escAttr(v.symbol)}" placeholder="e.g. SXRV:xetr or NVDA"></div>
         </div>
         <p class="tf-error" role="alert" hidden></p>
         <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-trade-skip>Just tick it</button>
+          ${editing ? '<button type="button" class="btn btn-ghost" data-trade-close>Cancel</button>' : '<button type="button" class="btn btn-ghost" data-trade-skip>Just tick it</button>'}
           <button type="submit" class="btn btn-primary" disabled>Save trade</button>
         </div>
       </form>
@@ -952,14 +962,17 @@ async function openTradeModal(month, stepId, trade) {
     return;
   }
   const choices = accountChoices(accounts, trade.owner, trade.kind);
+  const own = editing && accounts.find((a) => a.id === editing.account_id);
+  if (own && !choices.includes(own)) choices.unshift(own); // e.g. closed since
   const wanted = trade.kind === 'ask' ? 'ask' : 'depot';
   const fresh = newAccountFor(trade.owner, trade.kind);
-  const needNew = !choices.some((a) => a.account_type === wanted);
+  const needNew = !editing && !choices.some((a) => a.account_type === wanted);
   select.innerHTML = [
     ...choices.map((a) => `<option value="${escAttr(a.id)}">${escAttr(`${a.owner} · ${a.platform} · ${a.name}`)}</option>`),
     ...(needNew && fresh.platform ? [`<option value="new" ${choices.length ? '' : 'selected'}>${escAttr(`New: ${fresh.owner} · ${fresh.platform} · ${fresh.name}`)}</option>`] : []),
   ].join('');
   if (needNew && fresh.platform) select.value = 'new';
+  if (own) select.value = own.id;
   select.disabled = false;
   submit.disabled = false;
 
@@ -975,10 +988,13 @@ async function openTradeModal(month, stepId, trade) {
       let account = accounts.find((a) => a.id === select.value);
       if (select.value === 'new') account = await createAccount(demantDb, fresh);
       if (!account) throw new Error('Choose an account.');
-      await saveTrade(demantDb, buildTradeRow(values, account));
-      store.togglePlanStep(month, stepId);
+      if (editing) await updateTrade(demantDb, editing.id, buildTradeUpdate(values, account, editing));
+      else {
+        await saveTrade(demantDb, buildTradeRow(values, account));
+        store.togglePlanStep(month, stepId);
+      }
       close();
-      showToast(`${values.type === 'sell' ? 'Sale' : 'Purchase'} saved`);
+      showToast(`${values.type === 'sell' ? 'Sale' : 'Purchase'} ${editing ? 'updated' : 'saved'}`);
       await reloadTradeBook();
     } catch (err) {
       showError(`Could not save: ${err.message}`);
@@ -2861,6 +2877,12 @@ function bindEvents() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-refresh-quotes]')) return;
     refreshTradeQuotes({ force: true });
+  });
+
+  // Saxo Bank / Nordnet (trades view): correct a trade typed in by hand
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-trade-edit]');
+    if (btn) openTradeEdit(btn.dataset.tradeEdit);
   });
 
   // Plan tab: tick a step in the month's to-do list. A buy or sell opens the trade form first.
