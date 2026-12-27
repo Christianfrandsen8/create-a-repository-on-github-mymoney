@@ -231,7 +231,7 @@ function fundCard(state, settings, year) {
   return `<section class="card" id="planFund">
       <h2 class="card-title">Qube fund</h2>
       <p class="card-subtitle">${esc(f.owner)} · beside the 50/25/25 · DKK</p>
-      <div class="table-wrap"><table class="tx-table"><tbody>
+      <div class="table-wrap"><table class="tx-table sc-table sc-each"><tbody>
         ${line(`${whole(f.usd)} USD`, kr(f.kr))}
         ${line('Share of all investments', `${Math.round(f.share * 100)} %`, f.overLimit ? 'neg' : '')}
         ${line('Limit', `${esc(f.limitPct)} %`)}
@@ -239,7 +239,7 @@ function fundCard(state, settings, year) {
         ${line('If the dollar falls 10 %', kr(f.dollarDrop))}
       </tbody></table></div>
       <h3 class="ip-sub">One year</h3>
-      <div class="table-wrap"><table class="tx-table">
+      <div class="table-wrap"><table class="tx-table sc-table sc-each">
         <thead><tr><th>Return</th><th class="num">Before tax</th><th class="num">Tax</th><th class="num">After tax</th></tr></thead>
         <tbody>${f.years
           .map((y) => `<tr><th scope="row">${y.returnPct > 0 ? '+' : y.returnPct < 0 ? '−' : ''}${Math.abs(y.returnPct)} %</th><td class="num">${kr(y.gain)}</td><td class="num">${kr(y.tax)}</td><td class="num">${kr(y.net)}</td></tr>`)
