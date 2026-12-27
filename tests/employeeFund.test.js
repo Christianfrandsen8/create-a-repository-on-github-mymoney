@@ -32,3 +32,9 @@ test('share of all investments against the limit', () => {
   near(p.maxKr, 7000);
   assert.equal(fundPlan({ usd: 1001, rate: 7, limitPct: 25 }, { otherInvestments: 21000, pct: 24 }).overLimit, true);
 });
+
+test('paid from the joint savings: what is missing and what is left', () => {
+  const at = (savings) => fundPlan({ usd: 30000, rate: 7 }, { savings, pct: 24 });
+  assert.deepEqual([at(140000).fromSavings, at(140000).missing, at(140000).savingsLeft], [140000, 70000, 0]);
+  assert.deepEqual([at(250000).fromSavings, at(250000).missing, at(250000).savingsLeft], [210000, 0, 40000]);
+});

@@ -55,7 +55,7 @@ export function fundTax(gain, { interest = 0, ...rates }) {
  * The fund against the other investments (kr): its value, its share of everything, the most it may
  * be within the limit with today's other investments, and one year at each return.
  */
-export function fundPlan(fund, { otherInvestments = 0, interest = 0, pct, extraPct, extraLimit, returns = FUND_RETURNS }) {
+export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0, pct, extraPct, extraLimit, returns = FUND_RETURNS }) {
   const f = normalizeFund(fund);
   const kr = f.usd * f.rate;
   const all = otherInvestments + kr;
@@ -67,6 +67,10 @@ export function fundPlan(fund, { otherInvestments = 0, interest = 0, pct, extraP
     share,
     overLimit: share > limit,
     maxKr: (otherInvestments * limit) / (1 - limit),
+    // Paid from the joint savings first (Janne, 2026-12-27).
+    fromSavings: Math.min(kr, Math.max(0, savings)),
+    missing: Math.max(0, kr - Math.max(0, savings)),
+    savingsLeft: Math.max(0, savings - kr),
     dollarDrop: -kr * 0.1,
     years: returns.map((returnPct) => {
       const gain = (kr * returnPct) / 100;

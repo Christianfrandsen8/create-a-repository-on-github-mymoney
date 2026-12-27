@@ -4,6 +4,7 @@
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, taxSummary } from './taxes.js';
 import { fundPlan } from './employeeFund.js';
+import { savingsAccounts } from './household.js';
 import { DEFAULT_DEDUCTION } from './mortgage.js';
 import {
   CYCLE_ASSETS,
@@ -221,6 +222,7 @@ function fundCard(state, settings, year) {
   const own = mortgageDeductionYear(Math.max(year, 2027))?.people.find((x) => x.owner === settings.fund.owner);
   const f = fundPlan(settings.fund, {
     otherInvestments: others,
+    savings: savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0),
     interest: own ? own.cost : 0,
     pct: own ? own.pct : DEFAULT_DEDUCTION.basePct,
     extraPct: DEFAULT_DEDUCTION.extraPct,
@@ -233,6 +235,9 @@ function fundCard(state, settings, year) {
       <p class="card-subtitle">${esc(f.owner)} · beside the 50/25/25 · DKK</p>
       <div class="table-wrap"><table class="tx-table sc-table sc-each"><tbody>
         ${line(`${whole(f.usd)} USD`, kr(f.kr))}
+        ${line('From joint savings', kr(f.fromSavings))}
+        ${line('Still missing', kr(f.missing), f.missing >= 1 ? 'neg' : '')}
+        ${line('Joint savings left', kr(f.savingsLeft))}
         ${line('Share of all investments', `${Math.round(f.share * 100)} %`, f.overLimit ? 'neg' : '')}
         ${line('Limit', `${esc(f.limitPct)} %`)}
         ${line('Most within the limit today', kr(f.maxKr))}
