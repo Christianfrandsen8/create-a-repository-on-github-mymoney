@@ -136,7 +136,7 @@ export function askTaxYear(state, year, { today = todayIso() } = {}) {
  *     Demant shares at their full value for the employee (§7P: the sale value is share income),
  *     taxed 27 % up to the limit, then 42 %;
  *   - the aktiesparekonto: this year's 17 % (lager; earlier years are paid).
- *   - the Qube fund: this year's gain as Christian's kapitalindkomst (lager, employeeFund.js), all his.
+ *   - the Qube fund: this year's gain as Christian's kapitalindkomst (lager, employeeFund.js), Joint, as they pay half each.
  * This year's tax is paid after the year ends, so it is still owed and counts here too.
  * The Demant part (with and without the shares) is Joint, like the shares in Formue.
  * A net loss gives no tax back here (it only carries forward), so each figure is at least 0.
@@ -177,12 +177,24 @@ export function liquidationTax(state, { today = todayIso() } = {}) {
   }
   const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
   const out = liquidationTaxCore({ income, unrealised, ask, demantValue, employee, threshold: taxYear(year).threshold });
-  const fundGain = qubeYearGain(qubeBook(state.household), today);
-  if (fundGain > 0) {
-    const his = mortgageDeductionYear(year)?.people.find((p) => p.owner === 'Christian');
-    out.Christian += fundTax(fundGain, { interest: his ? his.cost : 0, pct: his ? his.pct : DEFAULT_DEDUCTION.basePct });
-  }
+  out.Joint += Math.max(0, qubeTax(state, today).now);
   return out;
+}
+
+/**
+ * Christian's tax on the Qube fund, kr: at his rate: `now` on this year's gain so far, `years` = [{ year, kr }] for
+ * those that are over (from the first purchase). A loss gives a negative tax: what it is worth as a deduction.
+ */
+export function qubeTax(state, today = todayIso()) {
+  const book = qubeBook(state.household);
+  const year = Number(today.slice(0, 4));
+  const of = (y, day) => {
+    const his = mortgageDeductionYear(y)?.people.find((p) => p.owner === 'Christian');
+    return fundTax(qubeYearGain(book, day), { interest: his ? his.cost : 0, pct: his ? his.pct : DEFAULT_DEDUCTION.basePct });
+  };
+  const years = [];
+  for (let y = book.purchases.length ? yearOf(book.purchases[0].date) : year; y < year; y += 1) years.push({ year: y, kr: of(y, `${y}-12-31`) });
+  return { years, now: of(year, today) };
 }
 
 /**

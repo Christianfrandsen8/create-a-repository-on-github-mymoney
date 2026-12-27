@@ -3,9 +3,8 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, otherShareIncome, shareTaxYear, taxSummary } from './taxes.js';
-import { FUND_CLASSES, askFullMonth, bonusPlan, demantSale, fundDebt, fundPlan, fundTax2027, fundYears, nextFundDate, taxPlan } from './employeeFund.js';
-import { familyLoanFor } from './familyLoanView.js';
-import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
+import { FUND_CLASSES, comingFundDate, demantSale, fundPlan, fundTax2027, fundYears, taxPlan } from './employeeFund.js';
+import { classRing, deadlineHero, halves, partsBar, signed, signedPct, zeroBars } from './qubeCharts.js';
 import { savingsAccounts } from './household.js';
 import { DEFAULT_DEDUCTION } from './mortgage.js';
 import {
@@ -218,15 +217,14 @@ export function planForMonth(state, now = new Date()) {
 }
 
 /**
- * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js),
- * bought in January 2027 with the Demant shares sold (the "Not sold" column: the fallback, his rental
- * money; the rest of the card follows the choice under Edit), and Christian's bonus in April. Its share
- * is measured on all investments, Demant only while it is kept; "after the bonus" adds the plan's monthly money January–April and what the bonus
- * puts in the ASK and the fund (more allowed) or only the ASK (not allowed). The interest is the owner's half of the home loans for the year, 2027 at the
- * earliest. The ASK room = the cap in force less the ASK's value (today's, for 1 January);
- * his is also less the monthly buys January–April. All kr.
+ * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js). Only
+ * January's purchase is planned (Janne, 2026-12-27): no bonus, no later buys. Drawn, little text: the deadlines,
+ * what it goes into, what pays it, half each, a year after tax; the tables are folded under Details (the
+ * "Not sold" column: the fallback without the Demant sale, Christian's rental money). The interest is his half
+ * of the home loans for the year, 2027 at the earliest; the ASK room = the cap in force less its value. All kr.
  */
 function fundCard(state, settings, year) {
+  const today = new Date().toISOString().slice(0, 10);
   const real = (state.holdings || []).filter((h) => !DEMO_HOLDING_IDS.includes(h.id));
   const valueOf = (list) => list.reduce((t, h) => t + computeHoldingMetrics(h, 'DKK').marketValue, 0);
   const demantRows = real.filter((h) => h.platform === 'EquatePlus');
@@ -238,10 +236,7 @@ function fundCard(state, settings, year) {
   const others = valueOf(real) - (sold && !soldFor ? sale.gross : 0);
   const savings = savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0);
   const rates = { interest: own ? own.cost : 0, pct: own ? own.pct : DEFAULT_DEDUCTION.basePct, extraPct: DEFAULT_DEDUCTION.extraPct, extraLimit: DEFAULT_DEDUCTION.extraLimit };
-  const months = 4;
-  const him = settings.people[settings.fund.owner];
   const cap = taxYear(2027).askCap;
-  const agreedCap = taxYear(2027).askCapAgreed;
   const askValue = (p) =>
     planHoldings(state.holdings || [])
       .filter((r) => r.owner === p && r.kind === 'ask')
@@ -250,135 +245,76 @@ function fundCard(state, settings, year) {
   const january = (demant) => fundPlan(settings.fund, { otherInvestments: others, savings, demant, askRoom: { Janne: room('Janne'), Christian: room('Christian') } });
   const kept = january(0);
   const f = sold ? january(sale.net) : kept;
-  const loan = familyLoanFor(state, '2027-04-30', DEFAULT_LOAN_REPAY).balance;
   // 2026's share tax (Tax tab): the Demant sales' part half each, the rest each their own.
   const y2026 = Object.fromEntries(taxSummary(state, 2026).map((x) => [x.owner, x.personalOwed]));
   const demant26 = shareTaxYear(state, 2026).flatMap((x) => x.sources).filter((x) => x.label === 'Demant').reduce((t, x) => t + x.tax, 0);
-  const taxIn = {
+  const tax = taxPlan({
     y2026: y2026.Janne + y2026.Christian,
     christian26: Math.min(demant26, y2026.Janne) / 2 + y2026.Christian,
     demant: sold ? sale.tax : 0,
+    fund: Math.max(0, fundTax2027({ kr: f.kr }, rates)),
     etf: f.taxEtf ?? planHoldings(state.holdings || []).filter((r) => r.owner === 'Janne' && r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.value, 0),
-  };
-  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan: loan + f.owes, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
-  const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
-  const full = f.kr + b.more.toFund;
-  const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + f.toAsk.Janne + f.toAsk.Christian + monthly + x.toFund + b.toAsk);
-  const tax = taxPlan({ ...taxIn, fund: Math.max(0, fundTax2027({ kr: f.kr, bonus: b.more.toFund }, rates)) });
-  const debt = fundDebt({ january: f.owes, june: tax.credit26, december: tax.credit27, pct: f.loanPct });
-  const tax2 = (label, x, y, row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num">${kr(x)}</td><td class="num">${kr(y)}</td></tr>`;
-  const full27 = (p) => {
-    const m = askFullMonth({ room: room(p) - f.toAsk[p], monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
-    return m ? esc(monthName(m)) : '—';
-  };
-  const usdOf = (v) => `${whole(Math.round(v / f.rate / 100) * 100)} USD`;
+  });
   const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
-  const pct = (v) => `${Math.round(v * 100)} %`;
-  const next = nextFundDate(new Date().toISOString().slice(0, 10));
-  const day = (iso) => esc(new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
-  const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
-  const line = (label, value, cls = '', row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num ${cls}">${value}</td></tr>`;
-  const table = (body, head = '') => `<div class="table-wrap"><table class="tx-table sc-table sc-each">${head}<tbody>${body}</tbody></table></div>`;
-  const two = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of(b.more)}</td><td class="num">${of(b.capped)}</td></tr>`;
-  const jan = (label, of, row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num">${of(f)}</td>${sold ? `<td class="num">${of(kept)}</td>` : ''}</tr>`;
-  const both = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of('Janne')}</td><td class="num">${of('Christian')}</td></tr>`;
+  const row = (label, cells, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${cells.map((c) => `<td class="num">${c}</td>`).join('')}</tr>`;
+  const table = (head, body) => `<div class="table-wrap"><table class="tx-table sc-table sc-each"><thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const jan = (label, of, cls = '') => row(label, sold ? [of(f), of(kept)] : [of(f)], cls);
+  const date = comingFundDate(today);
+  const net27 = tax.credit26 + tax.credit27;
   return `<section class="card" id="planFund">
-      <h2 class="card-title">Qube fund</h2>
-      <p class="card-subtitle">Q4U · ${esc(f.owner)} · beside the 50/25/25 · DKK</p>
-      ${
-        next
-          ? `<h3 class="ip-sub">Deadlines</h3>
-      ${table(
-        line('Documents sent by', day(next.documents)) +
-          line('USD received at Citco by', day(next.money)) +
-          line('Trade date', day(next.trade)) +
-          line('Purchase reported to Skat by', day('2028-07-01'))
-      )}`
-          : ''
-      }
-      <h3 class="ip-sub">What it goes into</h3>
-      ${table(
-        FUND_CLASSES.map((c) => `<tr><th scope="row">${esc(c.label)}</th><td class="num">${c.pct} %</td><td class="num">${whole((f.usd * c.pct) / 100)}</td><td class="num">${c.wait} mo.</td></tr>`).join(''),
-        '<thead><tr><th></th><th class="num">Share</th><th class="num">USD</th><th class="num">Notice to payout</th></tr></thead>'
+      <h2 class="card-title">Qube</h2>
+      ${date ? deadlineHero(date, today, f.usd) : ''}
+      ${classRing(
+        FUND_CLASSES.map((c) => ({ id: c.id, label: c.label, value: (f.usd * c.pct) / 100, note: `${c.pct}%` })),
+        { total: whole(f.usd), unit: 'USD' }
       )}
-      <h3 class="ip-sub">January 2027</h3>
-      ${
-        sold
-          ? table(
-              line(soldFor ? 'Demant sold' : `Demant: sell all ${whole(demantRows.reduce((t, h) => t + (Number(h.quantity) || 0), 0))}`, kr(sale.gross)) +
-                line('Tax, set aside to December', kr(-sale.tax)) +
-                line('After tax', kr(sale.net), '', 'sc-total')
-            )
-          : ''
-      }
-      ${table(
-        jan('Joint savings', (x) => kr(x.fromSavings)) +
-          jan('Demant after tax', (x) => kr(x.fromDemant)) +
-          jan('Christian’s rental money', (x) => kr(x.bridge)) +
-          jan(`${whole(f.usd)} USD`, (x) => kr(x.kr), 'sc-total') +
-          jan('Janne’s ASK', (x) => kr(x.toAsk.Janne)) +
-          jan('Christian’s ASK', (x) => kr(x.toAsk.Christian)) +
-          jan('Joint savings left', (x) => kr(x.savingsLeft)) +
-          jan('Christian owes Janne', (x) => kr(x.owes)),
-        sold ? '<thead><tr><th></th><th class="num">Demant sold</th><th class="num">Not sold</th></tr></thead>' : ''
-      )}
-      <h3 class="ip-sub">Who owns it</h3>
-      ${table(both('Paid in January', (p) => kr(f.paid[p])) + both('Paid in April', (p) => kr(p === f.owner ? b.more.toFund : 0)) + both('Owns after April', (p) => kr(p === f.owner ? full : 0)), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
-      <h3 class="ip-sub">April 2027: Christian’s bonus</h3>
-      ${table(
-        line(`${whole(f.bonusUsd)} USD before tax`, kr(b.gross)) +
-          line(`Tax ${esc(f.bonusTaxPct)} %`, kr(-b.tax)) +
-          line('After tax', kr(b.net), '', 'sc-total') +
-          line('Back to the rental account', kr(b.toRental)) +
-          line('Christian’s ASK', kr(b.toAsk)) +
-          line('Left', kr(b.net - b.toRental - b.toAsk), '', 'sc-total')
-      )}
-      ${table(
-        two('Qube', (x) => kr(x.toFund)) +
-          two('Paid back to Janne', (x) => kr(x.toLoan)) +
-          two('Left', (x) => kr(x.left)) +
-          two('Qube of all investments', (x) => pct(later(x))),
-        '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
-      )}
-      <h3 class="ip-sub">Christian owes Janne</h3>
-      ${table(
-        line('Her money in Qube, January', kr(debt.january)) +
-          line('2026 tax, June', kr(debt.june)) +
-          (debt.december ? line('Qube tax, December', kr(debt.december)) : '') +
-          line(`Interest ${esc(f.loanPct)} %, February–December`, kr(debt.interest27)) +
-          line('End of 2027', kr(debt.end), '', 'sc-total') +
-          line('Janne’s loan to Christian, April', kr(loan))
-      )}
-      <h3 class="ip-sub">Aktiesparekonto 2027</h3>
-      ${table(
-        both('Room 1 January', (p) => kr(room(p))) + both('Each month', (p) => kr(settings.people[p].monthly)) + both('Full', full27),
-        `<thead><tr><th>Cap ${whole(cap)}${agreedCap ? ` · agreed ${whole(agreedCap)}` : ''}</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>`
-      )}
-      <h3 class="ip-sub">Tax</h3>
-      ${table(
-        tax2('Shares, incl. Demant', tax.tax26, tax.demant) +
-          tax2('Interest to Skat', tax.interest26, 0) +
-          tax2('Qube at +20 %', 0, tax.fund) +
-          tax2('Total', tax.y2026, tax.demant + tax.fund, 'sc-total') +
-          tax2('Set aside from Demant', 0, tax.demant) +
-          tax2('Janne’s ETF', tax.etf26, tax.etf27) +
-          tax2('Christian’s rental money', tax.rental26, tax.rental27),
-        '<thead><tr><th></th><th class="num">Pay by 25 June 2027</th><th class="num">Pay Dec 2027</th></tr></thead>'
-      )}
-      ${table(
-        both('Part of 2026', (p) => kr(tax.share26[p])) +
-          both('Pays 2026', (p) => kr(p === 'Janne' ? tax.etf26 : tax.rental26)) +
-          both('Is owed for 2026', (p) => kr(p === 'Janne' ? tax.credit26 : -tax.credit26)) +
-          both('Qube 2027', (p) => kr(p === f.owner ? tax.fund : 0)),
-        '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>'
-      )}
-      <h3 class="ip-sub">One year, after tax</h3>
-      ${table(
-        fundYears(f.kr, rates)
-          .map((y, i) => `<tr><th scope="row">${signed(y.returnPct)} %</th><td class="num">${kr(y.net)}</td><td class="num">${kr(fundYears(full, rates)[i].net)}</td></tr>`)
-          .join('') + `<tr><th scope="row">Dollar −10 %</th><td class="num">${kr(-f.kr * 0.1)}</td><td class="num">${kr(-full * 0.1)}</td></tr>`,
-        `<thead><tr><th>Return</th><th class="num">${usdOf(f.kr)}</th><th class="num">${usdOf(full)}</th></tr></thead>`
-      )}
+      <h3 class="qf-title">Money from <small>${kr(f.kr)} DKK</small></h3>
+      ${partsBar([
+        { label: 'Savings', value: f.fromSavings, color: '#a98b77' },
+        { label: 'Demant', value: f.fromDemant, color: '#dba79e' },
+        { label: 'Rental', value: f.bridge, color: '#e2c78f' },
+      ])}
+      ${halves(f.owned, '50%')}
+      ${f.owes >= 1 ? `<p class="qf-owes">Janne owes Christian <strong>${kr(f.owes)}</strong></p>` : ''}
+      <h3 class="qf-title">After a year <small>DKK, after tax</small></h3>
+      ${zeroBars(fundYears(f.kr, rates).map((y) => ({ label: signedPct(y.returnPct), value: y.net, text: signed(y.net) })))}
+      <details class="esp-details">
+        <summary>Details</summary>
+        ${
+          sold
+            ? table(
+                [soldFor ? 'Demant sold' : `Demant, all ${whole(demantRows.reduce((t, h) => t + (Number(h.quantity) || 0), 0))}`, 'DKK'],
+                row('Sale', [kr(sale.gross)]) + row('Tax, set aside to December', [kr(-sale.tax)]) + row('After tax', [kr(sale.net)], 'sc-total')
+              )
+            : ''
+        }
+        ${table(
+          ['January 2027', ...(sold ? ['Demant sold', 'Not sold'] : ['DKK'])],
+          jan('Joint savings', (x) => kr(x.fromSavings)) +
+            jan('Demant after tax', (x) => kr(x.fromDemant)) +
+            jan('Christian’s rental money', (x) => kr(x.bridge)) +
+            jan('Qube', (x) => kr(x.kr), 'sc-total') +
+            jan('Janne’s ASK', (x) => kr(x.toAsk.Janne)) +
+            jan('Christian’s ASK', (x) => kr(x.toAsk.Christian)) +
+            jan('Savings left', (x) => kr(x.savingsLeft)) +
+            jan('Janne owes Christian', (x) => kr(x.owes))
+        )}
+        ${table(['Class', 'USD', 'Notice to payout'], FUND_CLASSES.map((c) => row(esc(c.label), [whole((f.usd * c.pct) / 100), `${c.wait} mo.`])).join(''))}
+        ${table(
+          ['Tax', 'By 25 June 2027', 'Dec 2027'],
+          row('Shares, incl. Demant', [kr(tax.tax26), kr(tax.demant)]) +
+            row('Interest to Skat', [kr(tax.interest26), 0]) +
+            row('Qube at +20%', [0, kr(tax.fund)]) +
+            row('Total', [kr(tax.y2026), kr(tax.demant + tax.fund)], 'sc-total') +
+            row('Set aside from Demant', [0, kr(tax.demant)]) +
+            row('Janne’s ETF', [kr(tax.etf26), kr(tax.etf27)]) +
+            row('Christian’s rental money', [kr(tax.rental26), kr(tax.rental27)])
+        )}
+        ${table(
+          ['Tax paid for the other', 'Janne', 'Christian'],
+          row('2026', [kr(tax.credit26), kr(-tax.credit26)]) + row('Qube 2027', [kr(tax.credit27), kr(-tax.credit27)]) + row('Is owed, end of 2027', [kr(net27), kr(-net27)], 'sc-total')
+        )}
+      </details>
       <details class="esp-details">
         <summary>Edit</summary>
         <form class="esp-form ip-inline-form" data-plan-form="fund">
@@ -386,9 +322,7 @@ function fundCard(state, settings, year) {
           <label>DKK per USD<input type="number" name="rate" step="any" min="0.01" required inputmode="decimal" value="${esc(f.rate)}"></label>
           <label>Keep in savings, DKK<input type="number" name="keep" step="any" min="0" required inputmode="numeric" value="${esc(f.keep)}"></label>
           <label>Sell Demant in January<select name="sellDemant"><option value="yes"${f.sellDemant ? ' selected' : ''}>Yes</option><option value="no"${f.sellDemant ? '' : ' selected'}>No</option></select></label>
-          <label>Bonus before tax, USD<input type="number" name="bonusUsd" step="any" min="0" required inputmode="numeric" value="${esc(f.bonusUsd)}"></label>
-          <label>Tax on the bonus, %<input type="number" name="bonusTaxPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.bonusTaxPct)}"></label>
-          <label>Interest on Janne’s money, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
+          <label>Interest on Janne’s loan, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
           <label>Janne’s ETF sold for the 2026 tax, DKK<input type="number" name="taxEtf" step="any" min="0" inputmode="numeric" value="${esc(f.taxEtf ?? '')}"></label>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
@@ -495,7 +429,7 @@ export function renderPlanView(container, state) {
       ${accountsHtml}
       <ul class="ip-proj-events">
         <li>+${money(ev.newMoney)} of new money put in${ev.heldBack ? ` (${money(ev.heldBack)} kept until January first)` : ''}</li>
-        ${ev.toFund ? `<li>${money(ev.toFund)} set aside for the Qube fund</li>` : ''}
+        ${ev.toFund ? `<li>${money(ev.toFund)} set aside</li>` : ''}
         ${ev.switched ? `<li>${money(ev.switched)} switched into the plan inside the ASK</li>` : ''}
         ${ev.harvested ? `<li>${money(ev.harvested)} from loss sales invested again</li>` : ''}
         ${ev.taxPaid ? `<li>−${money(ev.taxPaid)} tax paid in spring from the buffer</li>` : ''}
@@ -516,7 +450,7 @@ export function renderPlanView(container, state) {
     });
   }
   for (const x of plan.toFund.filter((x) => shown(x.owner))) {
-    steps.push({ id: `fund-${x.owner}`, title: `${esc(x.owner)}: set ${money(x.amount)} aside for the Qube fund`, sub: 'The ASK is full' });
+    steps.push({ id: `fund-${x.owner}`, title: `${esc(x.owner)}: set ${money(x.amount)} aside`, sub: 'The ASK is full' });
   }
   for (const t of plan.transfers) {
     if (shown(t.from) || shown(t.to))

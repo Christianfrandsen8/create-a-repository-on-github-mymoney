@@ -15,12 +15,13 @@
 // (Den juridiske vejledning C.B.4.3.4): 1 July 2028 for what is bought in 2027.
 //
 // The fund is Q4U, a Cayman Islands LLC for QRT's employees (the subscription agreement; Janne,
-// 2026-12-27), so it is all in Christian's name (Janne, 2026-12-27): he owns it, is taxed on it, and
-// owes Janne what she puts in. QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
+// 2026-12-27), so it is in Christian's name and taxed at his rate, on his bill. Between the two of
+// them everything is half each, the tax too: what he laid out for Janne's half, and her half of the tax
+// until she has paid it, is her debt to him in a gældsbrev (Janne, 2026-12-27). QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
 // from notice to payout, so no tax or bill in the plan is paid from it.
 //
-// The Demant shares are all sold in January 2027 to help pay for it, and her half of that money and of the
-// joint savings is a loan to him (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
+// The Demant shares are all sold in January 2027 to help pay for it, and the fund is owned half each from
+// the start (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
 
 import { shareIncomeTax } from './positions.js';
 
@@ -30,15 +31,12 @@ export const DEFAULT_FUND = {
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
   // Bought in January 2027: the joint savings down to `keep` (kr; 0: an ETF is the buffer), the rest
-  // from Christian's rental money until the bonus is paid in April (Janne, 2026-12-27).
+  // from Christian's rental money. Only January's 30,000 USD is planned (Janne, 2026-12-27).
   keep: 0,
   // Sell every Demant share in January 2027; false = the fallback, his rental money instead.
   sellDemant: true,
-  bonusUsd: 100000,
-  // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
-  bonusTaxPct: 55,
-  // A year, on what Christian owes Janne for her money in the fund: the rate of Jannes lån til
-  // Christian (familyLoan.js). Not agreed between them yet.
+  // A year, on what Janne owes Christian for her half (only when he pays more than his): the rate of
+  // Jannes lån til Christian (familyLoan.js), so the same both ways. Not agreed between them yet.
   loanPct: 6,
   // What her ETF outside the ASK gave for the 2026 tax, kr; null = today's value (type it once sold).
   taxEtf: null,
@@ -65,6 +63,9 @@ export const FUND_DATES = [
 /** The first trade date whose documents can still be sent on `today`; null when none is known. */
 export const nextFundDate = (today) => FUND_DATES.find((d) => d.documents >= today) || null;
 
+/** The trade date to count down to: the first not yet passed, also between its deadlines; else null. */
+export const comingFundDate = (today) => FUND_DATES.find((d) => d.trade >= today) || null;
+
 export const FUND_RETURNS = [20, 8, 0, -15];
 
 /** Positive net kapitalindkomst (2026 figures): the rates and the bundfradrag per person. */
@@ -82,8 +83,6 @@ export function normalizeFund(fund) {
     rate: pick('rate', (n) => n > 0),
     keep: pick('keep', (n) => n >= 0),
     sellDemant: typeof f.sellDemant === 'boolean' ? f.sellDemant : DEFAULT_FUND.sellDemant,
-    bonusUsd: pick('bonusUsd', (n) => n >= 0),
-    bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
     loanPct: pick('loanPct', (n) => n >= 0 && n <= 100),
     taxEtf: pick('taxEtf', (n) => n >= 0),
   };
@@ -124,7 +123,7 @@ export function demantSale(value, { threshold = 0, used = 0 } = {}) {
 /**
  * The purchase in January, kr: who pays it, who owns it, and its share of all investments. Paid with
  * the joint savings, then the Demant shares after tax (`demant`), then Christian's rental money
- * (`bridge`). All Christian's: he owes Janne her half of the savings and the Demant money (`owes`).
+ * (`bridge`). Owned half each whoever paid: Janne owes Christian her half of the bridge (`owes`).
  * What is left of the Demant money goes to the aktiesparekonti, half each, up to each one's `askRoom`.
  */
 export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, askRoom = {} }) {
@@ -147,36 +146,10 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, 
     fromDemant,
     bridge,
     paid: { Janne: joint, Christian: joint + bridge },
-    owned: { Janne: 0, Christian: kr },
-    owes: joint,
+    owned: { Janne: kr / 2, Christian: kr / 2 },
+    owes: bridge / 2,
     toAsk,
     savingsLeft: saved - fromSavings + spare - toAsk.Janne - toAsk.Christian,
-  };
-}
-
-/**
- * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund), then
- * his aktiesparekonto up to the cap (17 %; Janne, 2026-12-27: fill the ASK, and Qube rather than the
- * normal account). What is left: `more` = in the fund, what he owes Janne runs on; `capped` =
- * he may not put more in: what he owes Janne (`loan`: Jannes lån + her money in the fund), then left.
- */
-export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
-  const f = normalizeFund(fund);
-  const gross = f.bonusUsd * f.rate;
-  const tax = (gross * f.bonusTaxPct) / 100;
-  const net = gross - tax;
-  const toRental = Math.min(net, Math.max(0, bridge));
-  const toAsk = Math.min(net - toRental, Math.max(0, askRoom));
-  const rest = net - toRental - toAsk;
-  const toLoan = Math.min(rest, Math.max(0, loan));
-  return {
-    gross,
-    tax,
-    net,
-    toRental,
-    toAsk,
-    more: { toFund: rest, toLoan: 0, left: 0 },
-    capped: { toFund: 0, toLoan, left: rest - toLoan },
   };
 }
 
@@ -191,10 +164,11 @@ export const TAX_DELAY_2026 = { pct: 4, days: 178 };
  * The tax for 2026 and 2027 and who pays it, kr (Janne, 2026-12-27: a higher risk profile). 2026's is
  * paid in June 2027 with its interest, shared as the tax, so the money stays invested until then. Janne's ETFs outside the ASK
  * (`etf`) pay first, the rest comes from Christian's rental money, so no share is sold at a loss. The
- * tax on the Demant shares is half each (`christian26` = his part of 2026's), the fund's is all his; the
+ * tax on the Demant shares is half each (`christian26` = his part of 2026's), and so is the fund's
+ * (on Christian's bill); the
  * tax on the Demant sale is set aside before the split, so nobody owes for it.
  * `credit26` = what she paid above her own part in 2026: he owes her that (negative: she owes him).
- * `credit27` = what she paid of the fund's tax, December 2027.
+ * `credit27` = the same for the fund's tax, paid in December 2027.
  */
 export function taxPlan({ y2026: tax26 = 0, christian26: his26 = 0, demant = 0, fund = 0, etf = 0 }) {
   const factor = 1 + (TAX_DELAY_2026.pct / 100) * (TAX_DELAY_2026.days / 365);
@@ -214,39 +188,14 @@ export function taxPlan({ y2026: tax26 = 0, christian26: his26 = 0, demant = 0, 
     rental27: fund - etf27,
     share26: { Janne: y2026 - christian26, Christian: christian26 },
     credit26: christian26 - (y2026 - etf26),
-    credit27: etf27,
+    credit27: etf27 - fund / 2,
   };
 }
 
 /**
- * What Christian owes Janne for her money in the fund, kr: `january` = her part of the purchase, from
- * the trade date 1 February; in June what she paid of the 2026 tax above her part is added (`june`;
- * negative: taken off), in December what she paid of the fund's tax. Jannes lån til Christian runs on by
- * itself (familyLoan.js). `interest27` = February–December, simple interest.
+ * The fund's tax for 2027 at a return, kr, on Christian's bill: the first purchase counts from the trade
+ * date 1 February (11 months).
  */
-export function fundDebt({ january = 0, june = 0, december = 0, pct = 0 }) {
-  const after = january + june;
-  const interest27 = ((january * 5 + after * 6) * pct) / 1200;
-  return { january, june, after, interest27, december, end: after + december + interest27 };
-}
-
-/**
- * The first month of 2027 ('YYYY-MM') an ASK has no room left: `room` on 1 January, `monthly` each
- * month and `lump` kr in `lumpMonth`. null when it is not filled that year.
- */
-export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year = 2027 }) {
-  let left = room;
-  for (let m = 1; m <= 12; m += 1) {
-    left -= monthly + (m === lumpMonth ? lump : 0);
-    if (left < 1) return `${year}-${String(m).padStart(2, '0')}`;
-  }
-  return null;
-}
-
-/**
- * The fund's tax for 2027 at a return, kr, all Christian's: the first purchase counts from the trade
- * date 1 February (11 months), the bonus money from May (8 months).
- */
-export function fundTax2027({ kr, bonus = 0, returnPct = 20 }, rates) {
-  return fundTax((((kr * 11) / 12 + (bonus * 8) / 12) * returnPct) / 100, rates);
+export function fundTax2027({ kr, returnPct = 20 }, rates) {
+  return fundTax((((kr * 11) / 12) * returnPct) / 100, rates);
 }

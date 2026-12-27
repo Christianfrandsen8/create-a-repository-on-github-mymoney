@@ -2482,7 +2482,7 @@ function bindEvents() {
     showToast('Gemt');
   });
 
-  // Investments → Qube: a purchase, the holding's value or a repayment to Janne typed in (household.qubeFund)
+  // Investments → Qube: a purchase, the holding's value or a repayment from Janne typed in (household.qubeFund)
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-qube-form]');
     if (!form) return;
@@ -2490,7 +2490,7 @@ function bindEvents() {
     const fd = new FormData(form);
     const kind = form.dataset.qubeForm;
     if (kind === 'repaid') {
-      const paid = { date: String(fd.get('date') || ''), kr: Number(fd.get('kr')) };
+      const paid = { date: String(fd.get('date') || ''), kr: Number(fd.get('kr')), note: String(fd.get('note') || '').trim() };
       if (!paid.date || !(paid.kr > 0)) return;
       store.addQubeRow(kind, paid);
       showToast('Saved');
@@ -2506,6 +2506,12 @@ function bindEvents() {
     showToast('Saved');
   });
   document.addEventListener('click', (e) => {
+    const told = e.target.closest && e.target.closest('[data-qube-reported]');
+    if (told) {
+      store.markQubeReported(told.dataset.qubeReported);
+      showToast('Saved');
+      return;
+    }
     const btn = e.target.closest && e.target.closest('[data-qube-delete]');
     if (!btn || !window.confirm('Delete this row?')) return;
     const [kind, id] = btn.dataset.qubeDelete.split(':');
@@ -2966,7 +2972,7 @@ function bindEvents() {
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');
     } else if (kind === 'fund') {
-      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), keep: n('keep'), sellDemant: fd.get('sellDemant') !== 'no', bonusUsd: n('bonusUsd'), bonusTaxPct: n('bonusTaxPct'), loanPct: n('loanPct'), taxEtf: String(fd.get('taxEtf') || '').trim() ? n('taxEtf') : null });
+      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), keep: n('keep'), sellDemant: fd.get('sellDemant') !== 'no', loanPct: n('loanPct'), taxEtf: String(fd.get('taxEtf') || '').trim() ? n('taxEtf') : null });
       showToast('Saved');
     }
   });

@@ -2,7 +2,8 @@
 // (EquatePlus, Saxo Bank, Nordnet), Properties, Pension and Airbnb.
 // Mobile first: stacked lists and cards, no tables.
 
-import { qubeBook, qubeSummary } from './qubeFund.js';
+import { normalizeFund } from './employeeFund.js';
+import { qubeBook, qubeLoan, qubeSummary } from './qubeFund.js';
 import { renderQubeView } from './qubeFundView.js';
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
@@ -22,7 +23,7 @@ import { INSTRUMENT_TIMEFRAMES } from './marketData.js';
 import { ASK_TAX, SHARE_TAX_HIGH, SHARE_TAX_LOW, SLEEVES, OTHER_SLEEVE, STOCK_IDEAS, taxYear } from './investmentPlan.js';
 import { renderEmployeeSharesView } from './employeeSharesView.js';
 import { planForMonth, renderPlanView } from './investmentPlanView.js';
-import { liquidationTax, otherShareIncome } from './taxes.js';
+import { liquidationTax, qubeTax, otherShareIncome } from './taxes.js';
 import { loanBook } from './loanBook.js';
 import { rentalBook } from './rentalBook.js';
 import { rentalsFor } from './rental.js';
@@ -124,7 +125,7 @@ export function investmentsByOwner(state) {
     out[owner] = (out[owner] || 0) + convertCurrency(a.cash, 'DKK', ccy);
   }
   const qube = qubeSummary(qubeBook(state.household), todayIso()).value;
-  if (qube > 0) out.Christian = (out.Christian || 0) + convertCurrency(qube, 'DKK', ccy);
+  if (qube > 0) out.Joint = (out.Joint || 0) + convertCurrency(qube, 'DKK', ccy);
   return out;
 }
 
@@ -165,9 +166,9 @@ export function formueRows(household, invByOwner = {}, mortgages = [], investTax
   }
   // Jannes lån til Christian: the restgæld is Janne's claim (+) and Christian's debt (−); 0 in Total.
   for (const [o, v] of Object.entries(familyLoan)) add(o, 'familyLoan', v);
-  // Janne's money in Qube: Christian owes it to her; 0 in Total.
-  add('Janne', 'qubeDebt', qubeDebt);
-  add('Christian', 'qubeDebt', -qubeDebt);
+  // Janne's debt to Christian for her half of Qube; 0 in Total.
+  add('Janne', 'qubeDebt', -qubeDebt);
+  add('Christian', 'qubeDebt', qubeDebt);
   const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.familyLoan + c.qubeDebt });
   const J = col(per.Janne);
   const C = col(per.Christian);
@@ -181,13 +182,16 @@ const FORMUE_PARTS = [
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'rental', label: 'Udlejning', tab: 'rental', cls: 'fm-rent' },
   { key: 'familyLoan', label: 'Lån til Christian', tab: 'spending', cls: 'fm-loan' },
-  { key: 'qubeDebt', label: 'Jannes penge i Qube', tab: 'investments', cls: 'fm-loan' },
+  { key: 'qubeDebt', label: 'Lån til Janne (Qube)', tab: 'investments', cls: 'fm-loan' },
 ];
+
+/** Janne's debt to Christian for Qube, kr: the loan note. This year's tax is in Investeringer efter skat, half each. */
+const qubeDebtNow = (state, today) => qubeLoan(qubeBook(state.household), normalizeFund(state.investPlan && state.investPlan.fund).loanPct, today, qubeTax(state, today).years).owed;
 
 function formueCard(state) {
   const ccy = state.displayCurrency || 'DKK';
   const tax = Object.fromEntries(Object.entries(liquidationTax(state)).map(([o, v]) => [o, convertCurrency(v, 'DKK', ccy)]));
-  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []), familyLoanFormue(familyLoanFor(state, todayIso(), DEFAULT_LOAN_REPAY)), convertCurrency(qubeSummary(qubeBook(state.household), todayIso()).owes, 'DKK', ccy));
+  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []), familyLoanFormue(familyLoanFor(state, todayIso(), DEFAULT_LOAN_REPAY)), convertCurrency(qubeDebtNow(state, todayIso()), 'DKK', ccy));
   const view = viewOf(state, 'formueView', 'table');
   const krD = (v) => {
     const n = Math.round(Number(v) || 0);
@@ -216,10 +220,10 @@ function formueCard(state) {
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
         ${f.Janne.familyLoan || f.Christian.familyLoan ? row('Jannes lån til Christian', 'familyLoan', 'sc-post sc-single', '') : ''}
-        ${f.Janne.qubeDebt ? row('Jannes penge i Qube', 'qubeDebt', 'sc-post sc-single', '') : ''}
+        ${f.Christian.qubeDebt ? row('Christians lån til Janne (Qube)', 'qubeDebt', 'sc-post sc-single', '') : ''}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
-  const parts = FORMUE_PARTS.filter((x) => x.key !== 'qubeDebt' || f.Janne.qubeDebt);
+  const parts = FORMUE_PARTS.filter((x) => x.key !== 'qubeDebt' || f.Christian.qubeDebt);
   const max = Math.max(1, ...['Janne', 'Christian'].map((p) => parts.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
   const chart = `<ul class="mg-chart-legend">${parts.map((x) => `<li><i class="mg-dot ${x.cls}"></i>${x.label}</li>`).join('')}</ul>
       <div class="fm-bars">${['Total', 'Janne', 'Christian']
@@ -336,8 +340,8 @@ const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
 /** The household plan: strategy, monthly buys, tax and the PMI signal. */
 const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#c28a3a' };
-/** The fund at Christian's work, in his name; shown for every person filter, as Janne has money in it. */
-const QUBE_TAB = { id: 'qube', label: 'Qube', owner: 'Christian', platform: 'Qube' };
+/** The fund at Christian's work, in his name but half each between them, so it shows for every person filter. */
+const QUBE_TAB = { id: 'qube', label: 'Qube', owner: 'Joint', platform: 'Qube' };
 /** All investments: everything across the platforms. */
 const COMBINED_TAB = { id: 'combined', label: 'All investments', owner: '', platform: '', color: '#3f5e78' };
 
