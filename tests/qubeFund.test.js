@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
 import { formueRows, investmentsByOwner } from '../src/householdViews.js';
 import { liquidationTax, qubeTax } from '../src/taxes.js';
@@ -137,4 +137,22 @@ test('Skat is told about a purchase from March the year after, until it is marke
   store.getHousehold().qubeFund = household.qubeFund;
   store.markQubeReported(2027);
   assert.equal(task(store.getHousehold(), '2028-04-01'), undefined);
+});
+
+test('return per quarter in USD: money put in counts for the days it was in, a missing quarter is joined', () => {
+  const parts = (a, b) => ({ torusM: a, daoC: b });
+  const q = (values, purchases = []) =>
+    qubeQuarters(qubeBook({ qubeFund: { purchases: [{ id: 'p', date: '2027-02-01', usd: 100, rate: 7, parts: parts(60, 40) }, ...purchases], values: values.map((v, i) => ({ id: `v${i}`, rate: 7, ...v })) } }), '2028-12-31');
+  const q1 = { date: '2027-03-31', usd: 110, parts: parts(72, 38) };
+  const q2 = { date: '2027-06-30', usd: 99, parts: parts(72, 27) };
+  const two = q([q1, q2]);
+  assert.deepEqual(two.map((r) => [r.label, r.year, Math.round(r.returnPct)]), [['Q1', '2027', 10], ['Q2', '2027', -10]]);
+  assert.deepEqual(two.map((r) => Math.round(r.classes.torusM)), [20, 0]);
+  assert.equal(Math.round(two[0].classes.daoC), -5);
+  assert.deepEqual(q([q2]).map((r) => r.label), ['Q1–Q2']);
+  // Bought on the quarter's last day: in the value, not in the return.
+  assert.equal(Math.round(q([q1, { ...q2, usd: 199 }], [{ id: 'n', date: '2027-06-30', usd: 100, rate: 7, parts: {} }])[1].returnPct), -10);
+  // A value in the middle of a quarter is no quarterly report; a class left out of a report has no figure.
+  assert.deepEqual(q([{ ...q1, date: '2027-05-10' }]), []);
+  assert.equal(q([{ ...q1, parts: { torusM: 72 } }])[0].classes.daoC, null);
 });

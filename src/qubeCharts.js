@@ -77,6 +77,33 @@ export function zeroBars(rows) {
     .join('')}</ul>`;
 }
 
+/**
+ * The return per quarter: a column per quarter up or down from zero for the whole fund, and under each its share
+ * classes as tinted figures. `quarters` = qubeQuarters rows, `classes` = [{ id, label }], `max` = the largest move
+ * in % that fills a column (the same for every block, so they compare).
+ */
+export function quarterGrid(quarters, classes, max) {
+  const up = Math.max(0, ...quarters.map((q) => q.returnPct));
+  const down = Math.max(0, ...quarters.map((q) => -q.returnPct));
+  const H = 84;
+  const px = (v) => Math.max(2, Math.round((Math.abs(v) / (max || 1)) * H));
+  const sign = (v) => (v < 0 ? 'neg' : 'pos');
+  const tone = (v) => Math.round(18 + 52 * Math.min(1, Math.abs(v) / (max || 1)));
+  const bar = (q) => {
+    const v = q.returnPct;
+    const text = `<strong class="${v ? sign(v) : ''}">${signedPct(v)}</strong>`;
+    return `<td><div class="qf-col" style="grid-template-rows:${up ? px(up) + 22 : 0}px ${down ? px(down) + 22 : 0}px"><span>${v >= 0 ? `${text}<i class="pos" style="height:${px(v)}px"></i>` : ''}</span><span>${v < 0 ? `<i class="neg" style="height:${px(v)}px"></i>${text}` : ''}</span></div></td>`;
+  };
+  const cell = (v) => (v === null || v === undefined ? '<td><b>–</b></td>' : `<td><b class="${sign(v)}" style="--tone:${tone(v)}%">${signedPct(v)}</b></td>`);
+  return `<table class="qf-quarters">
+      <tbody>
+        <tr><th scope="row">All</th>${quarters.map(bar).join('')}</tr>
+        <tr class="qf-quarters-head"><td></td>${quarters.map((q) => `<th scope="col">${esc(q.label)}<small>${esc(q.year)}</small></th>`).join('')}</tr>
+        ${classes.map((c) => `<tr><th scope="row"><i style="background:${classColor(c.id)}"></i>${esc(c.label)}</th>${quarters.map((q) => cell(q.classes[c.id])).join('')}</tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
 /** Value (filled) against what was paid in (dashed), `points` = [{ date, value, paid }]; for the dark hero. */
 export function valueArea(points) {
   if (points.length < 2) return '';

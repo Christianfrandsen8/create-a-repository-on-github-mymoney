@@ -2,8 +2,8 @@
 // the other investment tabs. Before the first purchase: what the plan has for January.
 
 import { FUND_CLASSES, comingFundDate, normalizeFund } from './employeeFund.js';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeSummary, qubeToReport } from './qubeFund.js';
-import { classColor, classRing, deadlineHero, halves, signed, signedPct, valueArea, whole, zeroBars } from './qubeCharts.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeToReport } from './qubeFund.js';
+import { classColor, classRing, deadlineHero, halves, quarterGrid, signed, signedPct, valueArea, whole, zeroBars } from './qubeCharts.js';
 import { qubeTax } from './taxes.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -52,6 +52,12 @@ export function renderQubeView(container, state, today = new Date().toISOString(
   const ring = held
     ? classRing(classes.map((c) => ({ id: c.id, label: nameOf(c.id), value: c.value, note: `$${whole(c.value)}` })), { total: whole(s.valueUsd), unit: 'USD' })
     : classRing(FUND_CLASSES.map((c) => ({ id: c.id, label: c.label, value: (plan.usd * c.pct) / 100, note: `${c.pct}%` })), { total: whole(plan.usd), unit: 'USD' });
+  // Four quarters at a time, the latest shown, the earlier ones folded.
+  const quarters = qubeQuarters(book, today);
+  const blocks = [];
+  for (let i = quarters.length; i > 0; i -= 4) blocks.push(quarters.slice(Math.max(0, i - 4), i));
+  const biggest = Math.max(0, ...quarters.map((q) => Math.abs(q.returnPct)));
+  const inFund = FUND_CLASSES.filter((c) => quarters.some((q) => Number.isFinite(q.classes[c.id])));
   const report = qubeToReport(book, today);
   const debt = held && (loan.rows.length || Math.abs(owes) >= 1);
   container.innerHTML = `
@@ -61,9 +67,19 @@ export function renderQubeView(container, state, today = new Date().toISOString(
       ${!held || classes.length ? ring : ''}
     </section>
     ${
+      blocks.length
+        ? `<section class="card" id="qubeQuarters">
+      <h2 class="card-title">Per quarter</h2>
+      <p class="qf-unit">Return in USD, before tax</p>
+      ${quarterGrid(blocks[0], inFund, biggest)}
+      ${blocks.length > 1 ? `<details class="esp-details"><summary>Earlier quarters</summary>${blocks.slice(1).map((b) => quarterGrid(b, inFund, biggest)).join('')}</details>` : ''}
+    </section>`
+        : ''
+    }
+    ${
       classes.length && book.values.length
         ? `<section class="card">
-      <h2 class="card-title">Return</h2>
+      <h2 class="card-title">Since the start</h2>
       ${zeroBars(classes.map((c) => ({ label: nameOf(c.id), value: c.returnPct, text: signedPct(c.returnPct), color: classColor(c.id) })))}
     </section>`
         : ''

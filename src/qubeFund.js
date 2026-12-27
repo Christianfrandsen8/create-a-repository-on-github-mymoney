@@ -141,6 +141,57 @@ export function qubeYearGain(book, today) {
   return qubeValueOn(book, today).kr - start - sum(bought, cost);
 }
 
+const quarterOf = (iso) => Math.floor((Number(iso.slice(5, 7)) - 1) / 3) + 1;
+/** The last day of the quarter `iso` is in. */
+const quarterEnd = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), quarterOf(iso) * 3, 0)).toISOString().slice(0, 10);
+const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;
+
+/** One period's return in %, `of` = a row's dollars; null when a report has no figure for it. */
+function periodReturn(book, before, end, of) {
+  const bought = book.purchases.filter((p) => p.date <= end.date && (!before || p.date > before.date) && of(p) > 0);
+  const start = before ? of(before) : 0;
+  const now = of(end);
+  if (now === undefined || (start === undefined && book.purchases.some((p) => p.date <= before.date && of(p) > 0))) return null;
+  // Money put in during the period counts for the days it was in (modified Dietz); before the first purchase nothing was.
+  const from = start > 0 ? before.date : (bought[0] || {}).date;
+  if (!from || from >= end.date) return null;
+  const length = daysBetween(from, end.date);
+  const base = (start || 0) + sum(bought, (p) => of(p) * (daysBetween(p.date, end.date) / length));
+  return base > 0 ? ((now - (start || 0) - sum(bought, of)) / base) * 100 : null;
+}
+
+/**
+ * The actual return per quarter in USD, as QRT reports it, before tax: [{ date, label, year, returnPct, classes:
+ * { id: % | null } }], oldest first. From the reports of a quarter's end only (a value up to 10 days before it
+ * counts too); a quarter without a report is joined with the next one that has it ("Q1–Q2").
+ */
+export function qubeQuarters(book, today) {
+  const reports = new Map();
+  for (const v of book.values) if (v.date <= today && daysBetween(v.date, quarterEnd(v.date)) <= 10) reports.set(quarterEnd(v.date), v);
+  const ids = [...new Set(book.purchases.flatMap((p) => Object.keys(p.parts)))];
+  const first = (book.purchases[0] || {}).date;
+  let before = null;
+  const rows = [];
+  for (const [end, v] of reports) {
+    const returnPct = periodReturn(book, before, v, (r) => r.usd);
+    if (returnPct !== null) {
+      const since = before ? new Date(Date.parse(quarterEnd(before.date)) + 86400000).toISOString().slice(0, 10) : first;
+      const q = `Q${quarterOf(end)}`;
+      const joined = quarterEnd(since) !== end;
+      const from = `Q${quarterOf(since)}${since.slice(0, 4) === end.slice(0, 4) ? '' : ` ${since.slice(2, 4)}`}`;
+      rows.push({
+        date: end,
+        label: joined ? `${from}–${q}` : q,
+        year: end.slice(0, 4),
+        returnPct,
+        classes: Object.fromEntries(ids.map((id) => [id, periodReturn(book, before, v, (r) => r.parts[id])])),
+      });
+    }
+    before = v;
+  }
+  return rows;
+}
+
 /** Value against what was paid on every day something was typed in: [{ date, value, paid }]. */
 export function qubeHistory(book, today) {
   const days = [...new Set([...book.purchases, ...book.values].map((r) => r.date))].filter((d) => d <= today).sort();
