@@ -1,10 +1,12 @@
 // Investments → Plan: the 50/25/25 strategy, this month's buys (tax figures from taxes.js, shown in the Tax tab),
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
-import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
+import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent } from './calculations.js';
 import { otherShareIncome, qubeRates, shareTaxYear, taxSummary } from './taxes.js';
 import { comingFundDate, demantSale, fundPlan, fundTax2027, taxPlan } from './employeeFund.js';
+import { getMonthlyContribution, normalizeEmployeePlan } from './employeeShares.js';
 import { partsBar } from './qubeCharts.js';
+import { qubeBook, qubeSummary } from './qubeFund.js';
 import { savingsAccounts } from './household.js';
 import {
   CYCLE_ASSETS,
@@ -216,14 +218,11 @@ export function planForMonth(state, now = new Date()) {
 }
 
 /**
- * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js). Only
- * January's purchase is planned (Janne, 2026-12-27): no bonus, no later buys. Here only where the money comes
- * from; the fund itself is on Investments → Qube. The tables are folded under Details (the "Not sold" column:
- * the fallback without the Demant sale, Christian's rental money). The ASK room = the cap in force less its value.
- * All kr.
+ * January 2027's money: `f` the purchase (fundPlan) with the Demant sale when it is planned, `kept` without it,
+ * `sale` (demantSale), `sold` whether it is planned, `soldFor` the real amount once registered, `demant` the
+ * shares' value today.
  */
-function fundCard(state, settings, year) {
-  const today = new Date().toISOString().slice(0, 10);
+function januaryPlan(state, settings) {
   const real = (state.holdings || []).filter((h) => !DEMO_HOLDING_IDS.includes(h.id));
   const valueOf = (list) => list.reduce((t, h) => t + computeHoldingMetrics(h, 'DKK').marketValue, 0);
   const demantRows = real.filter((h) => h.platform === 'EquatePlus');
@@ -233,7 +232,6 @@ function fundCard(state, settings, year) {
   const sold = settings.fund.sellDemant && sale.gross > 0;
   const others = valueOf(real) - (sold && !soldFor ? sale.gross : 0);
   const savings = savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0);
-  const rates = qubeRates(year);
   const cap = taxYear(2027).askCap;
   const askValue = (p) =>
     planHoldings(state.holdings || [])
@@ -243,6 +241,47 @@ function fundCard(state, settings, year) {
   const january = (demant) => fundPlan(settings.fund, { otherInvestments: others, savings, demant, askRoom: { Janne: room('Janne'), Christian: room('Christian') } });
   const kept = january(0);
   const f = sold ? january(sale.net) : kept;
+  return { f, kept, sale, sold, soldFor, demantRows, demant: valueOf(demantRows) };
+}
+
+/**
+ * Qube and Demant beside the plan's accounts, now and 12 months on, kr, no market movement (Janne, 2026-12-27: a
+ * simple addition to "Where we are heading"). Nothing counts twice: the Demant shares sold in January leave the
+ * Demant row, what the fund takes of that money is in the Qube row, and the rest is `deposits` for projectYear,
+ * so it shows in the ASKs. Janne's monthly Demant purchases go on: the months to come that are not bought yet,
+ * the December ones sold with the rest. The purchase itself counts until it is typed in on Investments → Qube.
+ */
+function besidePlan(state, settings, monthKey) {
+  const jan = januaryPlan(state, settings);
+  const book = qubeBook(state.household);
+  const qube = qubeSummary(book, new Date().toISOString().slice(0, 10)).value;
+  const buys = !book.purchases.length && jan.f.kr > 0;
+  const sells = jan.sold && !jan.soldFor && monthKey <= '2027-01';
+  const plan = normalizeEmployeePlan(state.employeePlan);
+  const [y, m] = monthKey.split('-').map(Number);
+  const months = Array.from({ length: 12 }, (_, i) => `${y + Math.floor((m - 1 + i) / 12)}-${String(((m - 1 + i) % 12) + 1).padStart(2, '0')}`);
+  const bought = plan.purchases.map((p) => String(p.date).slice(0, 7)).sort().pop() || '';
+  const after = sells && bought < '2026-12' ? '2026-12' : bought;
+  const monthly = plan.isDemo ? 0 : Math.round(getMonthlyContribution(plan.settings));
+  return {
+    deposits: sells ? { '2027-01': jan.f.toAsk } : {},
+    fund: buys ? jan.f : null,
+    now: { qube, demant: jan.demant },
+    later: { qube: buys ? jan.f.kr : qube, demant: (sells ? 0 : jan.demant) + monthly * months.filter((x) => x > after).length },
+  };
+}
+
+/**
+ * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js). Only
+ * January's purchase is planned (Janne, 2026-12-27): no bonus, no later buys. Here only where the money comes
+ * from; the fund itself is on Investments → Qube. The tables are folded under Details (the "Not sold" column:
+ * the fallback without the Demant sale, Christian's rental money). The ASK room = the cap in force less its value.
+ * All kr.
+ */
+function fundCard(state, settings, year) {
+  const today = new Date().toISOString().slice(0, 10);
+  const { f, kept, sale, sold, soldFor, demantRows } = januaryPlan(state, settings);
+  const rates = qubeRates(year);
   // 2026's share tax (Tax tab): the Demant sales' part half each, the rest each their own.
   const y2026 = Object.fromEntries(taxSummary(state, 2026).map((x) => [x.owner, x.personalOwed]));
   const demant26 = shareTaxYear(state, 2026).flatMap((x) => x.sources).filter((x) => x.label === 'Demant').reduce((t, x) => t + x.tax, 0);
@@ -376,7 +415,8 @@ export function renderPlanView(container, state) {
 
   const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   // ---- Now and where the plan takes us in 12 months ----
-  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep, overflowToFund: settings.fund.usd > 0 }) : null;
+  const beside = owner === 'ALL' ? besidePlan(state, settings, `${year}-${String(month).padStart(2, '0')}`) : null;
+  const proj = owner === 'ALL' ? projectYear({ deposits: beside.deposits, rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep, overflowToFund: settings.fund.usd > 0 }) : null;
   const asAlloc = (snap) => ({
     total: snap.total,
     sleeves: [...SLEEVES, OTHER_SLEEVE].map((x) => ({ ...x, value: snap.sleeves[x.id] || 0, pct: snap.total ? (snap.sleeves[x.id] || 0) / snap.total : 0 })),
@@ -403,6 +443,9 @@ export function renderPlanView(container, state) {
           })
           .join('');
         const ev = proj.events;
+        const conv = (v) => convertCurrency(v, 'DKK', ccy);
+        const inCcy = (v) => money(conv(v));
+        const allRow = (label, now, later, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td class="num">${money(now)}</td><td class="num">${money(later)}</td></tr>`;
         const legendRows = (a) =>
           a.sleeves
             .filter((x) => x.value >= 1)
@@ -416,9 +459,20 @@ export function renderPlanView(container, state) {
         <div><h3>Now</h3>${donut(nowA)}<p class="ip-duo-total">${money(proj.now.total)}</p><ul class="ip-duo-legend">${legendRows(nowA)}</ul></div>
         <div><h3>${esc(endLabel)}</h3>${donut(laterA)}<p class="ip-duo-total">${money(proj.later.total)}</p><ul class="ip-duo-legend">${legendRows(laterA)}</ul></div>
       </div>
+      <div class="table-wrap"><table class="tx-table sc-table ip-all">
+        <thead><tr><th></th><th class="num">Now</th><th class="num">${esc(endLabel)}</th></tr></thead>
+        <tbody>
+          ${allRow('The plan', proj.now.total, proj.later.total)}
+          ${allRow('Qube', conv(beside.now.qube), conv(beside.later.qube))}
+          ${allRow('Demant', conv(beside.now.demant), conv(beside.later.demant))}
+          ${allRow('All', proj.now.total + conv(beside.now.qube + beside.now.demant), proj.later.total + conv(beside.later.qube + beside.later.demant), 'sc-total')}
+        </tbody>
+      </table></div>
       ${accountsHtml}
       <ul class="ip-proj-events">
         <li>+${money(ev.newMoney)} of new money put in${ev.heldBack ? ` (${money(ev.heldBack)} kept until January first)` : ''}</li>
+        ${beside.fund ? `<li>${inCcy(beside.fund.kr)} into Qube: ${[[beside.fund.fromSavings, 'savings'], [beside.fund.fromDemant, 'Demant'], [beside.fund.bridge, 'rental']].filter(([v]) => v >= 1).map(([v, from]) => `${inCcy(v)} ${from}`).join(', ')}</li>` : ''}
+        ${ev.deposited ? `<li>${money(ev.deposited)} from the Demant sale into the ASKs</li>` : ''}
         ${ev.toFund ? `<li>${money(ev.toFund)} set aside</li>` : ''}
         ${ev.switched ? `<li>${money(ev.switched)} switched into the plan inside the ASK</li>` : ''}
         ${ev.harvested ? `<li>${money(ev.harvested)} from loss sales invested again</li>` : ''}

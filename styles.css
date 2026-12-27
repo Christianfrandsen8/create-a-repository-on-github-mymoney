@@ -8379,3 +8379,5 @@ body:not(.locked) .boot {
 .qf-quarters b.pos { color: var(--ink-primary); background: color-mix(in srgb, #8fb287 var(--tone), var(--bg-card)); }
 .qf-quarters b.neg { color: var(--ink-primary); background: color-mix(in srgb, #d69a94 var(--tone), var(--bg-card)); }
 #planFund .qf-parts { margin-bottom: 16px; }
+.tb-plan .sc-section th { padding-left: 0; text-align: left; border-bottom-width: 1px; }
+.ip-all { margin: 6px 0 10px; }
