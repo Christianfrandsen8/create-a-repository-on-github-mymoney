@@ -544,9 +544,9 @@ export class PortfolioStore {
     this.notify();
   }
 
-  /** Investments → Qube: add a purchase or a value of the holding (household.qubeFund, qubeFund.js). */
+  /** Investments → Qube: add a purchase, a value of the holding or a repayment (household.qubeFund, qubeFund.js). */
   addQubeRow(kind, row) {
-    if (!['purchases', 'values'].includes(kind)) return;
+    if (!['purchases', 'values', 'repaid'].includes(kind)) return;
     const h = this.getHousehold();
     const fund = h.qubeFund || {};
     const id = `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

@@ -2,9 +2,11 @@
 // Pure functions. Typed in by hand from QRT's quarterly report per fund: household.qubeFund = {
 //   purchases: [{ id, date, usd, rate, payer: 'Both' | 'Janne' | 'Christian', parts }],  rate = kr per dollar
 //   values: [{ id, date, usd, rate, parts }],                                              the whole holding
+//   repaid: [{ id, date, kr }],                                                            Christian → Janne
 // }
 // `parts` = { class id: USD } (FUND_CLASSES in employeeFund.js); `usd` is their sum.
-// Owned half each whoever paid. The value is the latest one typed in, plus what was bought after that
+// All in Christian's name (Janne, 2026-12-27): he owes Janne what she paid ('Both' = half) less `repaid`,
+// without interest until a rate is agreed. The value is the latest one typed in, plus what was bought after that
 // day at what it cost; before any value is typed in it is what was paid.
 
 const PEOPLE = ['Janne', 'Christian'];
@@ -29,6 +31,10 @@ export function qubeBook(household) {
     values: clean(src.values)
       .filter((r) => Number(r.usd) >= 0)
       .map((r) => ({ id: String(r.id), date: r.date, usd: Number(r.usd), rate: Number(r.rate), parts: partsOf(r) }))
+      .sort(byDate),
+    repaid: (Array.isArray(src.repaid) ? src.repaid : [])
+      .filter((r) => r && isDate(r.date) && pos(r.kr))
+      .map((r) => ({ id: String(r.id), date: r.date, kr: Number(r.kr) }))
       .sort(byDate),
   };
 }
@@ -71,13 +77,14 @@ export function qubeReportDue(book, today) {
   return book.values.some((v) => v.date >= end) ? '' : end;
 }
 
-/** Value, what was paid, return, and each person's part, kr. `owes` > 0: Janne owes Christian. */
+/** Value, what was paid, return, kr, and what Christian owes Janne (`owes`; negative: paid back too much). */
 export function qubeSummary(book, today) {
   const bought = book.purchases.filter((p) => p.date <= today);
   const paidKr = sum(bought, cost);
   const paidUsd = sum(bought, (p) => p.usd);
   const { kr: value, usd: valueUsd } = qubeValueOn(book, today);
   const paid = Object.fromEntries(PEOPLE.map((who) => [who, sum(bought, (p) => (p.payer === 'Both' ? cost(p) / 2 : p.payer === who ? cost(p) : 0))]));
+  const repaid = sum(book.repaid.filter((r) => r.date <= today), (r) => r.kr);
   const pct = (now, then) => (then > 0 ? ((now - then) / then) * 100 : 0);
   return {
     value,
@@ -89,8 +96,8 @@ export function qubeSummary(book, today) {
     gainUsd: valueUsd - paidUsd,
     returnUsdPct: pct(valueUsd, paidUsd),
     paid,
-    owned: { Janne: value / 2, Christian: value / 2 },
-    owes: paidKr / 2 - paid.Janne,
+    repaid,
+    owes: paid.Janne - repaid,
     valuedOn: (book.values.filter((v) => v.date <= today).pop() || {}).date || '',
   };
 }

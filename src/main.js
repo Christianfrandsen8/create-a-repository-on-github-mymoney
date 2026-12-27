@@ -2482,13 +2482,20 @@ function bindEvents() {
     showToast('Gemt');
   });
 
-  // Investments → Qube: a purchase or the holding's value typed in (household.qubeFund)
+  // Investments → Qube: a purchase, the holding's value or a repayment to Janne typed in (household.qubeFund)
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-qube-form]');
     if (!form) return;
     e.preventDefault();
     const fd = new FormData(form);
     const kind = form.dataset.qubeForm;
+    if (kind === 'repaid') {
+      const paid = { date: String(fd.get('date') || ''), kr: Number(fd.get('kr')) };
+      if (!paid.date || !(paid.kr > 0)) return;
+      store.addQubeRow(kind, paid);
+      showToast('Saved');
+      return;
+    }
     // Each class' dollars; an empty field is left out, a typed 0 is a value.
     const parts = Object.fromEntries([...fd].filter(([k, v]) => k.startsWith('part-') && String(v).trim() !== '').map(([k, v]) => [k.slice(5), Number(v)]));
     if (!Object.keys(parts).length) return;

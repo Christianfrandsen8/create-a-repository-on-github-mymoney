@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeHistory, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
-import { investmentsByOwner } from '../src/householdViews.js';
+import { formueRows, investmentsByOwner } from '../src/householdViews.js';
 import { liquidationTax } from '../src/taxes.js';
 import { overviewTasks } from '../src/sharedCostsView.js';
 import { PortfolioStore } from '../src/store.js';
@@ -21,11 +21,11 @@ const book = qubeBook(household);
 
 test('rows are cleaned and sorted; nothing saved = empty', () => {
   assert.deepEqual(book.purchases.map((p) => p.id), ['a', 'b']);
-  assert.deepEqual(qubeBook(undefined), { purchases: [], values: [] });
+  assert.deepEqual(qubeBook(undefined), { purchases: [], values: [], repaid: [] });
   assert.equal(qubeSummary(qubeBook({}), '2027-01-01').value, 0);
 });
 
-test('value = the latest typed in plus later purchases at cost; half each whoever paid', () => {
+test('value = the latest typed in plus later purchases at cost; Christian owes Janne what she paid', () => {
   assert.equal(qubeSummary(book, '2027-02-01').value, 210000);
   const s = qubeSummary(book, '2027-05-01');
   assert.equal(s.value, 33000 * 6.8 + 140000);
@@ -33,8 +33,10 @@ test('value = the latest typed in plus later purchases at cost; half each whoeve
   assert.equal(s.gain, 14400);
   assert.equal(s.gainUsd, 3000);
   assert.deepEqual(s.paid, { Janne: 105000, Christian: 245000 });
-  assert.equal(s.owned.Janne, s.value / 2);
-  assert.equal(s.owes, 70000);
+  assert.equal(s.owes, 105000);
+  const back = qubeBook({ qubeFund: { ...household.qubeFund, repaid: [{ id: 'r', date: '2027-04-30', kr: 5000 }] } });
+  assert.equal(qubeSummary(back, '2027-05-01').owes, 100000);
+  assert.equal(qubeSummary(back, '2027-04-29').owes, 105000);
 });
 
 test('a value of 0 counts, and the history has both lines', () => {
@@ -48,19 +50,23 @@ test("the year's gain leaves the purchases and last year's value out", () => {
   assert.equal(Math.round(qubeYearGain(book, '2028-02-01')), 0);
 });
 
-test('All investments: the whole fund for both, half for one person', () => {
+test('All investments: the whole fund for both and Christian, nothing for Janne', () => {
   const rows = qubeRows(household, 'ALL', 'DKK', '2027-05-01');
   assert.equal(byPlatform(rows)[0].platform, 'Qube');
   assert.equal(overallReturn({ rows }).total, 14400);
-  assert.equal(qubeRows(household, 'Janne', 'DKK', '2027-05-01')[0].value, rows[0].value / 2);
+  assert.equal(qubeRows(household, 'Christian', 'DKK', '2027-05-01')[0].value, rows[0].value);
+  assert.deepEqual(qubeRows(household, 'Janne', 'DKK', '2027-05-01'), []);
   assert.deepEqual(qubeRows({}, 'ALL'), []);
 });
 
-test('Formue: joint, less tax on the gain of the year', () => {
+test("Formue: Christian's, less tax on the gain of the year", () => {
   const past = { qubeFund: { purchases: [{ id: 'a', date: '2020-01-02', usd: 100, rate: 7, payer: 'Both' }], values: [] } };
-  assert.equal(investmentsByOwner({ holdings: [], household: past }).Joint, 700);
-  assert.ok(liquidationTax({ holdings: [], household }, { today: '2027-05-01' }).Joint > 0);
-  assert.equal(liquidationTax({ holdings: [], household: {} }, { today: '2027-05-01' }).Joint, 0);
+  assert.equal(investmentsByOwner({ holdings: [], household: past }).Christian, 700);
+  assert.ok(liquidationTax({ holdings: [], household }, { today: '2027-05-01' }).Christian > 0);
+  const f = formueRows({}, { Christian: 700 }, [], {}, [], {}, 350);
+  const none = formueRows({}, { Christian: 700 });
+  assert.deepEqual(['Total', 'Janne', 'Christian'].map((c) => f[c].total - none[c].total), [0, 350, -350]);
+  assert.equal(liquidationTax({ holdings: [], household: {} }, { today: '2027-05-01' }).Christian, 0);
 });
 
 test('the store adds and deletes rows', () => {

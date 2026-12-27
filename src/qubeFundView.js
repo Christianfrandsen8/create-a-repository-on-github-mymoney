@@ -69,7 +69,7 @@ export function renderQubeView(container, state, today = new Date().toISOString(
   const nameOf = (id) => (FUND_CLASSES.find((c) => c.id === id) || {}).label || id;
   container.innerHTML = `
     <section class="card" id="qubeFund">
-      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Q4U · Janne and Christian, half each</p></div>${planBtn}</div>
+      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Q4U · Christian</p></div>${planBtn}</div>
       ${top}
     </section>
     ${
@@ -87,14 +87,9 @@ export function renderQubeView(container, state, today = new Date().toISOString(
     ${
       held
         ? `<section class="card">
-      <h2 class="card-title">Who owns it</h2>
-      ${table(
-        ['DKK', 'Janne', 'Christian'],
-        tr('Paid in', [kr(s.paid.Janne), kr(s.paid.Christian)]) +
-          tr('Half of what was paid', [kr(s.paidKr / 2), kr(s.paidKr / 2)]) +
-          tr('Laid out for the other', [kr(Math.max(0, -s.owes)), kr(Math.max(0, s.owes))]) +
-          tr('Value of the half', [kr(s.owned.Janne), kr(s.owned.Christian)], 'sc-total')
-      )}
+      <h2 class="card-title">Christian owes Janne</h2>
+      ${table(['', 'DKK', ''], tr('Paid by Janne', [kr(s.paid.Janne), '']) + [...book.repaid].reverse().map((r) => tr(`Paid back ${esc(day(r.date))}`, [kr(-r.kr), del('repaid', r)])).join('') + tr('Owed now', [kr(s.owes), ''], 'sc-total'))}
+      ${form('repaid', 'Add a repayment', field('Date', `<input name="date" type="date" required max="${today}" value="${today}" />`) + field('DKK', '<input name="kr" type="number" step="any" min="0.01" required inputmode="decimal" />'), 'qubeRepaid')}
     </section>`
         : ''
     }
@@ -104,11 +99,11 @@ export function renderQubeView(container, state, today = new Date().toISOString(
         held
           ? table(
               ['Date', 'USD', 'DKK', 'Paid by', ''],
-              [...book.purchases].reverse().map((p) => tr(esc(day(p.date)), [kr(p.usd), kr(p.usd * p.rate), esc(p.payer), del('purchases', p)])).join('') + tr('Total', [kr(s.paidUsd), kr(s.paidKr), '', ''], 'sc-total')
+              [...book.purchases].reverse().map((p) => tr(esc(day(p.date)), [kr(p.usd), kr(p.usd * p.rate), p.payer === 'Both' ? 'Joint' : esc(p.payer), del('purchases', p)])).join('') + tr('Total', [kr(s.paidUsd), kr(s.paidKr), '', ''], 'sc-total')
             )
           : ''
       }
-      ${form('purchases', 'Add a purchase', amounts('Trade date', today, today, rate, split) + field('Paid by', '<select name="payer"><option value="Both">Both, half each</option><option>Janne</option><option>Christian</option></select>'), 'qubePurchase')}
+      ${form('purchases', 'Add a purchase', amounts('Trade date', today, today, rate, split) + field('Paid by', '<select name="payer"><option value="Both">Joint money</option><option>Janne</option><option>Christian</option></select>'), 'qubePurchase')}
     </section>
     ${
       held

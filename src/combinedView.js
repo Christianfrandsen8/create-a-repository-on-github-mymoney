@@ -45,12 +45,12 @@ export function combinedRows(holdings = [], owner = 'ALL', ccy = 'DKK') {
     .filter((r) => r.value > 0 && (owner === 'ALL' || r.owner === owner));
 }
 
-/** The Qube fund as a row (qubeFund.js), half of it for one person; [] before the first purchase. */
+/** The Qube fund as a row (qubeFund.js), Christian's; [] for Janne alone and before the first purchase. */
 export function qubeRows(household, owner = 'ALL', ccy = 'DKK', today = new Date().toISOString().slice(0, 10)) {
   const s = qubeSummary(qubeBook(household), today);
-  if (!(s.paidKr > 0)) return [];
-  const part = (v) => convertCurrency(owner === 'ALL' ? v : v / 2, 'DKK', ccy);
-  return [{ id: 'qube', name: 'Qube fund', platform: 'Qube', account: '', fromTrades: false, owner: owner === 'ALL' ? 'Joint' : owner, part: 'fund', value: part(s.value), cost: part(s.paidKr), gain: part(s.gain), returnPct: s.returnPct }];
+  if (!(s.paidKr > 0) || owner === 'Janne') return [];
+  const part = (v) => convertCurrency(v, 'DKK', ccy);
+  return [{ id: 'qube', name: 'Qube fund', platform: 'Qube', account: '', fromTrades: false, owner: 'Christian', part: 'fund', value: part(s.value), cost: part(s.paidKr), gain: part(s.gain), returnPct: s.returnPct }];
 }
 
 /**

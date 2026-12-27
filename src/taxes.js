@@ -136,7 +136,7 @@ export function askTaxYear(state, year, { today = todayIso() } = {}) {
  *     Demant shares at their full value for the employee (§7P: the sale value is share income),
  *     taxed 27 % up to the limit, then 42 %;
  *   - the aktiesparekonto: this year's 17 % (lager; earlier years are paid).
- *   - the Qube fund: this year's gain as Christian's kapitalindkomst (lager, employeeFund.js), Joint.
+ *   - the Qube fund: this year's gain as Christian's kapitalindkomst (lager, employeeFund.js), all his.
  * This year's tax is paid after the year ends, so it is still owed and counts here too.
  * The Demant part (with and without the shares) is Joint, like the shares in Formue.
  * A net loss gives no tax back here (it only carries forward), so each figure is at least 0.
@@ -180,7 +180,7 @@ export function liquidationTax(state, { today = todayIso() } = {}) {
   const fundGain = qubeYearGain(qubeBook(state.household), today);
   if (fundGain > 0) {
     const his = mortgageDeductionYear(year)?.people.find((p) => p.owner === 'Christian');
-    out.Joint += fundTax(fundGain, { interest: his ? his.cost : 0, pct: his ? his.pct : DEFAULT_DEDUCTION.basePct });
+    out.Christian += fundTax(fundGain, { interest: his ? his.cost : 0, pct: his ? his.pct : DEFAULT_DEDUCTION.basePct });
   }
   return out;
 }
