@@ -14,7 +14,7 @@
 import { convertCurrency, formatCurrency } from './calculations.js';
 import { tradeBook } from './tradeBook.js';
 import { ASK_TAX, SHARE_TAX_LOW, SHARE_TAX_HIGH, bufferSuggestion, normalizeInvestPlan, planHoldings, planPeople } from './investmentPlan.js';
-import { TAX_PEOPLE, airbnbTax, rentalVso, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
+import { TAX_PEOPLE, airbnbTax, rentalVso, askTaxYear, forskudsopgoerelse, mortgageDeductionYear, qubeTaxYear, shareTaxYear, taxSummary, taxYears } from './taxes.js';
 import { forskudMatches } from './forskud.js';
 import { VSO_WITHDRAWAL_RATE, vsoAfterTax, vsoMatches } from './rentalTax.js';
 import { personStories } from './sharedCostsView.js';
@@ -313,6 +313,31 @@ function mortgageCard(state, year, estimated, ccy) {
     </section>`;
 }
 
+/** Card: the Qube fund's tax for the year (kapitalindkomst, lager): on Christian's årsopgørelse, half each between them. */
+function qubeCard(state, year, estimated, ccy) {
+  const q = qubeTaxYear(state, year);
+  if (!q) return '';
+  const row = (label, v, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td>${label}</td><td class="num">${esc(plain(convertCurrency(v, 'DKK', ccy), ccy))}</td></tr>`;
+  return `
+    <section class="card" id="taxQube">
+      <div class="esp-hero-head">
+        <div>
+          <h2 class="card-title">Qube</h2>
+          <p class="card-subtitle">Kapitalindkomst, lager · Christian’s rubrik 422 · ${esc(ccy)}</p>
+        </div>
+        ${badge(estimated)}
+      </div>
+      <table class="tb-limit tx-table">
+        <tbody>
+          ${row(q.planned ? 'Gain, plan at +20%' : 'Gain in the year', q.gain)}
+          ${row(`Tax${q.gain ? ` ${pctLabel(q.pct)}` : ''}`, q.tax, 'tx-subtotal')}
+          ${row('Janne, half', q.tax / 2)}
+          ${row('Christian, half', q.tax / 2)}
+        </tbody>
+      </table>
+    </section>`;
+}
+
 /** Card: Airbnb income for the year per person: income, deduction, 40% tax-free, taxable. */
 function rentalCard(state, year, estimated, ccy) {
   const shown = shownPeople(state);
@@ -559,7 +584,7 @@ export function renderTaxView(container, state, employeeUi = null) {
   const yearNav = `<nav class="hh-tabs tx-years" aria-label="Tax year">${years
     .map((y) => `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-subview="tax:${y}" aria-pressed="${y === year}">${y}</button>`)
     .join('')}</nav>`;
-  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${vsoCard(state, year)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
+  container.innerHTML = `${yearNav}<div class="hh-subview">${year >= now.getFullYear() ? forskudCard(state, year, employeeUi && employeeUi.salaries) : ''}${sharesCard(state, year, estimated, ccy)}${qubeCard(state, year, estimated, ccy)}${rentalCard(state, year, estimated, ccy)}${vsoCard(state, year)}${mortgageCard(state, year, estimated, ccy)}${ejendomsskatCard({
     ready: loanBook.propertyTaxReady,
     book: loanBook.propertyTax,
     year,

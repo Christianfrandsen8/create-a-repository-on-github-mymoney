@@ -5,19 +5,21 @@
 // Not in an aktiesparekonto: aktiesparekontoloven § 5 wants papers traded on a regulated market or
 // MTF, or a share-based fund on Skat's list.
 //
-// Tax, ASSUMING the fund is an ordinary investeringsselskab (aktieavancebeskatningsloven § 19) that is
-// not on Skat's list of share-based funds: the year's change in value is kapitalindkomst every year
-// (lager), a loss is deductible. The legal form is not confirmed yet; another form is taxed otherwise.
+// Tax: kapitalindkomst on lager (Janne, 2026-12-27): the year's change in value is taxed every year, a loss is
+// deductible; rubrik 422 on the årsopgørelse (foreign investeringsselskab).
 // The gain first eats the owner's own interest deduction (kommune- + kirkeskat, + 8 % on the first
-// 50,000 kr of negative kapitalindkomst); only what is left above 0 is taxed as positive
-// kapitalindkomst: about 37 % up to the bundfradrag, 42 % above it.
+// 50,000 kr of negative kapitalindkomst, personskatteloven § 11); only what is left above 0 is taxed as
+// positive kapitalindkomst: about 37 % up to the bundfradrag, 42 % above it. So the rate is about 24 % as long
+// as Christian's interest less the gain stays above 50,000 kr (his half for 2027: about 164,000), 32 % on
+// the part that brings it from 50,000 to 0. Expected from 2028 (agreed, not passed, December 2026): no deduction
+// for negative kapitalindkomst above 150,000 kr for a single person; add it here once it is law.
 // A loss can only be deducted when Skat was told about the purchase by 1 July of the year after it
 // (Den juridiske vejledning C.B.4.3.4): 1 July 2028 for what is bought in 2027.
 //
 // The fund is Q4U, a Cayman Islands LLC for QRT's employees (the subscription agreement; Janne,
 // 2026-12-27), so it is in Christian's name and taxed at his rate, on his bill. Between the two of
 // them everything is half each, the tax too: what he laid out for Janne's half, and her half of the tax
-// until she has paid it, is her debt to him in a gældsbrev (Janne, 2026-12-27). QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
+// until she has paid it, is her debt to him in a gældsbrev (Janne, 2026-12-27). The money is not a buffer: 5–8 months
 // from notice to payout, so no tax or bill in the plan is paid from it.
 //
 // The Demant shares are all sold in January 2027 to help pay for it, and the fund is owned half each from
@@ -68,8 +70,8 @@ export const comingFundDate = (today) => FUND_DATES.find((d) => d.trade >= today
 
 export const FUND_RETURNS = [20, 8, 0, -15];
 
-/** Positive net kapitalindkomst (2026 figures): the rates and the bundfradrag per person. */
-export const POSITIVE_CAPITAL = { lowPct: 37, highPct: 42, allowance: 55000 };
+/** Positive net kapitalindkomst (2027 figures): the rates and the bundfradrag per person. */
+export const POSITIVE_CAPITAL = { lowPct: 37, highPct: 42, allowance: 56600 };
 
 export function normalizeFund(fund) {
   const f = fund && typeof fund === 'object' ? fund : {};

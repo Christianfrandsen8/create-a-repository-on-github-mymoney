@@ -13,7 +13,7 @@ import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { rentalBook } from './rentalBook.js';
 import { vsoYear } from './rentalTax.js';
-import { fundTax } from './employeeFund.js';
+import { fundTax, normalizeFund } from './employeeFund.js';
 import { qubeBook, qubeYearGain } from './qubeFund.js';
 import { benefitParts, forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
@@ -195,6 +195,21 @@ export function qubeTax(state, today = todayIso()) {
   const years = [];
   for (let y = book.purchases.length ? yearOf(book.purchases[0].date) : year; y < year; y += 1) years.push({ year: y, kr: of(y, `${y}-12-31`) });
   return { years, now: of(year, today) };
+}
+
+/**
+ * The fund in one tax year, kr: { gain, tax, pct, planned }, kapitalindkomst on lager at Christian's rate. `planned`:
+ * the plan's January 2027 purchase at +20 %, until the real one is typed in. null = nothing in the fund that year.
+ */
+export function qubeTaxYear(state, year, today = todayIso()) {
+  const book = qubeBook(state.household);
+  const planned = !book.purchases.length;
+  const plan = normalizeFund(state.investPlan && state.investPlan.fund);
+  const end = `${year}-12-31`;
+  if (planned ? year !== 2027 || !(plan.usd > 0) || !state.investPlan : yearOf(book.purchases[0].date) > year) return null;
+  const gain = planned ? (((plan.usd * plan.rate * 11) / 12) * 20) / 100 : qubeYearGain(book, today < end ? today : end);
+  const tax = fundTax(gain, qubeRates(year));
+  return { gain, tax, pct: gain ? (tax / gain) * 100 : 0, planned };
 }
 
 /** What fundTax needs of Christian's in `year` (2027 at the earliest): his half of the home loans' interest and his rates. */
