@@ -3,7 +3,7 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, taxSummary } from './taxes.js';
-import { askFullMonth, bonusPlan, demantSale, fundPlan, fundTaxShares, fundYears, taxCover } from './employeeFund.js';
+import { askFullMonth, bonusPlan, demantSale, fundLoan, fundPlan, fundTaxShares, fundYears, taxCover } from './employeeFund.js';
 import { familyLoanFor } from './familyLoanView.js';
 import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { savingsAccounts } from './household.js';
@@ -253,7 +253,8 @@ function fundCard(state, settings, year) {
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
   const full = f.kr + b.more.toFund;
   const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + f.toAsk.Janne + f.toAsk.Christian + monthly + x.toFund + b.toAsk);
-  const taxes = fundTaxShares({ owned: f.owned, bonus: b.more.toFund, owner: f.owner }, rates);
+  const taxes = fundTaxShares({ owned: f.owned, bonus: b.more.toFund }, rates);
+  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes, credit: loan, pct: f.loanPct });
   const cover = taxCover({
     y2026: taxSummary(state, 2026).reduce((t, x) => t + x.personalOwed, 0),
     demant: sold ? sale.tax : 0,
@@ -264,10 +265,10 @@ function fundCard(state, settings, year) {
     const m = askFullMonth({ room: room(p) - f.toAsk[p], monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
     return m ? esc(monthName(m)) : '—';
   };
-  const fullOwn = (p) => (full > 0 ? (f.owned[p] + (p === f.owner ? b.more.toFund : 0)) / full : 0);
   const usdOf = (v) => `${whole(Math.round(v / f.rate / 100) * 100)} USD`;
   const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
   const pct = (v) => `${Math.round(v * 100)} %`;
+  const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
   const line = (label, value, cls = '', row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num ${cls}">${value}</td></tr>`;
   const table = (body, head = '') => `<div class="table-wrap"><table class="tx-table sc-table sc-each">${head}<tbody>${body}</tbody></table></div>`;
   const two = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of(b.more)}</td><td class="num">${of(b.capped)}</td></tr>`;
@@ -298,7 +299,7 @@ function fundCard(state, settings, year) {
         sold ? '<thead><tr><th></th><th class="num">Demant sold</th><th class="num">Not sold</th></tr></thead>' : ''
       )}
       <h3 class="ip-sub">Who owns it</h3>
-      ${table(both('Paid in', (p) => kr(f.paid[p])) + both('Owns in January', (p) => kr(f.owned[p])) + both('Share in January', (p) => pct(f.kr > 0 ? f.owned[p] / f.kr : 0)) + both('Share with the bonus', (p) => pct(fullOwn(p))), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
+      ${table(both('Paid in January', (p) => kr(f.paid[p])) + both('Paid in April', (p) => kr(p === f.owner ? b.more.toFund : 0)) + both('Owns after April', () => kr(full / 2)) + both('Share, from January', () => pct(0.5)), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
       <h3 class="ip-sub">April 2027: Christian’s bonus</h3>
       ${table(
         line(`${whole(f.bonusUsd)} USD before tax`, kr(b.gross)) +
@@ -315,6 +316,24 @@ function fundCard(state, settings, year) {
           two('Qube of all investments', (x) => pct(later(x))),
         '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
       )}
+      ${
+        b.more.toFund > 0
+          ? `<h3 class="ip-sub">Janne’s loan from Christian</h3>
+      ${table(
+        line('Half of April’s Qube', kr(borrowed.half)) +
+          (borrowed.owes > 0 ? line('Owed from January', kr(borrowed.owes)) : '') +
+          line('Rest of Janne’s loan to Christian', kr(-borrowed.offset)) +
+          line('Janne owes Christian', kr(borrowed.debt), '', 'sc-total') +
+          line(`Interest ${esc(f.loanPct)} %, May–December`, kr(borrowed.interest27))
+      )}
+      ${table(
+        fundYears(full, rates)
+          .map((y) => `<tr><th scope="row">${signed(y.returnPct)} %</th><td class="num">${kr((full + y.net) / 2)}</td><td class="num">${kr(-borrowed.afterYear)}</td><td class="num">${kr((full + y.net) / 2 - borrowed.afterYear)}</td></tr>`)
+          .join(''),
+        '<thead><tr><th>After a year</th><th class="num">Janne’s half</th><th class="num">Loan</th><th class="num">Left</th></tr></thead>'
+      )}`
+          : ''
+      }
       <h3 class="ip-sub">Aktiesparekonto 2027</h3>
       ${table(
         both('Room 1 January', (p) => kr(room(p))) + both('Each month', (p) => kr(settings.people[p].monthly)) + both('Full', full27),
@@ -335,7 +354,7 @@ function fundCard(state, settings, year) {
       <h3 class="ip-sub">One year, after tax</h3>
       ${table(
         fundYears(f.kr, rates)
-          .map((y, i) => `<tr><th scope="row">${y.returnPct > 0 ? '+' : y.returnPct < 0 ? '−' : ''}${Math.abs(y.returnPct)} %</th><td class="num">${kr(y.net)}</td><td class="num">${kr(fundYears(full, rates)[i].net)}</td></tr>`)
+          .map((y, i) => `<tr><th scope="row">${signed(y.returnPct)} %</th><td class="num">${kr(y.net)}</td><td class="num">${kr(fundYears(full, rates)[i].net)}</td></tr>`)
           .join('') + `<tr><th scope="row">Dollar −10 %</th><td class="num">${kr(-f.kr * 0.1)}</td><td class="num">${kr(-full * 0.1)}</td></tr>`,
         `<thead><tr><th>Return</th><th class="num">${usdOf(f.kr)}</th><th class="num">${usdOf(full)}</th></tr></thead>`
       )}
@@ -348,6 +367,7 @@ function fundCard(state, settings, year) {
           <label>Sell Demant in January<select name="sellDemant"><option value="yes"${f.sellDemant ? ' selected' : ''}>Yes</option><option value="no"${f.sellDemant ? '' : ' selected'}>No</option></select></label>
           <label>Bonus before tax, USD<input type="number" name="bonusUsd" step="any" min="0" required inputmode="numeric" value="${esc(f.bonusUsd)}"></label>
           <label>Tax on the bonus, %<input type="number" name="bonusTaxPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.bonusTaxPct)}"></label>
+          <label>Interest on Janne’s loan, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
       </details>

@@ -30,6 +30,9 @@ export const DEFAULT_FUND = {
   bonusUsd: 100000,
   // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
   bonusTaxPct: 55,
+  // A year, on what Janne borrows from Christian for her half of the April purchase: the rate of
+  // Jannes lån til Christian (familyLoan.js), so the same both ways. Not agreed between them yet.
+  loanPct: 6,
 };
 
 export const FUND_RETURNS = [20, 8, 0, -15];
@@ -51,6 +54,7 @@ export function normalizeFund(fund) {
     sellDemant: typeof f.sellDemant === 'boolean' ? f.sellDemant : DEFAULT_FUND.sellDemant,
     bonusUsd: pick('bonusUsd', (n) => n >= 0),
     bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
+    loanPct: pick('loanPct', (n) => n >= 0 && n <= 100),
   };
 }
 
@@ -156,6 +160,19 @@ export function taxCover({ y2026 = 0, demant = 0, fund = 0, etf = 0 }) {
 }
 
 /**
+ * They stay half each after the April purchase, paid with Christian's bonus (Janne, 2026-12-27): she
+ * borrows her half from him, plus what she still owes from January (`owes`), less what he still owes
+ * her on Jannes lån til Christian (`credit`), which is then settled. No repayments planned: settled
+ * when they get fællesøkonomi. `interest27` = May–December 2027, simple interest.
+ */
+export function fundLoan({ purchase = 0, owes = 0, credit = 0, pct = 0 }) {
+  const half = purchase / 2;
+  const offset = Math.min(half + owes, Math.max(0, credit));
+  const debt = half + owes - offset;
+  return { half, owes, offset, debt, creditLeft: Math.max(0, credit) - offset, interest27: (debt * pct * 8) / 1200, afterYear: debt * (1 + pct / 100) };
+}
+
+/**
  * The first month of 2027 ('YYYY-MM') an ASK has no room left: `room` on 1 January, `monthly` each
  * month and `lump` kr in `lumpMonth`. null when it is not filled that year.
  */
@@ -170,10 +187,10 @@ export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year 
 
 /**
  * Each person's part of the fund's tax for 2027 at a return, kr: what they own from January counts
- * the whole year, the bonus money from May. Christian gets the bill; Janne owes him her part.
+ * the whole year, the bonus money from May, half each. Christian gets the bill; Janne owes him her part.
  */
-export function fundTaxShares({ owned, bonus = 0, owner = 'Christian', returnPct = 20 }, rates) {
-  const gain = (p) => ((owned[p] + (p === owner ? (bonus * 8) / 12 : 0)) * returnPct) / 100;
+export function fundTaxShares({ owned, bonus = 0, returnPct = 20 }, rates) {
+  const gain = (p) => ((owned[p] + (bonus * 4) / 12) * returnPct) / 100;
   const all = gain('Janne') + gain('Christian');
   const tax = fundTax(all, rates);
   return { Janne: all ? (tax * gain('Janne')) / all : 0, Christian: all ? (tax * gain('Christian')) / all : 0, total: tax };
