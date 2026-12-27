@@ -260,15 +260,13 @@ function fundCard(state, settings, year) {
     demant: sold ? sale.tax : 0,
     etf: f.taxEtf ?? planHoldings(state.holdings || []).filter((r) => r.owner === 'Janne' && r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.value, 0),
   };
-  const before = taxPlan(taxIn);
-  const owedJanne = loan + Math.max(0, before.credit26);
-  const b = bonusPlan(settings.fund, { bridge: f.bridge + before.rental26, loan: owedJanne, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
+  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
   const full = f.kr + b.more.toFund;
   const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + f.toAsk.Janne + f.toAsk.Christian + monthly + x.toFund + b.toAsk);
   const taxes = fundTaxShares({ owned: f.owned, bonus: b.more.toFund }, rates);
   const tax = taxPlan({ ...taxIn, fund: Math.max(0, taxes.total) });
-  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes + Math.max(0, -tax.credit26), credit: owedJanne, pct: f.loanPct });
+  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes, credit: loan, june: tax.credit26, pct: f.loanPct });
   const tax2 = (label, x, y, row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num">${kr(x)}</td><td class="num">${kr(y)}</td></tr>`;
   const full27 = (p) => {
     const m = askFullMonth({ room: room(p) - f.toAsk[p], monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
@@ -320,7 +318,7 @@ function fundCard(state, settings, year) {
       )}
       ${table(
         two('Qube', (x) => kr(x.toFund)) +
-          two('Paid to Janne', (x) => kr(x.toLoan)) +
+          two('Rest of Janne’s loan', (x) => kr(x.toLoan)) +
           two('Left', (x) => kr(x.left)) +
           two('Qube of all investments', (x) => pct(later(x))),
         '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
@@ -330,10 +328,11 @@ function fundCard(state, settings, year) {
           ? `<h3 class="ip-sub">Janne’s loan from Christian</h3>
       ${table(
         line('Half of April’s Qube', kr(borrowed.half)) +
-          (borrowed.owes > 0 ? line('Owed from before', kr(borrowed.owes)) : '') +
-          line('Rest of Janne’s loan to Christian', kr(-Math.min(loan, borrowed.offset))) +
-          (borrowed.offset > loan ? line('Christian’s part of the 2026 tax', kr(loan - borrowed.offset)) : '') +
-          line('Janne owes Christian', kr(borrowed.debt), '', 'sc-total') +
+          (borrowed.owes > 0 ? line('Owed from January', kr(borrowed.owes)) : '') +
+          line('Rest of Janne’s loan to Christian', kr(-borrowed.offset)) +
+          line('Janne owes Christian in April', kr(borrowed.debt), '', 'sc-total') +
+          line('2026 tax, June', kr(-tax.credit26)) +
+          line('Janne owes Christian after June', kr(borrowed.after), '', 'sc-total') +
           line(`Interest ${esc(f.loanPct)} %, May–December`, kr(borrowed.interest27))
       )}
       ${table(
@@ -351,13 +350,14 @@ function fundCard(state, settings, year) {
       )}
       <h3 class="ip-sub">Tax</h3>
       ${table(
-        tax2('Shares, incl. Demant', tax.y2026, tax.demant) +
+        tax2('Shares, incl. Demant', tax.tax26, tax.demant) +
+          tax2('Interest to Skat', tax.interest26, 0) +
           tax2('Qube at +20 %', 0, tax.fund) +
           tax2('Total', tax.y2026, tax.demant + tax.fund, 'sc-total') +
           tax2('Set aside from Demant', 0, tax.demant) +
           tax2('Janne’s ETF', tax.etf26, tax.etf27) +
           tax2('Christian’s rental money', tax.rental26, tax.rental27),
-        '<thead><tr><th></th><th class="num">For 2026</th><th class="num">For 2027</th></tr></thead>'
+        '<thead><tr><th></th><th class="num">Pay by 25 June 2027</th><th class="num">Pay Dec 2027</th></tr></thead>'
       )}
       ${table(
         both('Part of 2026', (p) => kr(tax.share26[p])) +

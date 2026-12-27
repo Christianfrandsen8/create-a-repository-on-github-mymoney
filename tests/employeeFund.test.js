@@ -84,21 +84,22 @@ test('January with Demant sold: no rental money, the rest to the ASKs up to thei
   assert.equal(normalizeFund({ sellDemant: false }).sellDemant, false);
 });
 
-test('the tax: her ETF first, then his rental money; Demant half each, the difference owed', () => {
+test('the tax: paid in June with 4 % interest; her ETF first, then his rental money', () => {
   const t = taxPlan({ y2026: 55000, christian26: 27500, demant: 34000, fund: 14000, etf: 40000 });
-  assert.deepEqual([t.etf26, t.rental26, t.etf27, t.rental27], [40000, 15000, 0, 14000]);
-  assert.deepEqual(t.share26, { Janne: 27500, Christian: 27500 });
-  assert.deepEqual([t.credit26, t.credit27], [12500, -7000]);
-  const few = taxPlan({ y2026: 55000, christian26: 27500, etf: 10000 });
-  assert.deepEqual([few.rental26, few.credit26], [45000, -17500]);
+  const all = 55000 * (1 + (0.04 * 178) / 365);
+  near(t.interest26, all - 55000);
+  near(t.rental26, all - 40000);
+  near(t.share26.Janne, all / 2);
+  near(t.credit26, 40000 - all / 2);
+  assert.deepEqual([t.etf26, t.etf27, t.rental27, t.credit27], [40000, 0, 14000, -7000]);
   assert.equal(taxPlan({ y2026: 10000, christian26: 5000, fund: 4000, etf: 40000 }).etf27, 4000);
 });
 
 test("Janne's loan for her half of April's purchase, less what Christian still owes her", () => {
-  const l = fundLoan({ purchase: 160000, credit: 20000, pct: 6 });
-  assert.deepEqual([l.half, l.offset, l.debt, l.creditLeft], [80000, 20000, 60000, 0]);
-  near(l.interest27, 2400);
-  near(l.afterYear, 63600);
+  const l = fundLoan({ purchase: 160000, credit: 20000, june: 12000, pct: 6 });
+  assert.deepEqual([l.half, l.offset, l.debt, l.after, l.creditLeft], [80000, 20000, 60000, 48000, 0]);
+  near(l.interest27, 600 + 1440);
+  near(l.afterYear, 48000 + 600 + 2400);
   assert.equal(fundLoan({ purchase: 160000, owes: 35000, credit: 20000 }).debt, 95000);
   assert.deepEqual([fundLoan({ purchase: 20000, credit: 15000 }).debt, fundLoan({ purchase: 20000, credit: 15000 }).creditLeft], [0, 5000]);
 });
