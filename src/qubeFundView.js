@@ -102,8 +102,8 @@ export function renderQubeView(container, state, today = new Date().toISOString(
           ? `<details class="esp-details">
         <summary>History</summary>
         ${table(
-          ['Purchases', 'USD', 'DKK', 'Paid by', ''],
-          [...book.purchases].reverse().map((p) => tr(esc(day(p.date)), [kr(p.usd), kr(p.usd * p.rate), p.payer === 'Both' ? 'Joint' : esc(p.payer), del('purchases', p)])).join('') + tr('Total', [kr(s.paidUsd), kr(s.paidKr), '', ''], 'sc-total')
+          ['Purchases', 'USD', 'DKK', ''],
+          [...book.purchases].reverse().map((p) => tr(esc(day(p.date)), [kr(p.usd), kr(p.usd * p.rate), del('purchases', p)])).join('') + tr('Total', [kr(s.paidUsd), kr(s.paidKr), ''], 'sc-total')
         )}
         ${book.values.length ? table(['Reports', 'USD', 'DKK', ''], [...book.values].reverse().map((v) => tr(esc(day(v.date)), [kr(v.usd), kr(v.usd * v.rate), del('values', v)])).join('')) : ''}
       </details>`

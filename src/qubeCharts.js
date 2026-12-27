@@ -9,8 +9,9 @@ export const signed = (v) => `${Math.round(v) > 0 ? '+' : Math.round(v) < 0 ? 'â
 export const signedPct = (v) => `${v > 0 ? '+' : v < 0 ? 'âˆ’' : ''}${Math.abs(v).toFixed(Number.isInteger(v) ? 0 : 1)}%`;
 const shortDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-/** One colour per share class, in FUND_CLASSES order; checked for colour blindness on the card's surface. */
-const CLASS_COLORS = ['#2f6fb5', '#1f9a8a', '#d1603d', '#7a57b8', '#c98a14'];
+/** One colour per share class, in FUND_CLASSES order: muted on purpose (Janne, 2026-12-27), told apart by light
+ * and dark as well as hue, so neighbours in the ring stay apart for the colour blind too. */
+const CLASS_COLORS = ['#6283b5', '#8cc3b0', '#c97f68', '#8f7dbd', '#dab86e'];
 export const classColor = (id) => CLASS_COLORS[FUND_CLASSES.findIndex((c) => c.id === id)] || '#8f7f72';
 
 /** Days left to the next deadline, and the three days on a line: documents, dollars, trade date. */

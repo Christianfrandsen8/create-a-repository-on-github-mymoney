@@ -8303,9 +8303,9 @@ body:not(.locked) .boot {
 .pair-key.over { background: var(--neg-text); }
 
 /* Qube (Investments → Plan and → Qube): pictures from src/qubeCharts.js */
-.qf-hero { background: linear-gradient(150deg, #4a3a32, #2c221d); color: #faf6ef; border-radius: 22px; padding: 18px; margin-top: 14px; overflow: hidden; }
+.qf-hero { background: linear-gradient(150deg, #6b584d, #514038); color: #faf6ef; border-radius: 22px; padding: 18px; margin-top: 14px; overflow: hidden; }
 .qf-hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.qf-hero span { color: #d9c7b2; font-size: 12px; }
+.qf-hero span { color: #ebdecf; font-size: 12px; }
 .qf-hero-top > div > span { display: block; }
 .qf-hero, .qf-ring, .qf-half { font-variant-numeric: lining-nums; }
 .qf-big { display: block; margin-bottom: 4px; font-family: var(--font-display); font-size: 46px; font-weight: 600; line-height: 1; }
@@ -8317,7 +8317,7 @@ body:not(.locked) .boot {
 .qf-line { list-style: none; display: flex; padding: 0; margin: 22px 0 0; }
 .qf-line li { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
 .qf-line li:not(:first-child)::before { content: ''; position: absolute; top: 7px; right: 50%; width: 100%; height: 2px; background: rgba(217, 199, 178, 0.35); }
-.qf-line i { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d9c7b2; background: #3b2e27; margin-bottom: 4px; }
+.qf-line i { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #d9c7b2; background: #5d4b41; margin-bottom: 4px; }
 .qf-line .done i { background: #d9c7b2; }
 .qf-line .next i { background: #f0c987; border-color: #f0c987; box-shadow: 0 0 0 5px rgba(240, 201, 135, 0.22); }
 .qf-area { display: block; width: 100%; height: auto; margin-top: 14px; }
@@ -8344,15 +8344,15 @@ body:not(.locked) .boot {
 .qf-half span { font-size: 12px; color: var(--ink-muted); }
 .qf-half strong { font-variant-numeric: lining-nums; font-family: var(--font-display); font-size: 24px; line-height: 1.1; }
 .qf-face { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 600; color: #faf6ef; }
-.qf-face-janne { background: #a65e58; }
-.qf-face-christian { background: #47352a; }
+.qf-face-janne { background: #b0766f; }
+.qf-face-christian { background: #7d695c; }
 .qf-owes { display: flex; justify-content: space-between; align-items: center; background: var(--warn-bg); border-radius: 14px; padding: 10px 14px; margin: 10px 0 12px; }
 .qf-zero li { display: grid; grid-template-columns: 92px minmax(0, 1fr) 64px; align-items: center; gap: 8px; padding: 5px 0; }
 .qf-zero li > span { display: flex; align-items: center; gap: 6px; }
 .qf-zero li > strong { text-align: right; }
 .qf-zero b { position: relative; height: 16px; background: linear-gradient(var(--border-strong), var(--border-strong)) center / 1px 100% no-repeat; }
 .qf-zero b i { position: absolute; top: 0; bottom: 0; }
-.qf-zero b i.pos { left: 50%; background: #55874b; border-radius: 0 4px 4px 0; }
-.qf-zero b i.neg { right: 50%; background: #c0605a; border-radius: 4px 0 0 4px; }
+.qf-zero b i.pos { left: 50%; background: #8fb287; border-radius: 0 4px 4px 0; }
+.qf-zero b i.neg { right: 50%; background: #d69a94; border-radius: 4px 0 0 4px; }
 .qf-zero strong.pos { color: var(--pos-text); }
 .qf-zero strong.neg { color: var(--neg-text); }

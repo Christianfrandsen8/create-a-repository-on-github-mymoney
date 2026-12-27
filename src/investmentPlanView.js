@@ -268,11 +268,11 @@ function fundCard(state, settings, year) {
         FUND_CLASSES.map((c) => ({ id: c.id, label: c.label, value: (f.usd * c.pct) / 100, note: `${c.pct}%` })),
         { total: whole(f.usd), unit: 'USD' }
       )}
-      <h3 class="qf-title">Paid with <small>${kr(f.kr)} DKK</small></h3>
+      <h3 class="qf-title">Money from <small>${kr(f.kr)} DKK</small></h3>
       ${partsBar([
-        { label: 'Savings', value: f.fromSavings, color: '#8a6a55' },
-        { label: 'Demant', value: f.fromDemant, color: '#c98a80' },
-        { label: 'Rental', value: f.bridge, color: '#d9b26a' },
+        { label: 'Savings', value: f.fromSavings, color: '#a98b77' },
+        { label: 'Demant', value: f.fromDemant, color: '#dba79e' },
+        { label: 'Rental', value: f.bridge, color: '#e2c78f' },
       ])}
       ${halves(f.owned, '50%')}
       ${f.owes >= 1 ? `<p class="qf-owes">Janne owes Christian <strong>${kr(f.owes)}</strong></p>` : ''}
