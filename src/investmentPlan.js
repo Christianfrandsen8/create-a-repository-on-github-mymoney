@@ -890,16 +890,17 @@ function snapshotOf(rows) {
  * Runs the plan month by month for 12 months, with no market movement, so it shows where the
  * money goes rather than a forecast of returns: this month's switches and loss sales, every
  * month's buys, the spring tax paid from the buffer, then ETFs left in normal accounts moved
- * to the ASK. people: planPeople(...); tax: taxOwed(...) for this year.
+ * to the ASK. people: planPeople(...); tax: taxOwed(...) for this year. deposits: money put in on top of
+ * the monthly amounts, { 'YYYY-MM': { owner: kr } } (January 2027: what is left of the Demant sale).
  */
-export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [], keep = [], overflowToFund = false }) {
+export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [], keep = [], overflowToFund = false, deposits = {} }) {
   let state = rows.map((r) => ({ ...r }));
   const deposited = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   // ASK cap use: in the first year askDeposited is the estimate; from the next 1 January
   // (until 2027) it is the ASK's value that day plus what is put in during the year.
   const used = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   const extra = Object.fromEntries(people.map((p) => [p.owner, 0]));
-  const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0, toFund: 0 };
+  const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0, toFund: 0, deposited: 0 };
   const buy = (owner, kind, sleeve, amount, name) => {
     if (amount < 1) return;
     let r = state.find((x) => x.owner === owner && x.kind === kind && x.sleeve === sleeve && x.name === name);
@@ -927,6 +928,10 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
   for (let i = 0; i < 12; i += 1) {
     const ym = `${y}-${String(m).padStart(2, '0')}`;
     events.newMoney += people.filter((p) => !p.startMonth || ym >= p.startMonth).reduce((t, p) => t + num(p.monthly), 0);
+    for (const [owner, kr] of Object.entries(deposits[ym] || {})) {
+      extra[owner] = (extra[owner] || 0) + num(kr);
+      events.deposited += num(kr);
+    }
     if (i > 0 && m === 1) {
       for (const p of people) {
         used[p.owner] = taxYear(y).capOnDeposits

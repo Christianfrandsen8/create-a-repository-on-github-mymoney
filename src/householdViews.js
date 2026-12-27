@@ -390,7 +390,7 @@ function tradeAccountCard(a, money, ccy, inPlan = () => false) {
   const closed = a.closed
     .map(
       (p) => `<li>
-        <div><strong>${esc(p.name)}</strong><span>${p.trades} trade${p.trades === 1 ? '' : 's'} · costs ${money(dkk(p.fees))}</span></div>
+        <div><strong>${esc(p.name)}</strong><span>costs ${money(dkk(p.fees))}</span></div>
         <div class="esp-activity-right"><strong class="${p.realised >= 0 ? 'pos' : 'neg'}">${money(dkk(p.realised), { showSign: true })}</strong><span>realised</span></div>
       </li>`
     )
@@ -668,7 +668,8 @@ export function shortName(name) {
 }
 
 /**
- * This month's plan for the owners of the shown accounts, as a plain table: short name, and per
+ * This month's plan for the owners of the shown accounts, as a plain table, first what to sell, then what to
+ * buy with it (Janne, 2026-12-27): short name, and per
  * row the gain/loss in total and today, kr and %. A plan buy not held yet has no total and only
  * the price's change today (from tradeBook.ideaQuotes, by ISIN).
  */
@@ -691,8 +692,7 @@ function planTradesCard(month, accounts, dkk, ccy) {
     kr === null && pct !== null
       ? `<td class="num"><span class="${cls(pct)}">${esc(formatPercent(pct))}</span></td>`
       : `<td class="num"><span class="${cls(pct ?? kr)}">${kr === null ? '—' : signed(kr)}</span>${pct === null ? '' : `<small class="${cls(pct)}">${esc(formatPercent(pct))}</small>`}</td>`;
-  const rows = trades
-    .map((t) => {
+  const row = (t) => {
       const hit = find(t);
       const q = hit ? tradeBook.quotes[hit.p.yahoo] : tradeBook.ideaQuotes[t.isin];
       const dayPct = q && q.price > 0 && q.previousClose ? (q.price / q.previousClose - 1) * 100 : null;
@@ -700,9 +700,13 @@ function planTradesCard(month, accounts, dkk, ccy) {
       const done = month.done.has(t.id);
       const total = hit ? cell(hit.p.gain, hit.p.gainPct) : cell(null, null);
       const today = hit && !hit.p.stale ? cell(hit.p.dayChange, dayPct) : cell(null, dayPct);
-      return `<tr class="${done ? 'is-done' : ''}"><th scope="row"><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}<small>${done ? '✓ ' : ''}${t.type === 'buy' ? 'Buy' : 'Sell'}</small></th>${total}${today}</tr>`;
-    })
-    .join('');
+      return `<tr class="${done ? 'is-done' : ''}"><th scope="row"><i class="ip-swatch" style="background:${sleeve(t.sleeve).color}"></i>${esc(name)}${done ? '<small>✓ Done</small>' : ''}</th>${total}${today}</tr>`;
+  };
+  const group = (label, type) => {
+    const list = trades.filter((t) => t.type === type);
+    return list.length ? `<tr class="sc-section"><th colspan="3">${label}</th></tr>${list.map(row).join('')}` : '';
+  };
+  const rows = group('To sell', 'sell') + group('To buy', 'buy');
   const label = new Date(`${month.monthKey}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
   return `
     <section class="card">

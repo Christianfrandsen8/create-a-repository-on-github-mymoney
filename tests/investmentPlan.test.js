@@ -306,3 +306,16 @@ test('overflowToFund: own ASK first, the rest set aside, nothing in normal accou
   assert.equal(full.toFund.reduce((t, x) => t + x.amount, 0), 10000);
   assert.deepEqual(full.waiting, []);
 });
+
+test('projectYear: a one-off deposit goes in in its month, up to the ASK cap, the rest is set aside', async () => {
+  const { projectYear } = await import('../src/investmentPlan.js');
+  const people = [
+    { owner: 'Janne', monthly: 0, askDeposited: 0 },
+    { owner: 'Christian', monthly: 0, askDeposited: 0 },
+  ];
+  const p = projectYear({ rows: [], people, year: 2026, month: 12, overflowToFund: true, deposits: { '2027-01': { Janne: 10000, Christian: 200000 } } });
+  assert.equal(p.events.deposited, 210000);
+  assert.equal(p.later.accounts.find((a) => a.owner === 'Janne').value, 10000);
+  assert.equal(p.later.accounts.find((a) => a.owner === 'Christian').value, taxYear(2027).askCap);
+  assert.equal(p.events.toFund, 200000 - taxYear(2027).askCap);
+});
