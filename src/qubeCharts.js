@@ -44,7 +44,7 @@ export function classRing(items, { total, unit }) {
     })
     .join('');
   return `<div class="qf-ring">
-      <svg viewBox="0 0 120 120" role="img" aria-label="${esc(items.map((x) => `${x.label} ${whole(x.value)} ${unit}`).join(', '))}">${arcs}
+      <svg viewBox="0 0 120 120" width="150" height="150" role="img" aria-label="${esc(items.map((x) => `${x.label} ${whole(x.value)} ${unit}`).join(', '))}">${arcs}
         <text x="60" y="61" text-anchor="middle" class="qf-ring-num">${esc(total)}</text><text x="60" y="73" text-anchor="middle" class="qf-ring-unit">${esc(unit)}</text></svg>
       <ul>${items.map((x) => `<li><i style="background:${classColor(x.id)}"></i><span>${esc(x.label)}</span><strong>${x.note}</strong></li>`).join('')}</ul>
     </div>`;

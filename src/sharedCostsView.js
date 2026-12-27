@@ -1042,7 +1042,7 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
   const qube = qubeBook(state.household);
   const dates = nextFundDate(today);
   const dm = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
-  if (state.investPlan && !qube.purchases.length && dates) out.push({ id: 'q4u', group: 'invest', label: `Q4U: dokumenter senest ${dm(dates.documents)}, USD hos Citco senest ${dm(dates.money)}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planFund' });
+  if (state.investPlan && !qube.purchases.length && dates) out.push({ id: 'q4u', group: 'invest', label: `Q4U: dokumenter senest ${dm(dates.documents)}, USD hos Citco senest ${dm(dates.money)}`, where: 'Investments › Qube', target: 'data-tab="investments" data-investments-view="qube"', goto: 'qubeFund' });
   // Only when it is time: from March the year after the purchase (Janne, 2026-12-27).
   const skat = qubeToReport(qube, today);
   if (skat) out.push({ id: 'q4u-skat', group: 'invest', label: `Oplys Qube-købet i ${skat.year} til Skat senest ${dm(skat.deadline)}`, where: 'TastSelv · Christian', target: 'data-tab="investments" data-investments-view="qube"', goto: 'qubeSkat', overdue: today > skat.deadline });
