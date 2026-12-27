@@ -1,8 +1,8 @@
 // Investments → Qube: the fund at Christian's work as it is held (rules in qubeFund.js), in English like
 // the other investment tabs. Before the first purchase: what the plan has for January.
 
-import { normalizeFund } from './employeeFund.js';
-import { qubeBook, qubeHistory, qubeSummary } from './qubeFund.js';
+import { FUND_CLASSES, nextFundDate, normalizeFund } from './employeeFund.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeSummary } from './qubeFund.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const whole = (v) => Math.abs(Math.round(Number(v) || 0)).toLocaleString('en-US');
@@ -31,9 +31,9 @@ function chart(points) {
 }
 
 const field = (label, input) => `<div class="form-field"><label>${label}</label>${input}</div>`;
-const amounts = (today, rate) =>
-  field('Date', `<input name="date" type="date" required max="${today}" value="${today}" />`) +
-  field('USD', '<input name="usd" type="number" step="any" min="0" required inputmode="decimal" />') +
+const amounts = (label, date, today, rate, usd = {}) =>
+  field(label, `<input name="date" type="date" required max="${today}" value="${date}" />`) +
+  FUND_CLASSES.map((c) => field(`${esc(c.label)}, USD`, `<input name="part-${c.id}" type="number" step="any" min="0" inputmode="decimal" value="${esc(usd[c.id] ?? '')}" />`)).join('') +
   field('DKK per USD', `<input name="rate" type="number" step="any" min="0.01" required inputmode="decimal" value="${esc(rate)}" />`);
 
 export function renderQubeView(container, state, today = new Date().toISOString().slice(0, 10)) {
@@ -42,9 +42,12 @@ export function renderQubeView(container, state, today = new Date().toISOString(
   const plan = normalizeFund(state.investPlan && state.investPlan.fund);
   const lastRate = [...book.purchases, ...book.values].sort((a, b) => a.date.localeCompare(b.date)).pop();
   const rate = lastRate ? lastRate.rate : plan.rate;
+  const next = nextFundDate(today);
+  // The first purchase: the plan's split filled in.
+  const split = book.purchases.length ? {} : Object.fromEntries(FUND_CLASSES.map((c) => [c.id, (plan.usd * c.pct) / 100]));
   const del = (kind, r) => `<button type="button" class="btn btn-ghost btn-sm" data-qube-delete="${kind}:${esc(r.id)}" aria-label="Delete ${esc(day(r.date))}">×</button>`;
   const planBtn = '<button type="button" class="btn btn-ghost btn-sm" data-tab="investments" data-investments-view="plan" data-goto="planFund">Plan ›</button>';
-  const form = (kind, title, body, open) => `<details class="esp-details" ${open ? 'open' : ''}>
+  const form = (kind, title, body, id) => `<details class="esp-details" id="${id}">
         <summary>${title}</summary>
         <form class="modal-form" data-qube-form="${kind}"><div class="form-grid">${body}</div>
           <div class="modal-footer"><button type="submit" class="btn btn-primary">Save</button></div></form>
@@ -57,12 +60,30 @@ export function renderQubeView(container, state, today = new Date().toISOString(
         <div class="esp-kpi"><span class="esp-kpi-label">Return in USD</span><strong class="esp-kpi-value ${tone(s.gainUsd)}">${signed(s.gainUsd)}<small>USD</small></strong><span class="esp-kpi-sub">${pct(s.returnUsdPct)}</span></div>
       </div>
       ${chart(qubeHistory(book, today))}`
-    : table(['Planned', 'USD', 'DKK'], tr('January 2027', [kr(plan.usd), kr(plan.usd * plan.rate)]));
+    : table(
+        ['Planned', '', 'USD'],
+        FUND_CLASSES.map((c) => tr(esc(c.label), [`${c.pct} %`, kr((plan.usd * c.pct) / 100)])).join('') +
+          tr(next ? `Trade date ${esc(day(next.trade))}` : 'Total', ['', kr(plan.usd)], 'sc-total')
+      );
+  const classes = qubeClasses(book, today);
+  const nameOf = (id) => (FUND_CLASSES.find((c) => c.id === id) || {}).label || id;
   container.innerHTML = `
     <section class="card" id="qubeFund">
-      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Janne and Christian, half each</p></div>${planBtn}</div>
+      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Q4U · Janne and Christian, half each</p></div>${planBtn}</div>
       ${top}
     </section>
+    ${
+      classes.length
+        ? `<section class="card">
+      <h2 class="card-title">Funds</h2>
+      ${table(
+        ['USD', 'Paid in', 'Value', 'Return'],
+        classes.map((c) => tr(esc(nameOf(c.id)), [kr(c.paid), kr(c.value), `<span class="${tone(c.gain)}">${pct(c.returnPct)}</span>`])).join('') +
+          tr('Total', [kr(s.paidUsd), kr(s.valueUsd), pct(s.returnUsdPct)], 'sc-total')
+      )}
+    </section>`
+        : ''
+    }
     ${
       held
         ? `<section class="card">
@@ -87,14 +108,14 @@ export function renderQubeView(container, state, today = new Date().toISOString(
             )
           : ''
       }
-      ${form('purchases', 'Add a purchase', amounts(today, rate) + field('Paid by', '<select name="payer"><option value="Both">Both, half each</option><option>Janne</option><option>Christian</option></select>'), false)}
+      ${form('purchases', 'Add a purchase', amounts('Trade date', today, today, rate, split) + field('Paid by', '<select name="payer"><option value="Both">Both, half each</option><option>Janne</option><option>Christian</option></select>'), 'qubePurchase')}
     </section>
     ${
       held
         ? `<section class="card">
-      <h2 class="card-title">Value</h2>
+      <h2 class="card-title">Quarterly reports</h2>
       ${book.values.length ? table(['Date', 'USD', 'DKK', ''], [...book.values].reverse().map((v) => tr(esc(day(v.date)), [kr(v.usd), kr(v.usd * v.rate), del('values', v)])).join('')) : ''}
-      ${form('values', 'Update the value', amounts(today, rate), false)}
+      ${form('values', 'Add a report', amounts('Value on', lastQuarterEnd(today), today, rate), 'qubeReport')}
     </section>`
         : ''
     }`;

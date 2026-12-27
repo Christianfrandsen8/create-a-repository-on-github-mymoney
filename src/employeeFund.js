@@ -11,6 +11,13 @@
 // The gain first eats the owner's own interest deduction (kommune- + kirkeskat, + 8 % on the first
 // 50,000 kr of negative kapitalindkomst); only what is left above 0 is taxed as positive
 // kapitalindkomst: about 37 % up to the bundfradrag, 42 % above it.
+// A loss can only be deducted when Skat was told about the purchase by 1 July of the year after it
+// (Den juridiske vejledning C.B.4.3.4): 1 July 2028 for what is bought in 2027.
+//
+// The fund is Q4U, a Cayman Islands LLC for QRT's employees (the subscription agreement; Janne,
+// 2026-12-27), so Christian subscribes and is the one Skat sees; the half each is between the two of
+// them. QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
+// from notice to payout, so no tax or bill in the plan is paid from it.
 //
 // The Demant shares are all sold in January 2027 to help pay for it, and the fund is owned half each from
 // the start (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
@@ -36,6 +43,27 @@ export const DEFAULT_FUND = {
   // What her ETF outside the ASK gave for the 2026 tax, kr; null = today's value (type it once sold).
   taxEtf: null,
 };
+
+/**
+ * What the 30,000 USD goes into (QRT Investor Relations, 27 December 2026): share of it, how often one can
+ * leave, and the months from giving notice to the money is paid out (8 weeks after the exit day).
+ */
+export const FUND_CLASSES = [
+  { id: 'torusM', label: 'Torus M', pct: 30, exit: 'Quarterly', wait: '5–8' },
+  { id: 'torusMLV', label: 'Torus ML-V', pct: 30, exit: 'Quarterly', wait: '5–8' },
+  { id: 'daoC', label: 'Dao C', pct: 15, exit: 'Monthly', wait: '5–6' },
+  { id: 'qubeCV', label: 'Qube C-V', pct: 12.5, exit: 'Monthly', wait: '5–6' },
+  { id: 'qubeC2', label: 'Qube C2', pct: 12.5, exit: 'Monthly', wait: '5–6' },
+];
+
+/** The trade dates known (QRT's mail): documents and dollars received at Citco by. Add new ones here. */
+export const FUND_DATES = [
+  { trade: '2027-02-01', documents: '2027-01-22', money: '2027-01-25' },
+  { trade: '2027-03-01', documents: '2027-02-19', money: '2027-02-22' },
+];
+
+/** The first trade date whose documents can still be sent on `today`; null when none is known. */
+export const nextFundDate = (today) => FUND_DATES.find((d) => d.documents >= today) || null;
 
 export const FUND_RETURNS = [20, 8, 0, -15];
 
@@ -220,11 +248,11 @@ export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year 
 }
 
 /**
- * Each person's part of the fund's tax for 2027 at a return, kr: what they own from January counts
- * the whole year, the bonus money from May, half each. Christian gets the bill; Janne owes him her part.
+ * Each person's part of the fund's tax for 2027 at a return, kr: the first purchase counts from the
+ * trade date 1 February (11 months), the bonus money from May, half each. Christian gets the bill; Janne owes him her part.
  */
 export function fundTaxShares({ owned, bonus = 0, returnPct = 20 }, rates) {
-  const gain = (p) => ((owned[p] + (bonus * 4) / 12) * returnPct) / 100;
+  const gain = (p) => (((owned[p] * 11) / 12 + (bonus * 4) / 12) * returnPct) / 100;
   const all = gain('Janne') + gain('Christian');
   const tax = fundTax(all, rates);
   return { Janne: all ? (tax * gain('Janne')) / all : 0, Christian: all ? (tax * gain('Christian')) / all : 0, total: tax };

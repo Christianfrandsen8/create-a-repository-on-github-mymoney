@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askFullMonth, bonusPlan, capitalIncomeTax, demantSale, fundLoan, fundPlan, fundTax, fundTaxShares, fundYears, normalizeFund, taxPlan } from '../src/employeeFund.js';
+import { FUND_CLASSES, nextFundDate, askFullMonth, bonusPlan, capitalIncomeTax, demantSale, fundLoan, fundPlan, fundTax, fundTaxShares, fundYears, normalizeFund, taxPlan } from '../src/employeeFund.js';
 import { normalizeInvestPlan } from '../src/investmentPlan.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
@@ -63,7 +63,7 @@ test('the month an ASK is full', () => {
 
 test('the tax on the fund by who owns it: January money all year, the bonus from May', () => {
   const t = fundTaxShares({ owned: { Janne: 60000, Christian: 60000 }, bonus: 90000 }, { interest: 160000, pct: 25 });
-  assert.deepEqual([t.Janne, t.Christian, t.total].map(Math.round), [4500, 4500, 9000]);
+  assert.deepEqual([t.Janne, t.Christian, t.total].map(Math.round), [4250, 4250, 8500]);
 });
 
 test('all Demant sold: taxed whole as share income, 27 % up to the limit and 42 % above', () => {
@@ -102,4 +102,11 @@ test("Janne's loan for her half of April's purchase, less what Christian still o
   near(l.afterYear, 48000 + 600 + 2400);
   assert.equal(fundLoan({ purchase: 160000, owes: 35000, credit: 20000 }).debt, 95000);
   assert.deepEqual([fundLoan({ purchase: 20000, credit: 15000 }).debt, fundLoan({ purchase: 20000, credit: 15000 }).creditLeft], [0, 5000]);
+});
+
+test('Q4U: the split adds up, and the next trade date is the one whose papers can still be sent', () => {
+  assert.equal(FUND_CLASSES.reduce((t, c) => t + c.pct, 0), 100);
+  assert.equal(nextFundDate('2027-01-22').trade, '2027-02-01');
+  assert.equal(nextFundDate('2027-01-23').trade, '2027-03-01');
+  assert.equal(nextFundDate('2027-02-20'), null);
 });

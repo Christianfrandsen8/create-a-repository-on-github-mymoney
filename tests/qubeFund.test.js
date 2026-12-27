@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { qubeBook, qubeHistory, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeHistory, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
 import { investmentsByOwner } from '../src/householdViews.js';
 import { liquidationTax } from '../src/taxes.js';
+import { overviewTasks } from '../src/sharedCostsView.js';
 import { PortfolioStore } from '../src/store.js';
 
 const household = {
@@ -69,4 +70,33 @@ test('the store adds and deletes rows', () => {
   assert.equal(row.usd, 1);
   store.deleteQubeRow('purchases', row.id);
   assert.equal(store.getHousehold().qubeFund.purchases.length, 0);
+});
+
+test('per class: the latest report plus what was bought after it', () => {
+  const b = qubeBook({
+    qubeFund: {
+      purchases: [
+        { id: 'a', date: '2027-02-01', usd: 13500, rate: 7, payer: 'Both', parts: { torusM: 9000, daoC: 4500 } },
+        { id: 'b', date: '2027-05-01', usd: 1000, rate: 7, payer: 'Both', parts: { torusM: 1000 } },
+      ],
+      values: [{ id: 'v', date: '2027-03-31', usd: 13950, rate: 7, parts: { torusM: 9900, daoC: 4050 } }],
+    },
+  });
+  assert.deepEqual(qubeClasses(b, '2027-06-01').map((c) => [c.id, c.paid, c.value, c.returnPct]), [['torusM', 10000, 10900, 9], ['daoC', 4500, 4050, -10]]);
+});
+
+test("a quarter's report is due from the month after next until it is typed in", () => {
+  const b = qubeBook({ qubeFund: { purchases: [{ id: 'a', date: '2027-02-01', usd: 1, rate: 7 }], values: [] } });
+  assert.equal(lastQuarterEnd('2027-01-05'), '2026-12-31');
+  assert.equal(qubeReportDue(b, '2027-04-20'), '');
+  assert.equal(qubeReportDue(b, '2027-05-01'), '2027-03-31');
+  assert.equal(qubeReportDue(qubeBook(household), '2027-05-01'), '');
+  assert.equal(qubeReportDue(qubeBook({}), '2027-05-01'), '');
+});
+
+test('Opgaver: the deadlines until the first purchase', () => {
+  const ids = (h, day) => overviewTasks({ investPlan: {}, holdings: [], household: h }, day).map((t) => t.id);
+  assert.ok(ids({}, '2027-01-05').includes('q4u'));
+  assert.ok(!ids(household, '2027-01-05').includes('q4u'));
+  assert.ok(!ids({}, '2027-02-20').includes('q4u'));
 });
