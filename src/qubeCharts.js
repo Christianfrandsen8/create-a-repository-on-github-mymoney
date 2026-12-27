@@ -83,16 +83,19 @@ export function zeroBars(rows) {
  * in % that fills a column (the same for every block, so they compare).
  */
 export function quarterGrid(quarters, classes, max) {
+  const waiting = quarters.some((q) => q.returnPct === null);
   const up = Math.max(0, ...quarters.map((q) => q.returnPct));
   const down = Math.max(0, ...quarters.map((q) => -q.returnPct));
   const H = 84;
   const px = (v) => Math.max(2, Math.round((Math.abs(v) / (max || 1)) * H));
   const sign = (v) => (v < 0 ? 'neg' : 'pos');
   const tone = (v) => Math.round(18 + 52 * Math.min(1, Math.abs(v) / (max || 1)));
+  const upPx = Math.max(up ? px(up) + 22 : 0, waiting ? 56 : 0);
   const bar = (q) => {
     const v = q.returnPct;
+    if (v === null) return `<td><div class="qf-col" style="grid-template-rows:${upPx}px ${down ? px(down) + 22 : 0}px"><span><i class="wait"></i></span><span></span></div></td>`;
     const text = `<strong class="${v ? sign(v) : ''}">${signedPct(v)}</strong>`;
-    return `<td><div class="qf-col" style="grid-template-rows:${up ? px(up) + 22 : 0}px ${down ? px(down) + 22 : 0}px"><span>${v >= 0 ? `${text}<i class="pos" style="height:${px(v)}px"></i>` : ''}</span><span>${v < 0 ? `<i class="neg" style="height:${px(v)}px"></i>${text}` : ''}</span></div></td>`;
+    return `<td><div class="qf-col" style="grid-template-rows:${upPx}px ${down ? px(down) + 22 : 0}px"><span>${v >= 0 ? `${text}<i class="pos" style="height:${px(v)}px"></i>` : ''}</span><span>${v < 0 ? `<i class="neg" style="height:${px(v)}px"></i>${text}` : ''}</span></div></td>`;
   };
   const cell = (v) => (v === null || v === undefined ? '<td><b>–</b></td>' : `<td><b class="${sign(v)}" style="--tone:${tone(v)}%">${signedPct(v)}</b></td>`);
   return `<table class="qf-quarters">

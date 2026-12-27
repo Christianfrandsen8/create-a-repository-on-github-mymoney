@@ -4,6 +4,7 @@ import {
   formatCurrency,
   formatPercent,
 } from './calculations.js';
+import { moveQubeAsk } from './qubeAsk.js';
 import {
   CURATED_INSTRUMENTS,
   buildFallbackSeries,
@@ -2480,6 +2481,11 @@ function bindEvents() {
     const n = /,\d{1,2}$/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/,/g, '');
     store.saveFamilyLoanPayment(String(fd.get('month') || ''), n === '' ? null : Number(n));
     showToast('Gemt');
+  });
+
+  // Investments → Qube: the sliders of Qube or aktiesparekonto
+  document.addEventListener('input', (e) => {
+    if (e.target.matches && e.target.matches('[data-qube-ask]')) moveQubeAsk(e.target);
   });
 
   // Investments → Qube: a purchase, the holding's value or a repayment from Janne typed in (household.qubeFund)

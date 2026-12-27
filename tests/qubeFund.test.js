@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
+import { comingQuarters, lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
+import { qubeVsAsk } from '../src/qubeAsk.js';
+import { renderQubeView } from '../src/qubeFundView.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
 import { formueRows, investmentsByOwner } from '../src/householdViews.js';
 import { liquidationTax, qubeTax, qubeTaxYear } from '../src/taxes.js';
@@ -166,4 +168,29 @@ test('Tax tab: the plan at +20% for 2027 until a purchase is typed in, then the 
   assert.equal(real.planned, false);
   assert.equal(Math.round(real.gain), 14400);
   assert.equal(qubeTaxYear({ investPlan: {}, household }, 2026, '2028-02-01'), null);
+});
+
+test('the coming quarters stand empty until their report', () => {
+  assert.deepEqual(comingQuarters([], '2027-02-01', 4).map((q) => `${q.label} ${q.year}`), ['Q1 2027', 'Q2 2027', 'Q3 2027', 'Q4 2027']);
+  assert.deepEqual(comingQuarters([{ date: '2027-09-30' }], null, 2).map((q) => `${q.label} ${q.year} ${q.returnPct}`), ['Q4 2027 null', 'Q1 2028 null']);
+  assert.deepEqual(comingQuarters([], null, 4), []);
+  const page = (household, day) => {
+    const el = {};
+    renderQubeView(el, { household, investPlan: {} }, day);
+    return el.innerHTML;
+  };
+  const before = page({}, '2026-12-27');
+  assert.match(before, /Per quarter[\s\S]*first report Q1 2027/);
+  assert.match(before, /Qube or aktiesparekonto/);
+  assert.match(page(household, '2028-07-01'), /Per quarter/);
+});
+
+test('Qube or aktiesparekonto: the break-even after tax, at Christian’s rate on top of what is in the fund', () => {
+  const rates = { interest: 163590, pct: 24.3, extraPct: 8, extraLimit: 50000 };
+  const r = qubeVsAsk({ qubePct: 20, askPct: 15, inFund: 210027 }, rates);
+  assert.equal(r.breakEven.toFixed(2), '18.24');
+  assert.deepEqual([Math.round(r.qube), Math.round(r.ask), r.pct.toFixed(1)], [15140, 12450, '24.3']);
+  assert.equal(qubeVsAsk({ qubePct: 0, askPct: 0 }, rates).breakEven, 0);
+  // So much in the fund that the gain passes the interest: positive kapitalindkomst, a higher rate.
+  assert.equal(qubeVsAsk({ qubePct: 20, askPct: 15, inFund: 900000 }, rates).pct.toFixed(0), '37');
 });
