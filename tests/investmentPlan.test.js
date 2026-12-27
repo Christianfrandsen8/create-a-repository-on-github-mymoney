@@ -275,7 +275,7 @@ test('projectYear adds up: start + money in − tax', async () => {
 
 test('2027 limits and the value-based ASK cap in the projection', async () => {
   const { projectYear } = await import('../src/investmentPlan.js');
-  assert.equal(taxYear(2027).threshold, 95000);
+  assert.equal(taxYear(2027).threshold, 89600);
   assert.equal(taxYear(2027).askCap, 179300); // the law in force; 257,300 is only agreed
   assert.equal(taxYear(2028).askCap, 334300);
   // Janne's ASK is worth 175,000 at 1 January 2027: only 4,300 of room that year.

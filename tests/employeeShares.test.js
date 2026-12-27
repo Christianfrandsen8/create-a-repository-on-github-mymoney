@@ -53,7 +53,7 @@ test('purchase date is the 8th, or the next trading day (Monday) on weekends', (
 test('share tax threshold per year falls back to the latest known year', () => {
   assert.equal(getShareTaxThreshold(2025, {}), 67500);
   assert.equal(getShareTaxThreshold(2026, {}), 79400);
-  assert.equal(getShareTaxThreshold(2027, {}), 95000);
+  assert.equal(getShareTaxThreshold(2027, {}), 89600);
   assert.equal(getShareTaxThreshold(2030, {}), 113300);
   assert.equal(getShareTaxThreshold(2027, { shareTaxThresholds: { 2027: 90000 } }), 90000);
   assert.equal(getShareTaxThreshold(2026, { marriedDoubleThreshold: true }), 158800);

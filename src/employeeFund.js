@@ -11,6 +11,11 @@
 // The gain first eats the owner's own interest deduction (kommune- + kirkeskat, + 8 % on the first
 // 50,000 kr of negative kapitalindkomst); only what is left above 0 is taxed as positive
 // kapitalindkomst: about 37 % up to the bundfradrag, 42 % above it.
+//
+// The Demant shares are all sold in January 2027 to help pay for it, and the fund is owned half each from
+// the start (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
+
+import { shareIncomeTax } from './positions.js';
 
 export const DEFAULT_FUND = {
   owner: 'Christian',
@@ -20,6 +25,8 @@ export const DEFAULT_FUND = {
   // Bought in January 2027: the joint savings down to `keep` (kr; 0: an ETF is the buffer), the rest
   // from Christian's rental money until the bonus is paid in April (Janne, 2026-12-27).
   keep: 0,
+  // Sell every Demant share in January 2027; false = the fallback, his rental money instead.
+  sellDemant: true,
   bonusUsd: 100000,
   // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
   bonusTaxPct: 55,
@@ -41,6 +48,7 @@ export function normalizeFund(fund) {
     usd: pick('usd', (n) => n >= 0),
     rate: pick('rate', (n) => n > 0),
     keep: pick('keep', (n) => n >= 0),
+    sellDemant: typeof f.sellDemant === 'boolean' ? f.sellDemant : DEFAULT_FUND.sellDemant,
     bonusUsd: pick('bonusUsd', (n) => n >= 0),
     bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
   };
@@ -67,25 +75,47 @@ export function fundYears(kr, { interest = 0, pct, extraPct, extraLimit, returns
   });
 }
 
-/** The purchase in January, kr: who pays it, who owns it, and its share of all investments. */
-export function fundPlan(fund, { otherInvestments = 0, savings = 0 }) {
+/**
+ * Every Demant share sold, kr. §7P: the whole price is Janne's share income (nothing to deduct), on top
+ * of `used`, her other share income that year. The tax is set aside before the rest is split half each
+ * (both pay half of the purchases), so nobody owes the other for it.
+ */
+export function demantSale(value, { threshold = 0, used = 0 } = {}) {
+  const gross = Math.max(0, Number(value) || 0);
+  const tax = shareIncomeTax(used + gross, { threshold }) - shareIncomeTax(used, { threshold });
+  return { gross, tax, net: gross - tax };
+}
+
+/**
+ * The purchase in January, kr: who pays it, who owns it, and its share of all investments. Paid with
+ * the joint savings, then the Demant shares after tax (`demant`), then Christian's rental money
+ * (`bridge`). Owned half each whoever paid: Janne owes Christian her half of the bridge (`owes`).
+ * What is left of the Demant money goes to the aktiesparekonti, half each, up to each one's `askRoom`.
+ */
+export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, askRoom = {} }) {
   const f = normalizeFund(fund);
   const kr = f.usd * f.rate;
   const all = otherInvestments + kr;
   const saved = Math.max(0, savings);
   const fromSavings = Math.min(kr, Math.max(0, saved - f.keep));
-  const bridge = kr - fromSavings;
-  // No fællesøkonomi: each owns the part they paid; the joint savings are half each.
-  const paid = { Janne: fromSavings / 2, Christian: fromSavings / 2 + bridge };
+  const fromDemant = Math.min(kr - fromSavings, Math.max(0, demant));
+  const bridge = kr - fromSavings - fromDemant;
+  const spare = Math.max(0, demant) - fromDemant;
+  const ask = (p) => Math.min(spare / 2, Math.max(0, askRoom[p] || 0));
+  const toAsk = { Janne: ask('Janne'), Christian: ask('Christian') };
+  const joint = (fromSavings + fromDemant) / 2;
   return {
     ...f,
     kr,
     share: all > 0 ? kr / all : 0,
     fromSavings,
+    fromDemant,
     bridge,
-    paid,
-    ownership: { Janne: kr > 0 ? paid.Janne / kr : 0, Christian: kr > 0 ? paid.Christian / kr : 0 },
-    savingsLeft: saved - fromSavings,
+    paid: { Janne: joint, Christian: joint + bridge },
+    owned: { Janne: kr / 2, Christian: kr / 2 },
+    owes: bridge / 2,
+    toAsk,
+    savingsLeft: saved - fromSavings + spare - toAsk.Janne - toAsk.Christian,
   };
 }
 
@@ -116,6 +146,16 @@ export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
 }
 
 /**
+ * The tax still to pay for 2026 and 2027 against what pays it, kr: `y2026` (the Tax tab's share tax of
+ * both), the Demant sale and the fund at +20 %, against the ETFs outside the ASK (Janne, 2026-12-27:
+ * they pay the yearly tax) and what is set aside from the Demant sale. `left` < 0 = short.
+ */
+export function taxCover({ y2026 = 0, demant = 0, fund = 0, etf = 0 }) {
+  const total = y2026 + demant + fund;
+  return { y2026, demant, fund, total, etf, setAside: demant, left: etf + demant - total };
+}
+
+/**
  * The first month of 2027 ('YYYY-MM') an ASK has no room left: `room` on 1 January, `monthly` each
  * month and `lump` kr in `lumpMonth`. null when it is not filled that year.
  */
@@ -129,11 +169,11 @@ export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year 
 }
 
 /**
- * Each person's part of the fund's tax for 2027 at a return, kr: what they paid in January counts the
- * whole year, the bonus money from May. Christian gets the bill; Janne owes him her part.
+ * Each person's part of the fund's tax for 2027 at a return, kr: what they own from January counts
+ * the whole year, the bonus money from May. Christian gets the bill; Janne owes him her part.
  */
-export function fundTaxShares({ paid, bonus = 0, owner = 'Christian', returnPct = 20 }, rates) {
-  const gain = (p) => ((paid[p] + (p === owner ? (bonus * 8) / 12 : 0)) * returnPct) / 100;
+export function fundTaxShares({ owned, bonus = 0, owner = 'Christian', returnPct = 20 }, rates) {
+  const gain = (p) => ((owned[p] + (p === owner ? (bonus * 8) / 12 : 0)) * returnPct) / 100;
   const all = gain('Janne') + gain('Christian');
   const tax = fundTax(all, rates);
   return { Janne: all ? (tax * gain('Janne')) / all : 0, Christian: all ? (tax * gain('Christian')) / all : 0, total: tax };

@@ -24,7 +24,7 @@ export const TAX_YEARS = {
   2026: { threshold: 79400, askCap: 174200 },
   // Threshold from the 2027 finance and tax agreement. When the ASK law is passed (a bill is expected
   // in February 2027), move askCapAgreed to askCap.
-  2027: { threshold: 95000, askCap: 179300, askCapAgreed: 257300, agreed: true },
+  2027: { threshold: 89600, askCap: 179300, askCapAgreed: 257300 },
   // From 2028 the ASK cap counts what you have put in, not the account's value.
   2028: { threshold: 113300, askCap: 334300, agreed: true, capOnDeposits: true },
   2029: { threshold: 113300, askCap: 514600, agreed: true, capOnDeposits: true },
