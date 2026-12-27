@@ -3,7 +3,7 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, taxSummary } from './taxes.js';
-import { bonusPlan, fundPlan, fundYears } from './employeeFund.js';
+import { askFullMonth, bonusPlan, fundPlan, fundTaxShares, fundYears } from './employeeFund.js';
 import { familyLoanFor } from './familyLoanView.js';
 import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { savingsAccounts } from './household.js';
@@ -199,13 +199,18 @@ export function planForMonth(state, now = new Date()) {
   const allRows = planHoldings(state.holdings || [], ccy);
   const sig = pmiSignal(settings.pmi);
   // Shared economy: tax is per person (not married), but money is placed for the household as a whole.
-  const everyone = planPeople(settings);
+  // In 2027 the ASK cap counts the account's value on 1 January plus the year's deposits: its value
+  // now (with cash) is the estimate. From 2028 it counts what has been put in (askDeposited).
+  const askNow = (p) => allRows.filter((r) => r.owner === p.owner && r.kind === 'ask').reduce((t, r) => t + r.value, p.askCash);
+  const everyone = planPeople(settings).map((p) => (year === 2027 ? { ...p, askUsed: askNow(p) } : p));
   // Tax figures from the Tax tab (one calculation for both): the marginal rate steers the buys and sell ideas.
   const taxAll = taxSummary(state, year);
   const marginal = Object.fromEntries(taxAll.map((t) => [t.owner, t.marginal]));
   const waitForProfit = settings.waitForProfit || [];
   const keep = settings.keep || [];
-  const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit });
+  // From 2027 nothing new goes to the normal accounts: money past the ASK is set aside for the Qube fund.
+  const overflowToFund = year >= 2027 && settings.fund.usd > 0;
+  const plan = monthlyPlan({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, waitForProfit, overflowToFund });
   const ideas = sellIdeas({ rows: allRows, tax: taxAll, year, month, pmi: sig, alloc: allocation(allRows), people: everyone, waitForProfit, keep });
   const trades = monthTrades({ plan, ideas, people: everyone });
   const done = new Set((settings.done && settings.done[monthKey]) || []);
@@ -216,9 +221,9 @@ export function planForMonth(state, now = new Date()) {
  * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js),
  * bought in January 2027, and Christian's bonus in April. Its share is measured on all investments,
  * Demant included; "after the bonus" adds the plan's monthly money January–April and what the bonus
- * puts in the fund (more allowed) or the ASK (not allowed). The interest is the owner's half of the home loans for the year, 2027 at the
- * earliest. The ASK room uses the cap in force (2026's until the 2027 law is passed), less his
- * monthly buys January–April. All kr.
+ * puts in the ASK and the fund (more allowed) or only the ASK (not allowed). The interest is the owner's half of the home loans for the year, 2027 at the
+ * earliest. The ASK room = the cap in force less the ASK's value (today's, for 1 January);
+ * his is also less the monthly buys January–April. All kr.
  */
 function fundCard(state, settings, year) {
   const others = (state.holdings || [])
@@ -232,12 +237,23 @@ function fundCard(state, settings, year) {
   const rates = { interest: own ? own.cost : 0, pct: own ? own.pct : DEFAULT_DEDUCTION.basePct, extraPct: DEFAULT_DEDUCTION.extraPct, extraLimit: DEFAULT_DEDUCTION.extraLimit };
   const months = 4;
   const him = settings.people[f.owner];
-  const cap = taxYear(2027).agreed ? taxYear(2026).askCap : taxYear(2027).askCap;
+  const cap = taxYear(2027).askCap;
+  const agreedCap = taxYear(2027).askCapAgreed;
+  const askValue = (p) =>
+    planHoldings(state.holdings || [])
+      .filter((r) => r.owner === p && r.kind === 'ask')
+      .reduce((t, r) => t + r.value, settings.people[p].askCash);
+  const room = (p) => Math.max(0, cap - askValue(p));
   const loan = familyLoanFor(state, '2027-04-30', DEFAULT_LOAN_REPAY).balance;
-  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: cap - him.askDeposited - months * him.monthly });
+  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: room(f.owner) - months * him.monthly });
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
   const full = f.kr + b.more.toFund;
-  const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + monthly + x.toFund + x.toAsk);
+  const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + monthly + x.toFund + b.toAsk);
+  const taxes = fundTaxShares({ paid: f.paid, bonus: b.more.toFund, owner: f.owner }, rates);
+  const full27 = (p) => {
+    const m = askFullMonth({ room: room(p), monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
+    return m ? esc(monthName(m)) : '—';
+  };
   const fullOwn = (p) => (full > 0 ? (f.paid[p] + (p === f.owner ? b.more.toFund : 0)) / full : 0);
   const usdOf = (v) => `${whole(Math.round(v / f.rate / 100) * 100)} USD`;
   const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
@@ -264,16 +280,23 @@ function fundCard(state, settings, year) {
           line(`Tax ${esc(f.bonusTaxPct)} %`, kr(-b.tax)) +
           line('After tax', kr(b.net), '', 'sc-total') +
           line('Back to the rental account', kr(b.toRental)) +
-          line('Left to invest', kr(b.net - b.toRental), '', 'sc-total')
+          line('Christian’s ASK', kr(b.toAsk)) +
+          line('Left', kr(b.net - b.toRental - b.toAsk), '', 'sc-total')
       )}
       ${table(
         two('Qube', (x) => kr(x.toFund)) +
           two('Rest of Janne’s loan', (x) => kr(x.toLoan)) +
-          two('Christian’s ASK', (x) => kr(x.toAsk)) +
           two('Left', (x) => kr(x.left)) +
           two('Qube of all investments', (x) => pct(later(x))),
         '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
       )}
+      <h3 class="ip-sub">Aktiesparekonto 2027</h3>
+      ${table(
+        both('Room 1 January', (p) => kr(room(p))) + both('Each month', (p) => kr(settings.people[p].monthly)) + both('Full', full27),
+        `<thead><tr><th>Cap ${whole(cap)}${agreedCap ? ` · agreed ${whole(agreedCap)}` : ''}</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>`
+      )}
+      <h3 class="ip-sub">Tax on Qube for 2027 at +20 %</h3>
+      ${table(both('Paid in 2028', (p) => kr(taxes[p])), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
       <h3 class="ip-sub">One year, after tax</h3>
       ${table(
         fundYears(f.kr, rates)
@@ -351,7 +374,7 @@ export function renderPlanView(container, state) {
 
   const accountName = (o, kind) => `${o}'s ${kind === 'ask' ? 'aktiesparekonto' : 'normal account'}`;
   // ---- Now and where the plan takes us in 12 months ----
-  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep }) : null;
+  const proj = owner === 'ALL' ? projectYear({ rows: allRows, people: everyone, pmi: sig, year, month, marginal, tax: taxAll, waitForProfit, keep, overflowToFund: settings.fund.usd > 0 }) : null;
   const asAlloc = (snap) => ({
     total: snap.total,
     sleeves: [...SLEEVES, OTHER_SLEEVE].map((x) => ({ ...x, value: snap.sleeves[x.id] || 0, pct: snap.total ? (snap.sleeves[x.id] || 0) / snap.total : 0 })),
@@ -394,6 +417,7 @@ export function renderPlanView(container, state) {
       ${accountsHtml}
       <ul class="ip-proj-events">
         <li>+${money(ev.newMoney)} of new money put in${ev.heldBack ? ` (${money(ev.heldBack)} kept until January first)` : ''}</li>
+        ${ev.toFund ? `<li>${money(ev.toFund)} set aside for the Qube fund</li>` : ''}
         ${ev.switched ? `<li>${money(ev.switched)} switched into the plan inside the ASK</li>` : ''}
         ${ev.harvested ? `<li>${money(ev.harvested)} from loss sales invested again</li>` : ''}
         ${ev.taxPaid ? `<li>−${money(ev.taxPaid)} tax paid in spring from the buffer</li>` : ''}
@@ -412,6 +436,9 @@ export function renderPlanView(container, state) {
       title: `${esc(h.owner)}: keep ${money(h.amount)} until January`,
       sub: `The ASK is full until the cap rises in 2027 (${money(nextTax.askCap)}); then it goes in at 17% instead of 42% now`,
     });
+  }
+  for (const x of plan.toFund.filter((x) => shown(x.owner))) {
+    steps.push({ id: `fund-${x.owner}`, title: `${esc(x.owner)}: set ${money(x.amount)} aside for the Qube fund`, sub: 'The ASK is full' });
   }
   for (const t of plan.transfers) {
     if (shown(t.from) || shown(t.to))
@@ -480,8 +507,8 @@ export function renderPlanView(container, state) {
           : ''
       }
       ${
-        nextTax.agreed && nextTax.askCap > thisTax.askCap
-          ? `<p class="ip-note">ASK cap ${nextTax.year}: ${money(nextTax.askCap)}, measured on the account's value on 1 January (from 2028 on what you have put in). It is agreed, but the law is expected in 2027; until it is passed, ${money(thisTax.askCap)} applies.</p>`
+        thisTax.askCapAgreed || nextTax.askCapAgreed
+          ? `<p class="ip-note">ASK cap 2027: ${money(taxYear(2027).askCap)}; ${money(taxYear(2027).askCapAgreed)} agreed, not passed yet.</p>`
           : ''
       }
       ${plan.notYet.filter((n) => shown(n.owner)).map((n) => `<p class="ip-note">${esc(n.owner)} starts investing in ${esc(new Date(`${n.from}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }))}.</p>`).join('')}

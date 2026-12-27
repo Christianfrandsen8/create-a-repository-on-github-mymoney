@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bonusPlan, capitalIncomeTax, fundPlan, fundTax, fundYears, normalizeFund } from '../src/employeeFund.js';
+import { askFullMonth, bonusPlan, capitalIncomeTax, fundPlan, fundTax, fundTaxShares, fundYears, normalizeFund } from '../src/employeeFund.js';
 import { normalizeInvestPlan } from '../src/investmentPlan.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
 
 test('the fund settings: defaults, saved values, nonsense ignored', () => {
-  assert.deepEqual(normalizeFund(), { owner: 'Christian', usd: 30000, rate: 7.0009, keep: 65000, bonusUsd: 100000, bonusTaxPct: 55 });
+  assert.deepEqual(normalizeFund(), { owner: 'Christian', usd: 30000, rate: 7.0009, keep: 0, bonusUsd: 100000, bonusTaxPct: 55 });
   assert.equal(normalizeFund({ usd: 0 }).usd, 0);
   assert.equal(normalizeFund({ usd: '', rate: -1 }).rate, 7.0009);
   assert.equal(normalizeInvestPlan({ fund: { usd: 50000 } }).fund.usd, 50000);
@@ -42,16 +42,26 @@ test('January: the savings down to what is kept, the rest Christian\'s; each own
   assert.equal(at({ usd: 0 }).ownership.Janne, 0);
 });
 
-test('the bonus: the bridge first, then the fund, or the loan and the ASK', () => {
+test('the bonus: the bridge, the ASK, then the fund or the loan', () => {
   const at = (bonusUsd, x) => bonusPlan({ bonusUsd, rate: 7, bonusTaxPct: 55 }, x);
-  const x = { bridge: 135000, loan: 22000, askRoom: 150000 };
-  const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]));
+  const x = { bridge: 70000, loan: 22000, askRoom: 159300 };
   const b = at(100000, x);
-  assert.deepEqual([b.gross, b.net, b.toRental].map(Math.round), [700000, 315000, 135000]);
-  assert.deepEqual(round(b.more), { toFund: 180000, toLoan: 0, toAsk: 0, left: 0 });
-  assert.deepEqual(round(b.capped), { toFund: 0, toLoan: 22000, toAsk: 150000, left: 8000 });
-  const small = at(40000, x);
-  assert.equal(Math.round(small.toRental), 126000);
-  assert.equal(Math.round(small.more.toFund), 0);
-  assert.equal(at(100000, { ...x, askRoom: -5 }).capped.toAsk, 0);
+  assert.deepEqual([b.net, b.toRental, b.toAsk].map(Math.round), [315000, 70000, 159300]);
+  assert.equal(Math.round(b.more.toFund), 85700);
+  assert.deepEqual([b.capped.toFund, b.capped.toLoan, b.capped.left].map(Math.round), [0, 22000, 63700]);
+  const small = at(20000, x);
+  assert.deepEqual([small.toRental, small.toAsk, small.more.toFund].map(Math.round), [63000, 0, 0]);
+  assert.equal(at(100000, { ...x, askRoom: -5 }).toAsk, 0);
+});
+
+test('the month an ASK is full', () => {
+  assert.equal(askFullMonth({ room: 179300, monthly: 5000, lump: 159300 }), '2027-04');
+  assert.equal(askFullMonth({ room: 5100, monthly: 5000 }), '2027-02');
+  assert.equal(askFullMonth({ room: 0, monthly: 0 }), '2027-01');
+  assert.equal(askFullMonth({ room: 179300, monthly: 5000 }), null);
+});
+
+test('the tax on the fund by who owns it: January money all year, the bonus from May', () => {
+  const t = fundTaxShares({ paid: { Janne: 60000, Christian: 60000 }, bonus: 90000 }, { interest: 160000, pct: 25 });
+  assert.deepEqual([t.Janne, t.Christian, t.total].map(Math.round), [3000, 6000, 9000]);
 });

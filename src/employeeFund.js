@@ -17,9 +17,9 @@ export const DEFAULT_FUND = {
   usd: 30000,
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
-  // Bought in January 2027: the joint savings down to `keep` (kr), the rest from Christian's rental
-  // money until the bonus is paid in April (Janne, 2026-12-27).
-  keep: 65000,
+  // Bought in January 2027: the joint savings down to `keep` (kr; 0: an ETF is the buffer), the rest
+  // from Christian's rental money until the bonus is paid in April (Janne, 2026-12-27).
+  keep: 0,
   bonusUsd: 100000,
   // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
   bonusTaxPct: 55,
@@ -90,9 +90,10 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0 }) {
 }
 
 /**
- * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund). Then
- * `more`: everything else in the fund, Jannes lån runs on by the month; or, when he may not put more
- * in, `capped`: the rest of Jannes lån, his aktiesparekonto up to the cap, and what is then left.
+ * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund), then
+ * his aktiesparekonto up to the cap (17 %; Janne, 2026-12-27: fill the ASK, and Qube rather than the
+ * normal account). What is left: `more` = in the fund, Jannes lån runs on by the month; `capped` =
+ * he may not put more in: the rest of Jannes lån, and then left.
  */
 export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
   const f = normalizeFund(fund);
@@ -100,15 +101,40 @@ export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
   const tax = (gross * f.bonusTaxPct) / 100;
   const net = gross - tax;
   const toRental = Math.min(net, Math.max(0, bridge));
-  const rest = net - toRental;
+  const toAsk = Math.min(net - toRental, Math.max(0, askRoom));
+  const rest = net - toRental - toAsk;
   const toLoan = Math.min(rest, Math.max(0, loan));
-  const toAsk = Math.min(rest - toLoan, Math.max(0, askRoom));
   return {
     gross,
     tax,
     net,
     toRental,
-    more: { toFund: rest, toLoan: 0, toAsk: 0, left: 0 },
-    capped: { toFund: 0, toLoan, toAsk, left: rest - toLoan - toAsk },
+    toAsk,
+    more: { toFund: rest, toLoan: 0, left: 0 },
+    capped: { toFund: 0, toLoan, left: rest - toLoan },
   };
+}
+
+/**
+ * The first month of 2027 ('YYYY-MM') an ASK has no room left: `room` on 1 January, `monthly` each
+ * month and `lump` kr in `lumpMonth`. null when it is not filled that year.
+ */
+export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year = 2027 }) {
+  let left = room;
+  for (let m = 1; m <= 12; m += 1) {
+    left -= monthly + (m === lumpMonth ? lump : 0);
+    if (left < 1) return `${year}-${String(m).padStart(2, '0')}`;
+  }
+  return null;
+}
+
+/**
+ * Each person's part of the fund's tax for 2027 at a return, kr: what they paid in January counts the
+ * whole year, the bonus money from May. Christian gets the bill; Janne owes him her part.
+ */
+export function fundTaxShares({ paid, bonus = 0, owner = 'Christian', returnPct = 20 }, rates) {
+  const gain = (p) => ((paid[p] + (p === owner ? (bonus * 8) / 12 : 0)) * returnPct) / 100;
+  const all = gain('Janne') + gain('Christian');
+  const tax = fundTax(all, rates);
+  return { Janne: all ? (tax * gain('Janne')) / all : 0, Christian: all ? (tax * gain('Christian')) / all : 0, total: tax };
 }
