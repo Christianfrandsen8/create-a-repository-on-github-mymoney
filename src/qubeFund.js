@@ -143,6 +143,7 @@ export function qubeYearGain(book, today) {
 
 const quarterOf = (iso) => Math.floor((Number(iso.slice(5, 7)) - 1) / 3) + 1;
 /** The last day of the quarter `iso` is in. */
+const nextDay = (iso) => new Date(Date.parse(iso) + 86400000).toISOString().slice(0, 10);
 const quarterEnd = (iso) => new Date(Date.UTC(Number(iso.slice(0, 4)), quarterOf(iso) * 3, 0)).toISOString().slice(0, 10);
 const daysBetween = (from, to) => (Date.parse(to) - Date.parse(from)) / 86400000;
 
@@ -175,7 +176,7 @@ export function qubeQuarters(book, today) {
   for (const [end, v] of reports) {
     const returnPct = periodReturn(book, before, v, (r) => r.usd);
     if (returnPct !== null) {
-      const since = before ? new Date(Date.parse(quarterEnd(before.date)) + 86400000).toISOString().slice(0, 10) : first;
+      const since = before ? nextDay(quarterEnd(before.date)) : first;
       const q = `Q${quarterOf(end)}`;
       const joined = quarterEnd(since) !== end;
       const from = `Q${quarterOf(since)}${since.slice(0, 4) === end.slice(0, 4) ? '' : ` ${since.slice(2, 4)}`}`;
@@ -190,6 +191,22 @@ export function qubeQuarters(book, today) {
     before = v;
   }
   return rows;
+}
+
+/**
+ * The quarters still to come, to fill a block of `count`: the same rows with no figures (returnPct null), from the
+ * quarter after `rows`' last, else the quarter of `start`, the day the money goes in.
+ */
+export function comingQuarters(rows, start, count) {
+  const last = rows[rows.length - 1];
+  let day = last ? nextDay(last.date) : start;
+  const out = [];
+  while (day && out.length < count) {
+    const date = quarterEnd(day);
+    out.push({ date, label: `Q${quarterOf(date)}`, year: date.slice(0, 4), returnPct: null, classes: {} });
+    day = nextDay(date);
+  }
+  return out;
 }
 
 /** Value against what was paid on every day something was typed in: [{ date, value, paid }]. */

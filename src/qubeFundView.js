@@ -2,7 +2,8 @@
 // the other investment tabs. Before the first purchase: what the plan has for January.
 
 import { FUND_CLASSES, comingFundDate, fundYears, normalizeFund } from './employeeFund.js';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeToReport } from './qubeFund.js';
+import { qubeAskCard } from './qubeAsk.js';
+import { comingQuarters, lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeToReport } from './qubeFund.js';
 import { classColor, classRing, deadlineHero, halves, quarterGrid, signed, signedPct, valueArea, whole, zeroBars } from './qubeCharts.js';
 import { qubeRates, qubeTax } from './taxes.js';
 
@@ -56,9 +57,13 @@ export function renderQubeView(container, state, today = new Date().toISOString(
   const quarters = qubeQuarters(book, today);
   const blocks = [];
   for (let i = quarters.length; i > 0; i -= 4) blocks.push(quarters.slice(Math.max(0, i - 4), i));
+  // Shown from the start (Janne, 2026-12-27): until there are four, the coming quarters stand empty.
+  if (quarters.length < 4) blocks[0] = [...quarters, ...comingQuarters(quarters, held ? book.purchases[0].date : next && next.trade, 4 - quarters.length)];
+  if (!blocks[0].length) blocks.pop();
   const biggest = Math.max(0, ...quarters.map((q) => Math.abs(q.returnPct)));
-  const inFund = FUND_CLASSES.filter((c) => quarters.some((q) => Number.isFinite(q.classes[c.id])));
+  const inFund = FUND_CLASSES.filter((c) => !quarters.length || quarters.some((q) => Number.isFinite(q.classes[c.id])));
   const planKr = plan.usd * plan.rate;
+  const rates = qubeRates(Number(today.slice(0, 4)));
   const report = qubeToReport(book, today);
   const debt = held && (loan.rows.length || Math.abs(owes) >= 1);
   container.innerHTML = `
@@ -69,24 +74,25 @@ export function renderQubeView(container, state, today = new Date().toISOString(
       ${held ? '' : halves({ Janne: planKr / 2, Christian: planKr / 2 }, '50%')}
     </section>
     ${
-      held
-        ? ''
-        : `<section class="card">
-      <h2 class="card-title">After a year</h2>
-      <p class="qf-unit">DKK, after tax</p>
-      ${zeroBars(fundYears(planKr, qubeRates(Number(today.slice(0, 4)))).map((y) => ({ label: signedPct(y.returnPct), value: y.net, text: signed(y.net) })))}
-    </section>`
-    }
-    ${
       blocks.length
         ? `<section class="card" id="qubeQuarters">
       <h2 class="card-title">Per quarter</h2>
-      <p class="qf-unit">Return in USD, before tax</p>
+      <p class="qf-unit">Return in USD, before tax${quarters.length ? '' : ` · first report ${blocks[0][0].label} ${blocks[0][0].year}`}</p>
       ${quarterGrid(blocks[0], inFund, biggest)}
       ${blocks.length > 1 ? `<details class="esp-details"><summary>Earlier quarters</summary>${blocks.slice(1).map((b) => quarterGrid(b, inFund, biggest)).join('')}</details>` : ''}
     </section>`
         : ''
     }
+    ${
+      held
+        ? ''
+        : `<section class="card">
+      <h2 class="card-title">After a year</h2>
+      <p class="qf-unit">DKK, after tax</p>
+      ${zeroBars(fundYears(planKr, rates).map((y) => ({ label: signedPct(y.returnPct), value: y.net, text: signed(y.net) })))}
+    </section>`
+    }
+    ${qubeAskCard(held ? s.value : planKr, rates)}
     ${
       classes.length && book.values.length
         ? `<section class="card">
