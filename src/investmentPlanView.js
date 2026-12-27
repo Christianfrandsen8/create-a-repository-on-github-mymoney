@@ -235,6 +235,7 @@ function fundCard(state, settings, year) {
       <p class="card-subtitle">${esc(f.owner)} · beside the 50/25/25 · DKK</p>
       <div class="table-wrap"><table class="tx-table sc-table sc-each"><tbody>
         ${line(`${whole(f.usd)} USD`, kr(f.kr))}
+        ${line('From Christian’s bonus', kr(f.fromBonus))}
         ${line('From joint savings', kr(f.fromSavings))}
         ${line('Still missing', kr(f.missing), f.missing >= 1 ? 'neg' : '')}
         ${line('Joint savings left', kr(f.savingsLeft))}
@@ -256,6 +257,8 @@ function fundCard(state, settings, year) {
           <label>USD<input type="number" name="usd" step="1000" min="0" required inputmode="numeric" value="${esc(f.usd)}"></label>
           <label>DKK per USD<input type="number" name="rate" step="any" min="0.01" required inputmode="decimal" value="${esc(f.rate)}"></label>
           <label>Limit %<input type="number" name="limitPct" step="1" min="1" max="99" required inputmode="numeric" value="${esc(f.limitPct)}"></label>
+          <label>Bonus after tax, DKK<input type="number" name="bonus" step="any" min="0" inputmode="numeric" value="${esc(f.bonus)}"></label>
+          <label>Keep in savings, DKK<input type="number" name="keep" step="any" min="0" inputmode="numeric" value="${esc(f.keep)}"></label>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
       </details>

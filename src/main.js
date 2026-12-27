@@ -2936,7 +2936,7 @@ function bindEvents() {
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');
     } else if (kind === 'fund') {
-      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), limitPct: n('limitPct') });
+      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), limitPct: n('limitPct'), bonus: n('bonus'), keep: n('keep') });
       showToast('Saved');
     }
   });

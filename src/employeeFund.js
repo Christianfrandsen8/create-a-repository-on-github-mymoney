@@ -18,6 +18,10 @@ export const DEFAULT_FUND = {
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
   limitPct: 33,
+  // Paid with Christian's bonus after tax, the rest from the joint savings (Janne, 2026-12-27), kr;
+  // keep = what stays in the savings. 0 until typed in.
+  bonus: 0,
+  keep: 0,
 };
 
 export const FUND_RETURNS = [20, 8, 0, -15];
@@ -36,6 +40,8 @@ export function normalizeFund(fund) {
     usd: pick('usd', (n) => n >= 0),
     rate: pick('rate', (n) => n > 0),
     limitPct: pick('limitPct', (n) => n > 0 && n < 100),
+    bonus: pick('bonus', (n) => n >= 0),
+    keep: pick('keep', (n) => n >= 0),
   };
 }
 
@@ -60,6 +66,9 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0
   const kr = f.usd * f.rate;
   const all = otherInvestments + kr;
   const limit = f.limitPct / 100;
+  const saved = Math.max(0, savings);
+  const fromBonus = Math.min(kr, f.bonus);
+  const fromSavings = Math.min(kr - fromBonus, Math.max(0, saved - f.keep));
   const share = all > 0 ? kr / all : 0;
   return {
     ...f,
@@ -67,10 +76,10 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0
     share,
     overLimit: share > limit,
     maxKr: (otherInvestments * limit) / (1 - limit),
-    // Paid from the joint savings first (Janne, 2026-12-27).
-    fromSavings: Math.min(kr, Math.max(0, savings)),
-    missing: Math.max(0, kr - Math.max(0, savings)),
-    savingsLeft: Math.max(0, savings - kr),
+    fromBonus,
+    fromSavings,
+    missing: kr - fromBonus - fromSavings,
+    savingsLeft: saved - fromSavings,
     dollarDrop: -kr * 0.1,
     years: returns.map((returnPct) => {
       const gain = (kr * returnPct) / 100;
