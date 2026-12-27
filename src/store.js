@@ -544,6 +544,24 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Investments → Qube: add a purchase or a value of the holding (household.qubeFund, qubeFund.js). */
+  addQubeRow(kind, row) {
+    if (!['purchases', 'values'].includes(kind)) return;
+    const h = this.getHousehold();
+    const fund = h.qubeFund || {};
+    const id = `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    h.qubeFund = { ...fund, [kind]: [...(fund[kind] || []), { ...row, id }] };
+    this.notify();
+  }
+
+  deleteQubeRow(kind, id) {
+    const h = this.getHousehold();
+    const fund = h.qubeFund || {};
+    if (!Array.isArray(fund[kind])) return;
+    h.qubeFund = { ...fund, [kind]: fund[kind].filter((r) => r.id !== id) };
+    this.notify();
+  }
+
   /** Forskudsopgørelse: what a TastSelv field says now for a person and year (household.forskud); null removes it. */
   saveForskud(year, person, felt, kr) {
     const h = this.getHousehold();

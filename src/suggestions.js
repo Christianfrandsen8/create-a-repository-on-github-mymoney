@@ -37,7 +37,7 @@ export function sideTarget(side) {
 export function sideLabel(side) {
   const [tab, view] = String(side || '').split(':');
   const tabs = { overview: 'Overview', spending: 'Household spending', investments: 'Investments', properties: 'Properties', rental: 'Rental business', pension: 'Pension', tax: 'Tax', airbnb: 'Airbnb' };
-  const views = { overview: 'Overview', mortgage: 'Lån', housing: 'Boligudgifter', private: 'Privatudgifter', postings: 'Posteringer', plan: 'Plan', equateplus: 'EquatePlus', saxo: 'Saxo Bank', nordnet: 'Nordnet' };
+  const views = { overview: 'Overview', mortgage: 'Lån', housing: 'Boligudgifter', private: 'Privatudgifter', postings: 'Posteringer', plan: 'Plan', equateplus: 'EquatePlus', saxo: 'Saxo Bank', nordnet: 'Nordnet', qube: 'Qube' };
   const a = tabs[tab] || '';
   return view && views[view] ? `${a} › ${views[view]}` : a;
 }

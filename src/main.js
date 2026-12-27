@@ -2482,6 +2482,26 @@ function bindEvents() {
     showToast('Gemt');
   });
 
+  // Investments → Qube: a purchase or the holding's value typed in (household.qubeFund)
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('[data-qube-form]');
+    if (!form) return;
+    e.preventDefault();
+    const fd = new FormData(form);
+    const kind = form.dataset.qubeForm;
+    const row = { date: String(fd.get('date') || ''), usd: Number(fd.get('usd')), rate: Number(fd.get('rate')) };
+    if (!row.date || !(row.rate > 0) || !(row.usd >= 0) || (kind === 'purchases' && !(row.usd > 0))) return;
+    if (kind === 'purchases') row.payer = String(fd.get('payer') || 'Both');
+    store.addQubeRow(kind, row);
+    showToast('Saved');
+  });
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest && e.target.closest('[data-qube-delete]');
+    if (!btn || !window.confirm('Delete this row?')) return;
+    const [kind, id] = btn.dataset.qubeDelete.split(':');
+    store.deleteQubeRow(kind, id);
+  });
+
   // Tax → Forskudsopgørelse: a field's figure typed in from TastSelv (household.forskud); empty removes it
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-forskud-form]');

@@ -61,6 +61,7 @@ export const PLATFORM_COLORS = {
   'High-Yield Savings': '#C8A46E',
   EquatePlus: '#C08A80',
   'Saxo Bank': '#6F7F95',
+  Qube: '#5F7A6B',
 };
 
 export const ASSET_TYPE_COLORS = {
