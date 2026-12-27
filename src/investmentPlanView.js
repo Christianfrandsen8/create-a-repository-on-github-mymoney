@@ -2,8 +2,8 @@
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
-import { mortgageDeductionYear, taxSummary } from './taxes.js';
-import { askFullMonth, bonusPlan, demantSale, fundLoan, fundPlan, fundTaxShares, fundYears, taxCover } from './employeeFund.js';
+import { mortgageDeductionYear, otherShareIncome, shareTaxYear, taxSummary } from './taxes.js';
+import { askFullMonth, bonusPlan, demantSale, fundLoan, fundPlan, fundTaxShares, fundYears, taxPlan } from './employeeFund.js';
 import { familyLoanFor } from './familyLoanView.js';
 import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { savingsAccounts } from './household.js';
@@ -230,10 +230,12 @@ function fundCard(state, settings, year) {
   const real = (state.holdings || []).filter((h) => !DEMO_HOLDING_IDS.includes(h.id));
   const valueOf = (list) => list.reduce((t, h) => t + computeHoldingMetrics(h, 'DKK').marketValue, 0);
   const demantRows = real.filter((h) => h.platform === 'EquatePlus');
-  const sale = demantSale(valueOf(demantRows), { threshold: taxYear(2027).threshold });
+  // Once the January sale is registered, its real amount instead of the shares still held.
+  const soldFor = otherShareIncome(state).filter((x) => x.auto && String(x.date).startsWith('2027-01')).reduce((t, x) => t + x.amount, 0);
+  const sale = demantSale(soldFor || valueOf(demantRows), { threshold: taxYear(2027).threshold });
   const sold = settings.fund.sellDemant && sale.gross > 0;
   const own = mortgageDeductionYear(Math.max(year, 2027))?.people.find((x) => x.owner === settings.fund.owner);
-  const others = valueOf(real) - (sold ? sale.gross : 0);
+  const others = valueOf(real) - (sold && !soldFor ? sale.gross : 0);
   const savings = savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0);
   const rates = { interest: own ? own.cost : 0, pct: own ? own.pct : DEFAULT_DEDUCTION.basePct, extraPct: DEFAULT_DEDUCTION.extraPct, extraLimit: DEFAULT_DEDUCTION.extraLimit };
   const months = 4;
@@ -249,18 +251,25 @@ function fundCard(state, settings, year) {
   const kept = january(0);
   const f = sold ? january(sale.net) : kept;
   const loan = familyLoanFor(state, '2027-04-30', DEFAULT_LOAN_REPAY).balance;
-  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
+  // 2026's share tax (Tax tab): the Demant sales' part half each, the rest each their own.
+  const y2026 = Object.fromEntries(taxSummary(state, 2026).map((x) => [x.owner, x.personalOwed]));
+  const demant26 = shareTaxYear(state, 2026).flatMap((x) => x.sources).filter((x) => x.label === 'Demant').reduce((t, x) => t + x.tax, 0);
+  const taxIn = {
+    y2026: y2026.Janne + y2026.Christian,
+    christian26: Math.min(demant26, y2026.Janne) / 2 + y2026.Christian,
+    demant: sold ? sale.tax : 0,
+    etf: f.taxEtf ?? planHoldings(state.holdings || []).filter((r) => r.owner === 'Janne' && r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.value, 0),
+  };
+  const before = taxPlan(taxIn);
+  const owedJanne = loan + Math.max(0, before.credit26);
+  const b = bonusPlan(settings.fund, { bridge: f.bridge + before.rental26, loan: owedJanne, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
   const full = f.kr + b.more.toFund;
   const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + f.toAsk.Janne + f.toAsk.Christian + monthly + x.toFund + b.toAsk);
   const taxes = fundTaxShares({ owned: f.owned, bonus: b.more.toFund }, rates);
-  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes, credit: loan, pct: f.loanPct });
-  const cover = taxCover({
-    y2026: taxSummary(state, 2026).reduce((t, x) => t + x.personalOwed, 0),
-    demant: sold ? sale.tax : 0,
-    fund: Math.max(0, taxes.total),
-    etf: planHoldings(state.holdings || []).filter((r) => r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.value, 0),
-  });
+  const tax = taxPlan({ ...taxIn, fund: Math.max(0, taxes.total) });
+  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes + Math.max(0, -tax.credit26), credit: owedJanne, pct: f.loanPct });
+  const tax2 = (label, x, y, row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num">${kr(x)}</td><td class="num">${kr(y)}</td></tr>`;
   const full27 = (p) => {
     const m = askFullMonth({ room: room(p) - f.toAsk[p], monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
     return m ? esc(monthName(m)) : '—';
@@ -281,7 +290,7 @@ function fundCard(state, settings, year) {
       ${
         sold
           ? table(
-              line(`Demant: sell all ${whole(demantRows.reduce((t, h) => t + (Number(h.quantity) || 0), 0))}`, kr(sale.gross)) +
+              line(soldFor ? 'Demant sold' : `Demant: sell all ${whole(demantRows.reduce((t, h) => t + (Number(h.quantity) || 0), 0))}`, kr(sale.gross)) +
                 line('Tax, set aside to December', kr(-sale.tax)) +
                 line('After tax', kr(sale.net), '', 'sc-total')
             )
@@ -311,7 +320,7 @@ function fundCard(state, settings, year) {
       )}
       ${table(
         two('Qube', (x) => kr(x.toFund)) +
-          two('Rest of Janne’s loan', (x) => kr(x.toLoan)) +
+          two('Paid to Janne', (x) => kr(x.toLoan)) +
           two('Left', (x) => kr(x.left)) +
           two('Qube of all investments', (x) => pct(later(x))),
         '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
@@ -321,8 +330,9 @@ function fundCard(state, settings, year) {
           ? `<h3 class="ip-sub">Janne’s loan from Christian</h3>
       ${table(
         line('Half of April’s Qube', kr(borrowed.half)) +
-          (borrowed.owes > 0 ? line('Owed from January', kr(borrowed.owes)) : '') +
-          line('Rest of Janne’s loan to Christian', kr(-borrowed.offset)) +
+          (borrowed.owes > 0 ? line('Owed from before', kr(borrowed.owes)) : '') +
+          line('Rest of Janne’s loan to Christian', kr(-Math.min(loan, borrowed.offset))) +
+          (borrowed.offset > loan ? line('Christian’s part of the 2026 tax', kr(loan - borrowed.offset)) : '') +
           line('Janne owes Christian', kr(borrowed.debt), '', 'sc-total') +
           line(`Interest ${esc(f.loanPct)} %, May–December`, kr(borrowed.interest27))
       )}
@@ -339,17 +349,22 @@ function fundCard(state, settings, year) {
         both('Room 1 January', (p) => kr(room(p))) + both('Each month', (p) => kr(settings.people[p].monthly)) + both('Full', full27),
         `<thead><tr><th>Cap ${whole(cap)}${agreedCap ? ` · agreed ${whole(agreedCap)}` : ''}</th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>`
       )}
-      <h3 class="ip-sub">Tax on Qube for 2027 at +20 %</h3>
-      ${table(both('Paid in 2028', (p) => kr(taxes[p])), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
-      <h3 class="ip-sub">Tax to pay, both of you</h3>
+      <h3 class="ip-sub">Tax</h3>
       ${table(
-        line('Shares 2026, incl. Demant', kr(cover.y2026)) +
-          (sold ? line('Demant sold in January 2027', kr(cover.demant)) : '') +
-          line('Qube 2027 at +20 %', kr(cover.fund)) +
-          line('Total', kr(cover.total), '', 'sc-total') +
-          line('ETFs outside the ASK', kr(cover.etf)) +
-          (sold ? line('Set aside from Demant', kr(cover.setAside)) : '') +
-          line(cover.left < 0 ? 'Short' : 'Left', kr(cover.left), cover.left < 0 ? 'neg' : '', 'sc-total')
+        tax2('Shares, incl. Demant', tax.y2026, tax.demant) +
+          tax2('Qube at +20 %', 0, tax.fund) +
+          tax2('Total', tax.y2026, tax.demant + tax.fund, 'sc-total') +
+          tax2('Set aside from Demant', 0, tax.demant) +
+          tax2('Janne’s ETF', tax.etf26, tax.etf27) +
+          tax2('Christian’s rental money', tax.rental26, tax.rental27),
+        '<thead><tr><th></th><th class="num">For 2026</th><th class="num">For 2027</th></tr></thead>'
+      )}
+      ${table(
+        both('Part of 2026', (p) => kr(tax.share26[p])) +
+          both('Pays 2026', (p) => kr(p === 'Janne' ? tax.etf26 : tax.rental26)) +
+          both('Is owed for 2026', (p) => kr(p === 'Janne' ? tax.credit26 : -tax.credit26)) +
+          both('Is owed for Qube 2027', (p) => kr(p === 'Janne' ? tax.credit27 : -tax.credit27)),
+        '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>'
       )}
       <h3 class="ip-sub">One year, after tax</h3>
       ${table(
@@ -368,6 +383,7 @@ function fundCard(state, settings, year) {
           <label>Bonus before tax, USD<input type="number" name="bonusUsd" step="any" min="0" required inputmode="numeric" value="${esc(f.bonusUsd)}"></label>
           <label>Tax on the bonus, %<input type="number" name="bonusTaxPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.bonusTaxPct)}"></label>
           <label>Interest on Janne’s loan, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
+          <label>Janne’s ETF sold for the 2026 tax, DKK<input type="number" name="taxEtf" step="any" min="0" inputmode="numeric" value="${esc(f.taxEtf ?? '')}"></label>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>
       </details>
