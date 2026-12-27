@@ -2,7 +2,9 @@
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
-import { taxSummary } from './taxes.js';
+import { mortgageDeductionYear, taxSummary } from './taxes.js';
+import { fundPlan } from './employeeFund.js';
+import { DEFAULT_DEDUCTION } from './mortgage.js';
 import {
   CYCLE_ASSETS,
   CYCLE_MATRIX,
@@ -205,6 +207,54 @@ export function planForMonth(state, now = new Date()) {
   const trades = monthTrades({ plan, ideas, people: everyone });
   const done = new Set((settings.done && settings.done[monthKey]) || []);
   return { settings, year, month, monthKey, allRows, sig, everyone, taxAll, marginal, waitForProfit, keep, plan, ideas, trades, done };
+}
+
+/**
+ * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js).
+ * Its share is measured on all investments, Demant included. The interest is the owner's half of
+ * the home loans for the year, 2027 at the earliest. All kr.
+ */
+function fundCard(state, settings, year) {
+  const others = (state.holdings || [])
+    .filter((h) => !DEMO_HOLDING_IDS.includes(h.id))
+    .reduce((t, h) => t + computeHoldingMetrics(h, 'DKK').marketValue, 0);
+  const own = mortgageDeductionYear(Math.max(year, 2027))?.people.find((x) => x.owner === settings.fund.owner);
+  const f = fundPlan(settings.fund, {
+    otherInvestments: others,
+    interest: own ? own.cost : 0,
+    pct: own ? own.pct : DEFAULT_DEDUCTION.basePct,
+    extraPct: DEFAULT_DEDUCTION.extraPct,
+    extraLimit: DEFAULT_DEDUCTION.extraLimit,
+  });
+  const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
+  const line = (label, value, cls = '') => `<tr><th scope="row">${label}</th><td class="num ${cls}">${value}</td></tr>`;
+  return `<section class="card" id="planFund">
+      <h2 class="card-title">Qube fund</h2>
+      <p class="card-subtitle">${esc(f.owner)} · beside the 50/25/25 · DKK</p>
+      <div class="table-wrap"><table class="tx-table"><tbody>
+        ${line(`${whole(f.usd)} USD`, kr(f.kr))}
+        ${line('Share of all investments', `${Math.round(f.share * 100)} %`, f.overLimit ? 'neg' : '')}
+        ${line('Limit', `${esc(f.limitPct)} %`)}
+        ${line('Most within the limit today', kr(f.maxKr))}
+        ${line('If the dollar falls 10 %', kr(f.dollarDrop))}
+      </tbody></table></div>
+      <h3 class="ip-sub">One year</h3>
+      <div class="table-wrap"><table class="tx-table">
+        <thead><tr><th>Return</th><th class="num">Before tax</th><th class="num">Tax</th><th class="num">After tax</th></tr></thead>
+        <tbody>${f.years
+          .map((y) => `<tr><th scope="row">${y.returnPct > 0 ? '+' : y.returnPct < 0 ? '−' : ''}${Math.abs(y.returnPct)} %</th><td class="num">${kr(y.gain)}</td><td class="num">${kr(y.tax)}</td><td class="num">${kr(y.net)}</td></tr>`)
+          .join('')}</tbody>
+      </table></div>
+      <details class="esp-details">
+        <summary>Edit</summary>
+        <form class="esp-form ip-inline-form" data-plan-form="fund">
+          <label>USD<input type="number" name="usd" step="1000" min="0" required inputmode="numeric" value="${esc(f.usd)}"></label>
+          <label>DKK per USD<input type="number" name="rate" step="any" min="0.01" required inputmode="decimal" value="${esc(f.rate)}"></label>
+          <label>Limit %<input type="number" name="limitPct" step="1" min="1" max="99" required inputmode="numeric" value="${esc(f.limitPct)}"></label>
+          <button type="submit" class="btn btn-primary btn-sm">Save</button>
+        </form>
+      </details>
+    </section>`;
 }
 
 export function renderPlanView(container, state) {
@@ -470,7 +520,7 @@ export function renderPlanView(container, state) {
       }
     </details>`;
 
-  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${projection}${cycle}${ideaSection}${etfs}${settingsSection}
+  container.innerHTML = `${importCard(ccy)}${demoCard(state, ccy)}${thisMonth}${owner === 'ALL' || owner === settings.fund.owner ? fundCard(state, settings, year) : ''}${projection}${cycle}${ideaSection}${etfs}${settingsSection}
     <p class="ip-disclaimer">Estimates to plan with, not financial or tax advice. The PMI rules are rules of thumb from past cycles.</p>`;
 }
 

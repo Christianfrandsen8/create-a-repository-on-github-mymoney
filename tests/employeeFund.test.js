@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { capitalIncomeTax, fundPlan, fundTax, normalizeFund } from '../src/employeeFund.js';
+import { normalizeInvestPlan } from '../src/investmentPlan.js';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
+
+test('the fund settings: defaults, saved values, nonsense ignored', () => {
+  assert.deepEqual(normalizeFund(), { owner: 'Christian', usd: 30000, rate: 7.0009, limitPct: 33 });
+  assert.equal(normalizeFund({ usd: 0 }).usd, 0);
+  assert.equal(normalizeFund({ usd: '', rate: -1, limitPct: 100 }).limitPct, 33);
+  assert.equal(normalizeInvestPlan({ fund: { usd: 50000 } }).fund.usd, 50000);
+});
+
+test('a gain within the interest costs the lost deduction, a loss adds to it', () => {
+  const r = { interest: 160000, pct: 24 };
+  near(fundTax(40000, r), 9600);
+  near(fundTax(-30000, r), -7200);
+  near(fundTax(0, r), 0);
+});
+
+test('a gain past the interest: the 8 % part goes, then 37 % and 42 %', () => {
+  near(capitalIncomeTax(-10000, { pct: 24 }), -3200);
+  near(fundTax(30000, { interest: 10000, pct: 24 }), 3200 + 7400);
+  near(capitalIncomeTax(65000, { pct: 24 }), 55000 * 0.37 + 10000 * 0.42);
+});
+
+test('share of all investments against the limit', () => {
+  const p = fundPlan({ usd: 1000, rate: 7, limitPct: 25 }, { otherInvestments: 21000, pct: 24 });
+  near(p.share, 0.25);
+  assert.equal(p.overLimit, false);
+  near(p.maxKr, 7000);
+  assert.equal(fundPlan({ usd: 1001, rate: 7, limitPct: 25 }, { otherInvestments: 21000, pct: 24 }).overLimit, true);
+});

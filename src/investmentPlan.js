@@ -5,6 +5,7 @@
 
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { computeHoldingMetrics } from './calculations.js';
+import { normalizeFund } from './employeeFund.js';
 
 export const SLEEVES = [
   { id: 'tech', label: 'Tech', target: 0.5, color: '#3f5e78' },
@@ -781,6 +782,7 @@ export function normalizeInvestPlan(plan = {}) {
       Janne: person('Janne', { monthly: 5000 }),
       Christian: person('Christian', { monthly: 5000, startMonth: '2027-01' }),
     },
+    fund: normalizeFund(p.fund),
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
     // Holdings (ids) to keep until they are in plus instead of switching them now.
