@@ -31,14 +31,11 @@ export const DEFAULT_FUND = {
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
   // Bought in January 2027: the joint savings down to `keep` (kr; 0: an ETF is the buffer), the rest
-  // from Christian's rental money until the bonus is paid in April (Janne, 2026-12-27).
+  // from Christian's rental money. Only January's 30,000 USD is planned (Janne, 2026-12-27).
   keep: 0,
   // Sell every Demant share in January 2027; false = the fallback, his rental money instead.
   sellDemant: true,
-  bonusUsd: 100000,
-  // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
-  bonusTaxPct: 55,
-  // A year, on what Janne borrows from Christian for her half of the April purchase: the rate of
+  // A year, on what Janne owes Christian for her half (only when he pays more than his): the rate of
   // Jannes lån til Christian (familyLoan.js), so the same both ways. Not agreed between them yet.
   loanPct: 6,
   // What her ETF outside the ASK gave for the 2026 tax, kr; null = today's value (type it once sold).
@@ -66,6 +63,9 @@ export const FUND_DATES = [
 /** The first trade date whose documents can still be sent on `today`; null when none is known. */
 export const nextFundDate = (today) => FUND_DATES.find((d) => d.documents >= today) || null;
 
+/** The trade date to count down to: the first not yet passed, also between its deadlines; else null. */
+export const comingFundDate = (today) => FUND_DATES.find((d) => d.trade >= today) || null;
+
 export const FUND_RETURNS = [20, 8, 0, -15];
 
 /** Positive net kapitalindkomst (2026 figures): the rates and the bundfradrag per person. */
@@ -83,8 +83,6 @@ export function normalizeFund(fund) {
     rate: pick('rate', (n) => n > 0),
     keep: pick('keep', (n) => n >= 0),
     sellDemant: typeof f.sellDemant === 'boolean' ? f.sellDemant : DEFAULT_FUND.sellDemant,
-    bonusUsd: pick('bonusUsd', (n) => n >= 0),
-    bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
     loanPct: pick('loanPct', (n) => n >= 0 && n <= 100),
     taxEtf: pick('taxEtf', (n) => n >= 0),
   };
@@ -156,32 +154,6 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, 
 }
 
 /**
- * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund), then
- * his aktiesparekonto up to the cap (17 %; Janne, 2026-12-27: fill the ASK, and Qube rather than the
- * normal account). What is left: `more` = in the fund, Jannes lån runs on by the month; `capped` =
- * he may not put more in: what he owes Janne (`loan`), and then left.
- */
-export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
-  const f = normalizeFund(fund);
-  const gross = f.bonusUsd * f.rate;
-  const tax = (gross * f.bonusTaxPct) / 100;
-  const net = gross - tax;
-  const toRental = Math.min(net, Math.max(0, bridge));
-  const toAsk = Math.min(net - toRental, Math.max(0, askRoom));
-  const rest = net - toRental - toAsk;
-  const toLoan = Math.min(rest, Math.max(0, loan));
-  return {
-    gross,
-    tax,
-    net,
-    toRental,
-    toAsk,
-    more: { toFund: rest, toLoan: 0, left: 0 },
-    capped: { toFund: 0, toLoan, left: rest - toLoan },
-  };
-}
-
-/**
  * Skat's interest on restskat for 2026: 4.0 % a year from 1 January 2027 to the day it is paid, not
  * deductible (SKM2026.594.SKTST); after 1 July 2027 a 6 % surcharge instead. Skat registers a payment
  * 2–3 weekdays after it is made, so it is paid by 25 June and counted to the 28th (178 days).
@@ -221,38 +193,9 @@ export function taxPlan({ y2026: tax26 = 0, christian26: his26 = 0, demant = 0, 
 }
 
 /**
- * They stay half each after the April purchase, paid with Christian's bonus (Janne, 2026-12-27): she
- * borrows her half from him, plus what she still owes from before (`owes`), less what he still owes her
- * on Jannes lån til Christian (`credit`), then settled. In June `june` comes off it: what she paid of the
- * 2026 tax above her part (negative: added). No repayments planned: settled
- * when they get fællesøkonomi. `interest27` = May–December 2027, simple interest.
- */
-export function fundLoan({ purchase = 0, owes = 0, credit = 0, june = 0, pct = 0 }) {
-  const half = purchase / 2;
-  const offset = Math.min(half + owes, Math.max(0, credit));
-  const debt = half + owes - offset;
-  const after = debt - june;
-  const interest = (months) => ((debt * 2 + after * (months - 2)) * pct) / 1200;
-  return { half, owes, offset, debt, after, creditLeft: Math.max(0, credit) - offset, interest27: interest(8), afterYear: after + interest(12) };
-}
-
-/**
- * The first month of 2027 ('YYYY-MM') an ASK has no room left: `room` on 1 January, `monthly` each
- * month and `lump` kr in `lumpMonth`. null when it is not filled that year.
- */
-export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year = 2027 }) {
-  let left = room;
-  for (let m = 1; m <= 12; m += 1) {
-    left -= monthly + (m === lumpMonth ? lump : 0);
-    if (left < 1) return `${year}-${String(m).padStart(2, '0')}`;
-  }
-  return null;
-}
-
-/**
  * The fund's tax for 2027 at a return, kr, on Christian's bill: the first purchase counts from the trade
- * date 1 February (11 months), the bonus money from May (8 months).
+ * date 1 February (11 months).
  */
-export function fundTax2027({ kr, bonus = 0, returnPct = 20 }, rates) {
-  return fundTax((((kr * 11) / 12 + (bonus * 8) / 12) * returnPct) / 100, rates);
+export function fundTax2027({ kr, returnPct = 20 }, rates) {
+  return fundTax((((kr * 11) / 12) * returnPct) / 100, rates);
 }

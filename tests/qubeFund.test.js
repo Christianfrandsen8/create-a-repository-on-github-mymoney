@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeHistory, qubeLoan, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
 import { formueRows, investmentsByOwner } from '../src/householdViews.js';
 import { liquidationTax, qubeTax } from '../src/taxes.js';
@@ -21,7 +21,7 @@ const book = qubeBook(household);
 
 test('rows are cleaned and sorted; nothing saved = empty', () => {
   assert.deepEqual(book.purchases.map((p) => p.id), ['a', 'b']);
-  assert.deepEqual(qubeBook(undefined), { purchases: [], values: [], repaid: [] });
+  assert.deepEqual(qubeBook(undefined), { reported: [], purchases: [], values: [], repaid: [] });
   assert.equal(qubeSummary(qubeBook({}), '2027-01-01').value, 0);
 });
 
@@ -124,4 +124,17 @@ test("the fund's tax per year: earlier years apart from this year's, a loss nega
 test('Formue: the loan note moves money between them, not the total', () => {
   const f = formueRows({}, { Joint: 700 }, [], {}, [], {}, 100);
   assert.deepEqual([f.Total.total - f.Janne.total - f.Christian.total, f.Christian.total - f.Janne.total], [0, 200]);
+});
+
+test('Skat is told about a purchase from March the year after, until it is marked as done', () => {
+  assert.equal(qubeToReport(book, '2027-12-31'), null);
+  assert.equal(qubeToReport(book, '2028-03-14'), null);
+  assert.deepEqual(qubeToReport(book, '2028-03-15'), { year: 2027, deadline: '2028-07-01' });
+  const task = (h, day) => overviewTasks({ holdings: [], household: h }, day).find((t) => t.id === 'q4u-skat');
+  assert.equal(task(household, '2028-04-01').label, 'Oplys Qube-købet i 2027 til Skat senest 1.7');
+  assert.equal(task(household, '2028-07-02').overdue, true);
+  const store = new PortfolioStore();
+  store.getHousehold().qubeFund = household.qubeFund;
+  store.markQubeReported(2027);
+  assert.equal(task(store.getHousehold(), '2028-04-01'), undefined);
 });

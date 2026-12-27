@@ -21,7 +21,7 @@ import { cardHead, periodPick, viewOf } from './viewPick.js';
 import { iconFor, iconHtml, ICON_CHOICES } from './categoryIcons.js';
 import { asSpending, monthBars, postingsList as txList } from './postingsDive.js';
 import { nextFundDate } from './employeeFund.js';
-import { qubeBook, qubeReportDue } from './qubeFund.js';
+import { qubeBook, qubeReportDue, qubeToReport } from './qubeFund.js';
 import { planForMonth } from './investmentPlanView.js';
 import { sideLabel, sideTarget, suggestionBook } from './suggestions.js';
 import { rentalBook } from './rentalBook.js';
@@ -1043,6 +1043,9 @@ export function overviewTasks(state, today = new Date().toISOString().slice(0, 1
   const dates = nextFundDate(today);
   const dm = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
   if (state.investPlan && !qube.purchases.length && dates) out.push({ id: 'q4u', group: 'invest', label: `Q4U: dokumenter senest ${dm(dates.documents)}, USD hos Citco senest ${dm(dates.money)}`, where: 'Investments › Plan', target: 'data-tab="investments" data-investments-view="plan"', goto: 'planFund' });
+  // Only when it is time: from March the year after the purchase (Janne, 2026-12-27).
+  const skat = qubeToReport(qube, today);
+  if (skat) out.push({ id: 'q4u-skat', group: 'invest', label: `Oplys Qube-købet i ${skat.year} til Skat senest ${dm(skat.deadline)}`, where: 'TastSelv · Christian', target: 'data-tab="investments" data-investments-view="qube"', goto: 'qubeSkat', overdue: today > skat.deadline });
   const report = qubeReportDue(qube, today);
   if (report) out.push({ id: 'q4u-report', group: 'upload', label: `Indtast Q4U-kvartalsrapport pr. ${dm(report)}.${report.slice(0, 4)}`, where: 'Investments › Qube', target: 'data-tab="investments" data-investments-view="qube"', goto: 'qubeReport' });
   if (bankBook.ready) {

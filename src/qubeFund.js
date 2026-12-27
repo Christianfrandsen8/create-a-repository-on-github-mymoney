@@ -3,6 +3,7 @@
 //   purchases: [{ id, date, usd, rate, payer: 'Both' | 'Janne' | 'Christian', parts }],  rate = kr per dollar
 //   values: [{ id, date, usd, rate, parts }],                                              the whole holding
 //   repaid: [{ id, date, kr, note }],                                                      Janne → Christian
+//   reported: [year],                                                                      purchases told to Skat
 // }
 // `parts` = { class id: USD } (FUND_CLASSES in employeeFund.js); `usd` is their sum.
 // In Christian's name, half each between them, the tax too (Janne, 2026-12-27): what he laid out
@@ -21,8 +22,10 @@ const cost = (p) => p.usd * p.rate;
 /** The saved purchases and values, oldest first; rows without a day, dollars or a rate are left out. */
 export function qubeBook(household) {
   const src = (household && household.qubeFund) || {};
+  const reported = (Array.isArray(src.reported) ? src.reported : []).map(Number);
   const clean = (list) => (Array.isArray(list) ? list : []).filter((r) => r && isDate(r.date) && pos(r.rate));
   return {
+    reported,
     purchases: clean(src.purchases)
       .filter((r) => pos(r.usd))
       .map((r) => ({ id: String(r.id), date: r.date, usd: Number(r.usd), rate: Number(r.rate), parts: partsOf(r), payer: PAYERS.includes(r.payer) ? r.payer : 'Both' }))
@@ -59,6 +62,17 @@ export function qubeClasses(book, today) {
       return { id, paid, value, gain: value - paid, returnPct: paid > 0 ? ((value - paid) / paid) * 100 : 0 };
     })
     .filter((c) => c.paid > 0 || c.value > 0);
+}
+
+/**
+ * The earliest year whose purchases Skat should be told about now, { year, deadline }, or null: from 15 March of
+ * the year after (when the årsopgørelse is out) until it is marked as done. After 1 July a loss can no longer
+ * be deducted (C.B.4.3.4).
+ */
+export function qubeToReport(book, today) {
+  const years = [...new Set(book.purchases.map((p) => Number(p.date.slice(0, 4))))];
+  const year = years.find((y) => today >= `${y + 1}-03-15` && !book.reported.includes(y));
+  return year ? { year, deadline: `${year + 1}-07-01` } : null;
 }
 
 /** The last day of the latest whole quarter before `today`. */

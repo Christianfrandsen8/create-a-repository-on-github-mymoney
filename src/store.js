@@ -554,6 +554,14 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Investments → Qube: the purchases of a year are reported to Skat. */
+  markQubeReported(year) {
+    const h = this.getHousehold();
+    const fund = h.qubeFund || {};
+    h.qubeFund = { ...fund, reported: [...new Set([...(fund.reported || []), Number(year)])] };
+    this.notify();
+  }
+
   deleteQubeRow(kind, id) {
     const h = this.getHousehold();
     const fund = h.qubeFund || {};

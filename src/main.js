@@ -2506,6 +2506,12 @@ function bindEvents() {
     showToast('Saved');
   });
   document.addEventListener('click', (e) => {
+    const told = e.target.closest && e.target.closest('[data-qube-reported]');
+    if (told) {
+      store.markQubeReported(told.dataset.qubeReported);
+      showToast('Saved');
+      return;
+    }
     const btn = e.target.closest && e.target.closest('[data-qube-delete]');
     if (!btn || !window.confirm('Delete this row?')) return;
     const [kind, id] = btn.dataset.qubeDelete.split(':');
@@ -2966,7 +2972,7 @@ function bindEvents() {
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');
     } else if (kind === 'fund') {
-      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), keep: n('keep'), sellDemant: fd.get('sellDemant') !== 'no', bonusUsd: n('bonusUsd'), bonusTaxPct: n('bonusTaxPct'), loanPct: n('loanPct'), taxEtf: String(fd.get('taxEtf') || '').trim() ? n('taxEtf') : null });
+      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), keep: n('keep'), sellDemant: fd.get('sellDemant') !== 'no', loanPct: n('loanPct'), taxEtf: String(fd.get('taxEtf') || '').trim() ? n('taxEtf') : null });
       showToast('Saved');
     }
   });
