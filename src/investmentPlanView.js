@@ -3,7 +3,7 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, taxSummary } from './taxes.js';
-import { bonusPlan, fundPlan } from './employeeFund.js';
+import { bonusPlan, fundPlan, fundYears } from './employeeFund.js';
 import { familyLoanFor } from './familyLoanView.js';
 import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { savingsAccounts } from './household.js';
@@ -216,7 +216,7 @@ export function planForMonth(state, now = new Date()) {
  * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js),
  * bought in January 2027, and Christian's bonus in April. Its share is measured on all investments,
  * Demant included; "after the bonus" adds the plan's monthly money January–April and what the bonus
- * puts in the ASK. The interest is the owner's half of the home loans for the year, 2027 at the
+ * puts in the fund (more allowed) or the ASK (not allowed). The interest is the owner's half of the home loans for the year, 2027 at the
  * earliest. The ASK room uses the cap in force (2026's until the 2027 law is passed), less his
  * monthly buys January–April. All kr.
  */
@@ -228,23 +228,23 @@ function fundCard(state, settings, year) {
   const f = fundPlan(settings.fund, {
     otherInvestments: others,
     savings: savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0),
-    interest: own ? own.cost : 0,
-    pct: own ? own.pct : DEFAULT_DEDUCTION.basePct,
-    extraPct: DEFAULT_DEDUCTION.extraPct,
-    extraLimit: DEFAULT_DEDUCTION.extraLimit,
   });
+  const rates = { interest: own ? own.cost : 0, pct: own ? own.pct : DEFAULT_DEDUCTION.basePct, extraPct: DEFAULT_DEDUCTION.extraPct, extraLimit: DEFAULT_DEDUCTION.extraLimit };
   const months = 4;
   const him = settings.people[f.owner];
   const cap = taxYear(2027).agreed ? taxYear(2026).askCap : taxYear(2027).askCap;
   const loan = familyLoanFor(state, '2027-04-30', DEFAULT_LOAN_REPAY).balance;
   const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: cap - him.askDeposited - months * him.monthly });
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
-  const later = f.kr / Math.max(1, others + f.kr + monthly + b.toAsk);
+  const full = f.kr + b.more.toFund;
+  const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + monthly + x.toFund + x.toAsk);
+  const fullOwn = (p) => (full > 0 ? (f.paid[p] + (p === f.owner ? b.more.toFund : 0)) / full : 0);
+  const usdOf = (v) => `${whole(Math.round(v / f.rate / 100) * 100)} USD`;
   const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
   const pct = (v) => `${Math.round(v * 100)} %`;
   const line = (label, value, cls = '', row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num ${cls}">${value}</td></tr>`;
   const table = (body, head = '') => `<div class="table-wrap"><table class="tx-table sc-table sc-each">${head}<tbody>${body}</tbody></table></div>`;
-  const over = (v) => (v > f.limitPct / 100 ? 'neg' : '');
+  const two = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of(b.more)}</td><td class="num">${of(b.capped)}</td></tr>`;
   const both = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of('Janne')}</td><td class="num">${of('Christian')}</td></tr>`;
   return `<section class="card" id="planFund">
       <h2 class="card-title">Qube fund</h2>
@@ -257,37 +257,35 @@ function fundCard(state, settings, year) {
           line('Joint savings left', kr(f.savingsLeft))
       )}
       <h3 class="ip-sub">Who owns it</h3>
-      ${table(both('Paid in', (p) => kr(f.paid[p])) + both('Share', (p) => pct(f.ownership[p])), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
+      ${table(both('Paid in', (p) => kr(f.paid[p])) + both('Share in January', (p) => pct(f.ownership[p])) + both('Share with the bonus', (p) => pct(fullOwn(p))), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
       <h3 class="ip-sub">April 2027: Christian’s bonus</h3>
       ${table(
         line(`${whole(f.bonusUsd)} USD before tax`, kr(b.gross)) +
           line(`Tax ${esc(f.bonusTaxPct)} %`, kr(-b.tax)) +
           line('After tax', kr(b.net), '', 'sc-total') +
           line('Back to the rental account', kr(b.toRental)) +
-          line('Rest of Janne’s loan', kr(b.toLoan)) +
-          line('Christian’s ASK', kr(b.toAsk)) +
-          line('Left', kr(b.left))
+          line('Left to invest', kr(b.net - b.toRental), '', 'sc-total')
       )}
-      <h3 class="ip-sub">Share of all investments</h3>
       ${table(
-        line('January', pct(f.share), over(f.share)) +
-          line('After the bonus', pct(later), over(later)) +
-          line('Limit', `${esc(f.limitPct)} %`) +
-          line('If the dollar falls 10 %', kr(f.dollarDrop))
+        two('Qube', (x) => kr(x.toFund)) +
+          two('Rest of Janne’s loan', (x) => kr(x.toLoan)) +
+          two('Christian’s ASK', (x) => kr(x.toAsk)) +
+          two('Left', (x) => kr(x.left)) +
+          two('Qube of all investments', (x) => pct(later(x))),
+        '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
       )}
-      <h3 class="ip-sub">One year</h3>
+      <h3 class="ip-sub">One year, after tax</h3>
       ${table(
-        f.years
-          .map((y) => `<tr><th scope="row">${y.returnPct > 0 ? '+' : y.returnPct < 0 ? '−' : ''}${Math.abs(y.returnPct)} %</th><td class="num">${kr(y.gain)}</td><td class="num">${kr(y.tax)}</td><td class="num">${kr(y.net)}</td></tr>`)
-          .join(''),
-        '<thead><tr><th>Return</th><th class="num">Before tax</th><th class="num">Tax</th><th class="num">After tax</th></tr></thead>'
+        fundYears(f.kr, rates)
+          .map((y, i) => `<tr><th scope="row">${y.returnPct > 0 ? '+' : y.returnPct < 0 ? '−' : ''}${Math.abs(y.returnPct)} %</th><td class="num">${kr(y.net)}</td><td class="num">${kr(fundYears(full, rates)[i].net)}</td></tr>`)
+          .join('') + `<tr><th scope="row">Dollar −10 %</th><td class="num">${kr(-f.kr * 0.1)}</td><td class="num">${kr(-full * 0.1)}</td></tr>`,
+        `<thead><tr><th>Return</th><th class="num">${usdOf(f.kr)}</th><th class="num">${usdOf(full)}</th></tr></thead>`
       )}
       <details class="esp-details">
         <summary>Edit</summary>
         <form class="esp-form ip-inline-form" data-plan-form="fund">
           <label>USD<input type="number" name="usd" step="any" min="0" required inputmode="decimal" value="${esc(f.usd)}"></label>
           <label>DKK per USD<input type="number" name="rate" step="any" min="0.01" required inputmode="decimal" value="${esc(f.rate)}"></label>
-          <label>Limit %<input type="number" name="limitPct" step="1" min="1" max="99" required inputmode="numeric" value="${esc(f.limitPct)}"></label>
           <label>Keep in savings, DKK<input type="number" name="keep" step="any" min="0" required inputmode="numeric" value="${esc(f.keep)}"></label>
           <label>Bonus before tax, USD<input type="number" name="bonusUsd" step="any" min="0" required inputmode="numeric" value="${esc(f.bonusUsd)}"></label>
           <label>Tax on the bonus, %<input type="number" name="bonusTaxPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.bonusTaxPct)}"></label>

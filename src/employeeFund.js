@@ -1,7 +1,7 @@
 // The fund at Christian's work ("Qube fund") in the 2027 strategy (Janne, 2026-12-27). Pure functions.
 //
-// It is a part of its own beside the 50/25/25 (it is neither tech, crypto nor commodities), with a
-// limit on its share of all investments, Demant included: salary and savings hang on one employer.
+// It is a part of its own beside the 50/25/25 (it is neither tech, crypto nor commodities), with no
+// limit on its share: they want as much in it as they are allowed, at high risk (Janne, 2026-12-27).
 // Not in an aktiesparekonto: aktiesparekontoloven § 5 wants papers traded on a regulated market or
 // MTF, or a share-based fund on Skat's list.
 //
@@ -17,7 +17,6 @@ export const DEFAULT_FUND = {
   usd: 30000,
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
-  limitPct: 25,
   // Bought in January 2027: the joint savings down to `keep` (kr), the rest from Christian's rental
   // money until the bonus is paid in April (Janne, 2026-12-27).
   keep: 65000,
@@ -41,7 +40,6 @@ export function normalizeFund(fund) {
     owner: DEFAULT_FUND.owner,
     usd: pick('usd', (n) => n >= 0),
     rate: pick('rate', (n) => n > 0),
-    limitPct: pick('limitPct', (n) => n > 0 && n < 100),
     keep: pick('keep', (n) => n >= 0),
     bonusUsd: pick('bonusUsd', (n) => n >= 0),
     bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
@@ -60,58 +58,57 @@ export function fundTax(gain, { interest = 0, ...rates }) {
   return capitalIncomeTax(gain - interest, rates) - capitalIncomeTax(-interest, rates);
 }
 
-/**
- * The fund against the other investments (kr): its value, its share of everything, the most it may
- * be within the limit with today's other investments, and one year at each return.
- */
-export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0, pct, extraPct, extraLimit, returns = FUND_RETURNS }) {
+/** One year at each return on `kr` in the fund: gain, tax and what is left, kr. */
+export function fundYears(kr, { interest = 0, pct, extraPct, extraLimit, returns = FUND_RETURNS }) {
+  return returns.map((returnPct) => {
+    const gain = (kr * returnPct) / 100;
+    const tax = fundTax(gain, { interest, pct, ...(extraPct != null ? { extraPct } : {}), ...(extraLimit != null ? { extraLimit } : {}) });
+    return { returnPct, gain, tax, net: gain - tax };
+  });
+}
+
+/** The purchase in January, kr: who pays it, who owns it, and its share of all investments. */
+export function fundPlan(fund, { otherInvestments = 0, savings = 0 }) {
   const f = normalizeFund(fund);
   const kr = f.usd * f.rate;
   const all = otherInvestments + kr;
-  const limit = f.limitPct / 100;
   const saved = Math.max(0, savings);
   const fromSavings = Math.min(kr, Math.max(0, saved - f.keep));
   const bridge = kr - fromSavings;
   // No fællesøkonomi: each owns the part they paid; the joint savings are half each.
   const paid = { Janne: fromSavings / 2, Christian: fromSavings / 2 + bridge };
-  const share = all > 0 ? kr / all : 0;
   return {
     ...f,
     kr,
-    share,
-    overLimit: share > limit,
-    maxKr: (otherInvestments * limit) / (1 - limit),
+    share: all > 0 ? kr / all : 0,
     fromSavings,
     bridge,
     paid,
     ownership: { Janne: kr > 0 ? paid.Janne / kr : 0, Christian: kr > 0 ? paid.Christian / kr : 0 },
     savingsLeft: saved - fromSavings,
-    dollarDrop: -kr * 0.1,
-    years: returns.map((returnPct) => {
-      const gain = (kr * returnPct) / 100;
-      const tax = fundTax(gain, { interest, pct, ...(extraPct != null ? { extraPct } : {}), ...(extraLimit != null ? { extraLimit } : {}) });
-      return { returnPct, gain, tax, net: gain - tax };
-    }),
   };
 }
 
 /**
- * Christian's bonus in April, kr, in the order it is used: back to his rental account (the bridge
- * for the fund), the rest of Jannes lån, his aktiesparekonto up to the cap, and what is then left.
+ * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund). Then
+ * `more`: everything else in the fund, Jannes lån runs on by the month; or, when he may not put more
+ * in, `capped`: the rest of Jannes lån, his aktiesparekonto up to the cap, and what is then left.
  */
 export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
   const f = normalizeFund(fund);
   const gross = f.bonusUsd * f.rate;
   const tax = (gross * f.bonusTaxPct) / 100;
-  let left = gross - tax;
-  const net = left;
-  const take = (want) => {
-    const x = Math.min(left, Math.max(0, want));
-    left -= x;
-    return x;
+  const net = gross - tax;
+  const toRental = Math.min(net, Math.max(0, bridge));
+  const rest = net - toRental;
+  const toLoan = Math.min(rest, Math.max(0, loan));
+  const toAsk = Math.min(rest - toLoan, Math.max(0, askRoom));
+  return {
+    gross,
+    tax,
+    net,
+    toRental,
+    more: { toFund: rest, toLoan: 0, toAsk: 0, left: 0 },
+    capped: { toFund: 0, toLoan, toAsk, left: rest - toLoan - toAsk },
   };
-  const toRental = take(bridge);
-  const toLoan = take(loan);
-  const toAsk = take(askRoom);
-  return { gross, tax, net, toRental, toLoan, toAsk, left };
 }
