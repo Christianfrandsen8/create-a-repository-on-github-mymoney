@@ -197,6 +197,13 @@ export function qubeTax(state, today = todayIso()) {
   return { years, now: of(year, today) };
 }
 
+/** What fundTax needs of Christian's in `year` (2027 at the earliest): his half of the home loans' interest and his rates. */
+export function qubeRates(year) {
+  const { basePct, extraPct, extraLimit } = DEFAULT_DEDUCTION;
+  const his = mortgageDeductionYear(Math.max(year, 2027))?.people.find((p) => p.owner === 'Christian');
+  return { interest: his ? his.cost : 0, pct: his ? his.pct : basePct, extraPct, extraLimit };
+}
+
 /**
  * One line per person: share tax and ASK tax for the year, both paid once a year after it
  * (share tax with the tax return, ASK tax taken by the bank). Used by the Tax tab and the plan.

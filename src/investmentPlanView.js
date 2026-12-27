@@ -2,11 +2,10 @@
 // sell ideas and the PMI business-cycle signal. Mobile first.
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
-import { mortgageDeductionYear, otherShareIncome, shareTaxYear, taxSummary } from './taxes.js';
-import { FUND_CLASSES, comingFundDate, demantSale, fundPlan, fundTax2027, fundYears, taxPlan } from './employeeFund.js';
-import { classRing, deadlineHero, halves, partsBar, signed, signedPct, zeroBars } from './qubeCharts.js';
+import { otherShareIncome, qubeRates, shareTaxYear, taxSummary } from './taxes.js';
+import { comingFundDate, demantSale, fundPlan, fundTax2027, taxPlan } from './employeeFund.js';
+import { partsBar } from './qubeCharts.js';
 import { savingsAccounts } from './household.js';
-import { DEFAULT_DEDUCTION } from './mortgage.js';
 import {
   CYCLE_ASSETS,
   CYCLE_MATRIX,
@@ -218,10 +217,10 @@ export function planForMonth(state, now = new Date()) {
 
 /**
  * Qube fund: the fund at Christian's work, beside the 50/25/25 (rules and tax in employeeFund.js). Only
- * January's purchase is planned (Janne, 2026-12-27): no bonus, no later buys. Drawn, little text: the deadlines,
- * what it goes into, what pays it, half each, a year after tax; the tables are folded under Details (the
- * "Not sold" column: the fallback without the Demant sale, Christian's rental money). The interest is his half
- * of the home loans for the year, 2027 at the earliest; the ASK room = the cap in force less its value. All kr.
+ * January's purchase is planned (Janne, 2026-12-27): no bonus, no later buys. Here only where the money comes
+ * from; the fund itself is on Investments → Qube. The tables are folded under Details (the "Not sold" column:
+ * the fallback without the Demant sale, Christian's rental money). The ASK room = the cap in force less its value.
+ * All kr.
  */
 function fundCard(state, settings, year) {
   const today = new Date().toISOString().slice(0, 10);
@@ -232,10 +231,9 @@ function fundCard(state, settings, year) {
   const soldFor = otherShareIncome(state).filter((x) => x.auto && String(x.date).startsWith('2027-01')).reduce((t, x) => t + x.amount, 0);
   const sale = demantSale(soldFor || valueOf(demantRows), { threshold: taxYear(2027).threshold });
   const sold = settings.fund.sellDemant && sale.gross > 0;
-  const own = mortgageDeductionYear(Math.max(year, 2027))?.people.find((x) => x.owner === settings.fund.owner);
   const others = valueOf(real) - (sold && !soldFor ? sale.gross : 0);
   const savings = savingsAccounts(state.household).filter((a) => (a.owner || 'Joint') === 'Joint').reduce((t, a) => t + (Number(a.balance) || 0), 0);
-  const rates = { interest: own ? own.cost : 0, pct: own ? own.pct : DEFAULT_DEDUCTION.basePct, extraPct: DEFAULT_DEDUCTION.extraPct, extraLimit: DEFAULT_DEDUCTION.extraLimit };
+  const rates = qubeRates(year);
   const cap = taxYear(2027).askCap;
   const askValue = (p) =>
     planHoldings(state.holdings || [])
@@ -262,22 +260,15 @@ function fundCard(state, settings, year) {
   const date = comingFundDate(today);
   const net27 = tax.credit26 + tax.credit27;
   return `<section class="card" id="planFund">
-      <h2 class="card-title">Qube</h2>
-      ${date ? deadlineHero(date, today, f.usd) : ''}
-      ${classRing(
-        FUND_CLASSES.map((c) => ({ id: c.id, label: c.label, value: (f.usd * c.pct) / 100, note: `${c.pct}%` })),
-        { total: whole(f.usd), unit: 'USD' }
-      )}
+      <h2 class="card-title">Qube in January</h2>
+      <p class="qf-unit">$${whole(f.usd)}${date ? ` · by ${esc(new Date(`${date.money}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}` : ''}</p>
       <h3 class="qf-title">Money from <small>${kr(f.kr)} DKK</small></h3>
       ${partsBar([
         { label: 'Savings', value: f.fromSavings, color: '#a98b77' },
         { label: 'Demant', value: f.fromDemant, color: '#dba79e' },
         { label: 'Rental', value: f.bridge, color: '#e2c78f' },
       ])}
-      ${halves(f.owned, '50%')}
       ${f.owes >= 1 ? `<p class="qf-owes">Janne owes Christian <strong>${kr(f.owes)}</strong></p>` : ''}
-      <h3 class="qf-title">After a year <small>DKK, after tax</small></h3>
-      ${zeroBars(fundYears(f.kr, rates).map((y) => ({ label: signedPct(y.returnPct), value: y.net, text: signed(y.net) })))}
       <details class="esp-details">
         <summary>Details</summary>
         ${
@@ -299,7 +290,6 @@ function fundCard(state, settings, year) {
             jan('Savings left', (x) => kr(x.savingsLeft)) +
             jan('Janne owes Christian', (x) => kr(x.owes))
         )}
-        ${table(['Class', 'USD', 'Notice to payout'], FUND_CLASSES.map((c) => row(esc(c.label), [whole((f.usd * c.pct) / 100), `${c.wait} mo.`])).join(''))}
         ${table(
           ['Tax', 'By 25 June 2027', 'Dec 2027'],
           row('Shares, incl. Demant', [kr(tax.tax26), kr(tax.demant)]) +

@@ -1,10 +1,10 @@
 // Investments → Qube: the fund at Christian's work as it is held (rules in qubeFund.js), in English like
 // the other investment tabs. Before the first purchase: what the plan has for January.
 
-import { FUND_CLASSES, comingFundDate, normalizeFund } from './employeeFund.js';
+import { FUND_CLASSES, comingFundDate, fundYears, normalizeFund } from './employeeFund.js';
 import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeToReport } from './qubeFund.js';
 import { classColor, classRing, deadlineHero, halves, quarterGrid, signed, signedPct, valueArea, whole, zeroBars } from './qubeCharts.js';
-import { qubeTax } from './taxes.js';
+import { qubeRates, qubeTax } from './taxes.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(v)}`;
@@ -58,6 +58,7 @@ export function renderQubeView(container, state, today = new Date().toISOString(
   for (let i = quarters.length; i > 0; i -= 4) blocks.push(quarters.slice(Math.max(0, i - 4), i));
   const biggest = Math.max(0, ...quarters.map((q) => Math.abs(q.returnPct)));
   const inFund = FUND_CLASSES.filter((c) => quarters.some((q) => Number.isFinite(q.classes[c.id])));
+  const planKr = plan.usd * plan.rate;
   const report = qubeToReport(book, today);
   const debt = held && (loan.rows.length || Math.abs(owes) >= 1);
   container.innerHTML = `
@@ -65,7 +66,17 @@ export function renderQubeView(container, state, today = new Date().toISOString(
       <div class="esp-hero-head"><h1 class="card-title">Qube</h1>${planBtn}</div>
       ${hero}
       ${!held || classes.length ? ring : ''}
+      ${held ? '' : halves({ Janne: planKr / 2, Christian: planKr / 2 }, '50%')}
     </section>
+    ${
+      held
+        ? ''
+        : `<section class="card">
+      <h2 class="card-title">After a year</h2>
+      <p class="qf-unit">DKK, after tax</p>
+      ${zeroBars(fundYears(planKr, qubeRates(Number(today.slice(0, 4)))).map((y) => ({ label: signedPct(y.returnPct), value: y.net, text: signed(y.net) })))}
+    </section>`
+    }
     ${
       blocks.length
         ? `<section class="card" id="qubeQuarters">
