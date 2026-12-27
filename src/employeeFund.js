@@ -15,12 +15,13 @@
 // (Den juridiske vejledning C.B.4.3.4): 1 July 2028 for what is bought in 2027.
 //
 // The fund is Q4U, a Cayman Islands LLC for QRT's employees (the subscription agreement; Janne,
-// 2026-12-27), so it is all in Christian's name (Janne, 2026-12-27): he owns it, is taxed on it, and
-// owes Janne what she puts in. QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
+// 2026-12-27), so it is in Christian's name and taxed at his rate, on his bill. Between the two of
+// them everything is half each, the tax too: what he laid out for Janne's half, and her half of the tax
+// until she has paid it, is her debt to him in a gældsbrev (Janne, 2026-12-27). QRT has not confirmed that it is an investeringsselskab. The money is not a buffer: 5–8 months
 // from notice to payout, so no tax or bill in the plan is paid from it.
 //
-// The Demant shares are all sold in January 2027 to help pay for it, and her half of that money and of the
-// joint savings is a loan to him (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
+// The Demant shares are all sold in January 2027 to help pay for it, and the fund is owned half each from
+// the start (Janne, 2026-12-27). If they can't be sold then, Christian's rental money pays instead.
 
 import { shareIncomeTax } from './positions.js';
 
@@ -37,8 +38,8 @@ export const DEFAULT_FUND = {
   bonusUsd: 100000,
   // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
   bonusTaxPct: 55,
-  // A year, on what Christian owes Janne for her money in the fund: the rate of Jannes lån til
-  // Christian (familyLoan.js). Not agreed between them yet.
+  // A year, on what Janne borrows from Christian for her half of the April purchase: the rate of
+  // Jannes lån til Christian (familyLoan.js), so the same both ways. Not agreed between them yet.
   loanPct: 6,
   // What her ETF outside the ASK gave for the 2026 tax, kr; null = today's value (type it once sold).
   taxEtf: null,
@@ -124,7 +125,7 @@ export function demantSale(value, { threshold = 0, used = 0 } = {}) {
 /**
  * The purchase in January, kr: who pays it, who owns it, and its share of all investments. Paid with
  * the joint savings, then the Demant shares after tax (`demant`), then Christian's rental money
- * (`bridge`). All Christian's: he owes Janne her half of the savings and the Demant money (`owes`).
+ * (`bridge`). Owned half each whoever paid: Janne owes Christian her half of the bridge (`owes`).
  * What is left of the Demant money goes to the aktiesparekonti, half each, up to each one's `askRoom`.
  */
 export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, askRoom = {} }) {
@@ -147,8 +148,8 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, 
     fromDemant,
     bridge,
     paid: { Janne: joint, Christian: joint + bridge },
-    owned: { Janne: 0, Christian: kr },
-    owes: joint,
+    owned: { Janne: kr / 2, Christian: kr / 2 },
+    owes: bridge / 2,
     toAsk,
     savingsLeft: saved - fromSavings + spare - toAsk.Janne - toAsk.Christian,
   };
@@ -157,8 +158,8 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, demant = 0, 
 /**
  * Christian's bonus in April, kr. First back to his rental account (the bridge for the fund), then
  * his aktiesparekonto up to the cap (17 %; Janne, 2026-12-27: fill the ASK, and Qube rather than the
- * normal account). What is left: `more` = in the fund, what he owes Janne runs on; `capped` =
- * he may not put more in: what he owes Janne (`loan`: Jannes lån + her money in the fund), then left.
+ * normal account). What is left: `more` = in the fund, Jannes lån runs on by the month; `capped` =
+ * he may not put more in: what he owes Janne (`loan`), and then left.
  */
 export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
   const f = normalizeFund(fund);
@@ -191,10 +192,11 @@ export const TAX_DELAY_2026 = { pct: 4, days: 178 };
  * The tax for 2026 and 2027 and who pays it, kr (Janne, 2026-12-27: a higher risk profile). 2026's is
  * paid in June 2027 with its interest, shared as the tax, so the money stays invested until then. Janne's ETFs outside the ASK
  * (`etf`) pay first, the rest comes from Christian's rental money, so no share is sold at a loss. The
- * tax on the Demant shares is half each (`christian26` = his part of 2026's), the fund's is all his; the
+ * tax on the Demant shares is half each (`christian26` = his part of 2026's), and so is the fund's
+ * (on Christian's bill); the
  * tax on the Demant sale is set aside before the split, so nobody owes for it.
  * `credit26` = what she paid above her own part in 2026: he owes her that (negative: she owes him).
- * `credit27` = what she paid of the fund's tax, December 2027.
+ * `credit27` = the same for the fund's tax, paid in December 2027.
  */
 export function taxPlan({ y2026: tax26 = 0, christian26: his26 = 0, demant = 0, fund = 0, etf = 0 }) {
   const factor = 1 + (TAX_DELAY_2026.pct / 100) * (TAX_DELAY_2026.days / 365);
@@ -214,20 +216,24 @@ export function taxPlan({ y2026: tax26 = 0, christian26: his26 = 0, demant = 0, 
     rental27: fund - etf27,
     share26: { Janne: y2026 - christian26, Christian: christian26 },
     credit26: christian26 - (y2026 - etf26),
-    credit27: etf27,
+    credit27: etf27 - fund / 2,
   };
 }
 
 /**
- * What Christian owes Janne for her money in the fund, kr: `january` = her part of the purchase, from
- * the trade date 1 February; in June what she paid of the 2026 tax above her part is added (`june`;
- * negative: taken off), in December what she paid of the fund's tax. Jannes lån til Christian runs on by
- * itself (familyLoan.js). `interest27` = February–December, simple interest.
+ * They stay half each after the April purchase, paid with Christian's bonus (Janne, 2026-12-27): she
+ * borrows her half from him, plus what she still owes from before (`owes`), less what he still owes her
+ * on Jannes lån til Christian (`credit`), then settled. In June `june` comes off it: what she paid of the
+ * 2026 tax above her part (negative: added). No repayments planned: settled
+ * when they get fællesøkonomi. `interest27` = May–December 2027, simple interest.
  */
-export function fundDebt({ january = 0, june = 0, december = 0, pct = 0 }) {
-  const after = january + june;
-  const interest27 = ((january * 5 + after * 6) * pct) / 1200;
-  return { january, june, after, interest27, december, end: after + december + interest27 };
+export function fundLoan({ purchase = 0, owes = 0, credit = 0, june = 0, pct = 0 }) {
+  const half = purchase / 2;
+  const offset = Math.min(half + owes, Math.max(0, credit));
+  const debt = half + owes - offset;
+  const after = debt - june;
+  const interest = (months) => ((debt * 2 + after * (months - 2)) * pct) / 1200;
+  return { half, owes, offset, debt, after, creditLeft: Math.max(0, credit) - offset, interest27: interest(8), afterYear: after + interest(12) };
 }
 
 /**
@@ -244,7 +250,7 @@ export function askFullMonth({ room, monthly = 0, lump = 0, lumpMonth = 4, year 
 }
 
 /**
- * The fund's tax for 2027 at a return, kr, all Christian's: the first purchase counts from the trade
+ * The fund's tax for 2027 at a return, kr, on Christian's bill: the first purchase counts from the trade
  * date 1 February (11 months), the bonus money from May (8 months).
  */
 export function fundTax2027({ kr, bonus = 0, returnPct = 20 }, rates) {

@@ -2,11 +2,11 @@
 // Pure functions. Typed in by hand from QRT's quarterly report per fund: household.qubeFund = {
 //   purchases: [{ id, date, usd, rate, payer: 'Both' | 'Janne' | 'Christian', parts }],  rate = kr per dollar
 //   values: [{ id, date, usd, rate, parts }],                                              the whole holding
-//   repaid: [{ id, date, kr }],                                                            Christian → Janne
+//   repaid: [{ id, date, kr, note }],                                                      Janne → Christian
 // }
 // `parts` = { class id: USD } (FUND_CLASSES in employeeFund.js); `usd` is their sum.
-// All in Christian's name (Janne, 2026-12-27): he owes Janne what she paid ('Both' = half) less `repaid`,
-// without interest until a rate is agreed. The value is the latest one typed in, plus what was bought after that
+// In Christian's name, half each between them, the tax too (Janne, 2026-12-27): what he laid out
+// for her half, and her half of his tax on it, is her debt to him, with interest (the gældsbrev, qubeLoan). The value is the latest one typed in, plus what was bought after that
 // day at what it cost; before any value is typed in it is what was paid.
 
 const PEOPLE = ['Janne', 'Christian'];
@@ -34,7 +34,7 @@ export function qubeBook(household) {
       .sort(byDate),
     repaid: (Array.isArray(src.repaid) ? src.repaid : [])
       .filter((r) => r && isDate(r.date) && pos(r.kr))
-      .map((r) => ({ id: String(r.id), date: r.date, kr: Number(r.kr) }))
+      .map((r) => ({ id: String(r.id), date: r.date, kr: Number(r.kr), note: String(r.note || '') }))
       .sort(byDate),
   };
 }
@@ -77,14 +77,13 @@ export function qubeReportDue(book, today) {
   return book.values.some((v) => v.date >= end) ? '' : end;
 }
 
-/** Value, what was paid, return, kr, and what Christian owes Janne (`owes`; negative: paid back too much). */
+/** Value, what was paid in all and by each, and the return before tax, kr. */
 export function qubeSummary(book, today) {
   const bought = book.purchases.filter((p) => p.date <= today);
   const paidKr = sum(bought, cost);
   const paidUsd = sum(bought, (p) => p.usd);
   const { kr: value, usd: valueUsd } = qubeValueOn(book, today);
   const paid = Object.fromEntries(PEOPLE.map((who) => [who, sum(bought, (p) => (p.payer === 'Both' ? cost(p) / 2 : p.payer === who ? cost(p) : 0))]));
-  const repaid = sum(book.repaid.filter((r) => r.date <= today), (r) => r.kr);
   const pct = (now, then) => (then > 0 ? ((now - then) / then) * 100 : 0);
   return {
     value,
@@ -96,10 +95,28 @@ export function qubeSummary(book, today) {
     gainUsd: valueUsd - paidUsd,
     returnUsdPct: pct(valueUsd, paidUsd),
     paid,
-    repaid,
-    owes: paid.Janne - repaid,
     valuedOn: (book.values.filter((v) => v.date <= today).pop() || {}).date || '',
   };
+}
+
+/**
+ * What Janne owes Christian for her half, kr (negative: he owes her): half of each purchase he paid, less half
+ * of each she paid, plus her half of his tax for the years that are over (`taxes` = [{ year, kr }], counted from
+ * 31 December), less what she paid back. Simple interest at `pct` a year from each day to `today`, day by
+ * day, never added to the debt. `rows` = [{ id, date, kind: 'purchase' | 'tax' | 'repaid', kr, note }], oldest first.
+ */
+export function qubeLoan(book, pct, today, taxes = []) {
+  const rows = [
+    ...book.purchases.filter((p) => p.payer !== 'Both').map((p) => ({ id: p.id, date: p.date, kind: 'purchase', kr: (p.payer === 'Christian' ? 1 : -1) * (cost(p) / 2), note: '' })),
+    ...taxes.map((t) => ({ id: `tax-${t.year}`, date: `${t.year}-12-31`, kind: 'tax', kr: t.kr / 2, note: String(t.year) })),
+    ...book.repaid.map((r) => ({ id: r.id, date: r.date, kind: 'repaid', kr: -r.kr, note: r.note })),
+  ]
+    .filter((r) => r.date <= today)
+    .sort(byDate);
+  const days = (iso) => (Date.parse(today) - Date.parse(iso)) / 86400000;
+  const principal = sum(rows, (r) => r.kr);
+  const interest = sum(rows, (r) => (r.kr * pct * days(r.date)) / 36500);
+  return { rows, principal, interest, owed: principal + interest };
 }
 
 /** The year's change in value up to `today`, kr: what the yearly tax (lager) is worked out on. */

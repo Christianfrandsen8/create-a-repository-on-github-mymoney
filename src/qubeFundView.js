@@ -2,7 +2,8 @@
 // the other investment tabs. Before the first purchase: what the plan has for January.
 
 import { FUND_CLASSES, nextFundDate, normalizeFund } from './employeeFund.js';
-import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeSummary } from './qubeFund.js';
+import { lastQuarterEnd, qubeBook, qubeClasses, qubeHistory, qubeLoan, qubeSummary } from './qubeFund.js';
+import { qubeTax } from './taxes.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const whole = (v) => Math.abs(Math.round(Number(v) || 0)).toLocaleString('en-US');
@@ -66,10 +67,15 @@ export function renderQubeView(container, state, today = new Date().toISOString(
           tr(next ? `Trade date ${esc(day(next.trade))}` : 'Total', ['', kr(plan.usd)], 'sc-total')
       );
   const classes = qubeClasses(book, today);
+  // Her half of the tax so far this year is shown with the loan, without interest until the year is over.
+  const t = qubeTax(state, today);
+  const loan = qubeLoan(book, plan.loanPct, today, t.years);
+  const half = s.value / 2;
+  const owes = loan.owed + t.now / 2;
   const nameOf = (id) => (FUND_CLASSES.find((c) => c.id === id) || {}).label || id;
   container.innerHTML = `
     <section class="card" id="qubeFund">
-      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Q4U · Christian</p></div>${planBtn}</div>
+      <div class="esp-hero-head"><div><h1 class="card-title">Qube</h1><p class="card-subtitle">Q4U · in Christian’s name, half each</p></div>${planBtn}</div>
       ${top}
     </section>
     ${
@@ -87,9 +93,26 @@ export function renderQubeView(container, state, today = new Date().toISOString(
     ${
       held
         ? `<section class="card">
-      <h2 class="card-title">Christian owes Janne</h2>
-      ${table(['', 'DKK', ''], tr('Paid by Janne', [kr(s.paid.Janne), '']) + [...book.repaid].reverse().map((r) => tr(`Paid back ${esc(day(r.date))}`, [kr(-r.kr), del('repaid', r)])).join('') + tr('Owed now', [kr(s.owes), ''], 'sc-total'))}
-      ${form('repaid', 'Add a repayment', field('Date', `<input name="date" type="date" required max="${today}" value="${today}" />`) + field('DKK', '<input name="kr" type="number" step="any" min="0.01" required inputmode="decimal" />'), 'qubeRepaid')}
+      <h2 class="card-title">Who owns it</h2>
+      ${table(
+        ['DKK', 'Janne', 'Christian'],
+        tr('Paid in', [kr(s.paid.Janne), kr(s.paid.Christian)]) +
+          tr('Half of the value', [kr(half), kr(half)]) +
+          tr('Loan note, incl. tax', [signed(-owes), signed(owes)]) +
+          tr('Tax on Christian’s bill this year', ['', kr(-t.now)]) +
+          tr('Left after tax', [kr(half - owes), kr(half + owes - t.now)], 'sc-total')
+      )}
+    </section>
+    <section class="card">
+      <h2 class="card-title">Loan note: ${owes < 0 ? 'Christian owes Janne' : 'Janne owes Christian'}</h2>
+      ${table(
+        ['Date', '', 'DKK', ''],
+        loan.rows.map((r) => tr(esc(day(r.date)), [r.kind === 'purchase' ? 'Half of the purchase' : r.kind === 'tax' ? `Half of the tax ${esc(r.note)}` : esc(r.note || 'Paid back'), kr(r.kr), r.kind === 'repaid' ? del('repaid', r) : ''])).join('') +
+          tr('Interest', [`${esc(plan.loanPct)} %`, kr(loan.interest), '']) +
+          tr(`Half of the tax ${today.slice(0, 4)} so far`, ['', kr(t.now / 2), '']) +
+          tr('Owed today', ['', kr(Math.abs(owes)), ''], 'sc-total')
+      )}
+      ${form('repaid', 'Add a repayment from Janne', field('Date', `<input name="date" type="date" required max="${today}" value="${today}" />`) + field('DKK', '<input name="kr" type="number" step="any" min="0.01" required inputmode="decimal" />') + field('Note', '<input name="note" type="text" maxlength="40" placeholder="Paid back" />'), 'qubeRepaid')}
     </section>`
         : ''
     }

@@ -2482,7 +2482,7 @@ function bindEvents() {
     showToast('Gemt');
   });
 
-  // Investments → Qube: a purchase, the holding's value or a repayment to Janne typed in (household.qubeFund)
+  // Investments → Qube: a purchase, the holding's value or a repayment from Janne typed in (household.qubeFund)
   document.addEventListener('submit', (e) => {
     const form = e.target.closest && e.target.closest('[data-qube-form]');
     if (!form) return;
@@ -2490,7 +2490,7 @@ function bindEvents() {
     const fd = new FormData(form);
     const kind = form.dataset.qubeForm;
     if (kind === 'repaid') {
-      const paid = { date: String(fd.get('date') || ''), kr: Number(fd.get('kr')) };
+      const paid = { date: String(fd.get('date') || ''), kr: Number(fd.get('kr')), note: String(fd.get('note') || '').trim() };
       if (!paid.date || !(paid.kr > 0)) return;
       store.addQubeRow(kind, paid);
       showToast('Saved');
