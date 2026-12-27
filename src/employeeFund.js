@@ -17,11 +17,13 @@ export const DEFAULT_FUND = {
   usd: 30000,
   // Nationalbanken, 23 December 2026: 7.0009 kr per dollar.
   rate: 7.0009,
-  limitPct: 33,
-  // Paid with Christian's bonus after tax, the rest from the joint savings (Janne, 2026-12-27), kr;
-  // keep = what stays in the savings. 0 until typed in.
-  bonus: 0,
-  keep: 0,
+  limitPct: 25,
+  // Bought in January 2027: the joint savings down to `keep` (kr), the rest from Christian's rental
+  // money until the bonus is paid in April (Janne, 2026-12-27).
+  keep: 65000,
+  bonusUsd: 100000,
+  // AM-bidrag 8 %, then about 50.4 % at the topskat margin: about 54 %; 55 to be on the safe side.
+  bonusTaxPct: 55,
 };
 
 export const FUND_RETURNS = [20, 8, 0, -15];
@@ -40,8 +42,9 @@ export function normalizeFund(fund) {
     usd: pick('usd', (n) => n >= 0),
     rate: pick('rate', (n) => n > 0),
     limitPct: pick('limitPct', (n) => n > 0 && n < 100),
-    bonus: pick('bonus', (n) => n >= 0),
     keep: pick('keep', (n) => n >= 0),
+    bonusUsd: pick('bonusUsd', (n) => n >= 0),
+    bonusTaxPct: pick('bonusTaxPct', (n) => n >= 0 && n <= 100),
   };
 }
 
@@ -67,8 +70,10 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0
   const all = otherInvestments + kr;
   const limit = f.limitPct / 100;
   const saved = Math.max(0, savings);
-  const fromBonus = Math.min(kr, f.bonus);
-  const fromSavings = Math.min(kr - fromBonus, Math.max(0, saved - f.keep));
+  const fromSavings = Math.min(kr, Math.max(0, saved - f.keep));
+  const bridge = kr - fromSavings;
+  // No fællesøkonomi: each owns the part they paid; the joint savings are half each.
+  const paid = { Janne: fromSavings / 2, Christian: fromSavings / 2 + bridge };
   const share = all > 0 ? kr / all : 0;
   return {
     ...f,
@@ -76,9 +81,10 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0
     share,
     overLimit: share > limit,
     maxKr: (otherInvestments * limit) / (1 - limit),
-    fromBonus,
     fromSavings,
-    missing: kr - fromBonus - fromSavings,
+    bridge,
+    paid,
+    ownership: { Janne: kr > 0 ? paid.Janne / kr : 0, Christian: kr > 0 ? paid.Christian / kr : 0 },
     savingsLeft: saved - fromSavings,
     dollarDrop: -kr * 0.1,
     years: returns.map((returnPct) => {
@@ -87,4 +93,25 @@ export function fundPlan(fund, { otherInvestments = 0, savings = 0, interest = 0
       return { returnPct, gain, tax, net: gain - tax };
     }),
   };
+}
+
+/**
+ * Christian's bonus in April, kr, in the order it is used: back to his rental account (the bridge
+ * for the fund), the rest of Jannes lån, his aktiesparekonto up to the cap, and what is then left.
+ */
+export function bonusPlan(fund, { bridge = 0, loan = 0, askRoom = 0 }) {
+  const f = normalizeFund(fund);
+  const gross = f.bonusUsd * f.rate;
+  const tax = (gross * f.bonusTaxPct) / 100;
+  let left = gross - tax;
+  const net = left;
+  const take = (want) => {
+    const x = Math.min(left, Math.max(0, want));
+    left -= x;
+    return x;
+  };
+  const toRental = take(bridge);
+  const toLoan = take(loan);
+  const toAsk = take(askRoom);
+  return { gross, tax, net, toRental, toLoan, toAsk, left };
 }

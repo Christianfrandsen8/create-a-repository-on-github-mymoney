@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { capitalIncomeTax, fundPlan, fundTax, normalizeFund } from '../src/employeeFund.js';
+import { bonusPlan, capitalIncomeTax, fundPlan, fundTax, normalizeFund } from '../src/employeeFund.js';
 import { normalizeInvestPlan } from '../src/investmentPlan.js';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
 
 test('the fund settings: defaults, saved values, nonsense ignored', () => {
-  assert.deepEqual(normalizeFund(), { owner: 'Christian', usd: 30000, rate: 7.0009, limitPct: 33, bonus: 0, keep: 0 });
+  assert.deepEqual(normalizeFund(), { owner: 'Christian', usd: 30000, rate: 7.0009, limitPct: 25, keep: 65000, bonusUsd: 100000, bonusTaxPct: 55 });
   assert.equal(normalizeFund({ usd: 0 }).usd, 0);
-  assert.equal(normalizeFund({ usd: '', rate: -1, limitPct: 100 }).limitPct, 33);
+  assert.equal(normalizeFund({ usd: '', rate: -1, limitPct: 100 }).limitPct, 25);
   assert.equal(normalizeInvestPlan({ fund: { usd: 50000 } }).fund.usd, 50000);
 });
 
@@ -33,16 +33,24 @@ test('share of all investments against the limit', () => {
   assert.equal(fundPlan({ usd: 1001, rate: 7, limitPct: 25 }, { otherInvestments: 21000, pct: 24 }).overLimit, true);
 });
 
-test('paid from the joint savings: what is missing and what is left', () => {
-  const at = (savings) => fundPlan({ usd: 30000, rate: 7 }, { savings, pct: 24 });
-  assert.deepEqual([at(140000).fromSavings, at(140000).missing, at(140000).savingsLeft], [140000, 70000, 0]);
-  assert.deepEqual([at(250000).fromSavings, at(250000).missing, at(250000).savingsLeft], [210000, 0, 40000]);
+test('January: the savings down to what is kept, the rest Christian\'s; each owns what they paid', () => {
+  const at = (fund, savings = 140000) => fundPlan({ usd: 30000, rate: 7, ...fund }, { savings, pct: 24 });
+  const p = at({ keep: 65000 });
+  assert.deepEqual([p.fromSavings, p.bridge, p.savingsLeft], [75000, 135000, 65000]);
+  assert.deepEqual(p.paid, { Janne: 37500, Christian: 172500 });
+  near(p.ownership.Janne + p.ownership.Christian, 1);
+  assert.equal(at({ keep: 200000 }).bridge, 210000);
+  assert.deepEqual(at({ keep: 0 }, 300000).ownership, { Janne: 0.5, Christian: 0.5 });
+  assert.equal(at({ usd: 0 }).ownership.Janne, 0);
 });
 
-test('the bonus pays first, then the savings down to what is kept', () => {
-  const at = (fund) => fundPlan({ usd: 30000, rate: 7, ...fund }, { savings: 140000, pct: 24 });
-  const of = (p) => [p.fromBonus, p.fromSavings, p.missing, p.savingsLeft];
-  assert.deepEqual(of(at({ bonus: 120000, keep: 65000 })), [120000, 75000, 15000, 65000]);
-  assert.deepEqual(of(at({ bonus: 300000 })), [210000, 0, 0, 140000]);
-  assert.deepEqual(of(at({ keep: 200000 })), [0, 0, 210000, 140000]);
+test('the bonus: the bridge, the loan, the ASK, then what is left', () => {
+  const at = (bonusUsd, x) => bonusPlan({ bonusUsd, rate: 7, bonusTaxPct: 55 }, x);
+  const x = { bridge: 135000, loan: 22000, askRoom: 150000 };
+  const b = at(100000, x);
+  assert.deepEqual([b.gross, b.net].map(Math.round), [700000, 315000]);
+  assert.deepEqual([b.toRental, b.toLoan, b.toAsk, b.left].map(Math.round), [135000, 22000, 150000, 8000]);
+  const small = at(40000, x);
+  assert.deepEqual([small.toRental, small.toLoan, small.toAsk, small.left].map(Math.round), [126000, 0, 0, 0]);
+  assert.equal(at(0, { ...x, askRoom: -5 }).toAsk, 0);
 });
