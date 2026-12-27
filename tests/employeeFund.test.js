@@ -22,7 +22,7 @@ test('a gain within the interest costs the lost deduction, a loss adds to it', (
 test('a gain past the interest: the 8 % part goes, then 37 % and 42 %', () => {
   near(capitalIncomeTax(-10000, { pct: 24 }), -3200);
   near(fundTax(30000, { interest: 10000, pct: 24 }), 3200 + 7400);
-  near(capitalIncomeTax(65000, { pct: 24 }), 55000 * 0.37 + 10000 * 0.42);
+  near(capitalIncomeTax(66600, { pct: 24 }), 56600 * 0.37 + 10000 * 0.42);
 });
 
 test('share of all investments, and a year after tax', () => {

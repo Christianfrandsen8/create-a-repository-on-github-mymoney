@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { lastQuarterEnd, qubeBook, qubeClasses, qubeReportDue, qubeToReport, qubeHistory, qubeLoan, qubeQuarters, qubeSummary, qubeYearGain } from '../src/qubeFund.js';
 import { byPlatform, overallReturn, qubeRows } from '../src/combinedView.js';
 import { formueRows, investmentsByOwner } from '../src/householdViews.js';
-import { liquidationTax, qubeTax } from '../src/taxes.js';
+import { liquidationTax, qubeTax, qubeTaxYear } from '../src/taxes.js';
 import { overviewTasks } from '../src/sharedCostsView.js';
 import { PortfolioStore } from '../src/store.js';
 
@@ -155,4 +155,15 @@ test('return per quarter in USD: money put in counts for the days it was in, a m
   // A value in the middle of a quarter is no quarterly report; a class left out of a report has no figure.
   assert.deepEqual(q([{ ...q1, date: '2027-05-10' }]), []);
   assert.equal(q([{ ...q1, parts: { torusM: 72 } }])[0].classes.daoC, null);
+});
+
+test('Tax tab: the plan at +20% for 2027 until a purchase is typed in, then the real gain', () => {
+  const plan = qubeTaxYear({ investPlan: {}, household: {} }, 2027, '2026-12-27');
+  assert.equal(plan.planned, true);
+  assert.equal(Math.round(plan.gain), 38505);
+  assert.equal(qubeTaxYear({ investPlan: {}, household: {} }, 2026, '2026-12-27'), null);
+  const real = qubeTaxYear({ investPlan: {}, household }, 2027, '2028-02-01');
+  assert.equal(real.planned, false);
+  assert.equal(Math.round(real.gain), 14400);
+  assert.equal(qubeTaxYear({ investPlan: {}, household }, 2026, '2028-02-01'), null);
 });
