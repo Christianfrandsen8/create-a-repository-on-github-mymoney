@@ -275,18 +275,34 @@ test('projectYear adds up: start + money in − tax', async () => {
 
 test('2027 limits and the value-based ASK cap in the projection', async () => {
   const { projectYear } = await import('../src/investmentPlan.js');
-  assert.equal(taxYear(2027).threshold, 95000);
-  assert.equal(taxYear(2027).askCap, 257300);
+  assert.equal(taxYear(2027).threshold, 89600);
+  assert.equal(taxYear(2027).askCap, 179300); // the law in force; 257,300 is only agreed
   assert.equal(taxYear(2028).askCap, 334300);
-  // Janne's ASK is worth 250,000 at 1 January 2027: only 7,300 of room that year.
-  const rows = planHoldings([h({ id: 'a', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 1000, currentPrice: 1000, quantity: 250 })]);
+  // Janne's ASK is worth 175,000 at 1 January 2027: only 4,300 of room that year.
+  const rows = planHoldings([h({ id: 'a', name: 'World Tech ETF', assetType: 'ETF', accountType: 'Aktiesparekonto', avgCost: 1000, currentPrice: 1000, quantity: 175 })]);
   const people = [
     { owner: 'Janne', monthly: 5000, askDeposited: 174200 },
     { owner: 'Christian', monthly: 5000, askDeposited: 0, startMonth: '2027-01' },
   ];
   const p = projectYear({ rows, people, year: 2026, month: 12, marginal: { Janne: 42 }, tax: [] });
   const janneAsk = p.later.accounts.find((a) => a.owner === 'Janne' && a.kind === 'ask').value;
-  assert.equal(janneAsk, 250000 + 7300);
+  assert.equal(janneAsk, 175000 + 4300);
   // The rest of the shared money goes to Christian's ASK.
-  assert.equal(p.later.accounts.find((a) => a.owner === 'Christian' && a.kind === 'ask').value, 12 * 5000 + 11 * 5000 - 7300);
+  assert.equal(p.later.accounts.find((a) => a.owner === 'Christian' && a.kind === 'ask').value, 12 * 5000 + 11 * 5000 - 4300);
+});
+
+test('overflowToFund: own ASK first, the rest set aside, nothing in normal accounts or between the two', () => {
+  const rows = [{ sleeve: 'tech', value: 1000 }];
+  const people = [
+    { owner: 'Janne', monthly: 5000, askDeposited: 179300 - 2000 },
+    { owner: 'Christian', monthly: 5000, askDeposited: 0 },
+  ];
+  const p = monthlyPlan({ rows, people, year: 2027, month: 1, overflowToFund: true });
+  assert.deepEqual(p.toFund, [{ owner: 'Janne', amount: 3000 }]);
+  assert.deepEqual(p.accounts.map((a) => [a.owner, a.kind, a.amount]).sort(), [['Christian', 'ask', 5000], ['Janne', 'ask', 2000]]);
+  assert.deepEqual(p.transfers, []);
+  const full = monthlyPlan({ rows, people: people.map((x) => ({ ...x, askDeposited: 179300 })), year: 2027, month: 6, overflowToFund: true });
+  assert.equal(full.accounts.length, 0);
+  assert.equal(full.toFund.reduce((t, x) => t + x.amount, 0), 10000);
+  assert.deepEqual(full.waiting, []);
 });

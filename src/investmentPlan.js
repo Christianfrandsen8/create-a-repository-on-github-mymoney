@@ -5,6 +5,7 @@
 
 import { INVESTMENT_ACCOUNTS } from './household.js';
 import { computeHoldingMetrics } from './calculations.js';
+import { normalizeFund } from './employeeFund.js';
 
 export const SLEEVES = [
   { id: 'tech', label: 'Tech', target: 0.5, color: '#3f5e78' },
@@ -15,13 +16,15 @@ export const OTHER_SLEEVE = { id: 'other', label: 'Other', target: 0, color: '#b
 
 /**
  * Danish tax figures per year. threshold = 27% limit on share income (per person, not married);
- * askCap = deposit cap on an aktiesparekonto. 2027 comes from the 2027 finance and tax agreement.
+ * askCap = deposit cap on an aktiesparekonto, by the law in force (skat.dk: 179,300 in 2027). A cap
+ * only agreed on (askCapAgreed) is not used: a deposit above the cap costs 3 % a year.
  */
 export const TAX_YEARS = {
   2025: { threshold: 67500, askCap: 166200 },
   2026: { threshold: 79400, askCap: 174200 },
-  // From the 2027 finance and tax agreement; the ASK caps need a law expected in 2027.
-  2027: { threshold: 95000, askCap: 257300, agreed: true },
+  // Threshold from the 2027 finance and tax agreement. When the ASK law is passed (a bill is expected
+  // in February 2027), move askCapAgreed to askCap.
+  2027: { threshold: 89600, askCap: 179300, askCapAgreed: 257300 },
   // From 2028 the ASK cap counts what you have put in, not the account's value.
   2028: { threshold: 113300, askCap: 334300, agreed: true, capOnDeposits: true },
   2029: { threshold: 113300, askCap: 514600, agreed: true, capOnDeposits: true },
@@ -371,8 +374,11 @@ export function askSwitchPlan({ rows, people, year, targets, extra = 0, waitForP
  * current share-tax rate (27% before 42%). Someone who buys only broad ETFs (Christian) gets tech;
  * crypto and commodities go to accounts that allow them. Gaps against 50/25/25 are filled first.
  * people: [{ owner, monthly, lumpSum, sleeves?, askDeposited }]; marginal: { owner: 27 | 42 }
+ * overflowToFund (Janne, 2026-12-27): nothing new in the normal accounts. Each person's money goes to
+ * their own ASK while it has room, the rest is set aside for the Qube fund (`toFund`), so nobody ends
+ * up owing the other for a month's buys.
  */
-export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Date().getFullYear(), month = new Date().getMonth() + 1, marginal = {}, waitForProfit = [] }) {
+export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Date().getFullYear(), month = new Date().getMonth() + 1, marginal = {}, waitForProfit = [], overflowToFund = false }) {
   const lumpMonths = pmiAdvice(pmi).lumpMonths;
   // People start investing from their start month ('2027-01'); before that they put in nothing.
   const ym = `${year}-${String(month).padStart(2, '0')}`;
@@ -381,10 +387,18 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
   // Measured on the whole portfolio, like the split card: holdings outside the strategy
   // are meant to move into it over time.
   const portfolioValue = rows.reduce((t, r) => t + r.value, 0);
+  const cap = taxYear(year).askCap;
+  const toFund = [];
   const contributions = people.map((p) => {
     const lump = num(p.lumpSum);
     const lumpNow = lump > 0 ? lump / lumpMonths : 0;
-    return { owner: p.owner, amount: num(p.monthly) + lumpNow, lumpNow, lumpLeft: lump - lumpNow };
+    let amount = num(p.monthly) + lumpNow;
+    if (overflowToFund) {
+      const over = Math.max(0, amount - Math.max(0, cap - askUsedOf(p)));
+      if (over >= 1) toFund.push({ owner: p.owner, amount: round(over) });
+      amount -= over;
+    }
+    return { owner: p.owner, amount, lumpNow, lumpLeft: lump - lumpNow };
   });
   const total = contributions.reduce((t, c) => t + c.amount, 0);
   const after = portfolioValue + total;
@@ -398,14 +412,13 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
   const switches = askSwitchPlan({ rows, people, year, targets, extra: total, waitForProfit });
   for (const s of SLEEVES) need[s.id] = Math.max(0, need[s.id] - switches.buys[s.id]);
 
-  const cap = taxYear(year).askCap;
   const all = SLEEVES.map((s) => s.id);
   const accounts = [];
   for (const p of people) {
     const allowed = p.sleeves?.length ? p.sleeves : all;
     const room = Math.max(0, cap - askUsedOf(p));
     if (room > 0) accounts.push({ owner: p.owner, kind: 'ask', rate: ASK_TAX, room, allowed, broadOnly: Boolean(p.broadOnly), buys: {} });
-    accounts.push({ owner: p.owner, kind: 'depot', rate: marginal[p.owner] || SHARE_TAX_LOW, room: Infinity, allowed, broadOnly: Boolean(p.broadOnly), buys: {} });
+    if (!overflowToFund) accounts.push({ owner: p.owner, kind: 'depot', rate: marginal[p.owner] || SHARE_TAX_LOW, room: Infinity, allowed, broadOnly: Boolean(p.broadOnly), buys: {} });
   }
   accounts.sort((x, y) => x.rate - y.rate || (x.kind === 'ask' ? -1 : 1));
 
@@ -425,6 +438,7 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
       contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
       accounts: [],
       transfers: [],
+      toFund,
     };
   }
   const usable = cheap.length ? cheap : accounts;
@@ -511,12 +525,13 @@ export function monthlyPlan({ rows, people: everyone, pmi = null, year = new Dat
     lumpMonths,
     targets,
     switches,
-    waiting: SLEEVES.filter((s) => !usable.some((acc) => acc.allowed.includes(s.id))).map((s) => s.id),
+    waiting: overflowToFund ? [] : SLEEVES.filter((s) => !usable.some((acc) => acc.allowed.includes(s.id))).map((s) => s.id),
     notYet,
     holdBack: [],
     contributions: contributions.map((c) => ({ ...c, amount: round(c.amount), lumpNow: round(c.lumpNow), lumpLeft: round(c.lumpLeft) })),
     accounts: out,
     transfers,
+    toFund,
   };
 }
 
@@ -781,6 +796,7 @@ export function normalizeInvestPlan(plan = {}) {
       Janne: person('Janne', { monthly: 5000 }),
       Christian: person('Christian', { monthly: 5000, startMonth: '2027-01' }),
     },
+    fund: normalizeFund(p.fund),
     pmi: normalizePmi([...DEFAULT_PMI, ...(Array.isArray(p.pmi) ? p.pmi : [])]),
     snapshots: Array.isArray(p.snapshots) ? p.snapshots.filter((s) => s && s.date) : [],
     // Holdings (ids) to keep until they are in plus instead of switching them now.
@@ -876,14 +892,14 @@ function snapshotOf(rows) {
  * month's buys, the spring tax paid from the buffer, then ETFs left in normal accounts moved
  * to the ASK. people: planPeople(...); tax: taxOwed(...) for this year.
  */
-export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [], keep = [] }) {
+export function projectYear({ rows, people, pmi = null, year, month, marginal = {}, tax = [], waitForProfit = [], keep = [], overflowToFund = false }) {
   let state = rows.map((r) => ({ ...r }));
   const deposited = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   // ASK cap use: in the first year askDeposited is the estimate; from the next 1 January
   // (until 2027) it is the ASK's value that day plus what is put in during the year.
   const used = Object.fromEntries(people.map((p) => [p.owner, num(p.askDeposited)]));
   const extra = Object.fromEntries(people.map((p) => [p.owner, 0]));
-  const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0 };
+  const events = { newMoney: 0, invested: 0, switched: 0, harvested: 0, taxPaid: 0, moved: 0, heldBack: 0, toFund: 0 };
   const buy = (owner, kind, sleeve, amount, name) => {
     if (amount < 1) return;
     let r = state.find((x) => x.owner === owner && x.kind === kind && x.sleeve === sleeve && x.name === name);
@@ -922,7 +938,8 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
     }
     const ppl = people.map((p) => ({ ...p, askDeposited: deposited[p.owner], askUsed: used[p.owner], monthly: num(p.monthly) + (extra[p.owner] || 0) }));
     for (const k of Object.keys(extra)) extra[k] = 0;
-    const plan = monthlyPlan({ rows: state.filter((r) => r.value >= 1), people: ppl, pmi, year: y, month: m, marginal, waitForProfit });
+    const plan = monthlyPlan({ rows: state.filter((r) => r.value >= 1), people: ppl, pmi, year: y, month: m, marginal, waitForProfit, overflowToFund });
+    events.toFund += plan.toFund.reduce((t, x) => t + x.amount, 0);
     if (i === 0) {
       for (const x of plan.switches.sells) {
         const r = state.find((z) => z.id === x.holding.id);
@@ -963,9 +980,12 @@ export function projectYear({ rows, people, pmi = null, year, month, marginal = 
     if (m === 4) {
       // After the tax: ETFs left in normal accounts (not the Nasdaq buffer) move to the ASK.
       for (const r of state.filter((x) => x.kind !== 'ask' && x.lager && x.value > 0 && !isBufferEtf(x))) {
-        extra[r.owner] = (extra[r.owner] || 0) + r.value;
-        events.moved += r.value;
-        r.value = 0;
+        // Holdings in a normal account are only moved into free ASK room, never into the fund.
+        const free = taxYear(y).askCap - used[r.owner] - num(people.find((p) => p.owner === r.owner)?.monthly) - (extra[r.owner] || 0);
+        const x = overflowToFund ? Math.min(r.value, Math.max(0, free)) : r.value;
+        extra[r.owner] = (extra[r.owner] || 0) + x;
+        events.moved += x;
+        r.value -= x;
       }
     }
     m += 1;

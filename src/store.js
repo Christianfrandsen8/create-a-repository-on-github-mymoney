@@ -226,6 +226,13 @@ export class PortfolioStore {
     this.notify();
   }
 
+  /** Change the fund at Christian's work in the plan (dollars, exchange rate, Demant sale, bonus). */
+  updatePlanFund(patch) {
+    const plan = this.getInvestPlan();
+    this.state.investPlan = normalizeInvestPlan({ ...plan, fund: { ...plan.fund, ...patch } });
+    this.notify();
+  }
+
   /**
    * Replace one owner's holdings on a platform with imported ones and apply plan settings.
    * Used by the one-tap import link after the user has seen the list and tapped Save.

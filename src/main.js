@@ -2935,6 +2935,9 @@ function bindEvents() {
       for (const k of ['monthly', 'lumpSum', 'askDeposited', 'askCash']) patch[k] = n(k);
       store.updatePlanPerson(String(fd.get('owner')), patch);
       showToast('Saved');
+    } else if (kind === 'fund') {
+      store.updatePlanFund({ usd: n('usd'), rate: n('rate'), keep: n('keep'), sellDemant: fd.get('sellDemant') !== 'no', bonusUsd: n('bonusUsd'), bonusTaxPct: n('bonusTaxPct'), loanPct: n('loanPct'), taxEtf: String(fd.get('taxEtf') || '').trim() ? n('taxEtf') : null });
+      showToast('Saved');
     }
   });
 
