@@ -13,6 +13,8 @@ import { loanBook } from './loanBook.js';
 import { ejendomsskatForOwner } from './ejendomsskat.js';
 import { rentalBook } from './rentalBook.js';
 import { vsoYear } from './rentalTax.js';
+import { fundTax } from './employeeFund.js';
+import { qubeBook, qubeYearGain } from './qubeFund.js';
 import { benefitParts, forskudFields, forskudRows, wageBreakdown, withLastYear } from './forskud.js';
 import { salaryContribution, salaryFor } from './demantTransactions.js';
 
@@ -134,6 +136,7 @@ export function askTaxYear(state, year, { today = todayIso() } = {}) {
  *     Demant shares at their full value for the employee (§7P: the sale value is share income),
  *     taxed 27 % up to the limit, then 42 %;
  *   - the aktiesparekonto: this year's 17 % (lager; earlier years are paid).
+ *   - the Qube fund: this year's gain as Christian's kapitalindkomst (lager, employeeFund.js), all his.
  * This year's tax is paid after the year ends, so it is still owed and counts here too.
  * The Demant part (with and without the shares) is Joint, like the shares in Formue.
  * A net loss gives no tax back here (it only carries forward), so each figure is at least 0.
@@ -173,7 +176,13 @@ export function liquidationTax(state, { today = todayIso() } = {}) {
     else if (!h.fromTrades) add(h.owner, m.unrealizedGain);
   }
   const employee = INVESTMENT_ACCOUNTS.find((a) => a.id === 'equateplus')?.owner || 'Janne';
-  return liquidationTaxCore({ income, unrealised, ask, demantValue, employee, threshold: taxYear(year).threshold });
+  const out = liquidationTaxCore({ income, unrealised, ask, demantValue, employee, threshold: taxYear(year).threshold });
+  const fundGain = qubeYearGain(qubeBook(state.household), today);
+  if (fundGain > 0) {
+    const his = mortgageDeductionYear(year)?.people.find((p) => p.owner === 'Christian');
+    out.Christian += fundTax(fundGain, { interest: his ? his.cost : 0, pct: his ? his.pct : DEFAULT_DEDUCTION.basePct });
+  }
+  return out;
 }
 
 /**

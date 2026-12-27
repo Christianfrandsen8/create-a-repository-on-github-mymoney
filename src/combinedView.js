@@ -5,6 +5,8 @@ import { INVESTMENT_ACCOUNTS } from './household.js';
 import { SLEEVES, OTHER_SLEEVE, classifySleeve } from './investmentPlan.js';
 import { computeEmployeePlanSummary } from './employeeShares.js';
 import { valuedAccounts } from './tradeBook.js';
+import { convertCurrency } from './calculations.js';
+import { qubeBook, qubeSummary } from './qubeFund.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -16,7 +18,8 @@ function esc(str) {
 }
 
 const EMPLOYEE = { id: 'employee', label: 'Demant', color: '#8a5a6b' };
-const PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
+const FUND = { id: 'fund', label: 'Qube fund', color: '#5f7a6b' };
+const PLATFORMS = [...INVESTMENT_ACCOUNTS.map((a) => a.platform), 'Qube'];
 
 /** Holdings on the three platforms with value, cost and owner (the platform's owner). */
 export function combinedRows(holdings = [], owner = 'ALL', ccy = 'DKK') {
@@ -40,6 +43,14 @@ export function combinedRows(holdings = [], owner = 'ALL', ccy = 'DKK') {
       };
     })
     .filter((r) => r.value > 0 && (owner === 'ALL' || r.owner === owner));
+}
+
+/** The Qube fund as a row (qubeFund.js), Christian's; [] for Janne alone and before the first purchase. */
+export function qubeRows(household, owner = 'ALL', ccy = 'DKK', today = new Date().toISOString().slice(0, 10)) {
+  const s = qubeSummary(qubeBook(household), today);
+  if (!(s.paidKr > 0) || owner === 'Janne') return [];
+  const part = (v) => convertCurrency(v, 'DKK', ccy);
+  return [{ id: 'qube', name: 'Qube fund', platform: 'Qube', account: '', fromTrades: false, owner: 'Christian', part: 'fund', value: part(s.value), cost: part(s.paidKr), gain: part(s.gain), returnPct: s.returnPct }];
 }
 
 /**
@@ -112,7 +123,7 @@ export function byPlatform(rows) {
 /** Split by part: tech, crypto, commodities, other, and the employee shares on their own. */
 export function byPart(rows) {
   const total = rows.reduce((t, r) => t + r.value, 0);
-  return [...SLEEVES, OTHER_SLEEVE, EMPLOYEE]
+  return [...SLEEVES, OTHER_SLEEVE, EMPLOYEE, FUND]
     .map((s) => {
       const value = rows.filter((r) => r.part === s.id).reduce((t, r) => t + r.value, 0);
       return { ...s, value, pct: total > 0 ? value / total : 0 };
@@ -148,7 +159,7 @@ export function renderCombinedView(container, state) {
   const ccy = state.displayCurrency || 'DKK';
   const money = (v) => esc(formatCurrency(v, ccy));
   const owner = (state.filters && state.filters.owner) || 'ALL';
-  const rows = combinedRows(state.holdings || [], owner, ccy);
+  const rows = [...combinedRows(state.holdings || [], owner, ccy), ...qubeRows(state.household, owner, ccy)];
   const value = rows.reduce((t, r) => t + r.value, 0);
   const cost = rows.reduce((t, r) => t + r.cost, 0);
   const gain = value - cost;
@@ -166,7 +177,7 @@ export function renderCombinedView(container, state) {
   container.innerHTML = `
     <section class="card">
       <h1 class="card-title">All investments</h1>
-      <p class="card-subtitle">Saxo Bank, Nordnet and EquatePlus together${owner === 'ALL' ? '' : ` for ${esc(owner)}`} · worth ${money(value)} now.</p>
+      <p class="card-subtitle">Saxo Bank, Nordnet, EquatePlus and Qube together${owner === 'ALL' ? '' : ` for ${esc(owner)}`} · worth ${money(value)} now.</p>
       <div class="esp-kpis">
         <div class="esp-kpi esp-kpi-dark"><span class="esp-kpi-label">Total return</span><strong class="esp-kpi-value esp-kpi-big">${sign(ret.total)}${esc(Math.round(Math.abs(ret.total)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">profit before tax</span></div>
         <div class="esp-kpi"><span class="esp-kpi-label">Realised</span><strong class="esp-kpi-value ${ret.realised >= 0 ? 'pos' : 'neg'}">${sign(ret.realised)}${esc(Math.round(Math.abs(ret.realised)).toLocaleString('en-US'))}<small>${esc(ccy)}</small></strong><span class="esp-kpi-sub">sales, dividends, interest</span></div>

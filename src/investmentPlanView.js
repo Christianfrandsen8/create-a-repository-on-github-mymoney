@@ -3,7 +3,7 @@
 
 import { computeHoldingMetrics, formatCurrency, formatPercent } from './calculations.js';
 import { mortgageDeductionYear, otherShareIncome, shareTaxYear, taxSummary } from './taxes.js';
-import { askFullMonth, bonusPlan, demantSale, fundLoan, fundPlan, fundTaxShares, fundYears, taxPlan } from './employeeFund.js';
+import { FUND_CLASSES, askFullMonth, bonusPlan, demantSale, fundDebt, fundPlan, fundTax2027, fundYears, nextFundDate, taxPlan } from './employeeFund.js';
 import { familyLoanFor } from './familyLoanView.js';
 import { DEFAULT_LOAN_REPAY } from './sharedCosts.js';
 import { savingsAccounts } from './household.js';
@@ -260,13 +260,12 @@ function fundCard(state, settings, year) {
     demant: sold ? sale.tax : 0,
     etf: f.taxEtf ?? planHoldings(state.holdings || []).filter((r) => r.owner === 'Janne' && r.kind !== 'ask' && r.lager).reduce((t, r) => t + r.value, 0),
   };
-  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
+  const b = bonusPlan(settings.fund, { bridge: f.bridge, loan: loan + f.owes, askRoom: room(f.owner) - f.toAsk[f.owner] - months * him.monthly });
   const monthly = Object.values(settings.people).reduce((t, p) => t + p.monthly, 0) * months;
   const full = f.kr + b.more.toFund;
   const later = (x) => (f.kr + x.toFund) / Math.max(1, others + f.kr + f.toAsk.Janne + f.toAsk.Christian + monthly + x.toFund + b.toAsk);
-  const taxes = fundTaxShares({ owned: f.owned, bonus: b.more.toFund }, rates);
-  const tax = taxPlan({ ...taxIn, fund: Math.max(0, taxes.total) });
-  const borrowed = fundLoan({ purchase: b.more.toFund, owes: f.owes, credit: loan, june: tax.credit26, pct: f.loanPct });
+  const tax = taxPlan({ ...taxIn, fund: Math.max(0, fundTax2027({ kr: f.kr, bonus: b.more.toFund }, rates)) });
+  const debt = fundDebt({ january: f.owes, june: tax.credit26, december: tax.credit27, pct: f.loanPct });
   const tax2 = (label, x, y, row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num">${kr(x)}</td><td class="num">${kr(y)}</td></tr>`;
   const full27 = (p) => {
     const m = askFullMonth({ room: room(p) - f.toAsk[p], monthly: settings.people[p].monthly, lump: p === f.owner ? b.toAsk : 0 });
@@ -275,6 +274,8 @@ function fundCard(state, settings, year) {
   const usdOf = (v) => `${whole(Math.round(v / f.rate / 100) * 100)} USD`;
   const kr = (v) => `${Math.round(v) < 0 ? '−' : ''}${whole(Math.abs(v))}`;
   const pct = (v) => `${Math.round(v * 100)} %`;
+  const next = nextFundDate(new Date().toISOString().slice(0, 10));
+  const day = (iso) => esc(new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
   const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`;
   const line = (label, value, cls = '', row = '') => `<tr class="${row}"><th scope="row">${label}</th><td class="num ${cls}">${value}</td></tr>`;
   const table = (body, head = '') => `<div class="table-wrap"><table class="tx-table sc-table sc-each">${head}<tbody>${body}</tbody></table></div>`;
@@ -283,7 +284,23 @@ function fundCard(state, settings, year) {
   const both = (label, of) => `<tr><th scope="row">${label}</th><td class="num">${of('Janne')}</td><td class="num">${of('Christian')}</td></tr>`;
   return `<section class="card" id="planFund">
       <h2 class="card-title">Qube fund</h2>
-      <p class="card-subtitle">${esc(f.owner)} · beside the 50/25/25 · DKK</p>
+      <p class="card-subtitle">Q4U · ${esc(f.owner)} · beside the 50/25/25 · DKK</p>
+      ${
+        next
+          ? `<h3 class="ip-sub">Deadlines</h3>
+      ${table(
+        line('Documents sent by', day(next.documents)) +
+          line('USD received at Citco by', day(next.money)) +
+          line('Trade date', day(next.trade)) +
+          line('Purchase reported to Skat by', day('2028-07-01'))
+      )}`
+          : ''
+      }
+      <h3 class="ip-sub">What it goes into</h3>
+      ${table(
+        FUND_CLASSES.map((c) => `<tr><th scope="row">${esc(c.label)}</th><td class="num">${c.pct} %</td><td class="num">${whole((f.usd * c.pct) / 100)}</td><td class="num">${c.wait} mo.</td></tr>`).join(''),
+        '<thead><tr><th></th><th class="num">Share</th><th class="num">USD</th><th class="num">Notice to payout</th></tr></thead>'
+      )}
       <h3 class="ip-sub">January 2027</h3>
       ${
         sold
@@ -302,11 +319,11 @@ function fundCard(state, settings, year) {
           jan('Janne’s ASK', (x) => kr(x.toAsk.Janne)) +
           jan('Christian’s ASK', (x) => kr(x.toAsk.Christian)) +
           jan('Joint savings left', (x) => kr(x.savingsLeft)) +
-          jan('Janne owes Christian', (x) => kr(x.owes)),
+          jan('Christian owes Janne', (x) => kr(x.owes)),
         sold ? '<thead><tr><th></th><th class="num">Demant sold</th><th class="num">Not sold</th></tr></thead>' : ''
       )}
       <h3 class="ip-sub">Who owns it</h3>
-      ${table(both('Paid in January', (p) => kr(f.paid[p])) + both('Paid in April', (p) => kr(p === f.owner ? b.more.toFund : 0)) + both('Owns after April', () => kr(full / 2)) + both('Share, from January', () => pct(0.5)), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
+      ${table(both('Paid in January', (p) => kr(f.paid[p])) + both('Paid in April', (p) => kr(p === f.owner ? b.more.toFund : 0)) + both('Owns after April', (p) => kr(p === f.owner ? full : 0)), '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>')}
       <h3 class="ip-sub">April 2027: Christian’s bonus</h3>
       ${table(
         line(`${whole(f.bonusUsd)} USD before tax`, kr(b.gross)) +
@@ -318,31 +335,20 @@ function fundCard(state, settings, year) {
       )}
       ${table(
         two('Qube', (x) => kr(x.toFund)) +
-          two('Rest of Janne’s loan', (x) => kr(x.toLoan)) +
+          two('Paid back to Janne', (x) => kr(x.toLoan)) +
           two('Left', (x) => kr(x.left)) +
           two('Qube of all investments', (x) => pct(later(x))),
         '<thead><tr><th></th><th class="num">More allowed</th><th class="num">Not allowed</th></tr></thead>'
       )}
-      ${
-        b.more.toFund > 0
-          ? `<h3 class="ip-sub">Janne’s loan from Christian</h3>
+      <h3 class="ip-sub">Christian owes Janne</h3>
       ${table(
-        line('Half of April’s Qube', kr(borrowed.half)) +
-          (borrowed.owes > 0 ? line('Owed from January', kr(borrowed.owes)) : '') +
-          line('Rest of Janne’s loan to Christian', kr(-borrowed.offset)) +
-          line('Janne owes Christian in April', kr(borrowed.debt), '', 'sc-total') +
-          line('2026 tax, June', kr(-tax.credit26)) +
-          line('Janne owes Christian after June', kr(borrowed.after), '', 'sc-total') +
-          line(`Interest ${esc(f.loanPct)} %, May–December`, kr(borrowed.interest27))
+        line('Her money in Qube, January', kr(debt.january)) +
+          line('2026 tax, June', kr(debt.june)) +
+          (debt.december ? line('Qube tax, December', kr(debt.december)) : '') +
+          line(`Interest ${esc(f.loanPct)} %, February–December`, kr(debt.interest27)) +
+          line('End of 2027', kr(debt.end), '', 'sc-total') +
+          line('Janne’s loan to Christian, April', kr(loan))
       )}
-      ${table(
-        fundYears(full, rates)
-          .map((y) => `<tr><th scope="row">${signed(y.returnPct)} %</th><td class="num">${kr((full + y.net) / 2)}</td><td class="num">${kr(-borrowed.afterYear)}</td><td class="num">${kr((full + y.net) / 2 - borrowed.afterYear)}</td></tr>`)
-          .join(''),
-        '<thead><tr><th>After a year</th><th class="num">Janne’s half</th><th class="num">Loan</th><th class="num">Left</th></tr></thead>'
-      )}`
-          : ''
-      }
       <h3 class="ip-sub">Aktiesparekonto 2027</h3>
       ${table(
         both('Room 1 January', (p) => kr(room(p))) + both('Each month', (p) => kr(settings.people[p].monthly)) + both('Full', full27),
@@ -363,7 +369,7 @@ function fundCard(state, settings, year) {
         both('Part of 2026', (p) => kr(tax.share26[p])) +
           both('Pays 2026', (p) => kr(p === 'Janne' ? tax.etf26 : tax.rental26)) +
           both('Is owed for 2026', (p) => kr(p === 'Janne' ? tax.credit26 : -tax.credit26)) +
-          both('Is owed for Qube 2027', (p) => kr(p === 'Janne' ? tax.credit27 : -tax.credit27)),
+          both('Qube 2027', (p) => kr(p === f.owner ? tax.fund : 0)),
         '<thead><tr><th></th><th class="num">Janne</th><th class="num">Christian</th></tr></thead>'
       )}
       <h3 class="ip-sub">One year, after tax</h3>
@@ -382,7 +388,7 @@ function fundCard(state, settings, year) {
           <label>Sell Demant in January<select name="sellDemant"><option value="yes"${f.sellDemant ? ' selected' : ''}>Yes</option><option value="no"${f.sellDemant ? '' : ' selected'}>No</option></select></label>
           <label>Bonus before tax, USD<input type="number" name="bonusUsd" step="any" min="0" required inputmode="numeric" value="${esc(f.bonusUsd)}"></label>
           <label>Tax on the bonus, %<input type="number" name="bonusTaxPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.bonusTaxPct)}"></label>
-          <label>Interest on Janne’s loan, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
+          <label>Interest on Janne’s money, %<input type="number" name="loanPct" step="any" min="0" max="100" required inputmode="decimal" value="${esc(f.loanPct)}"></label>
           <label>Janne’s ETF sold for the 2026 tax, DKK<input type="number" name="taxEtf" step="any" min="0" inputmode="numeric" value="${esc(f.taxEtf ?? '')}"></label>
           <button type="submit" class="btn btn-primary btn-sm">Save</button>
         </form>

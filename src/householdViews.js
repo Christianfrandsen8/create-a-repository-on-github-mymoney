@@ -2,6 +2,8 @@
 // (EquatePlus, Saxo Bank, Nordnet), Properties, Pension and Airbnb.
 // Mobile first: stacked lists and cards, no tables.
 
+import { qubeBook, qubeSummary } from './qubeFund.js';
+import { renderQubeView } from './qubeFundView.js';
 import { computeHoldingMetrics, convertCurrency, formatCurrency, formatPercent, getPlatformColor } from './calculations.js';
 import { platformAccounts, tradeBook, valuedAccounts } from './tradeBook.js';
 import {
@@ -121,6 +123,8 @@ export function investmentsByOwner(state) {
     const owner = account ? account.owner : a.owner;
     out[owner] = (out[owner] || 0) + convertCurrency(a.cash, 'DKK', ccy);
   }
+  const qube = qubeSummary(qubeBook(state.household), todayIso()).value;
+  if (qube > 0) out.Christian = (out.Christian || 0) + convertCurrency(qube, 'DKK', ccy);
   return out;
 }
 
@@ -133,9 +137,9 @@ export function investmentsByOwner(state) {
  * accounts typed in, `savingsAccounts`), Friværdi (boligværdi − lån), Formue. Pension is left out (Christian,
  * 2026-12-12): it has its own page. Graf: one stacked bar per person.
  */
-export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = [], familyLoan = {}) {
+export function formueRows(household, invByOwner = {}, mortgages = [], investTax = {}, rentals = [], familyLoan = {}, qubeDebt = 0) {
   const h = normalizeHousehold(household);
-  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0, familyLoan: 0 });
+  const blank = () => ({ investments: 0, savings: 0, value: 0, debt: 0, rental: 0, familyLoan: 0, qubeDebt: 0 });
   const per = { Janne: blank(), Christian: blank() };
   const add = (owner, key, v) => {
     const n = Number(v) || 0;
@@ -161,10 +165,13 @@ export function formueRows(household, invByOwner = {}, mortgages = [], investTax
   }
   // Jannes lån til Christian: the restgæld is Janne's claim (+) and Christian's debt (−); 0 in Total.
   for (const [o, v] of Object.entries(familyLoan)) add(o, 'familyLoan', v);
-  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.familyLoan });
+  // Janne's money in Qube: Christian owes it to her; 0 in Total.
+  add('Janne', 'qubeDebt', qubeDebt);
+  add('Christian', 'qubeDebt', -qubeDebt);
+  const col = (c) => ({ ...c, equity: c.value - c.debt, total: c.investments + c.savings + c.value - c.debt + c.rental + c.familyLoan + c.qubeDebt });
   const J = col(per.Janne);
   const C = col(per.Christian);
-  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental, familyLoan: J.familyLoan + C.familyLoan });
+  const T = col({ investments: J.investments + C.investments, savings: J.savings + C.savings, value: J.value + C.value, debt: J.debt + C.debt, rental: J.rental + C.rental, familyLoan: J.familyLoan + C.familyLoan, qubeDebt: J.qubeDebt + C.qubeDebt });
   return { Total: T, Janne: J, Christian: C };
 }
 
@@ -174,12 +181,13 @@ const FORMUE_PARTS = [
   { key: 'equity', label: 'Friværdi', tab: 'properties', cls: 'fm-prop' },
   { key: 'rental', label: 'Udlejning', tab: 'rental', cls: 'fm-rent' },
   { key: 'familyLoan', label: 'Lån til Christian', tab: 'spending', cls: 'fm-loan' },
+  { key: 'qubeDebt', label: 'Jannes penge i Qube', tab: 'investments', cls: 'fm-loan' },
 ];
 
 function formueCard(state) {
   const ccy = state.displayCurrency || 'DKK';
   const tax = Object.fromEntries(Object.entries(liquidationTax(state)).map(([o, v]) => [o, convertCurrency(v, 'DKK', ccy)]));
-  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []), familyLoanFormue(familyLoanFor(state, todayIso(), DEFAULT_LOAN_REPAY)));
+  const f = formueRows(state.household, investmentsByOwner(state), mortgageDebt(loanBook.loans), tax, rentalFormue(rentalBook, loanBook.rentalLoans || []), familyLoanFormue(familyLoanFor(state, todayIso(), DEFAULT_LOAN_REPAY)), convertCurrency(qubeSummary(qubeBook(state.household), todayIso()).owes, 'DKK', ccy));
   const view = viewOf(state, 'formueView', 'table');
   const krD = (v) => {
     const n = Math.round(Number(v) || 0);
@@ -195,6 +203,7 @@ function formueCard(state) {
     equity: `data-tab="properties"${home ? ` data-property-view="${esc(home.id)}"` : ''}`,
     rental: 'data-tab="rental"',
     familyLoan: 'data-tab="spending" data-spending-view="mortgage" data-goto="familyLoan"',
+    qubeDebt: 'data-tab="investments" data-investments-view="qube"',
   };
   const cell = (key, c, v) => (TO[key] ? `<button type="button" class="ov-num" ${TO[key]} data-person="${c}">${v}</button>` : v);
   const row = (label, key, cls, tab, sign = 1) =>
@@ -207,14 +216,16 @@ function formueCard(state) {
         ${row('Friværdi', 'equity', 'sc-post sc-single', 'properties')}
         ${f.Total.rental ? row('Friværdi udlejning', 'rental', 'sc-post sc-single', 'rental') : ''}
         ${f.Janne.familyLoan || f.Christian.familyLoan ? row('Jannes lån til Christian', 'familyLoan', 'sc-post sc-single', '') : ''}
+        ${f.Janne.qubeDebt ? row('Jannes penge i Qube', 'qubeDebt', 'sc-post sc-single', '') : ''}
         ${row('Formue', 'total', 'sc-total', '')}
       </tbody></table></div>`;
-  const max = Math.max(1, ...['Janne', 'Christian'].map((p) => FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
-  const chart = `<ul class="mg-chart-legend">${FORMUE_PARTS.map((x) => `<li><i class="mg-dot ${x.cls}"></i>${x.label}</li>`).join('')}</ul>
+  const parts = FORMUE_PARTS.filter((x) => x.key !== 'qubeDebt' || f.Janne.qubeDebt);
+  const max = Math.max(1, ...['Janne', 'Christian'].map((p) => parts.reduce((t, x) => t + Math.max(0, f[p][x.key]), 0)));
+  const chart = `<ul class="mg-chart-legend">${parts.map((x) => `<li><i class="mg-dot ${x.cls}"></i>${x.label}</li>`).join('')}</ul>
       <div class="fm-bars">${['Total', 'Janne', 'Christian']
         .map((p) => {
-          const scale = p === 'Total' ? Math.max(1, FORMUE_PARTS.reduce((t, x) => t + Math.max(0, f.Total[x.key]), 0)) : max;
-          return `<div class="fm-bar"><span class="fm-bar-label">${p}</span><span class="fm-track">${FORMUE_PARTS.map(
+          const scale = p === 'Total' ? Math.max(1, parts.reduce((t, x) => t + Math.max(0, f.Total[x.key]), 0)) : max;
+          return `<div class="fm-bar"><span class="fm-bar-label">${p}</span><span class="fm-track">${parts.map(
             (x) => `<i class="${x.cls}" style="width:${((Math.max(0, f[p][x.key]) / scale) * 100).toFixed(2)}%" title="${x.label} ${krD(f[p][x.key])}"></i>`
           ).join('')}</span><strong class="fm-bar-num">${krD(f[p].total)}</strong></div>`;
         })
@@ -325,7 +336,9 @@ const ACCOUNT_PLATFORMS = INVESTMENT_ACCOUNTS.map((a) => a.platform);
 /** Holdings on platforms outside the three accounts, so they stay visible and editable. */
 /** The household plan: strategy, monthly buys, tax and the PMI signal. */
 const PLAN_TAB = { id: 'plan', label: 'Plan', owner: '', platform: '', color: '#c28a3a' };
-/** All investments: everything across the three platforms. */
+/** The fund at Christian's work, in his name; shown for every person filter, as Janne has money in it. */
+const QUBE_TAB = { id: 'qube', label: 'Qube', owner: 'Christian', platform: 'Qube' };
+/** All investments: everything across the platforms. */
 const COMBINED_TAB = { id: 'combined', label: 'All investments', owner: '', platform: '', color: '#3f5e78' };
 
 
@@ -826,7 +839,7 @@ function renderBrokerView(container, state, account, owner = 'ALL') {
 
 export function renderInvestmentsView(container, state, uiState) {
   const owner = ownerFilter(state);
-  const accounts = [PLAN_TAB, COMBINED_TAB, ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner)].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
+  const accounts = [PLAN_TAB, COMBINED_TAB, ...INVESTMENT_ACCOUNTS.filter((a) => owner === 'ALL' || a.owner === owner), QUBE_TAB].map((a) => ({ ...a, color: a.color || (a.platform ? getPlatformColor(a.platform) : '#a89888') }));
   if (!accounts.length) {
     container.innerHTML = `<section class="card"><h1 class="card-title">Investments</h1><p class="esp-empty">No investment accounts for ${esc(ownerName(owner))}. Choose Both, Janne or Christian at the top.</p></section>`;
     return;
@@ -837,6 +850,7 @@ export function renderInvestmentsView(container, state, uiState) {
   const sub = container.querySelector('#hhSubview');
   if (active.id === 'combined') renderCombinedView(sub, state);
   else if (active.id === 'plan') renderPlanView(sub, state);
+  else if (active.id === 'qube') renderQubeView(sub, state);
   else if (active.id === 'equateplus') renderEmployeeSharesView(sub, state, uiState);
   else renderBrokerView(sub, state, active, owner);
 }
