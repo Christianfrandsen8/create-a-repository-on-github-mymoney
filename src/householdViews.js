@@ -391,7 +391,7 @@ function tradeAccountCard(a, money, ccy, inPlan = () => false) {
     .map(
       (p) => `<li>
         <div><strong>${esc(p.name)}</strong><span>costs ${money(dkk(p.fees))}</span></div>
-        <div class="esp-activity-right"><strong class="${p.realised >= 0 ? 'pos' : 'neg'}">${money(dkk(p.realised), { showSign: true })}</strong><span>realised</span></div>
+        <div class="esp-activity-right"><strong class="${p.realised >= 0 ? 'pos' : 'neg'}">${money(dkk(p.realised), { showSign: true })}</strong><span>${p.realisedPct === null ? '' : `${esc(formatPercent(p.realisedPct))} `}realised</span></div>
       </li>`
     )
     .join('');
