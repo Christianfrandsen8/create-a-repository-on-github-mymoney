@@ -83,6 +83,8 @@ test('buildPositions: average cost, realised gain, costs, cash', () => {
 
   assert.equal(acc.closed.length, 1);
   close(acc.closed[0].realised, 80);
+  close(acc.closed[0].realisedPct, (80 / 1510) * 100);
+  assert.equal(nvda.realisedPct, null); // only partly sold
 
   close(acc.realised, 1300 + 80);
   close(acc.cash, 50000 - 6600 - 7800 + 4900 + 12 + 1.5 + 8 - 1510 + 1590 - 1000);

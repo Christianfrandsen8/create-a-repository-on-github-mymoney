@@ -223,6 +223,8 @@ export function buildPositions(rows = []) {
   for (const pos of positions.values()) {
     pos.avgCost = pos.quantity > 0 ? pos.cost / pos.quantity : 0;
     pos.avgBuy = pos.boughtQty > 0 ? pos.bought / pos.boughtQty : 0;
+    // Sold out: everything bought is sold, so the gain is measured on all the money paid (costs included).
+    pos.realisedPct = pos.quantity === 0 && pos.bought > 0 ? (pos.realised / pos.bought) * 100 : null;
     (pos.quantity > 0 ? pos.account.positions : pos.account.closed).push(pos);
   }
   const list = [...accounts.values()];
